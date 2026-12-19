@@ -37,6 +37,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QHostAddress>
+#include <QNetworkInterface>
 #include <QList>
 #include <QString>
 #include <QHash>
@@ -72,9 +73,9 @@ private slots:
 private:
     QByteArray _buildCot(Vehicle* v, qint64 nowMs) const;
     QByteArray _buildJson(Vehicle* v, qint64 nowMs) const;
-    void       _sendCot(const QByteArray& xml);
-    void       _sendCotMulticast(const QByteArray& xml);
-    void       _sendCotUnicast(const QByteArray& xml);
+    void       _sendCotMulticast(const QList<QByteArray>& xmls);
+    void       _sendCotUnicast(const QList<QByteArray>& xmls);
+    static QList<QNetworkInterface> _multicastInterfaces();
     void       _broadcastJson(const QByteArray& line);
     void       _sendBridgeHello(QTcpSocket* client);
     void       _writeToClient(QTcpSocket* client, const QByteArray& line);

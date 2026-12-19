@@ -1,14 +1,19 @@
 #pragma once
 
 #include <QtCore/QObject>
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtCore/QString>
 #include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
 
 class Vehicle;
 
 /// dronehub.ge Cloud backend telemetry forwarder service.
 /// Periodically posts JSON telemetry over HTTPS/REST with bearer token authentication.
+/// Only https:// endpoints are accepted (the bearer token must never travel in clear text);
+/// each request has a transfer timeout, at most one request is in flight, and disabling
+/// aborts the pending request.
 class DroneHubCloudForwarder : public QObject
 {
     Q_OBJECT
@@ -44,5 +49,7 @@ private:
     double                  _rateHz = 1.0;
     QTimer                  _timer;
     QNetworkAccessManager   _nam;
-    bool                    _inFlight = false;
+    QPointer<QNetworkReply> _reply;     ///< in-flight request (null when idle)
+
+    static constexpr int    kTransferTimeoutMs = 5000;
 };

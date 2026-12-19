@@ -16,10 +16,19 @@
 #include <QGeoCoordinate>
 #include <QtMath>
 
+#include <algorithm>
+#include <utility>
+
 namespace {
 constexpr const char* kBridgeVersion = "0.3.0";
 /// ჩეჭდილ კლიენტის ზღვარ: ~1 Hz × ~400 B × N დრონი → 256 KiB = წუთებ ჩეჭდება.
 constexpr qint64 kMaxClientBacklogBytes = 256 * 1024;
+/// TCP plugin კლიენტების ზედა ზღვარი (resource exhaustion LAN-იდან).
+constexpr int kMaxTcpClients = 8;
+/// plugin-ი payload-ს არ აგზავნის; inbound buffer-ს ვზღუდავთ და ვაგდებთ.
+constexpr qint64 kClientReadLimit = 4096;
+constexpr double kMinRateHz = 0.1;
+constexpr double kMaxRateHz = 10.0;
 
 /// true მხოლოდ loopback / RFC1918 private / link-local (169.254/16) IPv4-ზე.
 /// IPv4-mapped IPv6 (::ffff:a.b.c.d) ასევე სწორად იკითხება (toIPv4Address).
@@ -61,12 +70,16 @@ void CotForwarder::setEnabled(bool enabled)
     _enabled = enabled;
     if (enabled) {
         // setMulticastInterface() bound socket-ს ითხოვს (თორემ ჩუმად იგნორირდება)
-        if (_udp.state() != QAbstractSocket::BoundState) {
-            _udp.bind(QHostAddress::AnyIPv4, 0, QAbstractSocket::ShareAddress);
+        if (_udp.state() != QAbstractSocket::BoundState
+                && !_udp.bind(QHostAddress::AnyIPv4, 0, QAbstractSocket::ShareAddress)) {
+            const QString err = QStringLiteral("DHGM: UDP bind ვერ მოხერხდა — %1 (CoT გამორთულია, TCP რჩება)")
+                                    .arg(_udp.errorString());
+            qWarning() << err;
+            emit statusChanged(err);
         }
         _udp.setSocketOption(QAbstractSocket::MulticastTtlOption, 1);
         (void)_listenTcp();
-        _timer.start(qMax(50, int(1000.0 / qMax(0.1, _rateHz))));
+        _timer.start(int(1000.0 / qBound(kMinRateHz, _rateHz, kMaxRateHz)));
         _prevActiveSysids.clear();
         emit statusChanged(QStringLiteral("DHGM forwarding ჩართული"));
     } else {
@@ -88,11 +101,21 @@ void CotForwarder::setEnabled(bool enabled)
 
 void CotForwarder::setCotMulticast(const QString& hostPort)
 {
-    const int colon = hostPort.lastIndexOf(':');
-    if (colon > 0) {
-        _cotAddr = QHostAddress(hostPort.left(colon));
-        _cotPort = quint16(hostPort.mid(colon + 1).toUInt());
+    const QString trimmed = hostPort.trimmed();
+    const int colon = trimmed.lastIndexOf(':');
+    if (colon <= 0) {
+        qWarning() << "DHGM: invalid CoT multicast (expected host:port), keeping" << _cotAddr.toString() << _cotPort << "—" << trimmed;
+        return;
     }
+    const QHostAddress addr(trimmed.left(colon));
+    bool portOk = false;
+    const uint port = trimmed.mid(colon + 1).toUInt(&portOk);
+    if (addr.isNull() || !addr.isMulticast() || !portOk || port == 0 || port > 65535) {
+        qWarning() << "DHGM: invalid CoT multicast, keeping" << _cotAddr.toString() << _cotPort << "—" << trimmed;
+        return;
+    }
+    _cotAddr = addr;
+    _cotPort = quint16(port);
 }
 
 void CotForwarder::setPluginTcpPort(quint16 port)
@@ -149,13 +172,13 @@ QString CotForwarder::_jsonEscape(const QString& s)
 
 void CotForwarder::setRateHz(double hz)
 {
-    _rateHz = qMax(0.1, hz);
+    _rateHz = qIsFinite(hz) ? qBound(kMinRateHz, hz, kMaxRateHz) : 1.0;
     if (_timer.isActive()) {
-        _timer.setInterval(qMax(50, int(1000.0 / _rateHz)));
+        _timer.setInterval(int(1000.0 / _rateHz));
     }
 }
 
-void CotForwarder::setStaleSeconds(double s) { _staleS = qMax(1.0, s); }
+void CotForwarder::setStaleSeconds(double s) { _staleS = qIsFinite(s) ? qBound(1.0, s, 3600.0) : 10.0; }
 
 QString CotForwarder::_cotTime(qint64 ms)
 {
@@ -328,17 +351,9 @@ QByteArray CotForwarder::_buildJson(Vehicle* v, qint64 nowMs) const
     return j.toUtf8();
 }
 
-void CotForwarder::_sendCot(const QByteArray& xml)
+QList<QNetworkInterface> CotForwarder::_multicastInterfaces()
 {
-    _sendCotMulticast(xml);
-    _sendCotUnicast(xml);
-}
-
-/// multicast ყოველ up/multicast-capable IPv4 ინტერფეისზე: default route შეიძლება
-/// VPN-ზე ან virtual NIC-ზე გადიოდეს და Wi-Fi-ზე მყოფ ტაბლეტამდე არ აღწევდეს.
-void CotForwarder::_sendCotMulticast(const QByteArray& xml)
-{
-    int sent = 0;
+    QList<QNetworkInterface> result;
     const QList<QNetworkInterface> ifaces = QNetworkInterface::allInterfaces();
     for (const QNetworkInterface& iface : ifaces) {
         const QNetworkInterface::InterfaceFlags f = iface.flags();
@@ -348,51 +363,65 @@ void CotForwarder::_sendCotMulticast(const QByteArray& xml)
                 || f.testFlag(QNetworkInterface::IsLoopBack)) {
             continue;
         }
-        bool hasIPv4 = false;
-        for (const QNetworkAddressEntry& e : iface.addressEntries()) {
-            if (e.ip().protocol() == QAbstractSocket::IPv4Protocol) {
-                hasIPv4 = true;
-                break;
-            }
+        const QList<QNetworkAddressEntry> entries = iface.addressEntries();
+        const bool hasIPv4 = std::any_of(entries.cbegin(), entries.cend(), [](const QNetworkAddressEntry& e) {
+            return e.ip().protocol() == QAbstractSocket::IPv4Protocol;
+        });
+        if (hasIPv4) {
+            result.append(iface);
         }
-        if (!hasIPv4) {
-            continue;
-        }
+    }
+    return result;
+}
+
+/// multicast ყოველ up/multicast-capable IPv4 ინტერფეისზე: default route შეიძლება
+/// VPN-ზე ან virtual NIC-ზე გადიოდეს და Wi-Fi-ზე მყოფ ტაბლეტამდე არ აღწევდეს.
+/// ინტერფეისები tick-ზე ერთხელ ითვლება, setMulticastInterface — ინტერფეისზე ერთხელ.
+void CotForwarder::_sendCotMulticast(const QList<QByteArray>& xmls)
+{
+    if (xmls.isEmpty() || _udp.state() != QAbstractSocket::BoundState) {
+        return;
+    }
+    int sent = 0;
+    const QList<QNetworkInterface> ifaces = _multicastInterfaces();
+    for (const QNetworkInterface& iface : ifaces) {
         _udp.setMulticastInterface(iface);
-        if (_udp.writeDatagram(xml, _cotAddr, _cotPort) > 0) {
-            ++sent;
+        for (const QByteArray& xml : xmls) {
+            if (_udp.writeDatagram(xml, _cotAddr, _cotPort) > 0) {
+                ++sent;
+            }
         }
     }
     if (sent == 0) {
         // fallback: OS-ის default route
         _udp.setMulticastInterface(QNetworkInterface());
-        _udp.writeDatagram(xml, _cotAddr, _cotPort);
+        for (const QByteArray& xml : xmls) {
+            (void)_udp.writeDatagram(xml, _cotAddr, _cotPort);
+        }
     }
 }
 
 /// unicast პანელის კლიენტებზე (:4242) — multicast-ის მფილტრავ ქსელებზე ეს მუშაობს.
-void CotForwarder::_sendCotUnicast(const QByteArray& xml)
+void CotForwarder::_sendCotUnicast(const QList<QByteArray>& xmls)
 {
-    QSet<QString> sent;  // ერთ მოწყობილობაზე ერთი პაკეტი, თუნდაც რამდენიმე კავშირი ჰქონდეს
-    for (QTcpSocket* c : _tcpClients) {
+    if (xmls.isEmpty() || _udp.state() != QAbstractSocket::BoundState) {
+        return;
+    }
+    QSet<quint32> sent;  // ერთ მოწყობილობაზე ერთი პაკეტი, თუნდაც რამდენიმე კავშირი ჰქონდეს
+    for (QTcpSocket* c : std::as_const(_tcpClients)) {
         if (!c || c->state() != QAbstractSocket::ConnectedState) {
             continue;
         }
-        QHostAddress addr = c->peerAddress();
         bool ok = false;
-        const quint32 v4 = addr.toIPv4Address(&ok);  // ::ffff:a.b.c.d → a.b.c.d
-        if (ok) {
-            addr = QHostAddress(v4);
+        const quint32 v4 = c->peerAddress().toIPv4Address(&ok);  // ::ffff:a.b.c.d → a.b.c.d
+        if (!ok || (v4 >> 24) == 127 || sent.contains(v4)) {
+            continue;  // loopback (adb reverse): ATAK იმავე multicast-ს ლოკალურად იღებს
         }
-        if (addr.isNull() || addr.isLoopback()) {
-            continue;  // adb reverse: ATAK იმავე multicast-ს ლოკალურად იღებს
+        sent.insert(v4);
+        const QHostAddress addr(v4);
+        for (const QByteArray& xml : xmls) {
+            (void)_udp.writeDatagram(xml, addr, kAtakUnicastPort);
         }
-        const QString key = addr.toString();
-        if (sent.contains(key)) {
-            continue;
-        }
-        sent.insert(key);
-        _udp.writeDatagram(xml, addr, kAtakUnicastPort);
     }
 }
 
@@ -452,6 +481,8 @@ void CotForwarder::_tick()
         return;
     }
     QSet<int> currentActive;
+    QList<QByteArray> cots;
+    cots.reserve(vehicles->count());
     int sent = 0;
 
     for (int i = 0; i < vehicles->count(); ++i) {
@@ -460,12 +491,15 @@ void CotForwarder::_tick()
             continue;
         }
         currentActive.insert(v->id());
-        _sendCot(_buildCot(v, nowMs));
+        cots.append(_buildCot(v, nowMs));
         if (_tcpPort > 0 && !_tcpClients.isEmpty()) {
             _broadcastJson(_buildJson(v, nowMs));
         }
         ++sent;
     }
+
+    _sendCotMulticast(cots);
+    _sendCotUnicast(cots);
 
     if (_tcpPort > 0 && !_tcpClients.isEmpty()) {
         for (int gone : _prevActiveSysids) {
@@ -488,6 +522,9 @@ void CotForwarder::_onNewTcpConnection()
 {
     while (_tcpServer.hasPendingConnections()) {
         QTcpSocket* c = _tcpServer.nextPendingConnection();
+        if (!c) {
+            continue;
+        }
         if (!isLocalNetworkPeer(c->peerAddress())) {
             // telemetry (პოზიცია/სიმაღლე) მხოლოდ ლოკალურ ქსელში — უცხო IP ეგრევე წყდება.
             qWarning() << "DHGM: TCP კლიენტი უარყოფილია (არა-ლოკალური IP):" << c->peerAddress().toString();
@@ -495,7 +532,16 @@ void CotForwarder::_onNewTcpConnection()
             c->deleteLater();
             continue;
         }
+        if (_tcpClients.size() >= kMaxTcpClients) {
+            qWarning() << "DHGM: TCP კლიენტი უარყოფილია (ლიმიტი" << kMaxTcpClients << "):" << c->peerAddress().toString();
+            c->abort();
+            c->deleteLater();
+            continue;
+        }
+        c->setReadBufferSize(kClientReadLimit);
         c->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+        // plugin-ი არაფერს აგზავნის; რაც მოვა, ვაგდებთ, რომ buffer არ გაიზარდოს.
+        connect(c, &QTcpSocket::readyRead, c, [c]() { (void)c->readAll(); });
         connect(c, &QTcpSocket::disconnected, this, &CotForwarder::_onTcpDisconnected);
         _tcpClients.append(c);
         _sendBridgeHello(c);  // მხოლოდ ახალ კლიენტს

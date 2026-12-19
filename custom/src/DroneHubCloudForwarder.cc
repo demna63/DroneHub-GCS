@@ -54,14 +54,29 @@ void DroneHubCloudForwarder::setEnabled(bool enabled)
         emit statusChanged(QStringLiteral("dronehub.ge Cloud ჩართული"));
     } else {
         _timer.stop();
-        _inFlight = false;
+        if (_reply) {
+            _reply->abort();   // finished() fires synchronously → _reply cleared, deleteLater
+        }
         emit statusChanged(QStringLiteral("dronehub.ge Cloud გამორთული"));
     }
 }
 
 void DroneHubCloudForwarder::setServerUrl(const QString& url)
 {
-    _serverUrl = url.trimmed();
+    const QString trimmed = url.trimmed();
+    if (trimmed.isEmpty()) {
+        _serverUrl.clear();
+        return;
+    }
+    const QUrl u(trimmed, QUrl::StrictMode);
+    if (!u.isValid() || u.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) != 0 || u.host().isEmpty()) {
+        // Never send the bearer token over a non-TLS or malformed endpoint.
+        _serverUrl.clear();
+        qCWarning(DroneHubCloudLog) << "DroneHubCloud: rejected server URL (https:// required):" << u.toDisplayString(QUrl::RemoveUserInfo);
+        emit statusChanged(QStringLiteral("dronehub.ge Cloud: URL უნდა იყოს https://"));
+        return;
+    }
+    _serverUrl = u.toString(QUrl::FullyEncoded);
 }
 
 void DroneHubCloudForwarder::setApiKey(const QString& key)
@@ -79,7 +94,7 @@ void DroneHubCloudForwarder::setRateHz(double hz)
 
 void DroneHubCloudForwarder::_tick()
 {
-    if (!_enabled || _serverUrl.isEmpty() || _inFlight) {
+    if (!_enabled || _serverUrl.isEmpty() || _reply) {
         return;
     }
 
@@ -179,7 +194,7 @@ QByteArray DroneHubCloudForwarder::_buildPayload(Vehicle* v) const
 void DroneHubCloudForwarder::_sendPayload(const QByteArray& payload)
 {
     const QUrl url(_serverUrl);
-    if (!url.isValid()) {
+    if (!url.isValid() || url.scheme() != QLatin1String("https")) {
         return;
     }
 
@@ -190,11 +205,17 @@ void DroneHubCloudForwarder::_sendPayload(const QByteArray& payload)
         request.setRawHeader("Authorization", "Bearer " + _apiKey.toUtf8());
     }
 
-    _inFlight = true;
+    request.setTransferTimeout(kTransferTimeoutMs);
+    // Redirects only to https (never downgrade and leak the token).
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+
     QNetworkReply* reply = _nam.post(request, payload);
+    _reply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        _inFlight = false;
-        if (reply->error() != QNetworkReply::NoError) {
+        if (_reply == reply) {
+            _reply.clear();
+        }
+        if (reply->error() != QNetworkReply::NoError) {  // includes transfer timeout (OperationCanceledError)
             qCDebug(DroneHubCloudLog) << "DroneHubCloud upload failed:" << reply->errorString();
         }
         reply->deleteLater();
