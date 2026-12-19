@@ -1,4 +1,5 @@
 #include "CotForwarder.h"
+#include "ForwarderUtils.h"
 
 #include "Vehicle.h"
 #include <climits>
@@ -19,6 +20,8 @@
 #include <algorithm>
 #include <utility>
 
+namespace ForwarderUtils = DroneHub::ForwarderUtils;
+
 namespace {
 constexpr const char* kBridgeVersion = "0.3.0";
 /// ჩეჭდილ კლიენტის ზღვარ: ~1 Hz × ~400 B × N დრონი → 256 KiB = წუთებ ჩეჭდება.
@@ -30,23 +33,6 @@ constexpr qint64 kClientReadLimit = 4096;
 constexpr double kMinRateHz = 0.1;
 constexpr double kMaxRateHz = 10.0;
 
-/// true მხოლოდ loopback / RFC1918 private / link-local (169.254/16) IPv4-ზე.
-/// IPv4-mapped IPv6 (::ffff:a.b.c.d) ასევე სწორად იკითხება (toIPv4Address).
-bool isLocalNetworkPeer(const QHostAddress& addr)
-{
-    bool ok = false;
-    const quint32 ip = addr.toIPv4Address(&ok);
-    if (!ok) {
-        return false;
-    }
-    const quint8 a = (ip >> 24) & 0xFF;
-    const quint8 b = (ip >> 16) & 0xFF;
-    return a == 127                              // 127.0.0.0/8
-        || a == 10                               // 10.0.0.0/8
-        || (a == 172 && b >= 16 && b <= 31)      // 172.16.0.0/12
-        || (a == 192 && b == 168)                // 192.168.0.0/16
-        || (a == 169 && b == 254);               // 169.254.0.0/16
-}
 }
 
 CotForwarder::CotForwarder(QObject* parent)
@@ -101,21 +87,10 @@ void CotForwarder::setEnabled(bool enabled)
 
 void CotForwarder::setCotMulticast(const QString& hostPort)
 {
-    const QString trimmed = hostPort.trimmed();
-    const int colon = trimmed.lastIndexOf(':');
-    if (colon <= 0) {
-        qWarning() << "DHGM: invalid CoT multicast (expected host:port), keeping" << _cotAddr.toString() << _cotPort << "—" << trimmed;
-        return;
+    if (!ForwarderUtils::parseMulticastHostPort(hostPort, _cotAddr, _cotPort)) {
+        qWarning() << "DHGM: invalid CoT multicast (expected <IPv4 multicast>:<port>), keeping"
+                   << _cotAddr.toString() << _cotPort << "—" << hostPort;
     }
-    const QHostAddress addr(trimmed.left(colon));
-    bool portOk = false;
-    const uint port = trimmed.mid(colon + 1).toUInt(&portOk);
-    if (addr.isNull() || !addr.isMulticast() || !portOk || port == 0 || port > 65535) {
-        qWarning() << "DHGM: invalid CoT multicast, keeping" << _cotAddr.toString() << _cotPort << "—" << trimmed;
-        return;
-    }
-    _cotAddr = addr;
-    _cotPort = quint16(port);
 }
 
 void CotForwarder::setPluginTcpPort(quint16 port)
@@ -148,28 +123,6 @@ bool CotForwarder::_listenTcp()
     return true;
 }
 
-QString CotForwarder::_jsonEscape(const QString& s)
-{
-    QString out;
-    out.reserve(s.size());
-    for (const QChar ch : s) {
-        switch (ch.unicode()) {
-        case '"':  out += QStringLiteral("\\\""); break;
-        case '\\': out += QStringLiteral("\\\\"); break;
-        case '\n': out += QStringLiteral("\\n"); break;
-        case '\r': out += QStringLiteral("\\r"); break;
-        case '\t': out += QStringLiteral("\\t"); break;
-        default:
-            if (ch.unicode() < 0x20) {
-                out += QStringLiteral("\\u%1").arg(int(ch.unicode()), 4, 16, QChar('0'));
-            } else {
-                out += ch;
-            }
-        }
-    }
-    return out;
-}
-
 void CotForwarder::setRateHz(double hz)
 {
     _rateHz = qIsFinite(hz) ? qBound(kMinRateHz, hz, kMaxRateHz) : 1.0;
@@ -179,13 +132,6 @@ void CotForwarder::setRateHz(double hz)
 }
 
 void CotForwarder::setStaleSeconds(double s) { _staleS = qIsFinite(s) ? qBound(1.0, s, 3600.0) : 10.0; }
-
-QString CotForwarder::_cotTime(qint64 ms)
-{
-    const QDateTime dt = QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC);
-    return dt.toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"))
-            + QStringLiteral(".%1Z").arg(dt.time().msec() / 10, 2, 10, QChar('0'));
-}
 
 static double vfg(Vehicle* v, const QString& name, double dflt)
 {
@@ -305,7 +251,7 @@ QByteArray CotForwarder::_buildCot(Vehicle* v, qint64 nowMs) const
         "<detail><contact callsign=\"%7\"/><track speed=\"%8\" course=\"%9\"/>"
         "<precisionlocation geopointsrc=\"GPS\" altsrc=\"GPS\"/><remarks>%10</remarks></detail>"
         "</event>")
-        .arg(uid, _cotTime(nowMs), _cotTime(nowMs + qint64(_staleS * 1000)))
+        .arg(uid, ForwarderUtils::cotTime(nowMs), ForwarderUtils::cotTime(nowMs + qint64(_staleS * 1000)))
         .arg(c.latitude(), 0, 'f', 7).arg(c.longitude(), 0, 'f', 7).arg(hae, 0, 'f', 1)
         .arg(callsign.toHtmlEscaped()).arg(spd, 0, 'f', 2).arg(hdg, 0, 'f', 1).arg(remarks.toHtmlEscaped());
     return xml.toUtf8();
@@ -334,7 +280,7 @@ QByteArray CotForwarder::_buildJson(Vehicle* v, qint64 nowMs) const
         .arg(course, 0, 'f', 1)
         .arg(vfg(v, QStringLiteral("altitudeRelative"), 0.0), 0, 'f', 1)
         .arg(vfg(v, QStringLiteral("altitudeAMSL"), 0.0), 0, 'f', 1)
-        .arg(_jsonEscape(v->flightMode())).arg(_gpsFixName(fixType));
+        .arg(ForwarderUtils::jsonEscape(v->flightMode())).arg(_gpsFixName(fixType));
     if (bat >= 0) {
         j += QStringLiteral(",\"battery_pct\":%1").arg(int(bat));
     }
@@ -525,7 +471,7 @@ void CotForwarder::_onNewTcpConnection()
         if (!c) {
             continue;
         }
-        if (!isLocalNetworkPeer(c->peerAddress())) {
+        if (!ForwarderUtils::isLocalNetworkPeer(c->peerAddress())) {
             // telemetry (პოზიცია/სიმაღლე) მხოლოდ ლოკალურ ქსელში — უცხო IP ეგრევე წყდება.
             qWarning() << "DHGM: TCP კლიენტი უარყოფილია (არა-ლოკალური IP):" << c->peerAddress().toString();
             c->abort();

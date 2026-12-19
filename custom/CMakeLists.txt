@@ -148,6 +148,8 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/GeorgianMetadataMap.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ForwarderUtils.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ForwarderUtils.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DhgmSettings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DhgmSettings.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DroneHubCloudSettings.cc

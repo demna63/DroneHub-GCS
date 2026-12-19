@@ -81,12 +81,10 @@ private:
     void       _writeToClient(QTcpSocket* client, const QByteArray& line);
     bool       _listenTcp();
     bool       _vehicleActive(Vehicle* v, qint64 nowMs) const;
-    static QString _cotTime(qint64 ms);
     static QString _gpsFixName(int fixType);
     static double  _courseDeg(Vehicle* v);
     static int     _rssiDbm(Vehicle* v);
     static int     _rcRssiPct(Vehicle* v);           ///< RC link 0..100 % (ELRS/CRSF LQ), -1 = unknown
-    static QString _jsonEscape(const QString& s);
 
     /// ATAK-ის unicast SA პორტი (mesh multicast-ის გარდა).
     static constexpr quint16 kAtakUnicastPort = 4242;
