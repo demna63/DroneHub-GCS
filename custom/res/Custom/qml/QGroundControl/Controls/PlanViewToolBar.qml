@@ -41,34 +41,68 @@ Rectangle {
 
     // Replaces the stock QGC logo button: DroneHub plan view leaves via an explicit "Exit Plan" control.
     Item {
-        id: qgcButton
+        id:         qgcButton
         objectName: "toolbar_exitPlan"
-        height: parent.height
-        width: viewButtonRow.width + ScreenTools.defaultFontPixelWidth * 2
+        height:     parent.height
+        width:      exitPlanPill.width + ScreenTools.defaultFontPixelWidth * 2
 
-        RowLayout {
-            id: viewButtonRow
+        Rectangle {
+            id:                     exitPlanPill
+            anchors.left:           parent.left
+            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
             anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: ScreenTools.defaultFontPixelWidth
-            spacing: ScreenTools.defaultFontPixelWidth / 2
+            height:                 Math.round(parent.height * 0.76)
+            width:                  viewButtonRow.width + ScreenTools.defaultFontPixelWidth * 2.4
+            radius:                 height / 2
+            color:                  planExitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.05)
+            border.width:           1
+            border.color:           planExitMouse.containsMouse ? Theme.brandPrimary : Qt.rgba(255, 255, 255, 0.15)
+            Behavior on color        { ColorAnimation { duration: 150 } }
+            Behavior on border.color { ColorAnimation { duration: 150 } }
 
-            QGCLabel {
-                font.pointSize: ScreenTools.largeFontPointSize
-                text: "‹"
-                color: Theme.brandPrimary
+            RowLayout {
+                id:                     viewButtonRow
+                anchors.centerIn:       parent
+                spacing:                ScreenTools.defaultFontPixelWidth * 0.8
+
+                Rectangle {
+                    Layout.preferredWidth:  Math.round(exitPlanPill.height * 0.7)
+                    Layout.preferredHeight: Layout.preferredWidth
+                    Layout.alignment:       Qt.AlignVCenter
+                    radius:                 width / 2
+                    color:                  planExitMouse.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.22)
+                    border.width:           1.5
+                    border.color:           planExitMouse.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.60)
+                    Behavior on color        { ColorAnimation { duration: 150 } }
+                    Behavior on border.color { ColorAnimation { duration: 150 } }
+
+                    QGCColoredImage {
+                        anchors.centerIn:   parent
+                        width:              Math.round(parent.width * 0.55)
+                        height:             width
+                        sourceSize.height:  height
+                        source:             "/InstrumentValueIcons/arrow-simple-left.svg"
+                        color:              planExitMouse.containsMouse ? "#FFFFFF" : Theme.brandPrimary
+                        fillMode:           Image.PreserveAspectFit
+                    }
+                }
+
+                QGCLabel {
+                    text:           qsTr("Exit Plan")
+                    font.pointSize: ScreenTools.largeFontPointSize
+                    font.bold:      true
+                    color:          planExitMouse.containsMouse ? "#FFFFFF" : Theme.textPrimary
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
 
-            QGCLabel {
-                text: qsTr("Exit Plan")
-                font.pointSize: ScreenTools.largeFontPointSize
-                color: Theme.textPrimary
+            QGCMouseArea {
+                id:           planExitMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape:  Qt.PointingHandCursor
+                onClicked:    mainWindow.showFlyView()
             }
-        }
-
-        QGCMouseArea {
-            anchors.fill: parent
-            onClicked: mainWindow.showFlyView()
         }
     }
 

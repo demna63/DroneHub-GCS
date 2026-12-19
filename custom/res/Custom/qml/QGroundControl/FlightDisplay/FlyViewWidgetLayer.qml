@@ -199,6 +199,11 @@ Item {
         property real leftEdgeCenterInset:  leftEdgeTopInset
     }
 
+    Shortcut {
+        sequence:   "I"
+        onActivated: Theme.flyToolStripExpanded = !Theme.flyToolStripExpanded
+    }
+
     VehicleWarnings {
         anchors.centerIn:   parent
         z:                  QGroundControl.zOrderTopMost

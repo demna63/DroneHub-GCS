@@ -440,38 +440,68 @@ ApplicationWindow {
             height:         ScreenTools.toolbarHeight
             color:          qgcPal.toolbarBackground
 
-            RowLayout {
-                id:                 toolDrawerToolbarLayout
-                anchors.leftMargin: ScreenTools.defaultFontPixelWidth
-                anchors.left:       parent.left
-                anchors.top:        parent.top
-                anchors.bottom:     parent.bottom
-                spacing:            ScreenTools.defaultFontPixelWidth
+            Rectangle {
+                id:                     toolDrawerBackButton
+                objectName:             "toolbar_exitTool"
+                anchors.left:           parent.left
+                anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.2
+                anchors.verticalCenter: parent.verticalCenter
+                height:                 Math.round(parent.height * 0.76)
+                width:                  backButtonLayout.width + ScreenTools.defaultFontPixelWidth * 2.4
+                radius:                 height / 2
+                color:                  backMouseArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.05)
+                border.width:           1
+                border.color:           backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(255, 255, 255, 0.15)
+                Behavior on color        { ColorAnimation { duration: 150 } }
+                Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                // DroneHub: explicit "‹ Exit <tool>" back affordance (as in 5.0) instead of the
-                // stock QGC logo, which only opened the view-select menu and read as a dead end.
-                QGCLabel {
-                    objectName:     "toolbar_exitTool"
-                    text:           "‹"
-                    color:          Theme.brandPrimary
-                    font.pointSize: ScreenTools.largeFontPointSize
+                RowLayout {
+                    id:                     backButtonLayout
+                    anchors.centerIn:       parent
+                    spacing:                ScreenTools.defaultFontPixelWidth * 0.8
+
+                    Rectangle {
+                        Layout.preferredWidth:  Math.round(toolDrawerBackButton.height * 0.7)
+                        Layout.preferredHeight: Layout.preferredWidth
+                        Layout.alignment:       Qt.AlignVCenter
+                        radius:                 width / 2
+                        color:                  backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.22)
+                        border.width:           1.5
+                        border.color:           backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.60)
+                        Behavior on color        { ColorAnimation { duration: 150 } }
+                        Behavior on border.color { ColorAnimation { duration: 150 } }
+
+                        QGCColoredImage {
+                            anchors.centerIn:   parent
+                            width:              Math.round(parent.width * 0.55)
+                            height:             width
+                            sourceSize.height:  height
+                            source:             "/InstrumentValueIcons/arrow-simple-left.svg"
+                            color:              backMouseArea.containsMouse ? "#FFFFFF" : Theme.brandPrimary
+                            fillMode:           Image.PreserveAspectFit
+                        }
+                    }
+
+                    QGCLabel {
+                        id:             toolbarDrawerText
+                        //: Back button of a full-screen tool; %1 is the tool title (e.g. Application Settings)
+                        text:           qsTr("Exit %1").arg(toolDrawer.toolTitle)
+                        color:          backMouseArea.containsMouse ? "#FFFFFF" : Theme.textPrimary
+                        font.pointSize: ScreenTools.largeFontPointSize
+                        font.bold:      true
+                        Layout.alignment: Qt.AlignVCenter
+                    }
                 }
 
-                QGCLabel {
-                    id:             toolbarDrawerText
-                    //: Back button of a full-screen tool; %1 is the tool title (e.g. Application Settings)
-                    text:           qsTr("Exit %1").arg(toolDrawer.toolTitle)
-                    color:          Theme.textPrimary
-                    font.pointSize: ScreenTools.largeFontPointSize
-                }
-            }
-
-            QGCMouseArea {
-                anchors.fill:   toolDrawerToolbarLayout
-                cursorShape:    Qt.PointingHandCursor
-                onClicked: {
-                    if (mainWindow.allowViewSwitch()) {
-                        toolDrawer.visible = false
+                QGCMouseArea {
+                    id:             backMouseArea
+                    anchors.fill:   parent
+                    hoverEnabled:   true
+                    cursorShape:    Qt.PointingHandCursor
+                    onClicked: {
+                        if (mainWindow.allowViewSwitch()) {
+                            toolDrawer.visible = false
+                        }
                     }
                 }
             }

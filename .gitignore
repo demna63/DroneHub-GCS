@@ -11,3 +11,7 @@ startup_log*.txt
 /DroneHubGCS.app
 /.cache/
 /qgroundcontrol/qgroundcontrol/
+/DroneHubGCS*.app
+# iCloud / Finder conflict copies ("file 2.qml", "lib 3.a")
+* [0-9].*
+* [0-9]

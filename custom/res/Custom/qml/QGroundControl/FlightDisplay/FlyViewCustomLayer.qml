@@ -134,7 +134,7 @@ Item {
     property real _bottomSafe:      _margin + (Qt.platform.os === "osx" ? _margin * 0.75 : 0)
     property real _metricCellWidth: ScreenTools.defaultFontPixelWidth * _t.hudMetricCellWidthEm * _fontScale
     property real _metricColumnGap: _t.spacingUnit * _t.hudMetricColumnGapUnits
-    property real _instrumentSize:  _hudExpanded ? _t.instrumentSizeExpanded : _t.instrumentSizeCompact
+    property real _instrumentSize:  _t.instrumentSizeCompact
     property real _hudCompactWidth: Math.max(
         _metricCellWidth * 4 + _metricColumnGap * 3 + _t.spacingUnit * _t.hudCompactWidthPadUnits,
         _instrumentSize * 2 + _t.spacingUnit * 6 + 12)
@@ -848,7 +848,7 @@ Item {
         property bool   alert: false
         /// Keyboard reachable only when the cell toggles the expanded card.
         activeFocusOnTab: togglesExpand
-        property real   valueSize: _root._hudExpanded ? _t.fontBody + 6 : _t.fontBody + 4
+        property real   valueSize: _t.fontBody + 4
         property real   cellWidth: _root._metricCellWidth
         property bool   togglesExpand: false
         /// false when the metric sits inside the shared HUD dock (no separate plate).
@@ -1256,11 +1256,6 @@ Item {
     }
 
     Shortcut {
-        sequence:   "T"
-        onActivated: _flyViewPrefs.flyToolStripExpanded = !_flyViewPrefs.flyToolStripExpanded
-    }
-
-    Shortcut {
         sequence:   "C"
         onActivated: _flyViewPrefs.flyCameraPanelExpanded = !_flyViewPrefs.flyCameraPanelExpanded
     }
@@ -1288,6 +1283,7 @@ Item {
         readonly property real _leftClear: (parentToolInsets ? parentToolInsets.leftEdgeBottomInset : 0) + _margin * 0.5
         x:                      Math.max(Math.min((_root.width - width) / 2, _root.width - width - _margin * 0.5),
                                          Math.min(_leftClear, Math.max(0, _root.width - width)))
+        Behavior on x     { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
         // Dock and expanded card share this width, so both edges line up. In edit mode
         // the picker row (+ add button) may be wider than the view row — grow to fit.
         width:                  Math.max(_hudExpanded
@@ -1296,6 +1292,7 @@ Item {
                                     : Math.min(_hudCompactWidth, _root.width - _margin * 2),
                                     Math.min(compactRow.width + _t.spacingUnit * 3 + hudEditButton.width * 2,
                                              _root.width - _margin * 2))
+        Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
         height:                 osColumn.implicitHeight
         // Show on mobile/touch too — otherwise the stock TelemetryValuesBar is
         // disabled in this fork and the operator gets no telemetry panel at all.
@@ -1542,20 +1539,29 @@ Item {
             }
 
             Rectangle {
+                id:                     expandedCard
+                clip:                   true
                 // Also shown while editing so the expanded-metric pickers are
                 // reachable from the (collapsed-position) pencil button.
-                visible:                _hudExpanded || _hudEditMode || opacity > 0
-                opacity:                (_hudExpanded || _hudEditMode) ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                property bool _isOpen:  _hudExpanded || _hudEditMode
+                property real _targetHeight: Math.min(expandedBody.implicitHeight + _t.spacingUnit * 2, _root._maxCardHeight)
+                property real _animatedHeight: _isOpen ? _targetHeight : 0
+
+                Behavior on _animatedHeight { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+
+                visible:                _animatedHeight > 0 || opacity > 0
+                opacity:                _isOpen ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
                 Layout.fillWidth:       true
-                Layout.topMargin:       _t.spacingUnit * 1.5   // clear the dock's bottom padding
+                Layout.topMargin:       (_targetHeight > 0) ? (_animatedHeight / _targetHeight) * (_t.spacingUnit * 1.5) : 0
                 radius:                 _t.radiusLg
                 color:                  "transparent"
                 // Capped so the card never runs off a short (phone) screen; the content
                 // scrolls inside expandedFlick instead.
-                implicitHeight:         Math.min(expandedBody.implicitHeight + _t.spacingUnit * 2, _root._maxCardHeight)
-                Layout.preferredHeight: implicitHeight
-                Layout.maximumHeight:   implicitHeight
+                implicitHeight:         _animatedHeight
+                Layout.preferredHeight: _animatedHeight
+                Layout.maximumHeight:   _animatedHeight
 
                 GlassBackdrop {
                     anchors.fill:   parent
@@ -1569,6 +1575,7 @@ Item {
                     id:                 expandedFlick
                     anchors.fill:       parent
                     anchors.margins:    _t.spacingUnit
+                    visible:            parent.height > _t.spacingUnit * 2
                     contentWidth:       width
                     contentHeight:      expandedBody.implicitHeight
                     interactive:        contentHeight > height
