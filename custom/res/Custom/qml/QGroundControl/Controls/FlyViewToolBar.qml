@@ -86,7 +86,7 @@ Item {
                         Layout.preferredWidth:  brandLabel.implicitWidth + ScreenTools.defaultFontPixelWidth
                         Accessible.role:        Accessible.Button
                         Accessible.name:        Theme.appName
-                        Accessible.description: qsTr("Show or hide the tool strip")
+                        Accessible.description: qsTr("Show or hide the tool strip (I)")
                         Accessible.onPressAction: Theme.flyToolStripExpanded = !Theme.flyToolStripExpanded
 
                         QGCLabel {
@@ -111,7 +111,7 @@ Item {
 
                         ToolTip.visible:    brandMouse.containsMouse
                         ToolTip.delay:      400
-                        ToolTip.text:       Theme.flyToolStripExpanded ? qsTr("Hide tools") : qsTr("Show tools")
+                        ToolTip.text:       Theme.flyToolStripExpanded ? qsTr("Hide tools (I)") : qsTr("Show tools (I)")
                     }
 
                     Rectangle {
