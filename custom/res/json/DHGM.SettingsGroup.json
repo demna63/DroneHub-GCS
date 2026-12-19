@@ -24,21 +24,27 @@
             "longDesc": "DHGM plugin JSON stream (0 = გამორთული). default 14550",
             "type": "uint32",
             "default": 14550,
-            "label": "Plugin TCP პორტი"
+            "label": "Plugin TCP პორტი",
+            "min": 0,
+            "max": 65535
         },
         {
             "name": "rateHz",
             "shortDesc": "გადაცემის სიხშირე (Hz)",
             "type": "double",
             "default": 1.0,
-            "label": "გადაცემის სიხშირე (Hz)"
+            "label": "გადაცემის სიხშირე (Hz)",
+            "min": 0.1,
+            "max": 10.0
         },
         {
             "name": "staleSeconds",
             "shortDesc": "Stale timeout (წმ)",
             "type": "double",
             "default": 10.0,
-            "label": "Stale timeout (წმ)"
+            "label": "Stale timeout (წმ)",
+            "min": 1.0,
+            "max": 120.0
         }
     ]
 }
