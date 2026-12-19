@@ -51,7 +51,11 @@ env:
 jobs:
   android:
     name: android (arm64-v8a, unsigned)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04 (GCC 15); CMake then scans the HOST libstdc++
+    # `import std` module (/usr/include/c++/15/bits/std.cc) with the NDK clang during the
+    # cross build and fails in _deps/zlib-build ('stdbit.h' / 'bits/stdc++.h' not found).
+    # 24.04 is the image the last green Android build used.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout DroneHub
         uses: actions/checkout@v7
