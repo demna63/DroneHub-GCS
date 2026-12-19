@@ -34,6 +34,8 @@ open qgroundcontrol/build/Release/DroneHubGCS.app
 # ლოკალური build/run loop (trigger-ფაილით მართვადი): ./tools/dh-build-loop.sh
 ```
 `custom/res/fonts/NotoSansGeorgian.ttf` gitignore-შია — ახალ checkout-ში ხელით ჩადე (ან `tools/fetch-georgian-font.sh`).
+⚠️ repo **iCloud-სინქრონიზებულ ფოლდერში არ ჩადო** (Desktop/Documents) — `.git` ობიექტები იკარგებოდა და `"* 2.*"` ასლები ჩნდებოდა. მიმდინარე ადგილი: `~/dev/DroneHub-GCS`.
+configure-ზე `.venv ... has no pip` → `qgroundcontrol/.venv/bin/python -m ensurepip --upgrade`.
 რეალური multi-platform build (Linux/Windows/Android/WASM): `.github/workflows/`
 (`build.yml`, `android.yml`, `wasm.yml`) — კლონავს QGC-ს + wire-ავს `custom/`-ს. ⚠️ WASM: QGC 5.1 upstream-ს აღარ აქვს — ექსპერიმენტული, opt-in.
 
@@ -56,7 +58,11 @@ core QGC ფაილს პირდაპირ **არ** ვცვლით 
    ისმება `tools/apply-qgc-patches.sh`-ით (glob, configure-დროს). დიდ ცვლილებას = QML override,
    პატარა/ქირურგიულს = patch.
 
-ხარისხის კონტროლი: `tools/check-qml-override-drift.py` — ადევნებს თვალს override↔upstream drift-ს.
+ხარისხის კონტროლი: `tools/check-qml-override-drift.py` — ადევნებს თვალს override↔upstream drift-ს (ლოკალური, configured tree).
+PR-ზე (`checks.yml`): HUD tokens, თარგმანი/ტერმინოლოგია, `tools/check-mavlink-actions.py` (action პარამეტრების lint),
+`tools/check-conflict-copies.sh` (iCloud `"name 2.ext"`), `tools/check-patches.sh` (სუფთა QGC-ზე apply + idempotency),
+`custom/test` (QtTest — `ForwarderUtils`; QGC build-ის ნაწილი არ არის).
+`apply-qgc-patches.sh` CONFLICT-ზე configure-ს აჩერებს → `git -C qgroundcontrol checkout -- src`.
 
 **Engine code (qgroundcontrol/, reference-only):** `src/Vehicle`, `src/Comms` (MAVLink),
 `src/MissionManager`, `src/FactSystem` (params), `src/FirmwarePlugin/{PX4,APM}`, `*.qml` UI.
@@ -76,7 +82,7 @@ core QGC ფაილს პირდაპირ **არ** ვცვლით 
 **Branding (5.1: `QGC_MACOS_ICON_PATH` = .icns ფაილი; Android launcher = `@mipmap/ic_launcher` → custom/CMakeLists ავსებს mipmap-ებს):** app name `DroneHubGCS`, bundle id `org.dronehub.GCS` (macOS) / `org.dronehub.gcs`
 (Android applicationId), org `DroneHub Georgia` / `dronehub.ge`, copyright; macOS `.icns`,
 Windows `.ico`, Android launcher icons (ყველა density); DroneHub logo/splash/video-placeholder;
-pinned version **1.1.1** (`custom/CMakeLists.txt` — PARENT_SCOPE + `qgc_version.h` ხელახლა გენერირდება, რადგან 5.1 მას `include(Git)`-ში წერს).
+pinned version **1.1.3** (`custom/CMakeLists.txt` — PARENT_SCOPE + `qgc_version.h` ხელახლა გენერირდება, რადგან 5.1 მას `include(Git)`-ში წერს).
 
 **ქართული ლოკალიზაცია (სრული):** `translations/qgc_ka.ts` (~5000 string, 5.1-ზე 0 unfinished; ახალი batch: `tools/apply-ka-batch-json.py`); Noto Sans Georgian + `ka` locale;
 settings enums → `CustomPlugin::adjustSettingMetaData`; **ყველა** fact/param enum →
@@ -94,7 +100,9 @@ tool strip — ლოგო toggle-ავს; ნავიგაცია (Plan/
 custom `MissionItemEditor`/`SimpleItemEditor`/`MissionSettingsEditor` (დიდი ფონტი, spacing).
 
 **ქცევა/defaults:** PX4 multirotor offline default; Brand Image settings დამალული; multi-vehicle
-list = base default. **DHGM ინტეგრაცია:** `CotForwarder` — ტელემეტრია → CoT (multicast 239.2.3.1:6969 + unicast ATAK SA) და JSON (TCP :14550, newline-delimited, heartbeat + backpressure); ჩართვა Settings → Telemetry → DHGM (5.1-ში გვერდი JSON-იდან გენერირდება — DHGM ჯგუფი = `DhgmSettingsGroup.qml` + `AppSettings-dhgm-telemetry.patch`; TelemetrySettings override არ გვაქვს). TCP კლიენტები მხოლოდ ლოკალური ქსელიდან (loopback/RFC1918/169.254) — სხვა IP ეგრევე წყდება. **dronehub.ge backend ინტეგრაცია — ჯერ არ არსებობს.**
+list = base default. **DHGM ინტეგრაცია:** `CotForwarder` — ტელემეტრია → CoT (multicast 239.2.3.1:6969 + unicast ATAK SA) და JSON (TCP :14550, newline-delimited, heartbeat + backpressure); ჩართვა Settings → Telemetry → DHGM (5.1-ში გვერდი JSON-იდან გენერირდება — DHGM ჯგუფი = `DhgmSettingsGroup.qml` + `AppSettings-dhgm-telemetry.patch`; TelemetrySettings override არ გვაქვს). TCP კლიენტები მხოლოდ ლოკალური ქსელიდან (loopback/RFC1918/169.254) — სხვა IP ეგრევე წყდება; მაქს. 8 კლიენტი, inbound buffer 4 KiB (იყრება).
+**dronehub.ge Cloud:** `DroneHubCloudForwarder` + `DroneHubCloudSettings` არსებობს (HTTPS POST, Bearer token, მხოლოდ `https://`, 5 წმ timeout), default გამორთული და Settings UI არ აქვს; token QSettings-შია. backend (`api.dronehub.ge`) ჯერ არ არსებობს.
+**MAVLink actions** (`custom/res/mavlink-actions/*.json`, `bundleVersion` + `kBundledMavlinkActionsVersion` ერთად ზრდება): `requiresConfirm` / `disarmedOnly` (`MavlinkAction-confirm.patch`; default-ები `MavlinkActionManager.cc`-ში — reboot/set-home = disarmedOnly).
 
 **Core patch-ები (ყველა `custom/patches/`-შია):** ქართული ენა (`AppSettings-georgian-language`), HUD ვიჯეტების ფერები/ლოგო (`HUD-dark-theme-widgets`), იძულებითი Dark თემა (`QGCPalette-force-dark`) + ძველი patch-ები. MockLink Release-ში გამორთულია (upstream-ის ქცევა). ⚠️ core-ში პირდაპირ არაფერი ისწორება — ყოველი ცვლილება patch-ად.
 

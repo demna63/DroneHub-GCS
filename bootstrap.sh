@@ -36,27 +36,12 @@ ln -sf "$ROOT/translations/qgc_ka.ts" "$QGC_DIR/translations/qgc_ka.ts"
 ln -sf "$ROOT/translations/qgc_ka.ts" "$QGC_DIR/translations/qgc_source_ka.ts"
 ln -sf "$ROOT/translations/qgc_json_ka.ts" "$QGC_DIR/translations/qgc_json_ka.ts"
 
-# Qt 6 qmlcache compiles custom QML from QGC src paths — sync before build.
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/FlightDisplay/FlyViewCustomLayer.qml" \
-       "$QGC_DIR/src/FlightDisplay/FlyViewCustomLayer.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/FlightDisplay/FlyViewToolStripActionList.qml" \
-       "$QGC_DIR/src/FlightDisplay/FlyViewToolStripActionList.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/FlightDisplay/GuidedActionConfirm.qml" \
-       "$QGC_DIR/src/FlightDisplay/GuidedActionConfirm.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/Controls/FlyViewToolBar.qml" \
-       "$QGC_DIR/src/QmlControls/FlyViewToolBar.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/Controls/SliderSwitch.qml" \
-       "$QGC_DIR/src/QmlControls/SliderSwitch.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/Controls/ToolStrip.qml" \
-       "$QGC_DIR/src/QmlControls/ToolStrip.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/Controls/ToolStripHoverButton.qml" \
-       "$QGC_DIR/src/QmlControls/ToolStripHoverButton.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/Controls/GPSIndicator.qml" \
-       "$QGC_DIR/src/QmlControls/GPSIndicator.qml"
-ln -sf "$ROOT/custom/res/Custom/qml/QGroundControl/Controls/BatteryIndicator.qml" \
-       "$QGC_DIR/src/QmlControls/BatteryIndicator.qml"
+# QML overrides: NOT symlinked here. custom/CMakeLists.txt syncs every DRONEHUB_*_SRC/_DST
+# pair into the QGC 5.1 source tree at configure time (FlyView → src/FlyView, toolbar →
+# src/Toolbar, ...). The old 5.0 symlinks (src/FlightDisplay, src/QmlControls/FlyViewToolBar)
+# pointed at directories that no longer exist and aborted this script under `set -e`.
 
-# 3a. Upstream v5.1.x patches (macOS Cmd+Q quit crash, etc.)
+# 3a. custom/patches (configure re-runs this; it is idempotent and fails on a conflicting tree)
 "$ROOT/tools/apply-qgc-patches.sh" "$QGC_DIR"
 
 # 3b. Copy custom application icon into deploy folders
@@ -73,8 +58,8 @@ fi
 
 # Platform hint for Qt path
 case "$(uname -s)" in
-  Darwin) QT_CMAKE_PREFIX='$HOME/Qt/6.11.1/macos' ;;
-  *)      QT_CMAKE_PREFIX='$HOME/Qt/6.11.1/gcc_64' ;;
+  Darwin) QT_CMAKE_PREFIX='$HOME/Qt/6.11.1/macos'; ARCH_FLAG=' -DCMAKE_OSX_ARCHITECTURES=arm64' ;;
+  *)      QT_CMAKE_PREFIX='$HOME/Qt/6.11.1/gcc_64'; ARCH_FLAG='' ;;
 esac
 
 cat <<EOF
@@ -82,10 +67,15 @@ cat <<EOF
 ==> მზადაა. შემდეგ:
     cd qgroundcontrol
     cmake -B build -G Ninja \\
-      -DCMAKE_PREFIX_PATH="${QT_CMAKE_PREFIX}" \\
+      -DCMAKE_PREFIX_PATH="${QT_CMAKE_PREFIX}"${ARCH_FLAG} \\
       -DQGC_CUSTOM_BUILD=ON -DCMAKE_BUILD_TYPE=Release \\
       -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF
     cmake --build build
+
+    (GStreamer video: -DQGC_ENABLE_GST_VIDEOSTREAMING=ON + tools/install-gstreamer-macos.sh)
+    If configure reports ".venv ... has no pip":
+      .venv/bin/python -m ensurepip --upgrade   (then re-run cmake)
+    If configure reports "CONFLICT <name>.patch": git checkout -- src   (then re-run cmake)
 
     Canonical app (macOS): qgroundcontrol/build/Release/DroneHubGCS.app
     Run: $ROOT/tools/run-dhgcs.sh

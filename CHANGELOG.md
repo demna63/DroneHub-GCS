@@ -9,6 +9,39 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-19
+
+### Safety
+- Fly View MAVLink actions sent wrong parameters (bundled actions `bundleVersion` 4 replaces
+  installed copies on first start):
+  - "PX4 — ლოიტერი" switched to **ACRO** and "PX4 — RTL" to **OFFBOARD** (`DO_SET_MODE`
+    main_mode 5/6); now AUTO.LOITER / AUTO.RTL.
+  - "გრიპერი — დაჭერა" **released** the payload (`DO_GRIPPER` action missing → 0); now grabs.
+  - "ფოტო" started unlimited capture every 1 s; "ფოტო — სერია" sent interval 0. Fixed.
+  - "გიმბალი — ქვემოთ / Nadir" tilted **roll** instead of pitch. Fixed.
+  - "აფრენა" (`NAV_TAKEOFF` param7 = 10, AMSL on PX4) removed; use guided takeoff.
+- "რებუთი FC" (`PREFLIGHT_REBOOT_SHUTDOWN`) and "Home — აქ" (`DO_SET_HOME`) are refused while
+  armed (new `disarmedOnly`, also enforced for joystick buttons).
+- DHGM TCP server: at most 8 plugin clients; inbound data is capped and discarded (a LAN client
+  could grow memory without bound).
+- dronehub.ge Cloud forwarder: only `https://` endpoints (the bearer token was sent over any
+  scheme); 5 s transfer timeout (a hung request stopped uploads for good); pending request is
+  aborted on disable.
+
+### Changed
+- DHGM CoT: network interfaces are enumerated once per tick, not once per vehicle; invalid
+  multicast `host:port` is rejected (previous value kept); rate 0.1–10 Hz, stale 1–3600 s.
+- `tools/apply-qgc-patches.sh` fails configure when a patch neither applies nor is already
+  applied (was a silent "Skipped (not applicable)" → half-patched core).
+- `bootstrap.sh` no longer symlinks QML into QGC 5.0 paths (it aborted on 5.1); overrides are
+  synced by CMake.
+
+### Added
+- `DroneHub Checks`: MAVLink action semantic lint (`tools/check-mavlink-actions.py`),
+  iCloud/Finder conflict-copy check, patch-apply + idempotency check on pristine QGC
+  (`tools/check-patches.sh`), and QtTest unit tests (`custom/test`).
+- Plan View toolbar: "Exit Plan" pill; tool-strip toggle tooltips show the `I` shortcut.
+
 ## [1.1.1] - 2026-10-18
 
 ### Added
