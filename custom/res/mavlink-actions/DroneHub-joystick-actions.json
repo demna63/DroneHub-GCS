@@ -1,13 +1,14 @@
 {
     "version": 1,
     "fileType": "MavlinkActions",
-    "bundleVersion": 2,
+    "bundleVersion": 4,
     "actions": [
         {
             "label": "ფოტო",
             "description": "ტვირთი · ერთი ფოტოს გადაღება",
             "mavCmd": 2000,
-            "param2": 1
+            "param2": 0,
+            "param3": 1
         },
         {
             "label": "ვიდეო — დაწყება",

@@ -39,3 +39,8 @@ jobs:
       # Fails a Crowdin sync PR that brings back "vehicle = car" / "props = supports".
       - name: Georgian terminology
         run: python3 tools/check-ka-terminology.py
+
+      # Parameter-layout lint for fly-view / joystick MAVLink actions (PX4 custom_mode,
+      # DO_GRIPPER, IMAGE_START_CAPTURE, DO_MOUNT_CONTROL, NAV_TAKEOFF).
+      - name: MAVLink actions semantic lint
+        run: python3 tools/check-mavlink-actions.py

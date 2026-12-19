@@ -1,7 +1,7 @@
 {
     "version": 1,
     "fileType": "MavlinkActions",
-    "bundleVersion": 3,
+    "bundleVersion": 4,
     "actions": [
         {
             "label": "შეიარაღება",
@@ -14,12 +14,6 @@
             "description": "ფრენა · დრონის განიარაღება (MAV_CMD_COMPONENT_ARM_DISARM)",
             "mavCmd": 400,
             "param1": 0
-        },
-        {
-            "label": "აფრენა",
-            "description": "ფრენა · ავტომატური აფრენა 10 მ სიმაღლეზე (MAV_CMD_NAV_TAKEOFF)",
-            "mavCmd": 22,
-            "param7": 10
         },
         {
             "label": "დაშვება",
@@ -38,28 +32,30 @@
         },
         {
             "label": "PX4 — პოზიცია",
-            "description": "ფრენა · PX4 POSCTL რეჟიმი (MAV_CMD_DO_SET_MODE, custom_mode=3)",
+            "description": "ფრენა · PX4 POSCTL (MAV_CMD_DO_SET_MODE, main=POSCTL(3))",
             "mavCmd": 176,
             "param1": 1,
             "param2": 3
         },
         {
             "label": "PX4 — ლოიტერი",
-            "description": "ფრენა · PX4 AUTO LOITER (MAV_CMD_DO_SET_MODE, custom_mode=5)",
+            "description": "ფრენა · PX4 AUTO.LOITER (MAV_CMD_DO_SET_MODE, main=AUTO(4), sub=LOITER(3))",
             "mavCmd": 176,
             "param1": 1,
-            "param2": 5
+            "param2": 4,
+            "param3": 3
         },
         {
             "label": "PX4 — RTL",
-            "description": "ფრენა · PX4 AUTO RTL რეჟიმი (MAV_CMD_DO_SET_MODE, custom_mode=6)",
+            "description": "ფრენა · PX4 AUTO.RTL (MAV_CMD_DO_SET_MODE, main=AUTO(4), sub=RTL(5))",
             "mavCmd": 176,
             "param1": 1,
-            "param2": 6
+            "param2": 4,
+            "param3": 5
         },
         {
             "label": "სიჩქარე 5 m/s",
-            "description": "ფრენა · საჰაერო სიჩქარის დაყენება 5 m/s-ზე (MAV_CMD_DO_CHANGE_SPEED)",
+            "description": "ფრენა · მიწის სიჩქარის დაყენება 5 m/s-ზე (MAV_CMD_DO_CHANGE_SPEED, SPEED_TYPE_GROUNDSPEED)",
             "mavCmd": 178,
             "param1": 1,
             "param2": 5,
@@ -75,13 +71,15 @@
             "label": "ფოტო",
             "description": "ტვირთი · ერთი ფოტოს გადაღება (MAV_CMD_IMAGE_START_CAPTURE)",
             "mavCmd": 2000,
-            "param2": 1
+            "param2": 0,
+            "param3": 1
         },
         {
             "label": "ფოტო — სერია",
             "description": "ტვირთი · ფოტოს სერიის დაწყება (MAV_CMD_IMAGE_START_CAPTURE)",
             "mavCmd": 2000,
-            "param2": 0
+            "param2": 1,
+            "param3": 0
         },
         {
             "label": "ფოტო — გაჩერება",
@@ -113,25 +111,27 @@
             "label": "გიმბალი — ქვემოთ",
             "description": "ტვირთი · გიმბალი 45° ქვემოთ (MAV_CMD_DO_MOUNT_CONTROL)",
             "mavCmd": 205,
-            "param2": -45
+            "param1": -45
         },
         {
             "label": "გიმბალი — ქვემოთ 90° (Nadir)",
             "description": "ტვირთი · გიმბალი 90° ქვემოთ / ნადირი (MAV_CMD_DO_MOUNT_CONTROL)",
             "mavCmd": 205,
-            "param2": -90
+            "param1": -90
         },
         {
             "label": "გრიპერი — დაჭერა",
             "description": "ტვირთი · გრიპერის დაჭერა (MAV_CMD_DO_GRIPPER)",
             "mavCmd": 211,
-            "param1": 1
+            "param1": 1,
+            "param2": 1
         },
         {
             "label": "გრიპერი — გაშვება",
             "description": "ტვირთი · გრიპერის გაშვება (MAV_CMD_DO_GRIPPER)",
             "mavCmd": 211,
-            "param1": 0
+            "param1": 1,
+            "param2": 0
         },
         {
             "label": "პარაშუტი — გამოშვება",
