@@ -6,7 +6,7 @@
  #include "Fact.h"
  #include "MavlinkAction.h"
  #include "MavlinkActionManager.h"
-@@ -1647,6 +1648,12 @@
+@@ -1647,6 +1648,12 @@ void Joystick::_executeButtonAction(const QString &action, const ButtonEvent_t b
      for (int i = 0; i < _mavlinkActionManager->actions()->count(); i++) {
          MavlinkAction *const mavlinkAction = _mavlinkActionManager->actions()->value<MavlinkAction*>(i);
          if (action == mavlinkAction->label()) {
@@ -21,63 +21,88 @@
              return;
 --- a/src/QmlControls/MavlinkAction.cc
 +++ b/src/QmlControls/MavlinkAction.cc
-@@ -22,6 +22,7 @@
+@@ -1,5 +1,6 @@
+ #include "MavlinkAction.h"
+ #include "Vehicle.h"
++#include "AppMessages.h"
+ #include "QGCLoggingCategory.h"
+ 
+ QGC_LOGGING_CATEGORY(MavlinkActionLog, "QMLControls.MavlinkAction")
+@@ -22,6 +23,8 @@ MavlinkAction::MavlinkAction(
      float param5,
      float param6,
      float param7,
 +    bool requiresConfirm,
++    bool disarmedOnly,
      QObject *parent
  ) : QObject(parent)
      , _label(label)
-@@ -29,6 +30,7 @@
+@@ -29,6 +32,8 @@ MavlinkAction::MavlinkAction(
      , _mavCmd(mavCmd)
      , _compId(compId)
      , _params{ param1, param2, param3, param4, param5, param6, param7 }
 +    , _requiresConfirm(requiresConfirm)
++    , _disarmedOnly(disarmedOnly)
  {
      // qCDebug(MavlinkActionLog) << Q_FUNC_INFO << this;
  };
+@@ -41,6 +46,11 @@ MavlinkAction::~MavlinkAction()
+ void MavlinkAction::sendTo(Vehicle *vehicle)
+ {
+     if (vehicle) {
++        if (_disarmedOnly && vehicle->armed()) {
++            qCWarning(MavlinkActionLog) << "Refused while armed:" << _label << _mavCmd;
++            QGC::showAppMessage(tr("Action \"%1\" is only available while the vehicle is disarmed.").arg(_label));
++            return;
++        }
+         const bool showError = true;
+         vehicle->sendMavCommand(_compId, _mavCmd, showError, _params[0], _params[1], _params[2], _params[3], _params[4], _params[5], _params[6]);
+     }
 --- a/src/QmlControls/MavlinkAction.h
 +++ b/src/QmlControls/MavlinkAction.h
-@@ -14,6 +14,8 @@
+@@ -14,6 +14,9 @@ class MavlinkAction: public QObject
      Q_MOC_INCLUDE("Vehicle.h")
      Q_PROPERTY(QString label READ label CONSTANT)
      Q_PROPERTY(QString description READ description CONSTANT)
 +    Q_PROPERTY(int mavCmd READ mavCmdInt CONSTANT)
 +    Q_PROPERTY(bool requiresConfirm READ requiresConfirm CONSTANT)
++    Q_PROPERTY(bool disarmedOnly READ disarmedOnly CONSTANT)
  
  public:
      explicit MavlinkAction(QObject *parent = nullptr);
-@@ -29,6 +31,7 @@
+@@ -29,6 +32,8 @@ class MavlinkAction: public QObject
          float param5,
          float param6,
          float param7,
 +        bool requiresConfirm,
++        bool disarmedOnly,
          QObject *parent = nullptr
      );
      ~MavlinkAction();
-@@ -37,6 +40,8 @@
+@@ -37,6 +42,10 @@ class MavlinkAction: public QObject
  
      const QString &label() const { return _label; }
      const QString &description() const { return _description; }
 +    int mavCmdInt() const { return static_cast<int>(_mavCmd); }
 +    bool requiresConfirm() const { return _requiresConfirm; }
++    /// Refused by sendTo() while the vehicle is armed (e.g. reboot, set home).
++    bool disarmedOnly() const { return _disarmedOnly; }
  
  private:
      const QString _label;
-@@ -44,4 +49,5 @@
+@@ -44,4 +53,6 @@ class MavlinkAction: public QObject
      const MAV_CMD _mavCmd = MAV_CMD_ENUM_END;
      const MAV_COMPONENT _compId = MAV_COMPONENT_ENUM_END;
      const float _params[7]{};
 +    const bool _requiresConfirm = false;
++    const bool _disarmedOnly = false;
  };
 --- a/src/QmlControls/MavlinkActionManager.cc
 +++ b/src/QmlControls/MavlinkActionManager.cc
-@@ -13,6 +13,30 @@
- #include <QtQml/QQmlEngine>
+@@ -14,6 +14,41 @@
  
  QGC_LOGGING_CATEGORY(MavlinkActionManagerLog, "QMLControls.MavlinkActionManager")
-+
+ 
 +namespace {
 +
 +bool defaultRequiresConfirm(MAV_CMD mavCmd, float param1, float, float, float, float, float, float)
@@ -100,19 +125,32 @@
 +    }
 +}
 +
++bool defaultDisarmedOnly(MAV_CMD mavCmd)
++{
++    switch (mavCmd) {
++    case MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN:
++    case MAV_CMD_DO_SET_HOME:
++        return true;
++    default:
++        return false;
++    }
++}
++
 +} // namespace
- 
++
  MavlinkActionManager::MavlinkActionManager(QObject *parent)
      : QObject(parent)
-@@ -103,6 +127,7 @@
+     , _actions(new QmlObjectListModel(this))
+@@ -103,6 +138,8 @@ void MavlinkActionManager::_loadActionsFile()
              { "param5",         QJsonValue::Double, /* required= */ false },
              { "param6",         QJsonValue::Double, /* required= */ false },
              { "param7",         QJsonValue::Double, /* required= */ false },
 +            { "requiresConfirm", QJsonValue::Bool,  /* required= */ false },
++            { "disarmedOnly",    QJsonValue::Bool,  /* required= */ false },
          };
  
          const auto actionObj = actionJson.toObject();
-@@ -124,7 +149,12 @@
+@@ -124,7 +161,17 @@ void MavlinkActionManager::_loadActionsFile()
          const auto param6 = actionObj["param6"].toDouble(0.0);
          const auto param7 = actionObj["param7"].toDouble(0.0);
  
@@ -122,7 +160,12 @@
 +            requiresConfirm = actionObj[QStringLiteral("requiresConfirm")].toBool();
 +        }
 +
-+        MavlinkAction *const action = new MavlinkAction(label, description, mavCmd, compId, param1, param2, param3, param4, param5, param6, param7, requiresConfirm, this);
++        bool disarmedOnly = defaultDisarmedOnly(mavCmd);
++        if (actionObj.contains(QStringLiteral("disarmedOnly"))) {
++            disarmedOnly = actionObj[QStringLiteral("disarmedOnly")].toBool();
++        }
++
++        MavlinkAction *const action = new MavlinkAction(label, description, mavCmd, compId, param1, param2, param3, param4, param5, param6, param7, requiresConfirm, disarmedOnly, this);
          QQmlEngine::setObjectOwnership(action, QQmlEngine::CppOwnership);
          (void) _actions->append(action);
      }

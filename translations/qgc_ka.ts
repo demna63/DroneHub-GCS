@@ -16075,6 +16075,14 @@ VTOL</translation>
     </message>
   </context>
   <context>
+    <name>MavlinkAction</name>
+    <message>
+      <location filename="../qgroundcontrol/src/QmlControls/MavlinkAction.cc" line="+52"/>
+      <source>Action "%1" is only available while the vehicle is disarmed.</source>
+      <translation>მოქმედება „%1“ ხელმისაწვდომია მხოლოდ მაშინ, როცა აპარატი განიარაღებულია.</translation>
+    </message>
+  </context>
+  <context>
     <name>MavlinkActionConfirm</name>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/FlightDisplay/MavlinkActionConfirm.qml" line="+36"/>
