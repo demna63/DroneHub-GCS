@@ -39,6 +39,7 @@ if [ ${#patches[@]} -eq 0 ]; then
   exit 0
 fi
 
+failed=()
 for patch in "${patches[@]}"; do
   name="$(basename "$patch")"
   if patch -p1 --forward --dry-run -d "$QGC_DIR" -i "$patch" >/dev/null 2>&1; then
@@ -47,6 +48,12 @@ for patch in "${patches[@]}"; do
   elif patch -p1 --reverse --dry-run -d "$QGC_DIR" -i "$patch" >/dev/null 2>&1; then
     echo "Skipped $name (already applied)"
   else
-    echo "Skipped $name (not applicable)"
+    # Neither applies nor is already applied: the tree holds an older/partial version of
+    # this patch or upstream changed. Building on would silently ship a half-patched core.
+    echo "apply-qgc-patches: CONFLICT $name — reset the engine tree (git -C \"$QGC_DIR\" checkout -- src) or rebase the patch" >&2
+    failed+=("$name")
   fi
 done
+if ((${#failed[@]})); then
+  exit 1
+fi

@@ -1,8 +1,11 @@
-# DroneHub GCS — fast source checks (no Qt, no QGC clone).
+# DroneHub GCS — fast PR checks.
 #
-# Builds are manual/release-only, so nothing else runs on PRs. These checks catch
-# HUD token drift (Theme.qml ↔ FlyViewCustomLayer), broken Georgian translations and
-# drone terminology regressions (e.g. from a Crowdin sync) in seconds.
+# Builds are manual/release-only, so nothing else runs on PRs.
+#   source-checks: HUD token drift, Georgian translations/terminology, MAVLink action lint,
+#                  iCloud/Finder conflict copies (seconds, no Qt, no QGC).
+#   patches:       custom/patches/*.patch apply cleanly + idempotently on pristine QGC
+#                  (shallow clone, no submodules, no Qt).
+#   unit-tests:    custom/test (QtTest, Qt base only) for the QGC-independent helpers.
 # check-qml-override-drift.py needs a configured QGC tree, so it stays local.
 
 name: DroneHub Checks
@@ -15,6 +18,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  QGC_TAG: v5.1.5
+  QT_VERSION: 6.11.1
 
 concurrency:
   group: checks-${{ github.ref }}
@@ -44,3 +51,54 @@ jobs:
       # DO_GRIPPER, IMAGE_START_CAPTURE, DO_MOUNT_CONTROL, NAV_TAKEOFF).
       - name: MAVLink actions semantic lint
         run: python3 tools/check-mavlink-actions.py
+
+      - name: Conflict copies (iCloud/Finder "name 2.ext")
+        run: bash tools/check-conflict-copies.sh
+
+  patches:
+    name: QGC patches apply (pristine QGC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Clone pristine QGroundControl (no submodules)
+        run: git clone --branch "$QGC_TAG" --depth 1 https://github.com/mavlink/qgroundcontrol.git "$RUNNER_TEMP/qgc"
+
+      - name: Apply + idempotency
+        run: bash tools/check-patches.sh "$RUNNER_TEMP/qgc"
+
+  unit-tests:
+    name: custom/test (QtTest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Qt ${{ env.QT_VERSION }} (base only)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
+
+      - name: Install Ninja
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+
+      - name: Configure + build
+        run: |
+          cmake -S custom/test -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
+          cmake --build build-tests
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build-tests --output-on-failure

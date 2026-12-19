@@ -1,4 +1,5 @@
 #include "DroneHubCloudForwarder.h"
+#include "ForwarderUtils.h"
 
 #include "Vehicle.h"
 #include "MultiVehicleManager.h"
@@ -68,11 +69,12 @@ void DroneHubCloudForwarder::setServerUrl(const QString& url)
         _serverUrl.clear();
         return;
     }
-    const QUrl u(trimmed, QUrl::StrictMode);
-    if (!u.isValid() || u.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) != 0 || u.host().isEmpty()) {
+    const QUrl u = DroneHub::ForwarderUtils::validateHttpsUrl(trimmed);
+    if (!u.isValid()) {
         // Never send the bearer token over a non-TLS or malformed endpoint.
         _serverUrl.clear();
-        qCWarning(DroneHubCloudLog) << "DroneHubCloud: rejected server URL (https:// required):" << u.toDisplayString(QUrl::RemoveUserInfo);
+        qCWarning(DroneHubCloudLog) << "DroneHubCloud: rejected server URL (https:// required):"
+                                    << QUrl(trimmed).toDisplayString(QUrl::RemoveUserInfo);
         emit statusChanged(QStringLiteral("dronehub.ge Cloud: URL უნდა იყოს https://"));
         return;
     }

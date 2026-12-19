@@ -1,0 +1,28 @@
+# DroneHub GCS — standalone unit tests for custom/ helpers that have no QGC dependency.
+# Not part of the QGC build (custom/CMakeLists.txt does not add this directory).
+#
+#   cmake -S custom/test -B build-tests -G Ninja -DCMAKE_PREFIX_PATH=<Qt>/<ver>/<arch>
+#   cmake --build build-tests && ctest --test-dir build-tests --output-on-failure
+cmake_minimum_required(VERSION 3.25)
+project(DroneHubCustomTests LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Network Test)
+
+enable_testing()
+
+qt_add_executable(tst_ForwarderUtils
+    tst_ForwarderUtils.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ForwarderUtils.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ForwarderUtils.h
+)
+target_include_directories(tst_ForwarderUtils PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_ForwarderUtils PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_ForwarderUtils PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_ForwarderUtils COMMAND tst_ForwarderUtils)
