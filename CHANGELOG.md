@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-20
+
 ### Changed
 - Release builds are now **stable** builds (`QGC_STABLE_BUILD=ON`, passed only by
   `release.yml`): the app is "DroneHubGCS", no longer "DroneHubGCS Daily", in titles and
@@ -21,6 +23,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   `~/Documents/DroneHubGCS Daily`; fresh installs use `~/Documents/DroneHubGCS`.
   `tools/export-field-logs.sh` follows `savePath`.
 
+### Fixed
 - CI and release builds now include the **GStreamer video backend** on every platform.
   `custom/cmake/CustomOverrides.cmake` forced it OFF whenever `$CI` was set, so the
   1.1.x release builds had no live video. GStreamer 1.28.4: apt packages on Linux (job
@@ -28,8 +31,6 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   macOS / Android and cached. Each build now fails if GStreamer is not configured or the
   package (dmg / exe / deb / apk) lacks it. (Viewer3D was never off: QGC 5.1 always builds
   it, and the CI's `-DQGC_VIEWER3D=OFF` was an ignored, non-existent option — removed.)
-
-### Fixed
 - Flight mode labels follow the app language: the Georgian mode names were applied
   regardless of language, so an English UI showed PX4 modes in Georgian and ArduPilot's
   "Land" as "დაშვება". Labels now come from `qgc_ka.ts` (context `FlightModeName`).
@@ -39,6 +40,13 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   menu (Loiter / Guided / RTL, press-and-hold confirm), arm + guided takeoff, RTL landing and
   disarm (dataflash log: GUIDED → RTL, reason GCS); actions panel without "PX4 —" items;
   "Home — აქ" refused while armed, sent while disarmed.
+- Settings migration on a real 1.1.3 install (local macOS stable build): `DroneHubGCS.ini`
+  identical to the daily file, ParamCache copied, map cache moved (tiles shown offline at
+  once), daily ini unchanged, migrated "ArduCopter SITL" TCP link connects.
+- Live video: H.264 RTP/UDP test stream (`videotestsrc` → `x264enc` → port 5600) plays in
+  the Fly View PiP on macOS (local build: moving picture, toolbar "Live"); the CI macOS DMG
+  (GStreamer 1.28.4 bundled in the app) decodes the same stream to the display path.
+  Windows / Linux / Android: GStreamer verified in the packages by CI, not played on device.
 
 ## [1.1.3] - 2026-12-19
 
