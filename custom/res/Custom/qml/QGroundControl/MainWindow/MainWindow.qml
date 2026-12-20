@@ -451,7 +451,7 @@ ApplicationWindow {
                 radius:                 height / 2
                 color:                  backMouseArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.05)
                 border.width:           1
-                border.color:           backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(255, 255, 255, 0.15)
+                border.color:           backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(1, 1, 1, 0.15)
                 Behavior on color        { ColorAnimation { duration: 150 } }
                 Behavior on border.color { ColorAnimation { duration: 150 } }
 

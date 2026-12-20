@@ -11305,6 +11305,18 @@ VTOL</translation>
       <translation>ხელსაწყოების ჩვენება</translation>
     </message>
     <message>
+      <source>Show or hide the tool strip (I)</source>
+      <translation>ხელსაწყოების ზოლის ჩვენება ან დამალვა (I)</translation>
+    </message>
+    <message>
+      <source>Hide tools (I)</source>
+      <translation>ხელსაწყოების დამალვა (I)</translation>
+    </message>
+    <message>
+      <source>Show tools (I)</source>
+      <translation>ხელსაწყოების ჩვენება (I)</translation>
+    </message>
+    <message>
       <source>Camera panel</source>
       <translation>კამერის პანელი</translation>
     </message>
