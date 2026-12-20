@@ -63,6 +63,10 @@ public:
 private:
     void _wireDhgmForwarding();
     void _wireDroneHubCloudForwarding();
+    /// Normalizes Settings → MAVLink forwarding "Host name" (a bare port such as "14445"
+    /// made QGC send to 0.0.56.93:0 and raise a link-error popup on every packet).
+    /// Runs in init(), before LinkManager creates the forwarding link, and on every edit.
+    void _sanitizeMavlinkForwardHost();
     /// არეგისტრირებს bundled ქართულ ფონტს და pin-ავს default locale-ს ka-ზე.
     void _applyGeorgianLocaleAndFont();
 

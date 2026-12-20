@@ -1,0 +1,31 @@
+diff --git a/src/Comms/LinkManager.cc b/src/Comms/LinkManager.cc
+index 0fd65c3..8e07c2b 100644
+--- a/src/Comms/LinkManager.cc
++++ b/src/Comms/LinkManager.cc
+@@ -32,6 +32,7 @@
+ #endif
+ 
+ #include <QtCore/QApplicationStatic>
++#include <QtCore/QSet>
+ #include <QtCore/QTimer>
+ 
+ QGC_LOGGING_CATEGORY(LinkManagerLog, "Comms.LinkManager")
+@@ -221,6 +222,18 @@ void LinkManager::_communicationError(const QString &title, const QString &error
+         return;
+     }
+ 
++    // DroneHub: the dynamic MAVLink forwarding links are a best-effort side channel. A bad or
++    // unreachable forward host fails every single send, which raised a popup per packet.
++    // Show the first error per link name once per session; log the rest.
++    if (config && config->isDynamic() && config->isForwarding()) {
++        static QSet<QString> reportedForwardLinks;  // main thread only (queued signal)
++        if (reportedForwardLinks.contains(config->name())) {
++            qCDebug(LinkManagerLog) << "Forwarding link error (already reported):" << title << error;
++            return;
++        }
++        reportedForwardLinks.insert(config->name());
++    }
++
+     QGC::showAppMessage(error, title);
+ }
+ 

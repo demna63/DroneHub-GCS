@@ -20,6 +20,8 @@ private slots:
     void parseMulticastHostPort();
     void validateHttpsUrl_data();
     void validateHttpsUrl();
+    void normalizeMavlinkForwardHost_data();
+    void normalizeMavlinkForwardHost();
 };
 
 void tst_ForwarderUtils::isLocalNetworkPeer_data()
@@ -136,6 +138,38 @@ void tst_ForwarderUtils::validateHttpsUrl()
     QFETCH(QString, input);
     QFETCH(bool, valid);
     QCOMPARE(DroneHub::ForwarderUtils::validateHttpsUrl(input).isValid(), valid);
+}
+
+void tst_ForwarderUtils::normalizeMavlinkForwardHost_data()
+{
+    QTest::addColumn<QString>("input");
+    QTest::addColumn<QString>("expected");
+    QTest::addColumn<bool>("valid");
+
+    QTest::newRow("bare port (the field bug)") << "14445"              << "localhost:14445"     << true;
+    QTest::newRow("bare port, spaces")         << "  14550 "           << "localhost:14550"     << true;
+    QTest::newRow("upstream default")          << "localhost:14445"    << "localhost:14445"     << true;
+    QTest::newRow("ip:port")                   << "192.168.1.20:14550" << "192.168.1.20:14550"  << true;
+    QTest::newRow("host:port, spaces")         << " gcs.local : 14550" << "gcs.local:14550"     << true;
+    QTest::newRow("host only -> default port") << "192.168.1.20"       << "192.168.1.20:14445"  << true;
+    QTest::newRow("empty")                     << ""                   << ""                    << true;
+    QTest::newRow("port 0")                    << "0"                  << "0"                   << false;
+    QTest::newRow("port too big")              << "70000"              << "70000"               << false;
+    QTest::newRow("host:0")                    << "localhost:0"        << "localhost:0"         << false;
+    QTest::newRow("host:text")                 << "localhost:abc"      << "localhost:abc"       << false;
+    QTest::newRow("missing host")              << ":14445"             << ":14445"              << false;
+    QTest::newRow("ipv6-ish")                  << "::1:14445"          << "::1:14445"           << false;
+}
+
+void tst_ForwarderUtils::normalizeMavlinkForwardHost()
+{
+    QFETCH(QString, input);
+    QFETCH(QString, expected);
+    QFETCH(bool, valid);
+
+    bool ok = !valid;
+    QCOMPARE(DroneHub::ForwarderUtils::normalizeMavlinkForwardHost(input, &ok), expected);
+    QCOMPARE(ok, valid);
 }
 
 QTEST_GUILESS_MAIN(tst_ForwarderUtils)
