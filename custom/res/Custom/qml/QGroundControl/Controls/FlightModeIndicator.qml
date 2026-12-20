@@ -23,6 +23,10 @@ import QGroundControl.FactControls
 Item {
     id:                     control
     Layout.preferredWidth:  mainLayout.width
+    // DroneHub: FlyViewToolBarIndicators lays chips out in a plain Row/Loader (not a
+    // RowLayout), where Layout.* is ignored — without an explicit width the chip
+    // collapsed to 0 and the flight mode never showed in the toolbar.
+    width:                  mainLayout.width
 
     property bool   showIndicator:          true
     property bool   waitForParameters:      false
