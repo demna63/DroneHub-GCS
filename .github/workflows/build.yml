@@ -80,13 +80,16 @@ jobs:
     runs-on: ${{ matrix.config.os }}
     strategy:
       fail-fast: false
+      # Linux pinned to ubuntu-24.04 like upstream QGC 5.1: its GStreamer dev package set
+      # (libgstreamer-plugins-good1.0-dev) is gone from 26.04 (ubuntu-latest), and a .deb
+      # built on 24.04 installs on more systems.
       # macOS runners cost 10× Actions minutes, so they are opt-in via the
       # include_macos input. Default builds Linux (1×) + Windows (2×) only.
       matrix:
         config: >-
           ${{ fromJSON(inputs.include_macos
-          && '[{"os":"ubuntu-latest","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"},{"os":"macos-15","qt_host":"mac","qt_arch":"clang_64"}]'
-          || '[{"os":"ubuntu-latest","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"}]') }}
+          && '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"},{"os":"macos-15","qt_host":"mac","qt_arch":"clang_64"}]'
+          || '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"}]') }}
 
     steps:
       - name: Checkout DroneHub
