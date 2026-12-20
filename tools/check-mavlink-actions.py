@@ -14,11 +14,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 ACTIONS_GLOB = "custom/res/mavlink-actions/*.json"
 
-# PX4 src/modules/commander/px4_custom_mode.h
-PX4_MAIN = {1: "MANUAL", 2: "ALTCTL", 3: "POSCTL", 4: "AUTO", 5: "ACRO", 6: "OFFBOARD", 7: "STABILIZED"}
-PX4_AUTO_SUB = {1: "READY", 2: "TAKEOFF", 3: "LOITER", 4: "MISSION", 5: "RTL", 6: "LAND", 8: "FOLLOW_TARGET", 9: "PRECLAND"}
-FORBIDDEN_MAIN = {5, 6}  # ACRO / OFFBOARD — never from a one-tap GCS button
-
 MAV_CMD_NAV_TAKEOFF = 22
 MAV_CMD_DO_SET_MODE = 176
 MAV_CMD_DO_SET_HOME = 179
@@ -40,15 +35,11 @@ def check_action(action: dict[str, Any]) -> list[str]:
     findings: list[str] = []
 
     if cmd == MAV_CMD_DO_SET_MODE:
-        main, sub = int(_param(action, 2)), int(_param(action, 3))
-        if main not in PX4_MAIN:
-            findings.append(f"DO_SET_MODE: unknown PX4 main_mode {main}")
-        elif main in FORBIDDEN_MAIN:
-            findings.append(f"DO_SET_MODE: main_mode {PX4_MAIN[main]} must not be a GCS action")
-        elif main == 4 and sub not in PX4_AUTO_SUB:
-            findings.append(f"DO_SET_MODE: AUTO requires a valid sub_mode in param3 (got {sub})")
-        if int(_param(action, 1)) & 1 == 0:
-            findings.append("DO_SET_MODE: param1 must set MAV_MODE_FLAG_CUSTOM_MODE_ENABLED (1)")
+        # custom_mode encoding is firmware-specific: PX4 main/sub (param2/param3) vs ArduPilot
+        # mode number (param2). The same action means AUTO.LOITER on PX4 and GUIDED on
+        # ArduCopter (p2=4), POSCTL on PX4 and AUTO (starts the mission) on ArduCopter (p2=3).
+        # Mode changes go through the firmware-aware flight mode indicator instead.
+        findings.append("DO_SET_MODE: firmware-specific custom_mode — not allowed as a generic action")
     elif cmd == MAV_CMD_DO_GRIPPER and "param2" not in action:
         findings.append("DO_GRIPPER: action (0 release / 1 grab) belongs in param2; param1 is the instance")
     elif cmd == MAV_CMD_IMAGE_START_CAPTURE and _param(action, 2) == 0 and _param(action, 3) == 0:

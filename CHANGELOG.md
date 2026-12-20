@@ -14,8 +14,11 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 ### Safety
 - Fly View MAVLink actions sent wrong parameters (bundled actions `bundleVersion` 4 replaces
   installed copies on first start):
-  - "PX4 — ლოიტერი" switched to **ACRO** and "PX4 — RTL" to **OFFBOARD** (`DO_SET_MODE`
-    main_mode 5/6); now AUTO.LOITER / AUTO.RTL.
+  - "PX4 — ლოიტერი" switched to **ACRO** and "PX4 — RTL" to **OFFBOARD** on PX4 (`DO_SET_MODE`
+    main_mode 5/6). The three "PX4 —" mode actions are **removed**: `DO_SET_MODE` custom_mode is
+    firmware-specific — the PX4-correct values meant GUIDED / AUTO (starts the mission) on
+    ArduCopter. Change modes from the toolbar flight mode indicator (works on PX4 and ArduPilot).
+    Bundled actions `bundleVersion` 5 replaces installed copies; the lint now rejects `DO_SET_MODE`.
   - "გრიპერი — დაჭერა" **released** the payload (`DO_GRIPPER` action missing → 0); now grabs.
   - "ფოტო" started unlimited capture every 1 s; "ფოტო — სერია" sent interval 0. Fixed.
   - "გიმბალი — ქვემოთ / Nadir" tilted **roll** instead of pitch. Fixed.
@@ -50,9 +53,9 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   libstdc++ `import std` module and failed).
 
 ### Verified
-- PX4 SITL (v1.17.0, `sihsim_quadx`): "PX4 — ლოიტერი" / "PX4 — RTL" send AUTO.LOITER /
-  AUTO.RTL (ACK accepted, RTL returned and landed); "Home — აქ" refused while armed, sent while
-  disarmed. Gripper, camera and gimbal actions need hardware and were not tested in SITL.
+- PX4 SITL (v1.17.0, `sihsim_quadx`): arm, guided takeoff, "Home — აქ" refused while armed /
+  sent while disarmed, toolbar shows the flight mode. Gripper, camera and gimbal actions need
+  hardware and were not tested in SITL. ArduPilot SITL not yet run for this release.
 
 ## [1.1.1] - 2026-10-18
 

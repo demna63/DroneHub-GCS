@@ -343,7 +343,7 @@ void CustomPlugin::_installDefaultMavlinkActions()
 {
     static const QString kFlyViewFile = QStringLiteral("DroneHub-flyview-actions.json");
     static const QString kJoystickFile = QStringLiteral("DroneHub-joystick-actions.json");
-    constexpr int kBundledMavlinkActionsVersion = 4;  // v4: PX4 mode + gripper/camera/gimbal param fixes
+    constexpr int kBundledMavlinkActionsVersion = 5;  // v5: no DO_SET_MODE actions (firmware-specific; use the flight mode indicator)
 
     const auto readBundleVersion = [](const QString& filePath) -> int {
         QFile file(filePath);
