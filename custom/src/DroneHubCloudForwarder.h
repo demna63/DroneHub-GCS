@@ -33,6 +33,9 @@ public:
     void setRateHz(double hz);
     double rateHz() const { return _rateHz; }
 
+    /// Human-readable, translated state for Settings → Telemetry (never contains the token).
+    QString status() const { return _status; }
+
 signals:
     void statusChanged(const QString& status);
 
@@ -42,6 +45,10 @@ private slots:
 private:
     QByteArray _buildPayload(Vehicle* v) const;
     void _sendPayload(const QByteArray& payload);
+    /// Re-derives the idle status (off / bad URL / no token / waiting) — called on every
+    /// setting change; upload results overwrite it until the next change.
+    void _updateIdleStatus();
+    void _setStatus(const QString& status);
 
     bool                    _enabled = false;
     QString                 _serverUrl = QStringLiteral("https://api.dronehub.ge/v1/telemetry");
@@ -50,6 +57,9 @@ private:
     QTimer                  _timer;
     QNetworkAccessManager   _nam;
     QPointer<QNetworkReply> _reply;     ///< in-flight request (null when idle)
+    QString                 _status;
+    bool                    _urlRejected = false;  ///< last setServerUrl() input was not https
+    bool                    _uploadResultShown = false;
 
     static constexpr int    kTransferTimeoutMs = 5000;
 };

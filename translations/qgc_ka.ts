@@ -10921,6 +10921,97 @@ Click Ok to start the auto-tuning process.
     </message>
   </context>
   <context>
+    <name>DroneHubCloudForwarder</name>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="78"/>
+      <source>Off</source>
+      <translation>გამორთულია</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="80"/>
+      <source>Not sending: the server URL must start with https://</source>
+      <translation>არ იგზავნება: სერვერის URL უნდა იწყებოდეს https://-ით</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="82"/>
+      <source>Not sending: the API token is empty</source>
+      <translation>არ იგზავნება: API token ცარიელია</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="84"/>
+      <source>On — waiting for a vehicle position</source>
+      <translation>ჩართულია — ველოდები აპარატის პოზიციას</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="264"/>
+      <source>Last upload OK at %1 (HTTP %2)</source>
+      <translation>ბოლო გაგზავნა წარმატებულია: %1 (HTTP %2)</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="266"/>
+      <source>Server rejected the API token (HTTP %1) at %2</source>
+      <translation>სერვერმა API token უარყო (HTTP %1): %2</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="268"/>
+      <source>Upload failed: HTTP %1 at %2</source>
+      <translation>გაგზავნა ვერ მოხერხდა: HTTP %1, %2</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="270"/>
+      <source>Upload timed out at %1</source>
+      <translation>გაგზავნის დრო ამოიწურა: %1</translation>
+    </message>
+    <message>
+      <location filename="../custom/src/DroneHubCloudForwarder.cc" line="273"/>
+      <source>Server unreachable at %1: %2</source>
+      <translation>სერვერი მიუწვდომელია (%1): %2</translation>
+    </message>
+  </context>
+  <context>
+    <name>DroneHubCloudSettingsGroup</name>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="21"/>
+      <source>dronehub.ge Cloud</source>
+      <translation>dronehub.ge Cloud</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="22"/>
+      <source>Sends live telemetry (position, altitude, speed, battery, flight mode) of the active vehicle to dronehub.ge over HTTPS. Off by default.</source>
+      <translation>აქტიური აპარატის ცოცხალი ტელემეტრია (პოზიცია, სიმაღლე, სიჩქარე, ბატარეა, ფრენის რეჟიმი) იგზავნება dronehub.ge-ზე HTTPS-ით. ნაგულისხმევად გამორთულია.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="32"/>
+      <source>Send telemetry to dronehub.ge</source>
+      <translation>ტელემეტრიის გაგზავნა dronehub.ge-ზე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="39"/>
+      <source>Server URL (https://)</source>
+      <translation>სერვერის URL (https://)</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="47"/>
+      <source>API token</source>
+      <translation>API token</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="54"/>
+      <source>Show token</source>
+      <translation>token-ის ჩვენება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="61"/>
+      <source>Upload rate (Hz)</source>
+      <translation>გაგზავნის სიხშირე (Hz)</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml" line="71"/>
+      <source>Status</source>
+      <translation>სტატუსი</translation>
+    </message>
+  </context>
+  <context>
     <name>FlightModeIndicator</name>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="+92"/>

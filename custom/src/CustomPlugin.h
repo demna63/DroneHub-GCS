@@ -57,8 +57,15 @@ public:
     /// dronehub.ge Cloud სინქრონიზაცია (Settings → Telemetry / Cloud).
     Q_PROPERTY(DroneHubCloudSettings* droneHubCloudSettings READ droneHubCloudSettings CONSTANT)
 
+    /// Live state of the Cloud forwarder (translated text, never contains the token).
+    Q_PROPERTY(QString droneHubCloudStatus READ droneHubCloudStatus NOTIFY droneHubCloudStatusChanged)
+
     DhgmSettings* dhgmSettings() { return _dhgmSettings; }
     DroneHubCloudSettings* droneHubCloudSettings() { return _droneHubCloudSettings; }
+    QString droneHubCloudStatus() const;
+
+signals:
+    void droneHubCloudStatusChanged();
 
 private:
     void _wireDhgmForwarding();
