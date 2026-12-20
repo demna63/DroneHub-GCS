@@ -70,6 +70,9 @@ concurrency:
 env:
   QGC_TAG: v5.1.5
   QT_VERSION: 6.11.1
+  # Must match qgroundcontrol/.github/build-config.json (gstreamer.version) — cache key only;
+  # CMake picks the version itself.
+  GST_VERSION: 1.28.4
 
 jobs:
   desktop:
@@ -77,13 +80,16 @@ jobs:
     runs-on: ${{ matrix.config.os }}
     strategy:
       fail-fast: false
+      # Linux pinned to ubuntu-24.04 like upstream QGC 5.1: its GStreamer dev package set
+      # (libgstreamer-plugins-good1.0-dev) is gone from 26.04 (ubuntu-latest), and a .deb
+      # built on 24.04 installs on more systems.
       # macOS runners cost 10× Actions minutes, so they are opt-in via the
       # include_macos input. Default builds Linux (1×) + Windows (2×) only.
       matrix:
         config: >-
           ${{ fromJSON(inputs.include_macos
-          && '[{"os":"ubuntu-latest","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"},{"os":"macos-latest","qt_host":"mac","qt_arch":"clang_64"}]'
-          || '[{"os":"ubuntu-latest","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"}]') }}
+          && '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"},{"os":"macos-latest","qt_host":"mac","qt_arch":"clang_64"}]'
+          || '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"}]') }}
 
     steps:
       - name: Checkout DroneHub
@@ -127,6 +133,14 @@ jobs:
               # QtTextToSpeech's speechd/flite plugins need these runtime libraries.
               sudo apt-get install -y libspeechd2 libflite1 libasound2t64 || \
                 sudo apt-get install -y libspeechd2 libflite1 libasound2
+              # GStreamer video backend — same package set as upstream QGC 5.1
+              # (tools/setup/install_dependencies/_packages.py "gstreamer").
+              sudo apt-get install -y \
+                libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+                libgstreamer-plugins-good1.0-dev libgstreamer-plugins-bad1.0-dev \
+                libgstreamer-gl1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+                gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-plugins-rtp \
+                gstreamer1.0-gl gstreamer1.0-libav gstreamer1.0-rtsp gstreamer1.0-x
               ;;
             Windows)
               # 5.1 Windows installer = NSIS (cmake/install/CreateWinInstaller.cmake → makensis).
@@ -138,6 +152,16 @@ jobs:
               echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
               ;;
           esac
+
+      # QGC's CMake downloads the GStreamer SDK on Windows/macOS (~0.3–0.6 GB) into
+      # CPM_SOURCE_CACHE together with the CPM deps; cache it per OS + GStreamer version.
+      - name: Cache CPM deps + GStreamer SDK
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cpm-cache
+          key: cpm-gst-${{ runner.os }}-${{ env.QGC_TAG }}-gst${{ env.GST_VERSION }}
+          restore-keys: |
+            cpm-gst-${{ runner.os }}-${{ env.QGC_TAG }}-
 
       # Runner default Python (3.14) breaks aqtinstall on Windows; pin a known-good one.
       - name: Set up Python 3.12 (aqtinstall)
@@ -171,9 +195,10 @@ jobs:
           # Stable only when release.yml (or a manual dispatch) asks for it; push/PR CI
           # stays a daily build with its own "<App> Daily" settings space.
           DRONEHUB_STABLE_BUILD: ${{ inputs.stable && 'ON' || 'OFF' }}
-        # GStreamer გათიშულია — CI ამოწმებს custom plugin/branding/QML-ს,
-        # არა video backend-ს (თავიდან ვიცილებთ GStreamer deps-ს 3 platform-ზე).
-        # production build-ში: -DQGC_ENABLE_GST_VIDEOSTREAMING=ON + GStreamer deps.
+        # GStreamer video backend ON on every platform (Linux: apt packages above;
+        # Windows/macOS: SDK auto-downloaded by QGC's CMake into CPM_SOURCE_CACHE).
+        # Viewer3D needs no flag: QGC 5.1 always builds it (src/CMakeLists.txt) — there is
+        # no QGC_VIEWER3D option, so a -DQGC_VIEWER3D=OFF used to be silently ignored.
         # install-qt-action exports QT_ROOT_DIR on every runner, so plain cmake
         # can find Qt without relying on a platform-specific qt-cmake wrapper.
         run: |
@@ -181,17 +206,35 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             command -v create-dmg || { echo "::error::create-dmg not found after brew install — check the 'Install platform build deps' step"; exit 1; }
             CMAKE_EXTRA_ARGS+=("-DCREATE_DMG_PROGRAM=$(brew --prefix)/bin/create-dmg")
-            # ახალ macOS SDK-ებიდან 'AGL' framework ამოღებულია, QtQuick3D (Viewer3D) კი
-            # მას ლინკავს → link fail. Viewer3D-ს macOS CI-ზე ვთიშავთ (Linux/Win-ზე ON რჩება).
-            CMAKE_EXTRA_ARGS+=("-DQGC_VIEWER3D=OFF")
           fi
+          set -o pipefail
           cmake -S . -B build -G Ninja \
             -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
             -DCMAKE_BUILD_TYPE=Release \
             -DQGC_CUSTOM_BUILD=ON \
-            -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
+            -DQGC_ENABLE_GST_VIDEOSTREAMING=ON \
+            -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache" \
             -DQGC_STABLE_BUILD="${DRONEHUB_STABLE_BUILD}" \
-            "${CMAKE_EXTRA_ARGS[@]}"
+            "${CMAKE_EXTRA_ARGS[@]}" 2>&1 | tee "${RUNNER_TEMP}/configure.log"
+
+      # Fail fast if CMake silently fell back to a build without video.
+      - name: Verify GStreamer configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="${RUNNER_TEMP}/configure.log"
+          GST_LINE="$(grep -m1 'QGCGStreamer: version=' "$LOG" || true)"
+          [ -n "$GST_LINE" ] || { echo "::error::GStreamer was not configured (no 'QGCGStreamer:' line)"; exit 1; }
+          echo "$GST_LINE"
+          CACHE=qgroundcontrol/build/CMakeCache.txt
+          grep -q '^QGC_ENABLE_GST_VIDEOSTREAMING:BOOL=ON' "$CACHE" || { echo "::error::GStreamer disabled in CMakeCache"; exit 1; }
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # Same as upstream windows.yml: GStreamer DLLs must be on PATH for the
+            # build-time deploy/plugin scanner steps.
+            GST_ROOT="$(sed -n 's/^GStreamer_ROOT_DIR:[A-Z]*=//p' "$CACHE" | head -1)"
+            [ -d "$GST_ROOT/bin" ] || { echo "::error::GStreamer_ROOT_DIR/bin missing: '$GST_ROOT'"; exit 1; }
+            cygpath -u "$GST_ROOT/bin" >> "$GITHUB_PATH" 2>/dev/null || echo "$GST_ROOT/bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Build
         working-directory: qgroundcontrol
@@ -223,6 +266,41 @@ jobs:
           echo "Artifacts produced:"
           find build -maxdepth 2 \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' \
             -o -name '*.zip' -o -name '*.tar.gz' -o -name '*.deb' \) -print 2>/dev/null || true
+
+      # The package step is best-effort; this one is not — a release without the video
+      # backend must fail here instead of shipping.
+      - name: Verify GStreamer in the package
+        working-directory: qgroundcontrol
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            macOS)
+              # Check what actually ships: mount the DMG read-only and look inside its app.
+              DMG="$(ls build/*.dmg 2>/dev/null | head -1 || true)"
+              [ -n "$DMG" ] || { echo "::error::no .dmg produced"; exit 1; }
+              MNT="$(mktemp -d)"
+              hdiutil attach -readonly -nobrowse -mountpoint "$MNT" "$DMG" >/dev/null
+              N="$(find "$MNT" -path '*DroneHubGCS.app/Contents/*' -name 'libgstcoreelements*' 2>/dev/null | wc -l | tr -d ' ')"
+              hdiutil detach "$MNT" >/dev/null || hdiutil detach -force "$MNT" >/dev/null || true
+              echo "$DMG: $N coreelements plugin(s) inside DroneHubGCS.app"
+              [ "$N" -gt 0 ] || { echo "::error::GStreamer plugins missing from the app in $DMG"; exit 1; }
+              ;;
+            Windows)
+              N="$(find build -iname 'gstcoreelements.dll' | wc -l | tr -d ' ')"
+              echo "gstcoreelements.dll copies under build/: $N"
+              [ "$N" -gt 0 ] || { echo "::error::GStreamer plugins missing from the Windows build"; exit 1; }
+              ls build/*.exe >/dev/null 2>&1 || { echo "::error::no installer .exe produced"; exit 1; }
+              ;;
+            Linux)
+              BIN="$(find build -maxdepth 3 -type f -name DroneHubGCS -perm -u+x | head -1)"
+              [ -n "$BIN" ] || { echo "::error::DroneHubGCS binary not found"; exit 1; }
+              ldd "$BIN" | grep -q 'libgstreamer-1.0' || { echo "::error::$BIN is not linked against GStreamer"; exit 1; }
+              DEB="$(ls build/*.deb | head -1)"
+              dpkg-deb -f "$DEB" Depends | tr ',' '\n' | grep -i gstreamer \
+                || { echo "::error::$DEB does not depend on GStreamer"; exit 1; }
+              ;;
+          esac
 
       # --- Signing / notarization (opt-in via the `sign` input AND signing secrets) ---
       # Steps no-op when sign=false or the relevant secret is absent, so the workflow

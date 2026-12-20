@@ -16,13 +16,11 @@ set(QGC_MACOS_BUNDLE_ID "org.dronehub.GCS"                  CACHE STRING "MacOS 
 
 # Video backend — REQUIRED for drone video reception (UDP/RTSP) and the Fly View PiP window.
 # Without this the videoManager has no backend, hasVideo is always false, and the PiP never shows.
-# Upstream (v5.0/v5.1) defaults QGC_ENABLE_GST_VIDEOSTREAMING to ON, but DroneHub CI intentionally
-# builds video-less (no GStreamer SDK on hosted runners). Force it OFF under CI so configure never
-# reaches FindGStreamer.cmake there. For local production builds, auto-enable only on macOS when
-# the framework is actually installed under /Library/Frameworks.
-if(DEFINED ENV{CI})
-    set(QGC_ENABLE_GST_VIDEOSTREAMING OFF CACHE BOOL "Enable GStreamer Video Backend" FORCE)
-elseif(APPLE AND EXISTS "/Library/Frameworks/GStreamer.framework")
+# CI passes -DQGC_ENABLE_GST_VIDEOSTREAMING=ON explicitly (Linux: apt packages; Windows/macOS/
+# Android: SDK auto-downloaded by QGC's CMake) — never override it there. (Until 1.1.3 this file
+# forced it OFF whenever $CI was set, so every release shipped without live video.)
+# Local macOS builds: force ON when the framework is installed under /Library/Frameworks.
+if(NOT DEFINED ENV{CI} AND APPLE AND EXISTS "/Library/Frameworks/GStreamer.framework")
     set(QGC_ENABLE_GST_VIDEOSTREAMING ON CACHE BOOL "Enable GStreamer Video Backend" FORCE)
 endif()
 

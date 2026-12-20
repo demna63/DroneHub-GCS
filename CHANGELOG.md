@@ -21,6 +21,14 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   `~/Documents/DroneHubGCS Daily`; fresh installs use `~/Documents/DroneHubGCS`.
   `tools/export-field-logs.sh` follows `savePath`.
 
+- CI and release builds now include the **GStreamer video backend** on every platform.
+  `custom/cmake/CustomOverrides.cmake` forced it OFF whenever `$CI` was set, so the
+  1.1.x release builds had no live video. GStreamer 1.28.4: apt packages on Linux (job
+  pinned to ubuntu-24.04 like upstream), SDK auto-downloaded by QGC's CMake on Windows /
+  macOS / Android and cached. Each build now fails if GStreamer is not configured or the
+  package (dmg / exe / deb / apk) lacks it. (Viewer3D was never off: QGC 5.1 always builds
+  it, and the CI's `-DQGC_VIEWER3D=OFF` was an ignored, non-existent option — removed.)
+
 ### Fixed
 - Flight mode labels follow the app language: the Georgian mode names were applied
   regardless of language, so an English UI showed PX4 modes in Georgian and ArduPilot's
