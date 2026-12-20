@@ -276,13 +276,15 @@ jobs:
           set -euo pipefail
           case "$RUNNER_OS" in
             macOS)
-              # Prefer the installed (deployed) bundle — the build-tree bundle may lack deployed plugins.
-              APP="$(find staging build -maxdepth 3 -name 'DroneHubGCS.app' -type d 2>/dev/null | head -1)"
-              [ -n "$APP" ] || { echo "::error::DroneHubGCS.app not found"; exit 1; }
-              N="$(find "$APP/Contents" -name 'libgstcoreelements*' | wc -l | tr -d ' ')"
-              echo "$APP: $N coreelements plugin(s)"
-              [ "$N" -gt 0 ] || { echo "::error::GStreamer plugins missing from $APP"; exit 1; }
-              ls build/*.dmg >/dev/null 2>&1 || { echo "::error::no .dmg produced"; exit 1; }
+              # Check what actually ships: mount the DMG read-only and look inside its app.
+              DMG="$(ls build/*.dmg 2>/dev/null | head -1 || true)"
+              [ -n "$DMG" ] || { echo "::error::no .dmg produced"; exit 1; }
+              MNT="$(mktemp -d)"
+              hdiutil attach -readonly -nobrowse -mountpoint "$MNT" "$DMG" >/dev/null
+              N="$(find "$MNT" -path '*DroneHubGCS.app/Contents/*' -name 'libgstcoreelements*' 2>/dev/null | wc -l | tr -d ' ')"
+              hdiutil detach "$MNT" >/dev/null || hdiutil detach -force "$MNT" >/dev/null || true
+              echo "$DMG: $N coreelements plugin(s) inside DroneHubGCS.app"
+              [ "$N" -gt 0 ] || { echo "::error::GStreamer plugins missing from the app in $DMG"; exit 1; }
               ;;
             Windows)
               N="$(find build -iname 'gstcoreelements.dll' | wc -l | tr -d ' ')"
