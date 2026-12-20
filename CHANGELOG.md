@@ -9,6 +9,29 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Changed
+- Release builds are now **stable** builds (`QGC_STABLE_BUILD=ON`, passed only by
+  `release.yml`): the app is "DroneHubGCS", no longer "DroneHubGCS Daily", in titles and
+  dialogs. Push/PR CI and local builds stay daily builds with their own settings space.
+- First start of a stable build migrates the daily settings once
+  (`DailySettingsMigration`, before any setting is read): `DroneHubGCS Daily.ini` →
+  `DroneHubGCS.ini` (copied; comm links, language, DHGM/Cloud, HUD layout kept), the
+  parameter cache is copied and the map/component cache directory is moved. The data
+  folder does not move: the migrated `savePath` still points at
+  `~/Documents/DroneHubGCS Daily`; fresh installs use `~/Documents/DroneHubGCS`.
+  `tools/export-field-logs.sh` follows `savePath`.
+
+### Fixed
+- Flight mode labels follow the app language: the Georgian mode names were applied
+  regardless of language, so an English UI showed PX4 modes in Georgian and ArduPilot's
+  "Land" as "დაშვება". Labels now come from `qgc_ka.ts` (context `FlightModeName`).
+
+### Verified
+- ArduPilot SITL (ArduCopter, master `8ab6afd`) with the 1.1.3 release build: toolbar mode
+  menu (Loiter / Guided / RTL, press-and-hold confirm), arm + guided takeoff, RTL landing and
+  disarm (dataflash log: GUIDED → RTL, reason GCS); actions panel without "PX4 —" items;
+  "Home — აქ" refused while armed, sent while disarmed.
+
 ## [1.1.3] - 2026-12-19
 
 ### Safety

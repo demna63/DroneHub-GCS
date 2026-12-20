@@ -145,6 +145,8 @@ set(QGC_RESOURCES ${QGC_RESOURCES} ${CUSTOM_RESOURCES} CACHE STRING "Paths to .q
 # custom plugin sources → core target.
 set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CustomPlugin.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/DailySettingsMigration.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/DailySettingsMigration.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/GeorgianMetadataMap.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.h

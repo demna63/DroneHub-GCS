@@ -10,7 +10,20 @@ BUNDLE_NAME="DroneHubGCS-support-${STAMP}"
 OUT="${DEST_PARENT}/${BUNDLE_NAME}"
 
 CONFIG_DIR="${HOME}/.config/dronehub.ge"
-DATA_DIR="${HOME}/Documents/DroneHubGCS Daily"
+# Stable builds (1.1.4+) keep the data folder stored in their settings (savePath) — a
+# migrated install still points at the old "DroneHubGCS Daily" folder, a fresh one at
+# "DroneHubGCS". Prefer savePath, then whichever default folder exists.
+DATA_DIR=""
+for ini in "${CONFIG_DIR}/DroneHubGCS.ini" "${CONFIG_DIR}/DroneHubGCS Daily.ini"; do
+  if [[ -f "${ini}" ]]; then
+    DATA_DIR="$(sed -n 's/^savePath=//p' "${ini}" | head -1)"
+    [[ -n "${DATA_DIR}" ]] && break
+  fi
+done
+if [[ -z "${DATA_DIR}" || ! -d "${DATA_DIR}" ]]; then
+  DATA_DIR="${HOME}/Documents/DroneHubGCS"
+  [[ -d "${DATA_DIR}" ]] || DATA_DIR="${HOME}/Documents/DroneHubGCS Daily"
+fi
 RELEASE_APP="${ROOT}/qgroundcontrol/build/Release/DroneHubGCS.app"
 
 mkdir -p "${OUT}"
