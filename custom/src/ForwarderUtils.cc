@@ -1,6 +1,7 @@
 #include "ForwarderUtils.h"
 
 #include <QtCore/QDateTime>
+#include <QtCore/QStringList>
 #include <QtCore/QTimeZone>
 
 namespace DroneHub::ForwarderUtils {
@@ -76,6 +77,56 @@ QUrl validateHttpsUrl(const QString& url)
         return {};
     }
     return u;
+}
+
+QString normalizeMavlinkForwardHost(const QString& value, bool* valid)
+{
+    const auto setValid = [valid](bool v) {
+        if (valid) {
+            *valid = v;
+        }
+    };
+    const auto parsePort = [](const QString& text, quint16& port) {
+        bool ok = false;
+        const uint p = text.toUInt(&ok);
+        if (!ok || p == 0 || p > 65535) {
+            return false;
+        }
+        port = static_cast<quint16>(p);
+        return true;
+    };
+
+    const QString trimmed = value.trimmed();
+    if (trimmed.isEmpty()) {
+        setValid(true);
+        return trimmed;
+    }
+
+    quint16 port = 0;
+    const QStringList parts = trimmed.split(QLatin1Char(':'));
+    if (parts.size() == 1) {
+        if (parsePort(trimmed, port)) {
+            setValid(true);
+            return QStringLiteral("localhost:%1").arg(port);
+        }
+        // Digits that are not a valid port (e.g. "0", "70000") are not a host name either.
+        bool numeric = false;
+        (void) trimmed.toULongLong(&numeric);
+        if (numeric) {
+            setValid(false);
+            return trimmed;
+        }
+        setValid(true);
+        return QStringLiteral("%1:%2").arg(trimmed).arg(kDefaultMavlinkForwardPort);
+    }
+
+    if (parts.size() == 2 && !parts.constFirst().trimmed().isEmpty() && parsePort(parts.constLast().trimmed(), port)) {
+        setValid(true);
+        return QStringLiteral("%1:%2").arg(parts.constFirst().trimmed()).arg(port);
+    }
+
+    setValid(false);
+    return trimmed;
 }
 
 } // namespace DroneHub::ForwarderUtils

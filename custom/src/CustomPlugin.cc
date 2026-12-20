@@ -13,6 +13,8 @@
 #include "FactMetaData.h"
 #include "SettingsManager.h"
 #include "MavlinkActionsSettings.h"
+#include "MavlinkSettings.h"
+#include "ForwarderUtils.h"
 #include "VideoSettings.h"
 #include "Viewer3DSettings.h"
 #include "Fact.h"
@@ -74,6 +76,7 @@ void CustomPlugin::init()
     _applyGeorgianLocaleAndFont();
     _installDefaultMavlinkActions();
     _wireDhgmForwarding();
+    _sanitizeMavlinkForwardHost();
 
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
@@ -428,6 +431,30 @@ void CustomPlugin::_wireDhgmForwarding()
     connect(_dhgmSettings->pluginTcpPort(), &Fact::rawValueChanged, this, apply);
     connect(_dhgmSettings->rateHz(), &Fact::rawValueChanged, this, apply);
     connect(_dhgmSettings->staleSeconds(), &Fact::rawValueChanged, this, apply);
+}
+
+void CustomPlugin::_sanitizeMavlinkForwardHost()
+{
+    Fact* const hostFact = SettingsManager::instance()->mavlinkSettings()->forwardMavlinkHostName();
+
+    const auto sanitize = [hostFact]() {
+        const QString current = hostFact->rawValue().toString();
+        bool valid = false;
+        const QString normalized = DroneHub::ForwarderUtils::normalizeMavlinkForwardHost(current, &valid);
+        if (!valid) {
+            qCWarning(CustomPluginLog) << "MAVLink forwarding host is not host:port:" << current;
+            return;
+        }
+        if (normalized != current) {
+            // Idempotent: the rawValueChanged this triggers re-enters with an already
+            // normalized value and stops here.
+            qCInfo(CustomPluginLog) << "MAVLink forwarding host normalized:" << current << "->" << normalized;
+            hostFact->setRawValue(normalized);
+        }
+    };
+
+    sanitize();
+    connect(hostFact, &Fact::rawValueChanged, this, sanitize);
 }
 
 void CustomPlugin::_wireDroneHubCloudForwarding()
