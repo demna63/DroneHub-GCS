@@ -107,7 +107,7 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 **Core patch-ები (ყველა `custom/patches/`-შია):** ქართული ენა (`AppSettings-georgian-language`), HUD ვიჯეტების ფერები/ლოგო (`HUD-dark-theme-widgets`), იძულებითი Dark თემა (`QGCPalette-force-dark`) + ძველი patch-ები. MockLink Release-ში გამორთულია (upstream-ის ქცევა). ⚠️ core-ში პირდაპირ არაფერი ისწორება — ყოველი ცვლილება patch-ად.
 
 **პლატფორმები/CI:** macOS · Windows (MSVC) · Linux · Android (arm64, SDK 36 / NDK r27c / Java 21) — GitHub Actions-ით; WASM ექსპერიმენტული.
-CI/release build-ებში GStreamer ON ყველა platform-ზე (Linux = apt, Win/macOS/Android = QGC CMake auto-download + `actions/cache`) და Viewer3D ON; macOS job = `macos-15` + Xcode 16 (AGL). build ვარდება, თუ package-ში GStreamer plugin-ები არ არის.
+CI/release build-ებში GStreamer ON ყველა platform-ზე (Linux = apt, ubuntu-24.04; Win/macOS/Android = QGC CMake auto-download + `actions/cache`); `CustomOverrides.cmake` CI-ში აღარ აიძულებს OFF-ს. build ვარდება, თუ package-ში GStreamer არ არის. Viewer3D 5.1-ში ყოველთვის იწყობა (`QGC_VIEWER3D` option არ არსებობს).
 
 **5.1 API:** `adjustSettingMetaData(..., bool& userVisible)` (void; false = დამალული + default-ზე pinned); URL interceptor იხსნება `destroyQmlApplicationEngine`-ში (არა `cleanup()`-ში — engine უკვე წაშლილია); RSSI = `radioStatus` FactGroup / `rcRSSI` Fact; დრო — `QDateTime(..., QTimeZone::UTC)`; settings — `QtCore` (არა `Qt.labs.settings`). არ არსებობს: `VideoManager.gstreamerEnabled`, BrandImageSettings, `wifiReliableForCalibration`, `Vehicle::telemetryLRSSI`.
 

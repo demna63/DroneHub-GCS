@@ -88,7 +88,7 @@ jobs:
       matrix:
         config: >-
           ${{ fromJSON(inputs.include_macos
-          && '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"},{"os":"macos-15","qt_host":"mac","qt_arch":"clang_64"}]'
+          && '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"},{"os":"macos-latest","qt_host":"mac","qt_arch":"clang_64"}]'
           || '[{"os":"ubuntu-24.04","qt_host":"linux","qt_arch":"linux_gcc_64"},{"os":"windows-latest","qt_host":"windows","qt_arch":"win64_msvc2022_64"}]') }}
 
     steps:
@@ -153,14 +153,6 @@ jobs:
               ;;
           esac
 
-      # Upstream QGC 5.1 pins Xcode 16.x (build-config.json apple.xcode_version). Newer
-      # SDKs dropped the AGL framework that QtQuick3D (Viewer3D) links against.
-      - name: Select Xcode 16 (macOS)
-        if: runner.os == 'macOS'
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '16.x'
-
       # QGC's CMake downloads the GStreamer SDK on Windows/macOS (~0.3–0.6 GB) into
       # CPM_SOURCE_CACHE together with the CPM deps; cache it per OS + GStreamer version.
       - name: Cache CPM deps + GStreamer SDK
@@ -205,8 +197,8 @@ jobs:
           DRONEHUB_STABLE_BUILD: ${{ inputs.stable && 'ON' || 'OFF' }}
         # GStreamer video backend ON on every platform (Linux: apt packages above;
         # Windows/macOS: SDK auto-downloaded by QGC's CMake into CPM_SOURCE_CACHE).
-        # Viewer3D stays at its default (ON) — the macOS AGL link failure is avoided by
-        # the Xcode 16 pin above.
+        # Viewer3D needs no flag: QGC 5.1 always builds it (src/CMakeLists.txt) — there is
+        # no QGC_VIEWER3D option, so a -DQGC_VIEWER3D=OFF used to be silently ignored.
         # install-qt-action exports QT_ROOT_DIR on every runner, so plain cmake
         # can find Qt without relying on a platform-specific qt-cmake wrapper.
         run: |
@@ -221,13 +213,12 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DQGC_CUSTOM_BUILD=ON \
             -DQGC_ENABLE_GST_VIDEOSTREAMING=ON \
-            -DQGC_VIEWER3D=ON \
             -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache" \
             -DQGC_STABLE_BUILD="${DRONEHUB_STABLE_BUILD}" \
             "${CMAKE_EXTRA_ARGS[@]}" 2>&1 | tee "${RUNNER_TEMP}/configure.log"
 
-      # Fail fast if CMake silently fell back to a build without video or 3D.
-      - name: Verify GStreamer + Viewer3D configured
+      # Fail fast if CMake silently fell back to a build without video.
+      - name: Verify GStreamer configured
         shell: bash
         run: |
           set -euo pipefail
@@ -237,7 +228,6 @@ jobs:
           echo "$GST_LINE"
           CACHE=qgroundcontrol/build/CMakeCache.txt
           grep -q '^QGC_ENABLE_GST_VIDEOSTREAMING:BOOL=ON' "$CACHE" || { echo "::error::GStreamer disabled in CMakeCache"; exit 1; }
-          grep -q '^QGC_VIEWER3D:BOOL=ON' "$CACHE" || { echo "::error::Viewer3D disabled in CMakeCache"; exit 1; }
           if [ "$RUNNER_OS" = "Windows" ]; then
             # Same as upstream windows.yml: GStreamer DLLs must be on PATH for the
             # build-time deploy/plugin scanner steps.

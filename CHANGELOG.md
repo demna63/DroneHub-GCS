@@ -21,12 +21,13 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   `~/Documents/DroneHubGCS Daily`; fresh installs use `~/Documents/DroneHubGCS`.
   `tools/export-field-logs.sh` follows `savePath`.
 
-- CI and release builds now include the **GStreamer video backend** on every platform
-  (it was turned off in CI, so 1.1.0–1.1.3 release builds had no live video) and
-  **Viewer3D on macOS** (macOS jobs run on `macos-15` with Xcode 16, like upstream QGC 5.1;
-  newer SDKs dropped the AGL framework QtQuick3D links). GStreamer 1.28.4: apt packages on
-  Linux, SDK auto-downloaded by QGC's CMake on Windows / macOS / Android and cached. Each
-  build now fails if the package lacks GStreamer plugins or Viewer3D is off.
+- CI and release builds now include the **GStreamer video backend** on every platform.
+  `custom/cmake/CustomOverrides.cmake` forced it OFF whenever `$CI` was set, so the
+  1.1.x release builds had no live video. GStreamer 1.28.4: apt packages on Linux (job
+  pinned to ubuntu-24.04 like upstream), SDK auto-downloaded by QGC's CMake on Windows /
+  macOS / Android and cached. Each build now fails if GStreamer is not configured or the
+  package (dmg / exe / deb / apk) lacks it. (Viewer3D was never off: QGC 5.1 always builds
+  it, and the CI's `-DQGC_VIEWER3D=OFF` was an ignored, non-existent option — removed.)
 
 ### Fixed
 - Flight mode labels follow the app language: the Georgian mode names were applied
