@@ -242,9 +242,12 @@ jobs:
             echo "::notice::APK signed with a throwaway TEST key (installable, not for Play)"
           fi
           "$BT/apksigner" verify "$OUT"
-          # The video backend must be inside the APK (static GStreamer → libgstreamer_android.so).
-          unzip -l "$OUT" | grep -q 'lib/arm64-v8a/libgstreamer_android.so' \
-            || { echo "::error::libgstreamer_android.so missing from the APK"; exit 1; }
+          # The video backend must be inside the APK. QGC 5.1 links GStreamer statically into
+          # the app's native library (GStreamerMobile is an INTERFACE target, no separate .so),
+          # so look for the statically registered core-elements plugin in lib/arm64-v8a/*.so.
+          unzip -p "$OUT" 'lib/arm64-v8a/*.so' | grep -a -q 'GStreamer core elements' \
+            || { echo "::error::GStreamer (static plugins) missing from the APK native libraries"; exit 1; }
+          echo "GStreamer static plugins found in the APK."
           echo "APK_OUT=$OUT" >> "$GITHUB_ENV"
 
       # Single APK per artifact (the old glob shipped the same APK twice → ~290 MB zip that
