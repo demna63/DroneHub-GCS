@@ -26,3 +26,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_ForwarderUtils COMMAND tst_ForwarderUtils)
+
+qt_add_executable(tst_DailySettingsMigration
+    tst_DailySettingsMigration.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/DailySettingsMigration.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/DailySettingsMigration.h
+)
+target_include_directories(tst_DailySettingsMigration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_DailySettingsMigration PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_DailySettingsMigration PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_DailySettingsMigration COMMAND tst_DailySettingsMigration)

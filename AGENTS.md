@@ -47,7 +47,8 @@ cmake --build build            # ~8 min on 4 cores; binary: build/Release/DroneH
   ```
 - Confirmation the custom plugin loaded: the log prints
   `Georgian font registered: "Noto Sans Georgian" (DroneHub.CustomPlugin)` and settings go
-  to `~/.config/DroneHub Georgia/DroneHubGCS Daily.ini`.
+  to `~/.config/dronehub.ge/DroneHubGCS Daily.ini` (local/CI builds are daily; release
+  builds are stable — `DroneHubGCS.ini`, migrated once from the daily file).
 - Benign warnings to ignore on this VM: `pipewire-0.3` not loaded, `speechd` text-to-speech
   plugin failing, `propagateSizeHints()` unsupported.
 - No drone hardware is needed to exercise core functionality: use **Plan view** to build an

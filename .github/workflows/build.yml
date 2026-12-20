@@ -28,6 +28,11 @@ on:
         type: boolean
         required: false
         default: false
+      stable:
+        description: 'Stable release build (QGC_STABLE_BUILD): app name without "Daily", own settings space'
+        type: boolean
+        required: false
+        default: false
   # Reusable: release.yml calls this with include_macos+sign=true and secrets: inherit.
   workflow_call:
     inputs:
@@ -43,6 +48,11 @@ on:
         default: false
       sign:
         description: 'Code-sign / notarize artifacts (needs signing secrets)'
+        required: false
+        type: boolean
+        default: false
+      stable:
+        description: 'Stable release build (QGC_STABLE_BUILD=ON) — release.yml only'
         required: false
         type: boolean
         default: false
@@ -157,6 +167,10 @@ jobs:
       - name: Configure (custom build)
         working-directory: qgroundcontrol
         shell: bash
+        env:
+          # Stable only when release.yml (or a manual dispatch) asks for it; push/PR CI
+          # stays a daily build with its own "<App> Daily" settings space.
+          DRONEHUB_STABLE_BUILD: ${{ inputs.stable && 'ON' || 'OFF' }}
         # GStreamer გათიშულია — CI ამოწმებს custom plugin/branding/QML-ს,
         # არა video backend-ს (თავიდან ვიცილებთ GStreamer deps-ს 3 platform-ზე).
         # production build-ში: -DQGC_ENABLE_GST_VIDEOSTREAMING=ON + GStreamer deps.
@@ -176,6 +190,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DQGC_CUSTOM_BUILD=ON \
             -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
+            -DQGC_STABLE_BUILD="${DRONEHUB_STABLE_BUILD}" \
             "${CMAKE_EXTRA_ARGS[@]}"
 
       - name: Build

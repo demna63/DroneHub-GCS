@@ -22,6 +22,11 @@ on:
         type: boolean
         required: false
         default: false
+      stable:
+        description: 'Stable release build (QGC_STABLE_BUILD): app name without "Daily", own settings space'
+        type: boolean
+        required: false
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -31,6 +36,11 @@ on:
         default: 'master'
       sign:
         description: 'Sign the APK (needs keystore secrets)'
+        required: false
+        type: boolean
+        default: false
+      stable:
+        description: 'Stable release build (QGC_STABLE_BUILD=ON) — release.yml only'
         required: false
         type: boolean
         default: false
@@ -168,6 +178,9 @@ jobs:
       - name: Configure (Android custom build)
         working-directory: qgroundcontrol
         shell: bash
+        env:
+          # inputs.stable is empty on a push trigger → OFF (daily).
+          DRONEHUB_STABLE_BUILD: ${{ inputs.stable && 'ON' || 'OFF' }}
         # QT_ROOT_DIR → ბოლო install-qt-action (android_arm64_v8a). host Qt გვერდითაა (../gcc_64).
         # SIGN_APK ON მხოლოდ მაშინ, თუ "Prepare Android signing" step-მა keystore გაშალა.
         run: |
@@ -176,6 +189,7 @@ jobs:
             -DCMAKE_WARN_DEPRECATED=FALSE \
             -DQGC_CUSTOM_BUILD=ON \
             -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
+            -DQGC_STABLE_BUILD="${DRONEHUB_STABLE_BUILD}" \
             -DQT_ANDROID_ABIS="${QT_ANDROID_ABIS}" \
             -DQT_ANDROID_BUILD_ALL_ABIS=OFF \
             -DQT_HOST_PATH="${QT_ROOT_DIR}/../gcc_64" \

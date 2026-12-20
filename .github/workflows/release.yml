@@ -44,6 +44,7 @@ jobs:
       ref: ${{ github.event.inputs.tag || github.ref_name }}
       include_macos: true
       sign: true
+      stable: true
     secrets: inherit
 
   android:
@@ -51,6 +52,7 @@ jobs:
     with:
       ref: ${{ github.event.inputs.tag || github.ref_name }}
       sign: true
+      stable: true
     secrets: inherit
 
   # Experimental — opt-in via dispatch input; never runs on a plain tag push.
