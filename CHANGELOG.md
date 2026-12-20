@@ -42,6 +42,18 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   (`tools/check-patches.sh`), and QtTest unit tests (`custom/test`).
 - Plan View toolbar: "Exit Plan" pill; tool-strip toggle tooltips show the `I` shortcut.
 
+### Fixed
+- Fly View toolbar: the current flight mode never showed — the mode chip had zero width in the
+  indicator row. Now shows the (Georgian) mode name between health and GPS.
+- Tool-strip "(I)" tooltips are translated; Plan/back pill borders use valid `Qt.rgba` values.
+- CI: Android build pinned to `ubuntu-24.04` (on 26.04 the NDK build picked up the host
+  libstdc++ `import std` module and failed).
+
+### Verified
+- PX4 SITL (v1.17.0, `sihsim_quadx`): "PX4 — ლოიტერი" / "PX4 — RTL" send AUTO.LOITER /
+  AUTO.RTL (ACK accepted, RTL returned and landed); "Home — აქ" refused while armed, sent while
+  disarmed. Gripper, camera and gimbal actions need hardware and were not tested in SITL.
+
 ## [1.1.1] - 2026-10-18
 
 ### Added
