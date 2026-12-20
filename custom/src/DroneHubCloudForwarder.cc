@@ -10,6 +10,7 @@
 #include "VehicleGPSFactGroup.h"
 
 #include <QtCore/QDateTime>
+#include <QtCore/QTime>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QLoggingCategory>
@@ -37,6 +38,7 @@ DroneHubCloudForwarder::DroneHubCloudForwarder(QObject* parent)
 {
     _timer.setInterval(1000);
     connect(&_timer, &QTimer::timeout, this, &DroneHubCloudForwarder::_tick);
+    _updateIdleStatus();
 }
 
 DroneHubCloudForwarder::~DroneHubCloudForwarder()
@@ -52,38 +54,69 @@ void DroneHubCloudForwarder::setEnabled(bool enabled)
     _enabled = enabled;
     if (_enabled) {
         _timer.start(std::max(100, static_cast<int>(1000.0 / std::max(0.1, _rateHz))));
-        emit statusChanged(QStringLiteral("dronehub.ge Cloud ჩართული"));
     } else {
         _timer.stop();
         if (_reply) {
             _reply->abort();   // finished() fires synchronously → _reply cleared, deleteLater
         }
-        emit statusChanged(QStringLiteral("dronehub.ge Cloud გამორთული"));
+    }
+    _uploadResultShown = false;
+    _updateIdleStatus();
+}
+
+void DroneHubCloudForwarder::_setStatus(const QString& status)
+{
+    if (status != _status) {
+        _status = status;
+        emit statusChanged(_status);
+    }
+}
+
+void DroneHubCloudForwarder::_updateIdleStatus()
+{
+    if (!_enabled) {
+        _setStatus(tr("Off"));
+    } else if (_urlRejected || _serverUrl.isEmpty()) {
+        _setStatus(tr("Not sending: the server URL must start with https://"));
+    } else if (_apiKey.isEmpty()) {
+        _setStatus(tr("Not sending: the API token is empty"));
+    } else if (!_uploadResultShown) {
+        _setStatus(tr("On — waiting for a vehicle position"));
     }
 }
 
 void DroneHubCloudForwarder::setServerUrl(const QString& url)
 {
     const QString trimmed = url.trimmed();
+    _urlRejected = false;
+    _uploadResultShown = false;
     if (trimmed.isEmpty()) {
         _serverUrl.clear();
+        _updateIdleStatus();
         return;
     }
     const QUrl u = DroneHub::ForwarderUtils::validateHttpsUrl(trimmed);
     if (!u.isValid()) {
         // Never send the bearer token over a non-TLS or malformed endpoint.
         _serverUrl.clear();
+        _urlRejected = true;
         qCWarning(DroneHubCloudLog) << "DroneHubCloud: rejected server URL (https:// required):"
                                     << QUrl(trimmed).toDisplayString(QUrl::RemoveUserInfo);
-        emit statusChanged(QStringLiteral("dronehub.ge Cloud: URL უნდა იყოს https://"));
+        _updateIdleStatus();
         return;
     }
     _serverUrl = u.toString(QUrl::FullyEncoded);
+    _updateIdleStatus();
 }
 
 void DroneHubCloudForwarder::setApiKey(const QString& key)
 {
-    _apiKey = key.trimmed();
+    const QString trimmed = key.trimmed();
+    if (trimmed != _apiKey) {
+        _apiKey = trimmed;
+        _uploadResultShown = false;
+        _updateIdleStatus();
+    }
 }
 
 void DroneHubCloudForwarder::setRateHz(double hz)
@@ -96,7 +129,8 @@ void DroneHubCloudForwarder::setRateHz(double hz)
 
 void DroneHubCloudForwarder::_tick()
 {
-    if (!_enabled || _serverUrl.isEmpty() || _reply) {
+    // No token → do not post at all (the backend rejects anonymous uploads; the status says why).
+    if (!_enabled || _serverUrl.isEmpty() || _apiKey.isEmpty() || _reply) {
         return;
     }
 
@@ -217,8 +251,29 @@ void DroneHubCloudForwarder::_sendPayload(const QByteArray& payload)
         if (_reply == reply) {
             _reply.clear();
         }
-        if (reply->error() != QNetworkReply::NoError) {  // includes transfer timeout (OperationCanceledError)
-            qCDebug(DroneHubCloudLog) << "DroneHubCloud upload failed:" << reply->errorString();
+        const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError err = reply->error();
+        if (!_enabled) {
+            // Aborted by setEnabled(false): the "Off" status already stands.
+            reply->deleteLater();
+            return;
+        }
+        _uploadResultShown = true;
+        const QString time = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
+        if (err == QNetworkReply::NoError) {
+            _setStatus(tr("Last upload OK at %1 (HTTP %2)").arg(time).arg(http));
+        } else if (http == 401 || http == 403) {
+            _setStatus(tr("Server rejected the API token (HTTP %1) at %2").arg(http).arg(time));
+        } else if (http > 0) {
+            _setStatus(tr("Upload failed: HTTP %1 at %2").arg(http).arg(time));
+        } else if (err == QNetworkReply::OperationCanceledError) {
+            _setStatus(tr("Upload timed out at %1").arg(time));
+        } else {
+            // errorString() names the host / TLS problem; it never contains request headers.
+            _setStatus(tr("Server unreachable at %1: %2").arg(time, reply->errorString()));
+        }
+        if (err != QNetworkReply::NoError) {  // includes transfer timeout (OperationCanceledError)
+            qCDebug(DroneHubCloudLog) << "DroneHubCloud upload failed:" << http << reply->errorString();
         }
         reply->deleteLater();
     });

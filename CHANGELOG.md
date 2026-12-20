@@ -9,6 +9,19 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- Settings → Telemetry → **dronehub.ge Cloud**: enable switch, server URL (https only),
+  API token (masked field, "Show token" toggle), upload rate and a live status line (off /
+  bad URL / no token / waiting for a vehicle / last upload OK / HTTP error / token rejected /
+  server unreachable). Off by default. The token stays in the app settings file and never
+  appears in the log or the status line; nothing is sent without a token.
+
+### Fixed
+- "UDP Link Error — MAVLink Forwarding Link: Unable to send a message" on every start: a
+  forwarding host entered as a bare port (`14445`) is normalized to `localhost:14445`
+  (host without port → `host:14445`); errors of a forwarding link show one popup per
+  session instead of one per packet.
+
 ## [1.1.4] - 2026-12-20
 
 ### Changed

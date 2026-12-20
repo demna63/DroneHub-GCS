@@ -276,6 +276,10 @@ set(DRONEHUB_DHGM_SETTINGS_GROUP_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/DhgmSettingsGroup.qml")
 set(DRONEHUB_DHGM_SETTINGS_GROUP_DST
     "${CMAKE_SOURCE_DIR}/src/AppSettings/DhgmSettingsGroup.qml")
+set(DRONEHUB_CLOUD_SETTINGS_GROUP_SRC
+    "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml")
+set(DRONEHUB_CLOUD_SETTINGS_GROUP_DST
+    "${CMAKE_SOURCE_DIR}/src/AppSettings/DroneHubCloudSettingsGroup.qml")
 set(DRONEHUB_PLAN_TOOLBAR_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/Controls/PlanViewToolBar.qml")
 set(DRONEHUB_PLAN_TOOLBAR_DST

@@ -457,8 +457,15 @@ void CustomPlugin::_sanitizeMavlinkForwardHost()
     connect(hostFact, &Fact::rawValueChanged, this, sanitize);
 }
 
+QString CustomPlugin::droneHubCloudStatus() const
+{
+    return _cloudForwarder ? _cloudForwarder->status() : QString();
+}
+
 void CustomPlugin::_wireDroneHubCloudForwarding()
 {
+    connect(_cloudForwarder, &DroneHubCloudForwarder::statusChanged, this, &CustomPlugin::droneHubCloudStatusChanged);
+
     const auto apply = [this]() {
         _cloudForwarder->setServerUrl(_droneHubCloudSettings->serverUrl()->rawValue().toString());
         _cloudForwarder->setApiKey(_droneHubCloudSettings->apiKey()->rawValue().toString());
