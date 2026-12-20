@@ -36,39 +36,44 @@ Item {
     property bool allowEditMode:    true
     property bool editMode:         false
 
-    // DroneHub: display-only Georgian labels for PX4 flight modes (static + v1.14+
-    // dynamic names). Unknown names fall through unchanged.
-    readonly property var _modeMap: ({
-        "Manual":                   "მანუალური",
-        "Stabilized":               "სტაბილიზებული",
-        "Acro":                     "აკრო",
-        "Rattitude":                "Rattitude",
-        "Altitude":                 "სიმაღლე",
-        "Altitude Cruise":          "სიმაღლის კრუიზი",
-        "Position":                 "პოზიცია",
-        "Position Slow":            "პოზიცია (ნელი)",
-        "Offboard":                 "Offboard",
-        "Ready":                    "მზადაა",
-        "Takeoff":                  "აფრენა",
-        "VTOL Takeoff":             "VTOL აფრენა",
-        "Hold":                     "შეჩერება",
-        "Mission":                  "მისია",
-        "Return":                   "დაბრუნება",
-        "Return to Groundstation":  "დაბრუნება სადგურთან",
-        "Land":                     "დაშვება",
-        "Precision Land":           "ზუსტი დაშვება",
-        "Precision Landing":        "ზუსტი დაშვება",
-        "Follow Me":                "გამომყევი",
-        "Follow Target":            "სამიზნის მიდევნება",
-        "Orbit":                    "ორბიტა",
-        "Simple":                   "მარტივი",
-        "Safe Recovery":            "უსაფრთხო აღდგენა",
-        "Guided Course":            "მართვადი კურსი",
-        "Unknown":                  "უცნობი"
-    })
+    // DroneHub: display-only flight-mode labels go through the translator (ts context
+    // "FlightModeName"), so they follow the app language: an English UI shows the
+    // firmware's own names, a Georgian UI shows qgc_ka.ts translations. The set/edit
+    // logic always uses the ORIGINAL name. A name shared by PX4 and ArduPilot (e.g.
+    // "Land") means the same on both, so one translation serves both firmwares.
+    // Unknown names fall through unchanged. The list below only registers the PX4
+    // names (static + v1.14+ dynamic) for lupdate; it is not read at runtime.
+    readonly property var _translatableModeNames: [
+        QT_TRANSLATE_NOOP("FlightModeName", "Manual"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Stabilized"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Acro"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Rattitude"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Altitude"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Altitude Cruise"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Position"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Position Slow"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Offboard"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Ready"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Takeoff"),
+        QT_TRANSLATE_NOOP("FlightModeName", "VTOL Takeoff"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Hold"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Mission"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Return"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Return to Groundstation"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Land"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Precision Land"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Precision Landing"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Follow Me"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Follow Target"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Orbit"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Simple"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Safe Recovery"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Guided Course"),
+        QT_TRANSLATE_NOOP("FlightModeName", "Unknown")
+    ]
 
     function _modeLabel(m) {
-        return (m !== undefined && _modeMap[m] !== undefined) ? _modeMap[m] : m
+        return (m === undefined || m === "") ? m : qsTranslate("FlightModeName", m)
     }
     property bool _isVTOL:          activeVehicle ? activeVehicle.vtol : false
     property bool _vtolInFWDFlight: activeVehicle ? activeVehicle.vtolInFwdFlight : false

@@ -10788,6 +10788,139 @@ Click Ok to start the auto-tuning process.
     </message>
   </context>
   <context>
+    <name>FlightModeName</name>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="47"/>
+      <source>Manual</source>
+      <translation>მანუალური</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="48"/>
+      <source>Stabilized</source>
+      <translation>სტაბილიზებული</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="49"/>
+      <source>Acro</source>
+      <translation>აკრო</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="50"/>
+      <source>Rattitude</source>
+      <translation>Rattitude</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="51"/>
+      <source>Altitude</source>
+      <translation>სიმაღლე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="52"/>
+      <source>Altitude Cruise</source>
+      <translation>სიმაღლის კრუიზი</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="53"/>
+      <source>Position</source>
+      <translation>პოზიცია</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="54"/>
+      <source>Position Slow</source>
+      <translation>პოზიცია (ნელი)</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="55"/>
+      <source>Offboard</source>
+      <translation>Offboard</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="56"/>
+      <source>Ready</source>
+      <translation>მზადაა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="57"/>
+      <source>Takeoff</source>
+      <translation>აფრენა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="58"/>
+      <source>VTOL Takeoff</source>
+      <translation>VTOL აფრენა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="59"/>
+      <source>Hold</source>
+      <translation>შეჩერება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="60"/>
+      <source>Mission</source>
+      <translation>მისია</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="61"/>
+      <source>Return</source>
+      <translation>დაბრუნება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="62"/>
+      <source>Return to Groundstation</source>
+      <translation>დაბრუნება სადგურთან</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="63"/>
+      <source>Land</source>
+      <translation>დაშვება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="64"/>
+      <source>Precision Land</source>
+      <translation>ზუსტი დაშვება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="65"/>
+      <source>Precision Landing</source>
+      <translation>ზუსტი დაშვება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="66"/>
+      <source>Follow Me</source>
+      <translation>გამომყევი</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="67"/>
+      <source>Follow Target</source>
+      <translation>სამიზნის მიდევნება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="68"/>
+      <source>Orbit</source>
+      <translation>ორბიტა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="69"/>
+      <source>Simple</source>
+      <translation>მარტივი</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="70"/>
+      <source>Safe Recovery</source>
+      <translation>უსაფრთხო აღდგენა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="71"/>
+      <source>Guided Course</source>
+      <translation>მართვადი კურსი</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="72"/>
+      <source>Unknown</source>
+      <translation>უცნობი</translation>
+    </message>
+  </context>
+  <context>
     <name>FlightModeIndicator</name>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlightModeIndicator.qml" line="+92"/>
