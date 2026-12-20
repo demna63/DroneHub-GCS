@@ -1,7 +1,7 @@
 {
     "version": 1,
     "fileType": "MavlinkActions",
-    "bundleVersion": 4,
+    "bundleVersion": 5,
     "actions": [
         {
             "label": "შეიარაღება",
@@ -29,29 +29,6 @@
             "label": "მისიის დაწყება",
             "description": "ფრენა · აქტიური მისიის გაშვება (MAV_CMD_MISSION_START)",
             "mavCmd": 300
-        },
-        {
-            "label": "PX4 — პოზიცია",
-            "description": "ფრენა · PX4 POSCTL (MAV_CMD_DO_SET_MODE, main=POSCTL(3))",
-            "mavCmd": 176,
-            "param1": 1,
-            "param2": 3
-        },
-        {
-            "label": "PX4 — ლოიტერი",
-            "description": "ფრენა · PX4 AUTO.LOITER (MAV_CMD_DO_SET_MODE, main=AUTO(4), sub=LOITER(3))",
-            "mavCmd": 176,
-            "param1": 1,
-            "param2": 4,
-            "param3": 3
-        },
-        {
-            "label": "PX4 — RTL",
-            "description": "ფრენა · PX4 AUTO.RTL (MAV_CMD_DO_SET_MODE, main=AUTO(4), sub=RTL(5))",
-            "mavCmd": 176,
-            "param1": 1,
-            "param2": 4,
-            "param3": 5
         },
         {
             "label": "სიჩქარე 5 m/s",
