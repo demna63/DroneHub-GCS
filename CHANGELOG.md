@@ -16,7 +16,29 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   server unreachable). Off by default. The token stays in the app settings file and never
   appears in the log or the status line; nothing is sent without a token.
 
+### Changed
+- The ground-station marker on the map (with and without heading), the Application
+  Settings icon and the remaining QGroundControl logo spots (view selector, ArduPilot
+  Follow Me) now show the DroneHub mark. The QGC logo files are redirected to DroneHub
+  artwork through the existing QML URL interceptor (no core patch).
+- Fly View HUD: the GPS "copy" hint is an icon instead of an emoji.
+- Viewer3D OSM building requests identify themselves with the real app version and a
+  contact URL (`DroneHubGCS/<version> (Viewer3D; +https://dronehub.ge)`).
+
 ### Fixed
+- **Voice alerts were silent on macOS.** The app forced the Georgian locale, and the macOS
+  speech engine fails to start when the locale has no installed voice ("AudioOutput not
+  initialized"), so low-battery, failsafe, mode-change and link-loss announcements were never
+  spoken. The engine now starts under en_US (`AudioOutput-tts-locale-filter.patch`).
+- With the Georgian UI, translated alerts were handed to the English voice. They are now
+  mapped back to their English text (from `qgc_ka.ts`, loaded only when Georgian text is
+  first spoken), so alerts are spoken in English in both languages.
+- English UI showed Georgian text in places: Qt's own error messages (e.g. TCP "remote host
+  closed the connection"), settings choices (Color Scheme, Stream GCS Position, Preferred
+  Vehicle/Firmware), the DHGM settings group and the advanced-mode warning. The Georgian
+  locale and value names now apply only when Georgian is the selected language.
+- Fly View HUD: GPS copy rows no longer position a MouseArea with anchors inside a Layout
+  (runtime "undefined behavior" warning).
 - "UDP Link Error — MAVLink Forwarding Link: Unable to send a message" on every start: a
   forwarding host entered as a bare port (`14445`) is normalized to `localhost:14445`
   (host without port → `host:14445`); errors of a forwarding link show one popup per
@@ -108,6 +130,17 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - PX4 SITL (v1.17.0, `sihsim_quadx`): arm, guided takeoff, "Home — აქ" refused while armed /
   sent while disarmed, toolbar shows the flight mode. Gripper, camera and gimbal actions need
   hardware and were not tested in SITL. ArduPilot SITL not yet run for this release.
+
+## [1.1.2] - 2026-10-22
+
+Reconstructed from the `v1.1.2` tag (single commit `7a780ce`); the release shipped without
+a changelog section.
+
+### Added
+- Fly View UX improvements and copy-to-clipboard for telemetry values in the HUD.
+- First version of the dronehub.ge Cloud forwarder (`DroneHubCloudForwarder`,
+  `DroneHubCloud` settings group), off by default.
+- Georgian names for settings values (`GeorgianMetadataMap.h`).
 
 ## [1.1.1] - 2026-10-18
 

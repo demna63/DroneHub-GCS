@@ -5,8 +5,11 @@
 #include "DroneHubCloudSettings.h"
 #include "DroneHubCloudForwarder.h"
 #include "GeorgianMetadataMap.h"
+#include "SpeechEnglishFallback.h"
 #include "geo/geo_mag_declination.h"
 
+#include "AudioOutput.h"
+#include "QGCApplication.h"
 #include "QGCLoggingCategory.h"
 #include "AppSettings.h"
 #include "QGCMAVLink.h"
@@ -33,6 +36,9 @@
 #include <QtGui/QFontDatabase>
 #include <QtGui/QGuiApplication>
 #include <QtQml/QQmlApplicationEngine>
+
+#include <memory>
+#include <mutex>
 
 QGC_LOGGING_CATEGORY(CustomPluginLog, "DroneHub.CustomPlugin")
 
@@ -73,7 +79,8 @@ void CustomPlugin::init()
         _dhgmSettings->pluginTcpPort()->setRawValue(legacy.value(QStringLiteral("DHGM/tcpPort")));
     }
 
-    _applyGeorgianLocaleAndFont();
+    _registerGeorgianFont();
+    _installSpeechEnglishFallback();
     _installDefaultMavlinkActions();
     _wireDhgmForwarding();
     _sanitizeMavlinkForwardHost();
@@ -133,8 +140,8 @@ QGCOptions* CustomPlugin::options()
 
 QString CustomPlugin::showAdvancedUIMessage() const
 {
-    return tr("გაფართოებული რეჟიმი მხოლოდ გამოცდილი ოპერატორებისთვისაა და შეიცავს "
-              "პარამეტრებს, რომლებიც ფრენის უსაფრთხოებაზე მოქმედებს. გავაგრძელო?");
+    return tr("Advanced mode is intended for experienced operators only and exposes "
+              "parameters that affect flight safety. Continue?");
 }
 
 bool CustomPlugin::overrideSettingsGroupVisibility(const QString& name)
@@ -153,9 +160,11 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
 {
     QGCCorePlugin::adjustSettingMetaData(settingsGroup, metaData, userVisible);
 
-    // Localize enum display strings using DroneHub dictionary.
+    // Localize enum display strings using DroneHub dictionary — Georgian UI only. QGC builds the
+    // settings metadata after QGCApplication::setLanguage(), so the active language is known here.
+    const bool georgianUi = _isGeorgianUi();
     const auto& enumMap = DroneHub::enumGeorgianMap();
-    if (!metaData.enumStrings().isEmpty()) {
+    if (georgianUi && !metaData.enumStrings().isEmpty()) {
         QStringList strings = metaData.enumStrings();
         bool changed = false;
         for (QString& s : strings) {
@@ -172,7 +181,7 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
 
     // Some settings pages render the field label straight from shortDescription.
     const auto& shortDescMap = DroneHub::shortDescGeorgianMap();
-    {
+    if (georgianUi) {
         const auto it = shortDescMap.constFind(metaData.shortDescription());
         if (it != shortDescMap.constEnd()) {
             metaData.setShortDescription(it.value());
@@ -323,7 +332,45 @@ QQmlApplicationEngine* CustomPlugin::createQmlApplicationEngine(QObject* parent)
     return _qmlEngine;
 }
 
-void CustomPlugin::_applyGeorgianLocaleAndFont()
+bool CustomPlugin::_isGeorgianUi()
+{
+    const QGCApplication* const app = qgcApp();
+    return app && app->getCurrentLanguage().language() == QLocale::Georgian;
+}
+
+void CustomPlugin::_installSpeechEnglishFallback()
+{
+    // The 1 MB catalog is parsed only when Georgian text is first spoken (never on an English UI).
+    struct Catalog {
+        std::once_flag once;
+        DroneHub::SpeechEnglishFallback fallback;
+        bool loaded = false;
+    };
+    const auto catalog = std::make_shared<Catalog>();
+
+    AudioOutput::instance()->setTextFilter([catalog](const QString& text) -> QString {
+        if (!DroneHub::SpeechEnglishFallback::containsGeorgian(text)) {
+            return text;
+        }
+        std::call_once(catalog->once, [&catalog]() {
+            QFile ts(QStringLiteral(":/custom/i18n/qgc_ka.ts"));
+            if (!ts.open(QIODevice::ReadOnly)) {
+                qCWarning(CustomPluginLog) << "Speech fallback: cannot open" << ts.fileName();
+                return;
+            }
+            catalog->loaded = catalog->fallback.load(ts);
+            if (!catalog->loaded) {
+                qCWarning(CustomPluginLog) << "Speech fallback: qgc_ka.ts failed to parse";
+            } else {
+                qCDebug(CustomPluginLog) << "Speech fallback loaded:" << catalog->fallback.exactCount()
+                                         << "exact," << catalog->fallback.patternCount() << "patterns";
+            }
+        });
+        return catalog->loaded ? catalog->fallback.toEnglish(text) : text;
+    });
+}
+
+void CustomPlugin::_registerGeorgianFont()
 {
     const int fontId = QFontDatabase::addApplicationFont(
         QStringLiteral(":/custom/fonts/NotoSansGeorgian.ttf"));
@@ -337,9 +384,9 @@ void CustomPlugin::_applyGeorgianLocaleAndFont()
             qCDebug(CustomPluginLog) << "Georgian font registered:" << families.first();
         }
     }
-
-    // UI locale → ქართული, host OS locale-ის მიუხედავად.
-    QLocale::setDefault(QLocale(QLocale::Georgian, QLocale::Georgia));
+    // QLocale::setDefault აქ აღარ ვაყენებთ: ka default-ს QGC თავად აყენებს, როცა ენა ქართულია.
+    // იძულებითი ka (1.1.4-მდე) English UI-ში Qt-ის შეცდომებს ქართულად აჩვენებდა და macOS-ზე
+    // TTS-ს ქმედუუნაროს ხდიდა.
 }
 
 void CustomPlugin::_installDefaultMavlinkActions()

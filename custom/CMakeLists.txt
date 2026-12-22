@@ -148,6 +148,8 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DailySettingsMigration.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DailySettingsMigration.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/GeorgianMetadataMap.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SpeechEnglishFallback.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SpeechEnglishFallback.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ForwarderUtils.cc

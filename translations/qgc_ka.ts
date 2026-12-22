@@ -5718,8 +5718,36 @@ Click Ok to start the auto-tuning process.
     <name>CustomPlugin</name>
     <message>
       <location filename="../custom/src/CustomPlugin.cc" line="+126"/>
-      <source>გაფართოებული რეჟიმი მხოლოდ გამოცდილი ოპერატორებისთვისაა და შეიცავს პარამეტრებს, რომლებიც ფრენის უსაფრთხოებაზე მოქმედებს. გავაგრძელო?</source>
+      <source>Advanced mode is intended for experienced operators only and exposes parameters that affect flight safety. Continue?</source>
       <translation>გაფართოებული რეჟიმი მხოლოდ გამოცდილი ოპერატორებისთვისაა და შეიცავს პარამეტრებს, რომლებიც ფრენის უსაფრთხოებაზე მოქმედებს. გავაგრძელო?</translation>
+    </message>
+  </context>
+  <context>
+    <name>DhgmSettingsGroup</name>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AppSettings/DhgmSettingsGroup.qml" line="+1"/>
+      <source>Telemetry straight from the GCS to the DHGM map (CoT) and plugin panel (JSON). No Python bridge required.</source>
+      <translation>ტელემეტრია პირდაპირ GCS-იდან → DHGM რუკა (CoT) + plugin პანელი (JSON). Python bridge აღარ სჭირდება.</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Forward to DHGM</source>
+      <translation>DHGM-ზე გადაცემა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Plugin TCP port</source>
+      <translation>Plugin TCP პორტი</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Send rate (Hz)</source>
+      <translation>გადაცემის სიხშირე (Hz)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Stale timeout (s)</source>
+      <translation>Stale timeout (წმ)</translation>
     </message>
   </context>
   <context>

@@ -10,11 +10,26 @@
         <file alias="dhg-logo.png">res/dhg-logo.png</file>
         <file alias="dhg-logo-dark.png">res/dhg-logo-dark.png</file>
         <file alias="dggcs-logo-original.png">res/dggcs-logo-original.png</file>
+        <file alias="DroneHubMarkWhite.svg">res/DroneHubMarkWhite.svg</file>
     </qresource>
 
     <!-- ქართული ფონტი — addApplicationFont(":/custom/fonts/NotoSansGeorgian.ttf") -->
     <qresource prefix="/custom/fonts">
         <file alias="NotoSansGeorgian.ttf">res/fonts/NotoSansGeorgian.ttf</file>
+    </qresource>
+
+    <!-- QGC-ის ლოგოების ჩანაცვლება: CustomOverrideInterceptor qrc:/res/<x> → qrc:/Custom/res/<x>
+         (რუკის GCS მარკერი FlightMap.qml, Select View dropdown, APM Follow, Settings ხატულა). -->
+    <qresource prefix="/Custom/res">
+        <file alias="QGCLogoFull.svg">res/DroneHubGcsMarker.svg</file>
+        <file alias="QGCLogoArrow.svg">res/DroneHubGcsArrow.svg</file>
+        <file alias="QGCLogoWhite.svg">res/DroneHubMarkWhite.svg</file>
+        <file alias="QGCLogoWhite">res/DroneHubMarkWhite.svg</file>
+    </qresource>
+
+    <!-- qgc_ka.ts: TTS-ის ქართული→ინგლისური fallback (SpeechEnglishFallback, lazy-load) -->
+    <qresource prefix="/custom/i18n">
+        <file alias="qgc_ka.ts">../translations/qgc_ka.ts</file>
     </qresource>
 
     <!-- SettingsGroup JSON (SettingsGroup kJsonFile = ":/json/%1.SettingsGroup.json") -->

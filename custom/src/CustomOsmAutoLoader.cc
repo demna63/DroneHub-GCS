@@ -8,6 +8,7 @@
 #include "Viewer3DSettings.h"
 #include "Fact.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -95,7 +96,14 @@ void CustomOsmAutoLoader::autoLoad(const QGeoCoordinate& center)
 
     QNetworkRequest req{QUrl(QStringLiteral("https://overpass-api.de/api/interpreter"))};
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("DroneHubGCS/1.0 (Viewer3D)"));
+    // Overpass usage policy: identify the client and a contact. Version follows the app ("v1.1.5").
+    QString version = QCoreApplication::applicationVersion();
+    if (version.startsWith(QLatin1Char('v'))) {
+        version.remove(0, 1);
+    }
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("DroneHubGCS/%1 (Viewer3D; +https://dronehub.ge)")
+                      .arg(version.isEmpty() ? QStringLiteral("unknown") : version));
 
     _busy = true;
     _pendingCenter = center;
