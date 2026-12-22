@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-22
+
 ### Added
 - Settings → Telemetry → **dronehub.ge Cloud**: enable switch, server URL (https only),
   API token (masked field, "Show token" toggle), upload rate and a live status line (off /
