@@ -22,6 +22,11 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   Follow Me) now show the DroneHub mark. The QGC logo files are redirected to DroneHub
   artwork through the existing QML URL interceptor (no core patch).
 - Fly View HUD: the GPS "copy" hint is an icon instead of an emoji.
+- Fly View → Actions: the bundled actions file is now written in English and translated in
+  the app ("MavlinkActionLabel"), so button labels, categories and the slide-confirm text
+  follow the selected language (previously always Georgian). The installed file upgrades
+  automatically (`bundleVersion` 6). Joystick action names are unchanged, because joystick
+  button assignments are stored by name.
 - Viewer3D OSM building requests identify themselves with the real app version and a
   contact URL (`DroneHubGCS/<version> (Viewer3D; +https://dronehub.ge)`).
 
