@@ -1,0 +1,86 @@
+diff --git a/src/Utilities/Audio/AudioOutput.cc b/src/Utilities/Audio/AudioOutput.cc
+index 99e35f4..38e801f 100644
+--- a/src/Utilities/Audio/AudioOutput.cc
++++ b/src/Utilities/Audio/AudioOutput.cc
+@@ -5,6 +5,7 @@
+ 
+ #include <QtCore/QRegularExpression>
+ #include <QtCore/QApplicationStatic>
++#include <QtCore/QLocale>
+ #include <QtCore/QTimer>
+ #include <QtTextToSpeech/QTextToSpeech>
+ #include <QtTextToSpeech/QVoice>
+@@ -58,13 +59,32 @@ const QSet<QString> AudioOutput::_spelledAcronyms = {
+ 
+ Q_APPLICATION_STATIC(AudioOutput, _audioOutput);
+ 
+-AudioOutput::AudioOutput(QObject *parent)
+-    : QObject(parent)
++namespace {
++
++QTextToSpeech *createTextToSpeech(QObject *parent)
++{
+     // Auto-select a real engine, except under unit tests where the "none" backend avoids probing
+     // system plugins (e.g. speechd) that emit critical load errors and trip the strict log check.
+-    , _engine(QGC::runningUnitTests()
+-                  ? new QTextToSpeech(QStringLiteral("none"), this)
+-                  : new QTextToSpeech(this))
++    if (QGC::runningUnitTests()) {
++        return new QTextToSpeech(QStringLiteral("none"), parent);
++    }
++
++    // Some backends (macOS AVSpeechSynthesizer) initialize with QLocale() and end in Error state,
++    // never Ready, when the UI language has no installed voice (e.g. Georgian). Speech is pinned
++    // to en_US in _applyEngineSettings anyway, so construct the engine under an en_US default.
++    // Runs once on the main thread during application init, before any worker thread reads QLocale().
++    const QLocale uiLocale;
++    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
++    QTextToSpeech *const engine = new QTextToSpeech(parent);
++    QLocale::setDefault(uiLocale);
++    return engine;
++}
++
++} // namespace
++
++AudioOutput::AudioOutput(QObject *parent)
++    : QObject(parent)
++    , _engine(createTextToSpeech(this))
+ {
+     // qCDebug(AudioOutputLog) << this;
+ }
+@@ -240,7 +260,7 @@ void AudioOutput::say(const QString &text, TextMods textMods)
+         return;
+     }
+ 
+-    QString outText = _fixTextMessageForAudio(text);
++    QString outText = _fixTextMessageForAudio(_textFilter ? _textFilter(text) : text);
+ 
+     if (textMods.testFlag(TextMod::Translate)) {
+         outText = tr("%1").arg(outText);
+diff --git a/src/Utilities/Audio/AudioOutput.h b/src/Utilities/Audio/AudioOutput.h
+index 2aad9c0..f225a11 100644
+--- a/src/Utilities/Audio/AudioOutput.h
++++ b/src/Utilities/Audio/AudioOutput.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <chrono>
++#include <functional>
+ 
+ #include <QtCore/QHash>
+ #include <QtCore/QObject>
+@@ -50,7 +51,14 @@ class AudioOutput : public QObject
+     /// Tests the audio output. Will stop current output before test
+     void testAudioOutput();
+ 
++    /// Text filter applied to every say() before acronym expansion (custom builds map translated
++    /// text back to the language of the TTS voice). Call from the main thread before speech starts.
++    using TextFilter = std::function<QString(const QString &)>;
++    void setTextFilter(TextFilter filter) { _textFilter = std::move(filter); }
++
+ private:
++    TextFilter _textFilter;
++
+     QTextToSpeech *_engine = nullptr;
+     qsizetype _textQueueSize = 0;
+     bool _initialized = false;

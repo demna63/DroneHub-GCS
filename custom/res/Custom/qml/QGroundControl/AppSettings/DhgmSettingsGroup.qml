@@ -19,7 +19,7 @@ SettingsGroupLayout {
 
     Layout.fillWidth:   true
     heading:            qsTr("DHGM")
-    headingDescription: qsTr("ტელემეტრია პირდაპირ GCS-იდან → DHGM რუკა (CoT) + plugin პანელი (JSON). Python bridge აღარ სჭირდება.")
+    headingDescription: qsTr("Telemetry straight from the GCS to the DHGM map (CoT) and plugin panel (JSON). No Python bridge required.")
 
     /// DhgmSettings lives on CustomPlugin, not SettingsManager, so it cannot be a generated control.
     readonly property var _dhgm:     QGroundControl.corePlugin.dhgmSettings
@@ -29,7 +29,7 @@ SettingsGroupLayout {
 
     FactCheckBoxSlider {
         Layout.fillWidth:   true
-        text:               qsTr("DHGM-ზე გადაცემა")
+        text:               qsTr("Forward to DHGM")
         fact:               root._dhgm ? root._dhgm.forwarding : null
     }
 
@@ -44,7 +44,7 @@ SettingsGroupLayout {
     LabelledFactTextField {
         Layout.fillWidth:           true
         textFieldPreferredWidth:    ScreenTools.defaultFontPixelWidth * 10
-        label:                      qsTr("Plugin TCP პორტი")
+        label:                      qsTr("Plugin TCP port")
         fact:                       root._dhgm ? root._dhgm.pluginTcpPort : null
         enabled:                    root._enabled
     }
@@ -52,7 +52,7 @@ SettingsGroupLayout {
     LabelledFactTextField {
         Layout.fillWidth:           true
         textFieldPreferredWidth:    ScreenTools.defaultFontPixelWidth * 8
-        label:                      qsTr("გადაცემის სიხშირე (Hz)")
+        label:                      qsTr("Send rate (Hz)")
         fact:                       root._dhgm ? root._dhgm.rateHz : null
         enabled:                    root._enabled
     }
@@ -60,7 +60,7 @@ SettingsGroupLayout {
     LabelledFactTextField {
         Layout.fillWidth:           true
         textFieldPreferredWidth:    ScreenTools.defaultFontPixelWidth * 8
-        label:                      qsTr("Stale timeout (წმ)")
+        label:                      qsTr("Stale timeout (s)")
         fact:                       root._dhgm ? root._dhgm.staleSeconds : null
         enabled:                    root._enabled
     }

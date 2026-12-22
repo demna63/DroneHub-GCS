@@ -74,8 +74,14 @@ private:
     /// made QGC send to 0.0.56.93:0 and raise a link-error popup on every packet).
     /// Runs in init(), before LinkManager creates the forwarding link, and on every edit.
     void _sanitizeMavlinkForwardHost();
-    /// არეგისტრირებს bundled ქართულ ფონტს და pin-ავს default locale-ს ka-ზე.
-    void _applyGeorgianLocaleAndFont();
+    /// არეგისტრირებს bundled ქართულ ფონტს. UI locale-ს QGC თავად აყენებს არჩეული ენის მიხედვით
+    /// (QGCApplication::setLanguage) — აქ QLocale::setDefault აღარ ხდება.
+    void _registerGeorgianFont();
+    /// TTS-ის ხმა en_US-ზეა pin-ული და ქართული ხმა არცერთ პლატფორმას არ აქვს: ნათარგმნ
+    /// გაფრთხილებებს ინგლისურად ვკითხულობთ (SpeechEnglishFallback, qgc_ka.ts-იდან).
+    void _installSpeechEnglishFallback();
+    /// true, როცა QGC-ის აქტიური UI ენა ქართულია (არჩეული ან System → ka).
+    static bool _isGeorgianUi();
 
     /// Bundled MAVLink action JSON-ების კოპირება save path-ში + default არჩევა.
     void _installDefaultMavlinkActions();

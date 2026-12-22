@@ -1049,11 +1049,14 @@ Item {
             style: Text.Outline
             styleColor: _t.textOutline
         }
-        Text {
-            visible: copyable && !gpsRow._copied && valueText !== _t.emptyValue
-            text: "📋"
-            font.pixelSize: _t.fontMicro
-            opacity: 0.5
+        QGCColoredImage {
+            visible:            copyable && !gpsRow._copied && valueText !== _t.emptyValue
+            Layout.preferredWidth:  _t.fontMicro * 1.1
+            Layout.preferredHeight: Layout.preferredWidth
+            sourceSize.height:  Layout.preferredHeight
+            source:             "/InstrumentValueIcons/edit-copy.svg"
+            color:              _t.textSecondary
+            opacity:            0.6
         }
         Item { Layout.fillWidth: true }   // absorb slack — keep label+value grouped left
 
@@ -1063,11 +1066,15 @@ Item {
             onTriggered: gpsRow._copied = false
         }
 
-        MouseArea {
-            anchors.fill: parent
+        // Pointer handlers instead of an anchored MouseArea: a Layout must not position its
+        // children through anchors (undefined behaviour, runtime warning).
+        HoverHandler {
+            enabled:     gpsRow.copyable && gpsRow.valueText !== _t.emptyValue
+            cursorShape: Qt.PointingHandCursor
+        }
+        TapHandler {
             enabled: gpsRow.copyable && gpsRow.valueText !== _t.emptyValue
-            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: {
+            onTapped: {
                 QGroundControl.copyToClipboard(gpsRow.valueText)
                 gpsRow._copied = true
                 copyResetTimer.restart()
@@ -1680,20 +1687,25 @@ Item {
                                     style: Text.Outline
                                     styleColor: _t.textOutline
                                 }
-                                Text {
-                                    visible: !latLonRow._copied && _activeVehicle && _activeVehicle.gps.lat.value !== 0
-                                    text: "📋"
-                                    font.pixelSize: _t.fontMicro
-                                    opacity: 0.5
+                                QGCColoredImage {
+                                    visible:            !latLonRow._copied && _activeVehicle && _activeVehicle.gps.lat.value !== 0
+                                    Layout.preferredWidth:  _t.fontMicro * 1.1
+                                    Layout.preferredHeight: Layout.preferredWidth
+                                    sourceSize.height:  Layout.preferredHeight
+                                    source:             "/InstrumentValueIcons/edit-copy.svg"
+                                    color:              _t.textSecondary
+                                    opacity:            0.6
                                 }
                                 Item { Layout.fillWidth: true }
                             }
 
-                            MouseArea {
-                                anchors.fill: parent
+                            HoverHandler {
+                                enabled:     _activeVehicle && _activeVehicle.gps.lat.rawValue !== undefined && _activeVehicle.gps.lat.value !== 0
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                            TapHandler {
                                 enabled: _activeVehicle && _activeVehicle.gps.lat.rawValue !== undefined && _activeVehicle.gps.lat.value !== 0
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
+                                onTapped: {
                                     if (_activeVehicle && _activeVehicle.gps.lat.rawValue !== undefined && _activeVehicle.gps.lon.rawValue !== undefined) {
                                         var latStr = _activeVehicle.gps.lat.rawValue.toFixed(6)
                                         var lonStr = _activeVehicle.gps.lon.rawValue.toFixed(6)

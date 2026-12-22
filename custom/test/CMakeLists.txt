@@ -39,3 +39,18 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_DailySettingsMigration COMMAND tst_DailySettingsMigration)
+
+qt_add_executable(tst_SpeechEnglishFallback
+    tst_SpeechEnglishFallback.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/SpeechEnglishFallback.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/SpeechEnglishFallback.h
+)
+target_include_directories(tst_SpeechEnglishFallback PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_definitions(tst_SpeechEnglishFallback PRIVATE
+    DRONEHUB_KA_TS="${CMAKE_CURRENT_SOURCE_DIR}/../../translations/qgc_ka.ts")
+target_link_libraries(tst_SpeechEnglishFallback PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_SpeechEnglishFallback PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_SpeechEnglishFallback COMMAND tst_SpeechEnglishFallback)

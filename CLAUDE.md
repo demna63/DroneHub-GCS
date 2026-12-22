@@ -81,7 +81,7 @@ PR-ზე (`checks.yml`): HUD tokens, თარგმანი/ტერმი�
 ## რა შეიცვალა upstream-თან შედარებით (DroneHub mods)
 **Branding (5.1: `QGC_MACOS_ICON_PATH` = .icns ფაილი; Android launcher = `@mipmap/ic_launcher` → custom/CMakeLists ავსებს mipmap-ებს):** app name `DroneHubGCS`, bundle id `org.dronehub.GCS` (macOS) / `org.dronehub.gcs`
 (Android applicationId), org `DroneHub Georgia` / `dronehub.ge`, copyright; macOS `.icns`,
-Windows `.ico`, Android launcher icons (ყველა density); DroneHub logo/splash/video-placeholder;
+Windows `.ico`, Android launcher icons (ყველა density); DroneHub logo/splash/video-placeholder; QGC-ის ლოგოები (`/res/QGCLogoFull|Arrow|White`) → DroneHub SVG interceptor-ით (`custom.qrc` prefix `/Custom/res`) — რუკის GCS მარკერიც;
 pinned version **1.1.4** (`custom/CMakeLists.txt` — PARENT_SCOPE + `qgc_version.h` ხელახლა გენერირდება, რადგან 5.1 მას `include(Git)`-ში წერს).
 
 **ქართული ლოკალიზაცია (სრული):** `translations/qgc_ka.ts` (~5000 string, 5.1-ზე 0 unfinished; ახალი batch: `tools/apply-ka-batch-json.py`); Noto Sans Georgian + `ka` locale;
@@ -90,6 +90,9 @@ settings enums → `CustomPlugin::adjustSettingMetaData`; **ყველა** fa
 metadata-საც ფარავს); mission command names → `MissionCommand-friendlyName-tr.patch` ("MissionCommands"
 context, 87 სახელი); flight-mode menu → custom `FlightModeIndicator.qml` (Georgian display-map,
 დინამიური PX4 v1.14+ რეჟიმებიც).
+ka locale/enum map-ები მხოლოდ მაშინ, როცა არჩეული ენა ქართულია (`CustomPlugin::_isGeorgianUi`; `QLocale::setDefault` custom-ში აღარ ხდება).
+**TTS:** ხმა en_US-ზეა pin-ული; engine en_US default-ით იქმნება (`AudioOutput-tts-locale-filter.patch` — macOS-ზე ka locale-ით engine არ ირთვებოდა),
+ქართული ტექსტი ინგლისურად ბრუნდება `SpeechEnglishFallback`-ით (`qgc_ka.ts` → `:/custom/i18n`, lazy-load; test: `tst_SpeechEnglishFallback`).
 
 **Fly view UI:** DroneHub `Theme` (მუქი palette); `FlyViewCustomLayer` — კონფიგურირებადი HUD
 (compact + expanded metrics); custom toolbar (logo, indicators, mission clock, video-status);
