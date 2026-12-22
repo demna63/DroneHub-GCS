@@ -13,7 +13,7 @@
 +            if (mavlinkAction->requiresConfirm()) {
 +                QGC::showAppMessage(tr(
 +                    "Action \"%1\" requires slide confirmation. Use Fly View → Actions."
-+                ).arg(mavlinkAction->label()));
++                ).arg(QCoreApplication::translate("MavlinkActionLabel", mavlinkAction->label().toUtf8().constData())));
 +                return;
 +            }
              qCDebug(JoystickLog) << "Button Action: Sending MAVLink action" << action;
@@ -21,14 +21,18 @@
              return;
 --- a/src/QmlControls/MavlinkAction.cc
 +++ b/src/QmlControls/MavlinkAction.cc
-@@ -1,5 +1,6 @@
+@@ -1,7 +1,10 @@
  #include "MavlinkAction.h"
  #include "Vehicle.h"
 +#include "AppMessages.h"
  #include "QGCLoggingCategory.h"
  
++#include <QtCore/QCoreApplication>
++
  QGC_LOGGING_CATEGORY(MavlinkActionLog, "QMLControls.MavlinkAction")
-@@ -22,6 +23,8 @@ MavlinkAction::MavlinkAction(
+ 
+ MavlinkAction::MavlinkAction(QObject *parent)
+@@ -22,6 +25,8 @@ MavlinkAction::MavlinkAction(
      float param5,
      float param6,
      float param7,
@@ -37,7 +41,7 @@
      QObject *parent
  ) : QObject(parent)
      , _label(label)
-@@ -29,6 +32,8 @@ MavlinkAction::MavlinkAction(
+@@ -29,6 +34,8 @@ MavlinkAction::MavlinkAction(
      , _mavCmd(mavCmd)
      , _compId(compId)
      , _params{ param1, param2, param3, param4, param5, param6, param7 }
@@ -46,13 +50,15 @@
  {
      // qCDebug(MavlinkActionLog) << Q_FUNC_INFO << this;
  };
-@@ -41,6 +46,11 @@ MavlinkAction::~MavlinkAction()
+@@ -41,6 +48,13 @@ MavlinkAction::~MavlinkAction()
  void MavlinkAction::sendTo(Vehicle *vehicle)
  {
      if (vehicle) {
 +        if (_disarmedOnly && vehicle->armed()) {
 +            qCWarning(MavlinkActionLog) << "Refused while armed:" << _label << _mavCmd;
-+            QGC::showAppMessage(tr("Action \"%1\" is only available while the vehicle is disarmed.").arg(_label));
++            // Bundled labels are English; show them in the UI language ("MavlinkActionLabel" context).
++            QGC::showAppMessage(tr("Action \"%1\" is only available while the vehicle is disarmed.")
++                                    .arg(QCoreApplication::translate("MavlinkActionLabel", _label.toUtf8().constData())));
 +            return;
 +        }
          const bool showError = true;

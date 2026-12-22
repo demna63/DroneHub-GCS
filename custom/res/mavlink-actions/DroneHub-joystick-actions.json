@@ -1,7 +1,7 @@
 {
     "version": 1,
     "fileType": "MavlinkActions",
-    "bundleVersion": 5,
+    "bundleVersion": 6,
     "actions": [
         {
             "label": "ფოტო",

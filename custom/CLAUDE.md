@@ -1,0 +1,32 @@
+# custom/ — DroneHub mods
+
+ზოგადი წესები და არქიტექტურა: root `CLAUDE.md`.
+
+**Branding (5.1: `QGC_MACOS_ICON_PATH` = .icns ფაილი; Android launcher = `@mipmap/ic_launcher` → custom/CMakeLists ავსებს mipmap-ებს):** app name `DroneHubGCS`, bundle id `org.dronehub.GCS` (macOS) / `org.dronehub.gcs`
+(Android applicationId), org `DroneHub Georgia` / `dronehub.ge`, copyright; macOS `.icns`,
+Windows `.ico`, Android launcher icons (ყველა density); DroneHub logo/splash/video-placeholder; QGC-ის ლოგოები (`/res/QGCLogoFull|Arrow|White`) → DroneHub SVG interceptor-ით (`custom.qrc` prefix `/Custom/res`) — რუკის GCS მარკერიც.
+
+**ქართული ლოკალიზაცია (სრული):** `translations/qgc_ka.ts` (~5000 string, 5.1-ზე 0 unfinished; ახალი batch: `tools/apply-ka-batch-json.py`); Noto Sans Georgian + `ka` locale;
+settings enums → `CustomPlugin::adjustSettingMetaData`; **ყველა** fact/param enum →
+`FactMetaData-enum-tr.patch` (`setEnumInfo`/`setBitmaskInfo` → "FactEnum" ts-context, PX4 param
+metadata-საც ფარავს); mission command names → `MissionCommand-friendlyName-tr.patch` ("MissionCommands"
+context, 87 სახელი); flight-mode menu → custom `FlightModeIndicator.qml` (Georgian display-map,
+დინამიური PX4 v1.14+ რეჟიმებიც).
+ka locale/enum map-ები მხოლოდ მაშინ, როცა არჩეული ენა ქართულია (`CustomPlugin::_isGeorgianUi`; `QLocale::setDefault` custom-ში აღარ ხდება).
+**TTS:** ხმა en_US-ზეა pin-ული; engine en_US default-ით იქმნება (`AudioOutput-tts-locale-filter.patch` — macOS-ზე ka locale-ით engine არ ირთვებოდა),
+ქართული ტექსტი ინგლისურად ბრუნდება `SpeechEnglishFallback`-ით (`qgc_ka.ts` → `:/custom/i18n`, lazy-load; test: `tst_SpeechEnglishFallback`).
+
+**Fly view UI:** DroneHub `Theme` (მუქი palette); `FlyViewCustomLayer` — კონფიგურირებადი HUD
+(compact + expanded metrics); custom toolbar (logo, indicators, mission clock, video-status);
+video PiP ყოველთვის-ჩართული + GStreamer (`disableWhenDisarmed=false`, UDP h264 default);
+tool strip — ლოგო toggle-ავს; ნავიგაცია (Plan/Setup/Analyze/Settings) tool strip-შია (`FlyViewToolStripActionList.qml`); Viewer3D default-on (5.1 = Metal RHI, macOS+GStreamer-ზეც).
+
+**Plan view restyle (HUD-style):** ფართო editor panel + glass chrome (`PlanView-panel-*.patch`); Plan toolbar = upstream 5.1 (override-ის გარეშე);
+custom `MissionItemEditor`/`SimpleItemEditor`/`MissionSettingsEditor` (დიდი ფონტი, spacing).
+
+**ქცევა/defaults:** PX4 multirotor offline default; Brand Image settings დამალული; multi-vehicle
+list = base default. **DHGM ინტეგრაცია:** `CotForwarder` — ტელემეტრია → CoT (multicast 239.2.3.1:6969 + unicast ATAK SA) და JSON (TCP :14550, newline-delimited, heartbeat + backpressure); ჩართვა Settings → Telemetry → DHGM (5.1-ში გვერდი JSON-იდან გენერირდება — DHGM ჯგუფი = `DhgmSettingsGroup.qml` + `AppSettings-dhgm-telemetry.patch`; TelemetrySettings override არ გვაქვს). TCP კლიენტები მხოლოდ ლოკალური ქსელიდან (loopback/RFC1918/169.254) — სხვა IP ეგრევე წყდება; მაქს. 8 კლიენტი, inbound buffer 4 KiB (იყრება).
+**dronehub.ge Cloud:** `DroneHubCloudForwarder` + `DroneHubCloudSettings` (HTTPS POST, Bearer token, მხოლოდ `https://`, 5 წმ timeout, token-ის გარეშე არ აგზავნის), default გამორთული. UI = Settings → Telemetry → "dronehub.ge Cloud" (`DroneHubCloudSettingsGroup.qml` + `AppSettings-telemetry-cloud.patch`; token დაფარული ველი, სტატუსის ხაზი = `corePlugin.droneHubCloudStatus`). token QSettings ini-შია (გადაწყვეტილება: keychain არა), log-ში/სტატუსში არ ჩანს. backend (`api.dronehub.ge`) ჯერ არ არსებობს.
+**MAVLink actions** (`custom/res/mavlink-actions/*.json`, `bundleVersion` + `kBundledMavlinkActionsVersion` ერთად ზრდება): `requiresConfirm` / `disarmedOnly` (`MavlinkAction-confirm.patch`; default-ები `MavlinkActionManager.cc`-ში — reboot/set-home = disarmedOnly). Fly View JSON ინგლისურადაა; label/description/კატეგორია ითარგმნება QML-ში (`qsTranslate("MavlinkActionLabel")`, NOOP სია `FlyViewAdditionalActionsPanel.qml`-ში; სინქრონს `check-mavlink-actions.py` ამოწმებს). Joystick JSON-ის label-ები **არ** იცვლება — ღილაკების მიბმა label-ით ინახება.
+
+**5.1 API:** `adjustSettingMetaData(..., bool& userVisible)` (void; false = დამალული + default-ზე pinned); URL interceptor იხსნება `destroyQmlApplicationEngine`-ში (არა `cleanup()`-ში — engine უკვე წაშლილია); RSSI = `radioStatus` FactGroup / `rcRSSI` Fact; დრო — `QDateTime(..., QTimeZone::UTC)`; settings — `QtCore` (არა `Qt.labs.settings`). არ არსებობს: `VideoManager.gstreamerEnabled`, BrandImageSettings, `wifiReliableForCalibration`, `Vehicle::telemetryLRSSI`.

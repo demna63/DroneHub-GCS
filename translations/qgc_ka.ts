@@ -16362,6 +16362,309 @@ VTOL</translation>
     </message>
   </context>
   <context>
+    <name>MavlinkActionLabel</name>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/FlightDisplay/FlyViewAdditionalActionsPanel.qml" line="+1"/>
+      <source>Arm</source>
+      <translation>შეიარაღება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Arm the vehicle (MAV_CMD_COMPONENT_ARM_DISARM)</source>
+      <translation>ფრენა · დრონის შეიარაღება (MAV_CMD_COMPONENT_ARM_DISARM)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Disarm</source>
+      <translation>განიარაღება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Disarm the vehicle (MAV_CMD_COMPONENT_ARM_DISARM)</source>
+      <translation>ფრენა · დრონის განიარაღება (MAV_CMD_COMPONENT_ARM_DISARM)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Land</source>
+      <translation>დაშვება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Start landing (MAV_CMD_NAV_LAND)</source>
+      <translation>ფრენა · დაშვების დაწყება (MAV_CMD_NAV_LAND)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Return to Launch</source>
+      <translation>დაბრუნება სახლში</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Return to the home position (MAV_CMD_NAV_RETURN_TO_LAUNCH)</source>
+      <translation>ფრენა · დაბრუნება home პოზიციაზე (MAV_CMD_NAV_RETURN_TO_LAUNCH)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Start Mission</source>
+      <translation>მისიის დაწყება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Start the active mission (MAV_CMD_MISSION_START)</source>
+      <translation>ფრენა · აქტიური მისიის გაშვება (MAV_CMD_MISSION_START)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Speed 5 m/s</source>
+      <translation>სიჩქარე 5 m/s</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Set ground speed to 5 m/s (MAV_CMD_DO_CHANGE_SPEED, SPEED_TYPE_GROUNDSPEED)</source>
+      <translation>ფრენა · მიწის სიჩქარის დაყენება 5 m/s-ზე (MAV_CMD_DO_CHANGE_SPEED, SPEED_TYPE_GROUNDSPEED)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Set Home Here</source>
+      <translation>Home — აქ</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight · Set the current position as home (MAV_CMD_DO_SET_HOME)</source>
+      <translation>ფრენა · მიმდინარე პოზიციის home-ად მონიშვნა (MAV_CMD_DO_SET_HOME)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Photo</source>
+      <translation>ფოტო</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Take a single photo (MAV_CMD_IMAGE_START_CAPTURE)</source>
+      <translation>ტვირთი · ერთი ფოტოს გადაღება (MAV_CMD_IMAGE_START_CAPTURE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Photo — Series</source>
+      <translation>ფოტო — სერია</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Start a photo series (MAV_CMD_IMAGE_START_CAPTURE)</source>
+      <translation>ტვირთი · ფოტოს სერიის დაწყება (MAV_CMD_IMAGE_START_CAPTURE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Photo — Stop</source>
+      <translation>ფოტო — გაჩერება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Stop the photo series (MAV_CMD_IMAGE_STOP_CAPTURE)</source>
+      <translation>ტვირთი · ფოტოს სერიის გაჩერება (MAV_CMD_IMAGE_STOP_CAPTURE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Video — Start</source>
+      <translation>ვიდეო — დაწყება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Start video recording (MAV_CMD_VIDEO_START_CAPTURE)</source>
+      <translation>ტვირთი · ვიდეო ჩაწერის დაწყება (MAV_CMD_VIDEO_START_CAPTURE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Video — Stop</source>
+      <translation>ვიდეო — გაჩერება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Stop video recording (MAV_CMD_VIDEO_STOP_CAPTURE)</source>
+      <translation>ტვირთი · ვიდეო ჩაწერის გაჩერება (MAV_CMD_VIDEO_STOP_CAPTURE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Camera — Trigger</source>
+      <translation>კამერა — ტრიგერი</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Camera trigger (MAV_CMD_DO_DIGICAM_CONTROL)</source>
+      <translation>ტვირთი · კამერის ტრიგერი (MAV_CMD_DO_DIGICAM_CONTROL)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Gimbal — Center</source>
+      <translation>გიმბალი — ცენტრი</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Gimbal neutral position (MAV_CMD_DO_MOUNT_CONTROL)</source>
+      <translation>ტვირთი · გიმბალის ნეიტრალური პოზიცია (MAV_CMD_DO_MOUNT_CONTROL)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Gimbal — Down</source>
+      <translation>გიმბალი — ქვემოთ</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Gimbal 45° down (MAV_CMD_DO_MOUNT_CONTROL)</source>
+      <translation>ტვირთი · გიმბალი 45° ქვემოთ (MAV_CMD_DO_MOUNT_CONTROL)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Gimbal — Down 90° (Nadir)</source>
+      <translation>გიმბალი — ქვემოთ 90° (Nadir)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Gimbal 90° down / nadir (MAV_CMD_DO_MOUNT_CONTROL)</source>
+      <translation>ტვირთი · გიმბალი 90° ქვემოთ / ნადირი (MAV_CMD_DO_MOUNT_CONTROL)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Gripper — Grab</source>
+      <translation>გრიპერი — დაჭერა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Close the gripper (MAV_CMD_DO_GRIPPER)</source>
+      <translation>ტვირთი · გრიპერის დაჭერა (MAV_CMD_DO_GRIPPER)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Gripper — Release</source>
+      <translation>გრიპერი — გაშვება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Open the gripper (MAV_CMD_DO_GRIPPER)</source>
+      <translation>ტვირთი · გრიპერის გაშვება (MAV_CMD_DO_GRIPPER)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Parachute — Deploy</source>
+      <translation>პარაშუტი — გამოშვება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Safety · Deploy the parachute (MAV_CMD_DO_PARACHUTE)</source>
+      <translation>უსაფრთხოება · პარაშუტის გამოშვება (MAV_CMD_DO_PARACHUTE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Relay 1 — On</source>
+      <translation>რელე 1 — ჩართვა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Relay 1 on (MAV_CMD_DO_SET_RELAY)</source>
+      <translation>ტვირთი · რელე 1 ჩართვა (MAV_CMD_DO_SET_RELAY)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Relay 1 — Off</source>
+      <translation>რელე 1 — გამორთვა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Relay 1 off (MAV_CMD_DO_SET_RELAY)</source>
+      <translation>ტვირთი · რელე 1 გამორთვა (MAV_CMD_DO_SET_RELAY)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Servo — On</source>
+      <translation>სერვო — ჩართვა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Servo 1 maximum position (MAV_CMD_DO_SET_SERVO)</source>
+      <translation>ტვირთი · სერვო 1 მაქს. პოზიცია (MAV_CMD_DO_SET_SERVO)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Servo — Off</source>
+      <translation>სერვო — გამორთვა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload · Servo 1 minimum position (MAV_CMD_DO_SET_SERVO)</source>
+      <translation>ტვირთი · სერვო 1 მინ. პოზიცია (MAV_CMD_DO_SET_SERVO)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Fence — Enable</source>
+      <translation>ღობე — ჩართვა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Safety · Enable the geofence (MAV_CMD_DO_FENCE_ENABLE)</source>
+      <translation>უსაფრთხოება · გეოღობის ჩართვა (MAV_CMD_DO_FENCE_ENABLE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Fence — Disable</source>
+      <translation>ღობე — გამორთვა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Safety · Disable the geofence (MAV_CMD_DO_FENCE_ENABLE)</source>
+      <translation>უსაფრთხოება · გეოღობის გამორთვა (MAV_CMD_DO_FENCE_ENABLE)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Log — Start</source>
+      <translation>ლოგი — დაწყება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Logging · Start onboard logging (MAV_CMD_LOGGING_START)</source>
+      <translation>ლოგირება · ბორტის ლოგირების დაწყება (MAV_CMD_LOGGING_START)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Log — Stop</source>
+      <translation>ლოგი — გაჩერება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Logging · Stop onboard logging (MAV_CMD_LOGGING_STOP)</source>
+      <translation>ლოგირება · ბორტის ლოგირების გაჩერება (MAV_CMD_LOGGING_STOP)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Reboot FC</source>
+      <translation>რებუთი FC</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Safety · Reboot the autopilot (MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN)</source>
+      <translation>უსაფრთხოება · ავტოპილოტის გადატვირთვა (MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN)</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Flight</source>
+      <translation>ფრენა</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Payload</source>
+      <translation>ტვირთი</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Safety</source>
+      <translation>უსაფრთხოება</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>Logging</source>
+      <translation>ლოგირება</translation>
+    </message>
+  </context>
+  <context>
     <name>MavlinkActionManager</name>
     <message>
       <location filename="../qgroundcontrol/src/QmlControls/MavlinkActionManager.cc" line="+97"/>
