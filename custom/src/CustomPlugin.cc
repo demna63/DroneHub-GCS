@@ -393,7 +393,7 @@ void CustomPlugin::_installDefaultMavlinkActions()
 {
     static const QString kFlyViewFile = QStringLiteral("DroneHub-flyview-actions.json");
     static const QString kJoystickFile = QStringLiteral("DroneHub-joystick-actions.json");
-    constexpr int kBundledMavlinkActionsVersion = 5;  // v5: no DO_SET_MODE actions (firmware-specific; use the flight mode indicator)
+    constexpr int kBundledMavlinkActionsVersion = 6;  // v6: English labels, translated in QML ("MavlinkActionLabel"); v5: no DO_SET_MODE actions
 
     const auto readBundleVersion = [](const QString& filePath) -> int {
         QFile file(filePath);

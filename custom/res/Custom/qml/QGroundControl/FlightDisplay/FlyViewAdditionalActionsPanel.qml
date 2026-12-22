@@ -16,6 +16,78 @@ ColumnLayout {
     property var  _activeVehicle:       QGroundControl.multiVehicleManager.activeVehicle
     property var  _guidedController:    globals.guidedControllerFlyView
 
+    // Bundled action JSON (DroneHub-flyview-actions.json) is written in English; the labels,
+    // descriptions and " · " category prefixes are translated here ("MavlinkActionLabel"
+    // context), so the panel follows the app language. User-written actions without a
+    // translation are shown as written. Kept in sync with the JSON by tools/check-mavlink-actions.py.
+    readonly property var _translatableActionText: [
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Arm"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Arm the vehicle (MAV_CMD_COMPONENT_ARM_DISARM)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Disarm"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Disarm the vehicle (MAV_CMD_COMPONENT_ARM_DISARM)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Land"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Start landing (MAV_CMD_NAV_LAND)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Return to Launch"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Return to the home position (MAV_CMD_NAV_RETURN_TO_LAUNCH)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Start Mission"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Start the active mission (MAV_CMD_MISSION_START)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Speed 5 m/s"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Set ground speed to 5 m/s (MAV_CMD_DO_CHANGE_SPEED, SPEED_TYPE_GROUNDSPEED)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Set Home Here"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight · Set the current position as home (MAV_CMD_DO_SET_HOME)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Photo"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Take a single photo (MAV_CMD_IMAGE_START_CAPTURE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Photo — Series"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Start a photo series (MAV_CMD_IMAGE_START_CAPTURE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Photo — Stop"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Stop the photo series (MAV_CMD_IMAGE_STOP_CAPTURE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Video — Start"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Start video recording (MAV_CMD_VIDEO_START_CAPTURE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Video — Stop"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Stop video recording (MAV_CMD_VIDEO_STOP_CAPTURE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Camera — Trigger"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Camera trigger (MAV_CMD_DO_DIGICAM_CONTROL)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Gimbal — Center"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Gimbal neutral position (MAV_CMD_DO_MOUNT_CONTROL)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Gimbal — Down"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Gimbal 45° down (MAV_CMD_DO_MOUNT_CONTROL)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Gimbal — Down 90° (Nadir)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Gimbal 90° down / nadir (MAV_CMD_DO_MOUNT_CONTROL)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Gripper — Grab"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Close the gripper (MAV_CMD_DO_GRIPPER)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Gripper — Release"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Open the gripper (MAV_CMD_DO_GRIPPER)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Parachute — Deploy"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Safety · Deploy the parachute (MAV_CMD_DO_PARACHUTE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Relay 1 — On"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Relay 1 on (MAV_CMD_DO_SET_RELAY)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Relay 1 — Off"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Relay 1 off (MAV_CMD_DO_SET_RELAY)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Servo — On"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Servo 1 maximum position (MAV_CMD_DO_SET_SERVO)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Servo — Off"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload · Servo 1 minimum position (MAV_CMD_DO_SET_SERVO)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Fence — Enable"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Safety · Enable the geofence (MAV_CMD_DO_FENCE_ENABLE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Fence — Disable"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Safety · Disable the geofence (MAV_CMD_DO_FENCE_ENABLE)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Log — Start"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Logging · Start onboard logging (MAV_CMD_LOGGING_START)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Log — Stop"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Logging · Stop onboard logging (MAV_CMD_LOGGING_STOP)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Reboot FC"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Safety · Reboot the autopilot (MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN)"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Flight"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Payload"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Safety"),
+        QT_TRANSLATE_NOOP("MavlinkActionLabel", "Logging")
+    ]
+
+    /// Translated action text (label or description); untranslated text passes through.
+    function _tr(text) {
+        return text ? qsTranslate("MavlinkActionLabel", text) : ""
+    }
+
     function _categoryLabel(description) {
         if (!description) {
             return ""
@@ -24,22 +96,28 @@ ColumnLayout {
         return dot > 0 ? description.substring(0, dot) : ""
     }
 
+    /// Untranslated category key (sorting/grouping); _tr() it for display.
     function _actionCategory(action) {
         const label = _categoryLabel(action.description)
         if (label !== "") {
             return label
         }
-        return qsTr("Other")
+        return "Other"
     }
 
     function _categorySortKey(category) {
         switch (category) {
-        case "ფრენა":       return 0
-        case "ტვირთი":      return 1
-        case "უსაფრთხოება": return 2
-        case "ლოგირება":    return 3
+        // English keys (bundled JSON v6+) and the Georgian keys of user files from 1.1.4 and older.
+        case "Flight":      case "ფრენა":       return 0
+        case "Payload":     case "ტვირთი":      return 1
+        case "Safety":      case "უსაფრთხოება": return 2
+        case "Logging":     case "ლოგირება":    return 3
         default:            return 4
         }
+    }
+
+    function _categoryDisplay(category) {
+        return category === "Other" ? qsTr("Other") : _tr(category)
     }
 
     function _sortedMavlinkActions() {
@@ -64,7 +142,7 @@ ColumnLayout {
             if (keyDiff !== 0) {
                 return keyDiff
             }
-            return a.label.localeCompare(b.label)
+            return _tr(a.label).localeCompare(_tr(b.label))
         })
         return items
     }
@@ -135,14 +213,14 @@ ColumnLayout {
 
             QGCLabel {
                 Layout.fillWidth:   true
-                text:               parent.sectionLabel
+                text:               _categoryDisplay(parent.sectionLabel)
                 visible:            parent.sectionLabel !== ""
                 font.bold:          true
             }
 
             QGCButton {
                 Layout.fillWidth:   true
-                text:               modelData.label
+                text:               _tr(modelData.label)
 
                 onClicked: _runMavlinkAction(modelData)
             }

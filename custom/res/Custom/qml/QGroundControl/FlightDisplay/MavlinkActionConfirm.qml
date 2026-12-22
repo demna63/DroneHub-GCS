@@ -85,7 +85,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth:       true
-                text:                   mavlinkAction ? mavlinkAction.label : ""
+                text:                   mavlinkAction ? qsTranslate("MavlinkActionLabel", mavlinkAction.label) : ""
                 horizontalAlignment:    Text.AlignHCenter
                 wrapMode:               Text.WordWrap
                 color:                  _textPrimary
@@ -98,7 +98,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth:       true
-                text:                   mavlinkAction ? mavlinkAction.description : ""
+                text:                   mavlinkAction ? qsTranslate("MavlinkActionLabel", mavlinkAction.description) : ""
                 horizontalAlignment:    Text.AlignHCenter
                 wrapMode:               Text.WordWrap
                 color:                  _textSecondary
