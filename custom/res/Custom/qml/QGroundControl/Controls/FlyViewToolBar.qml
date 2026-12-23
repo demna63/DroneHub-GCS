@@ -136,23 +136,13 @@ Item {
             Item {
                 id:     centerPanel
                 // center panel takes up all remaining space in toolbar between left and right panels
-                width:  Math.max(guidedActionConfirm.visible ? guidedActionConfirm.width : (modePill.visible ? modePill.width + Theme.spacingUnit * 2 : 0), control.width - (leftPanel.width + rightPanel.width))
+                width:  Math.max(modePill.visible ? modePill.width + Theme.spacingUnit * 2 : 0, control.width - (leftPanel.width + rightPanel.width))
                 height: parent.height
 
-                GuidedActionConfirm {
-                    id:                         guidedActionConfirm
-                    height:                     parent.height
-                    anchors.horizontalCenter:   parent.horizontalCenter
-                    guidedController:           control._guidedController
-                    guidedValueSlider:          control.guidedValueSlider
-                    messageDisplay:             guidedActionMessageDisplay
-                }
-
-                // Flight mode, centred on the window as far as the side panels allow. It steps
-                // aside while an action waits for its confirmation slide.
+                // Flight mode, centred on the window as far as the side panels allow.
                 Rectangle {
                     id:                     modePill
-                    visible:                control._activeVehicle && !guidedActionConfirm.visible
+                    visible:                control._activeVehicle
                     width:                  modeRow.implicitWidth + Theme.spacingUnit * 4
                     height:                 Math.round(parent.height * 0.78)
                     anchors.verticalCenter: parent.verticalCenter
@@ -365,42 +355,18 @@ Item {
         }
     }
 
-    // The guided action message display is outside of the GuidedActionConfirm control so that it doesn't end up as
-    // part of the Flickable
-    Rectangle {
-        id:                         guidedActionMessageDisplay
-        anchors.top:                control.bottom
-        anchors.topMargin:          _margins
-        x:                          control.mapFromItem(guidedActionConfirm.parent, guidedActionConfirm.x, 0).x + (guidedActionConfirm.width - guidedActionMessageDisplay.width) / 2
-        width:                      messageLabel.contentWidth + (_margins * 2)
-        height:                     messageLabel.contentHeight + (_margins * 2)
-        color:                      Theme.chromeGlass
-        radius:                     ScreenTools.defaultBorderRadius
-        visible:                    guidedActionConfirm.visible
-
-        QGCLabel {
-            id:         messageLabel
-            x:          _margins
-            y:          _margins
-            width:      ScreenTools.defaultFontPixelWidth * 30
-            wrapMode:   Text.WordWrap
-            text:       guidedActionConfirm.message
-        }
-
-        PropertyAnimation {
-            id:         messageOpacityAnimation
-            target:     guidedActionMessageDisplay
-            property:   "opacity"
-            from:       1
-            to:         0
-            duration:   500
-        }
-
-        Timer {
-            id:             messageFadeTimer
-            interval:       4000
-            onTriggered:    messageOpacityAnimation.start()
-        }
+    // A flight command waits here for its slide: under the toolbar, centred on the window
+    GuidedActionConfirm {
+        id:                         guidedActionConfirm
+        anchors.top:                parent.bottom
+        anchors.topMargin:          Theme.spacingUnit
+        anchors.horizontalCenter:   parent.horizontalCenter
+        compact:                    ScreenTools.isMobile || ScreenTools.isFakeMobile || parent.width < 900
+        // Clear of the tool strip on the left and the value slider on the right
+        width:                      Math.min(ScreenTools.defaultFontPixelHeight * (compact ? 32 : 41),
+                                             parent.width - ScreenTools.defaultFontPixelHeight * 13)
+        guidedController:           control._guidedController
+        guidedValueSlider:          control.guidedValueSlider
     }
 
     ParameterDownloadProgress {

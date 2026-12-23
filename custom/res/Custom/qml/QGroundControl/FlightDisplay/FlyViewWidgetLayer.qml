@@ -122,12 +122,12 @@ Item {
     }
 
     Shortcut {
-        sequence:   "E"
+        sequences:  ["E", "ე"]    // second one: Georgian keyboard layout
         onActivated: Theme.toggleEngineerPanel()
     }
 
     Shortcut {
-        sequence:   "C"
+        sequences:  ["C", "ც"]    // second one: Georgian keyboard layout
         onActivated: Theme.toggleCameraPanel()
     }
 
@@ -240,7 +240,7 @@ Item {
     }
 
     Shortcut {
-        sequence:   "I"
+        sequences:  ["I", "ი"]    // second one: Georgian keyboard layout
         onActivated: Theme.flyToolStripExpanded = !Theme.flyToolStripExpanded
     }
 

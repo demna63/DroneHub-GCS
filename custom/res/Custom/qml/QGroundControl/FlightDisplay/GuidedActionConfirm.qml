@@ -1,10 +1,10 @@
 /****************************************************************************
  * DroneHub GCS — guided action confirm (slide-to-confirm).
  *
- * QGC 5.1 hosts this control in the Fly View toolbar centre (property API unchanged:
- * guidedController / guidedValueSlider / messageDisplay / title / message / action ...).
- * DroneHub keeps the deliberate slide-or-hold-space confirmation instead of the stock
- * QGCDelayButton, styled with the Theme tokens. UTMSP hooks were removed with 5.1.
+ * DroneHub shows it as a glass plate under the toolbar (FlyViewToolBar), not inside it like
+ * QGC 5.1: what is about to happen, the slide, and cancel. Property API unchanged (guidedController /
+ * guidedValueSlider / title / message / action ...) except messageDisplay, which the plate replaces.
+ * The deliberate slide-or-hold-space stays instead of the stock QGCDelayButton.
  ****************************************************************************/
 
 import QtQuick
@@ -19,13 +19,13 @@ import QGroundControl.FlyView
 
 Item {
     id:         control
-    width:      mainLayout.width
-    implicitHeight: mainLayout.implicitHeight
+    height:     Math.round(Math.max((compact ? 52 : 72) * _k, textColumn.implicitHeight + 14 * _k))
     visible:    false
 
+    /// Phone or short window: one line of text, smaller controls
+    property bool   compact:            false
     property var    guidedController
     property var    guidedValueSlider
-    property var    messageDisplay
     property string title
     property string message
     property int    action
@@ -35,8 +35,15 @@ Item {
     property alias  optionText:         optionCheckBox.text
     property alias  optionChecked:      optionCheckBox.checked
 
-    property real _margins:         2
+    readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
     property bool _emergencyAction: action === guidedController.actionEmergencyStop
+
+    /// Return also says how far it is. No time: QGC works it out from the momentary speed.
+    readonly property string _detail: {
+        const distance = guidedController._activeVehicle ? guidedController._activeVehicle.distanceToHome : null
+        return action === guidedController.actionRTL && distance && !isNaN(distance.rawValue)
+                ? distance.valueString + " " + distance.units + " · " + message : message
+    }
 
     readonly property string _slideHint: ScreenTools.isMobile
                                             ? qsTr("Slide to confirm")
@@ -50,9 +57,8 @@ Item {
         }
     }
 
-    // 5.1 hosts this control inside the toolbar's Flickable, which is not part of the active
-    // focus chain — a plain `focus: true` never yields activeFocus, so the spacebar
-    // hold-to-confirm (SliderSwitch Keys handlers) did nothing. Grab focus explicitly.
+    // The toolbar is not part of the active focus chain: a plain `focus: true` never yields
+    // activeFocus, and the spacebar hold-to-confirm (SliderSwitch) would do nothing.
     onVisibleChanged: {
         if (visible) {
             slider.forceActiveFocus()
@@ -74,9 +80,6 @@ Item {
         guidedValueSlider.visible = false
         hideTrigger = false
         visibleTimer.stop()
-        messageDisplay.opacity = 1.0
-        messageFadeTimer.stop()
-        messageOpacityAnimation.stop()
     }
 
     // Cancel the current pending action and notify its map indicator.
@@ -95,8 +98,6 @@ Item {
 
     function _reallyShow() {
         visible = true
-        messageDisplay.opacity = 1.0
-        messageFadeTimer.start()
     }
 
     function _executeConfirmedAction() {
@@ -125,52 +126,72 @@ Item {
         onTriggered:    _reallyShow()
     }
 
-    QGCPalette { id: qgcPal }
+    GlassPanel {
+        anchors.fill:   parent
+        z:              -1
+        cornerRadius:   Math.min(26 * control._k, height / 2)
+        sheet:          true
+        source:         globals.settingsGlassSource
+        live:           control.visible
+        trackedItems:   [control]
+    }
+
+    // The map underneath must not take taps that miss the slide
+    MouseArea { anchors.fill: parent }
 
     RowLayout {
-        id:         mainLayout
-        anchors.verticalCenter: parent.verticalCenter
-        spacing:    ScreenTools.defaultFontPixelWidth
+        id:                     mainLayout
+        anchors.fill:           parent
+        anchors.leftMargin:     (control.compact ? 16 : 24) * control._k
+        anchors.rightMargin:    (control.compact ? 5 : 11) * control._k
+        spacing:                12 * control._k
 
-        Text {
-            id:                     titleLabel
-            Layout.alignment:       Qt.AlignVCenter
-            text:                   control.title
-            color:                  Theme.textPrimary
-            font.family:            Theme.fontFamily
-            font.pixelSize:         ScreenTools.defaultFontPixelHeight
-            font.bold:              true
+        // Plain items with a fixed width: wrapped text inside nested layouts ends in a polish loop
+        Item {
+            Layout.preferredWidth:  (control._emergencyAction ? 260 : control.compact ? 104 : 220) * control._k
+            Layout.fillHeight:      true
+
+            Column {
+                id:                     textColumn
+                anchors.verticalCenter: parent.verticalCenter
+                width:                  parent.width
+                spacing:                1
+
+                Text {
+                    width:              parent.width
+                    text:               control.title
+                    color:              control._emergencyAction ? Theme.danger : Theme.textPrimary
+                    font.family:        Theme.fontFamilyUi
+                    font.pixelSize:     (control.compact ? 14 : 16) * control._k
+                    font.weight:        Font.DemiBold
+                    wrapMode:           Text.WordWrap
+                    maximumLineCount:   2
+                    elide:              Text.ElideRight
+                }
+                Text {
+                    width:              parent.width
+                    // The warning of the emergency stop is never cut off or left out
+                    visible:            text !== "" && (!control.compact || control._emergencyAction)
+                    text:               control._detail
+                    color:              Theme.textSecondary
+                    font.family:        Theme.fontFamilyUi
+                    font.pixelSize:     13 * control._k
+                    wrapMode:           Text.WordWrap
+                    maximumLineCount:   control._emergencyAction ? 8 : 2
+                    elide:              Text.ElideRight
+                }
+            }
         }
 
         SliderSwitch {
             id:                     slider
             Layout.alignment:       Qt.AlignVCenter
-            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 34
-            // 5.1 toolbar host gives this control no explicit height, so mainLayout.height
-            // collapsed to ~0 and the track/thumb were invisible. Use a fixed track height.
+            Layout.fillWidth:       true
             Layout.preferredHeight: trackHeight
-            trackHeight:            ScreenTools.defaultFontPixelHeight * 1.8
-            confirmText:            ""
+            trackHeight:            (control.compact ? 42 : 50) * control._k
+            danger:                 control._emergencyAction
+            trackText:              control._slideHint
             onAccept:               control._executeConfirmedAction()
-
-            // Emergency stop is rendered in the danger colour so it is never confused with routine actions.
-            Rectangle {
-                anchors.fill:   parent
-                radius:         height / 2
-                color:          "transparent"
-                border.width:   control._emergencyAction ? 2 : 0
-                border.color:   Theme.danger
-                visible:        control._emergencyAction
-            }
-        }
-
-        Text {
-            Layout.alignment:       Qt.AlignVCenter
-            text:                   control._slideHint
-            color:                  Theme.textSecondary
-            font.family:            Theme.fontFamily
-            font.pixelSize:         ScreenTools.defaultFontPixelHeight * 0.8
-            visible:                !ScreenTools.isMobile
         }
 
         QGCCheckBox {
@@ -178,13 +199,19 @@ Item {
             visible:            text !== ""
         }
 
-        // Cancel: the icon stays small, but the whole toolbar-height cell is clickable —
-        // cancelling a pending guided action has to be easy to hit in the field.
-        Item {
+        // Cancelling has to be easy to hit in the field
+        Rectangle {
             id:                     closeButton
             Layout.alignment:       Qt.AlignVCenter
-            Layout.fillHeight:      true
-            Layout.preferredWidth:  Math.max(ScreenTools.minTouchPixels, ScreenTools.defaultFontPixelHeight * 2)
+            Layout.preferredWidth:  Math.max(ScreenTools.minTouchPixels * (control.compact ? 0.9 : 1), slider.trackHeight)
+            Layout.preferredHeight: slider.trackHeight
+            radius:                 height / 2
+            color:                  Qt.rgba(1, 1, 1, closeMouse.containsMouse ? 0.20 : 0.10)
+            border.width:           activeFocus ? 2 : 0
+            border.color:           Theme.telemetryAccent
+            activeFocusOnTab:       true
+            Keys.onReturnPressed:   confirmCancelled()
+            Keys.onEnterPressed:    confirmCancelled()
             Accessible.role:        Accessible.Button
             Accessible.name:        qsTr("Cancel")
             Accessible.onPressAction: confirmCancelled()
@@ -192,14 +219,18 @@ Item {
             QGCColoredImage {
                 anchors.centerIn:   parent
                 width:              height
-                height:             ScreenTools.defaultFontPixelHeight * 0.9
+                height:             14 * control._k
+                sourceSize.height:  height
                 source:             "/res/XDelete.svg"
                 fillMode:           Image.PreserveAspectFit
-                color:              qgcPal.text
+                color:              Theme.textPrimary
             }
 
-            QGCMouseArea {
+            MouseArea {
+                id:             closeMouse
                 anchors.fill:   parent
+                hoverEnabled:   true
+                cursorShape:    Qt.PointingHandCursor
                 onClicked:      confirmCancelled()
             }
         }

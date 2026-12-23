@@ -1,9 +1,10 @@
 /****************************************************************************
- * DroneHub GCS — Fly View left tool strip (3D / Plan / guided actions / Setup / Analyze / Settings).
+ * DroneHub GCS — Fly View left tool strip (3D / Plan / payload actions / Setup / Analyze / Settings).
  *
  * The DroneHub toolbar logo toggles this strip instead of opening QGC's view-select menu,
  * so the view-navigation actions live here. Upstream v5.1.5 items are kept in order;
- * DroneHub adds Plan, Setup, Analyze and Settings.
+ * DroneHub adds Plan, Setup, Analyze and Settings. Takeoff, Land, Return, Pause and the checklist
+ * are in the ring of functions around the HUD lens (FlyViewCustomLayer).
  *
  * `import QGroundControl.FlyView` is explicit because CustomOverrideInterceptor serves this
  * file from qrc:/Custom/qml/..., where implicit same-directory type lookup does not apply.
@@ -29,7 +30,7 @@ ToolStripActionList {
     }
 
     // stripText: shorter name for the rail; the full one stays in the tooltip and for screen readers.
-    // stripGroup: ToolStrip draws a hairline where it changes (views, flight commands, tools)
+    // stripGroup: ToolStrip draws a hairline where it changes (views, payload actions, tools)
     model: [
         ToolStripAction {
             property int stripGroup: 0
@@ -46,18 +47,6 @@ ToolStripActionList {
             iconSource:     "/qmlimages/Plan.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showPlanView() })
         },
-        PreFlightCheckListShowAction {
-            property int stripGroup: 1
-            property string stripText: qsTr("Check")
-            onTriggered: displayPreFlightChecklist()
-        },
-        GuidedActionTakeoff { property int stripGroup: 1 },
-        GuidedActionLand { property int stripGroup: 1 },
-        GuidedActionRTL {
-            property int stripGroup: 1
-            property string stripText: qsTr("Return")
-        },
-        GuidedActionPause { property int stripGroup: 1 },
         FlyViewAdditionalActionsButton {
             property int stripGroup: 1
             property string stripText: qsTr("Action")

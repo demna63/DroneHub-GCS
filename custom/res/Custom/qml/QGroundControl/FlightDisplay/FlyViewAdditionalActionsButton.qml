@@ -14,7 +14,7 @@ ToolStripAction {
     id:         action
     text:       qsTr("Actions")
     iconSource: "/qmlimages/HamburgerThin.svg"
-    visible:    _additionalActions.anyActionAvailable
+    visible:    _guidedController.showChangeLoiterRadius
                 || _mavlinkActions.anyActionAvailable
                 || _customActions.anyActionAvailable
     enabled:    true

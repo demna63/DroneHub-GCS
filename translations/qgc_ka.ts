@@ -11413,7 +11413,63 @@ VTOL</translation>
       <source>Throttle %1%</source>
       <translation>დროსელი %1%</translation>
     </message>
-  </context>
+      <message>
+        <source>Takeoff</source>
+        <translation>აფრენა</translation>
+    </message>
+    <message>
+        <source>Return</source>
+        <translation>დაბრუნება</translation>
+    </message>
+    <message>
+        <source>Go around</source>
+        <translation>შეწყვეტა</translation>
+    </message>
+    <message>
+        <source>Land</source>
+        <translation>დაშვება</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>პაუზა</translation>
+    </message>
+    <message>
+        <source>Mission</source>
+        <translation>მისია</translation>
+    </message>
+    <message>
+        <source>Go to</source>
+        <translation>წერტილზე</translation>
+    </message>
+    <message>
+        <source>Orbit</source>
+        <translation>ორბიტა</translation>
+    </message>
+    <message>
+        <source>Checklist</source>
+        <translation>შემოწმება</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>გაუქმება</translation>
+    </message>
+    <message>
+        <source>Flight functions</source>
+        <translation>ფრენის ფუნქციები</translation>
+    </message>
+    <message>
+        <source>Functions</source>
+        <translation>ფუნქციები</translation>
+    </message>
+    <message>
+        <source>Tap the centre of the orbit on the map</source>
+        <translation>აირჩიე ორბიტის ცენტრი რუკაზე</translation>
+    </message>
+    <message>
+        <source>Tap the point on the map</source>
+        <translation>აირჩიე წერტილი რუკაზე</translation>
+    </message>
+</context>
   <context>
     <name>FlyViewGripperButton</name>
     <message>

@@ -161,9 +161,9 @@ ColumnLayout {
         }
     }
 
-    // Pre-defined Additional Guided Actions
+    // Pre-defined guided actions: the others are in the ring around the HUD lens
     Repeater {
-        model: additionalActions.model
+        model: additionalActions.model.filter(entry => entry.action === _guidedController.actionChangeLoiterRadius)
 
         QGCButton {
             Layout.fillWidth:   true
