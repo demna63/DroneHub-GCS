@@ -55,6 +55,9 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   lists, switches, check boxes and sliders share one style in the whole app.
 
 ### Fixed
+- Slide to confirm: a space bar that is still held from one confirmation no longer confirms the next one. After
+  "Pause" the app offers "Continue Mission" by itself, and a long hold would have started the mission again.
+- Vehicle error messages appear below the slide to confirm, not on top of it.
 - The one-letter shortcuts of the Fly View (E, C, I, V, H) also work with the Georgian keyboard layout.
 
 ## [1.2.0] - 2026-12-23

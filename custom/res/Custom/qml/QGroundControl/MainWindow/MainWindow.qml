@@ -656,7 +656,10 @@ ApplicationWindow {
     Popup {
         id:                 criticalVehicleMessagePopup
         objectName:         "criticalVehicleMessage_popup"
+        // Below the slide to confirm, never on top of it
+        readonly property var _confirm: flyView.visible && globals.guidedControllerFlyView ? globals.guidedControllerFlyView.confirmDialog : null
         y:                  ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight
+                            + (_confirm && _confirm.visible ? _confirm.height + Theme.spacingUnit : 0)
         x:                  Math.round((mainWindow.width - width) * 0.5)
         width:              mainWindow.width  * 0.55
         height:             criticalVehicleMessageText.contentHeight + ScreenTools.defaultFontPixelHeight * 2
