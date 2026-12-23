@@ -71,9 +71,9 @@ Item {
 
             Image {
                 id:                       placeholderLogo
-                source:                   "qrc:/custom/img/dhg-logo-glass.svg"
-                width:                    Math.min(root.width * (useSmallFont ? 0.42 : 0.24),
-                                                   root.height * (useSmallFont ? 0.9 : 0.5) * sourceSize.width / Math.max(1, sourceSize.height))
+                source:                   Theme.videoPlaceholderLogo
+                width:                    Math.min(root.width * (useSmallFont ? 0.30 : 0.14),
+                                                   root.height * (useSmallFont ? 0.44 : 0.26) * sourceSize.width / Math.max(1, sourceSize.height))
                 fillMode:                 Image.PreserveAspectFit
                 smooth:                   true
                 mipmap:                   true
