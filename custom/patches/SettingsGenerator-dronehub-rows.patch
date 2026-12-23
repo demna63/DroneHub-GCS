@@ -1,0 +1,119 @@
+diff --git a/tools/generators/settings_qml/emit.py b/tools/generators/settings_qml/emit.py
+index da04bb4..32f9093 100644
+--- a/tools/generators/settings_qml/emit.py
++++ b/tools/generators/settings_qml/emit.py
+@@ -28,11 +28,32 @@ def _object_name(text: str) -> str:
+     return re.sub(r"[^A-Za-z0-9_]", "", text)
+ 
+ 
++_DRONEHUB_ROWS = {
++    "LabelledFactComboBox": "SettingComboBox",
++    "LabelledFactTextField": "SettingTextField",
++    "LabelledFactIncrementer": "SettingStepper",
++    "LabelledFactBrowse": "SettingBrowse",
++    "FactCheckBoxSlider": "SettingSwitch",
++    "FactTextFieldSlider": "SettingSlider",
++    "QGCButton": "SettingButton",
++}
++
++
++def _only_changed_expr(fact_refs: list[str]) -> str:
++    """Condition for the "only changed" filter of the settings pages."""
++    changed = " || ".join(f"(!{ref}.typeIsString && !{ref}.valueEqualsDefault)" for ref in fact_refs)
++    return f"(!Theme.settingsOnlyChanged{' || ' + changed if changed else ''})"
++
++
+ def _wrap_with_description(control_qml: str, fact_ref: str, vis_expr: str, indent: str) -> str:
+     """Wrap a control's QML in a ColumnLayout that appends a shortDescription label."""
+     control_qml_indented = "\n".join(
+         (f"    {line}" if line.strip() else line) for line in control_qml.splitlines()
+     )
++    # DroneHub: rows of the Custom module (label and description left, control right)
++    for upstream, row in _DRONEHUB_ROWS.items():
++        control_qml_indented = control_qml_indented.replace(f"{upstream} {{", f"{row} {{")
++    vis_expr = f"({vis_expr}) && {_only_changed_expr([fact_ref])}"
+     return _env.get_template("wrap_with_description.qml.j2").render(
+         indent=indent,
+         vis_expr=vis_expr,
+@@ -221,7 +242,11 @@ def generate_page_qml(
+     seen_object_names: dict[str, str] = {}  # objectName -> heading that produced it
+     for grp_idx, grp in enumerate(page.groups):
+         section_vis = f"(sectionFilter === -1 || sectionFilter === {grp_idx})"
+-        visible_expr = " && ".join([section_vis, *_group_visibility_parts(grp)])
++        visible_expr = " && ".join([
++            section_vis,
++            *_group_visibility_parts(grp),
++            _only_changed_expr([f"QGroundControl.settingsManager.{c.setting}" for c in grp.controls if c.setting]),
++        ])
+ 
+         if grp.component:
+             group_blocks.append(_env.get_template("group_component.qml.j2").render(
+@@ -308,6 +333,7 @@ def generate_pages_model_qml(pages_json_path: Path) -> str:
+         )
+ 
+         sections: list[dict] = []
++        facts: list[str] = []
+         section_bindings: list[dict] = []
+         section_state_name = ""
+         page_def_name = entry.get("pageDefinition")
+@@ -329,6 +355,10 @@ def generate_pages_model_qml(pages_json_path: Path) -> str:
+                 ]
+                 if section_bindings:
+                     section_state_name = f"_page{len(entries)}SectionState"
++                facts = [
++                    f"QGroundControl.settingsManager.{ctrl.setting}"
++                    for grp in page_def.groups for ctrl in grp.controls if ctrl.setting
++                ]
+                 for grp_idx, grp in enumerate(page_def.groups):
+                     section_name = grp.display_name
+                     vis_parts = _group_visibility_parts(grp)
+@@ -358,6 +388,7 @@ def generate_pages_model_qml(pages_json_path: Path) -> str:
+             "url": url,
+             "icon": require_qml_safe_string(entry["icon"], "page icon", pages_json_path),
+             "sections": sections,
++            "facts": facts,
+             "section_bindings": section_bindings,
+             "section_state_name": section_state_name,
+             "visible": entry.get("visible", ""),
+diff --git a/tools/generators/settings_qml/templates/page.qml.j2 b/tools/generators/settings_qml/templates/page.qml.j2
+index f88e9e0..689acd3 100644
+--- a/tools/generators/settings_qml/templates/page.qml.j2
++++ b/tools/generators/settings_qml/templates/page.qml.j2
+@@ -5,6 +5,7 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.FactControls
+ import QGroundControl.Controls
++import Custom
+ {% for imp in imports %}
+ import {{ imp }}
+ {% endfor %}
+diff --git a/tools/generators/settings_qml/templates/pages_model.qml.j2 b/tools/generators/settings_qml/templates/pages_model.qml.j2
+index daf2778..1b95ec6 100644
+--- a/tools/generators/settings_qml/templates/pages_model.qml.j2
++++ b/tools/generators/settings_qml/templates/pages_model.qml.j2
+@@ -49,6 +49,9 @@ ListModel {
+ {% endfor %}
+             ]
+         }
++        facts: function() {
++            return [{{ entry.facts | join(", ") }}]
++        }
+ {% if entry.visible %}
+         pageVisible: function() { return {{ entry.visible }} }
+ {% else %}
+diff --git a/tools/generators/settings_qml/templates/wrap_with_description.qml.j2 b/tools/generators/settings_qml/templates/wrap_with_description.qml.j2
+index 295f5db..b408690 100644
+--- a/tools/generators/settings_qml/templates/wrap_with_description.qml.j2
++++ b/tools/generators/settings_qml/templates/wrap_with_description.qml.j2
+@@ -5,11 +5,4 @@
+ 
+ {{ control_qml_indented }}
+ 
+-{{ indent }}    QGCLabel {
+-{{ indent }}        Layout.fillWidth: true
+-{{ indent }}        text: {{ fact_ref }}.shortDescription
+-{{ indent }}        visible: text !== ""
+-{{ indent }}        font.pointSize: ScreenTools.smallFontPointSize
+-{{ indent }}        wrapMode: Text.WordWrap
+-{{ indent }}    }
+ {{ indent }}}

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 
 import QGroundControl
 import QGroundControl.Controls
@@ -8,33 +9,64 @@ import QGroundControl.AppSettings
 
 import Custom
 
-Rectangle {
+/// Application Settings on glass over the running Fly View. MainWindow leaves the map and the HUD
+/// visible in the strip to the right of `sideInset`; without room for that strip the page takes the
+/// whole width and the map stays only as the blurred background.
+Item {
     id:     settingsView
-    color:  Theme.toastFill
     z:      QGroundControl.zOrderTopMost
 
-    readonly property real _defaultTextHeight:  ScreenTools.defaultFontPixelHeight
-    readonly property real _defaultTextWidth:   ScreenTools.defaultFontPixelWidth
-    readonly property real _horizontalMargin:   _defaultTextWidth / 2
-    readonly property real _verticalMargin:     _defaultTextHeight / 2
+    /// Right edge of the panels while the flight stays visible next to them, otherwise 0
+    readonly property real sideInset:   _split ? pagePanel.x + pagePanel.width : 0
 
-    property bool _first: true
-    property bool _commingFromRIDSettings: false
+    readonly property bool _compact:    height < _defaultTextHeight * 35 || width < _defaultTextHeight * 56
+    readonly property real _k:          _defaultTextHeight / 16 * (_compact ? 0.86 : 1)
+    readonly property real _edge:       Math.round((_compact ? 12 : 20) * _k)
+    readonly property real _gap:        Math.round((_compact ? 8 : 12) * _k)
+    readonly property real _navWidth:   Math.round((_compact ? 176 : 248) * _k)
+    /// The compact instrument cluster needs about 540 px
+    readonly property real _flightWidth: Math.round(556 * _k)
+    readonly property var  _map:        globals.settingsGlassSource
+    readonly property bool _split:      !!_map && globals.settingsOverFlyView && width - _edge - _navWidth - _gap - _flightWidth >= 540 * _k
+    readonly property var  _vehicle:    QGroundControl.multiVehicleManager.activeVehicle
+
+    /// Pages by what the operator is doing. Pages missing here land in the last group.
+    readonly property var _groups: [
+        { title: qsTr("App"),        pages: ["General", "3D View", "Help"] },
+        { title: qsTr("Flight"),     pages: ["Fly View", "Plan View", "Maps", "Video"] },
+        { title: qsTr("Connection"), pages: ["Comm Links", "Telemetry", "NTRIP/RTK", "ADSB Server", "Remote ID"] },
+        { title: qsTr("Records"),    pages: ["App Logging", "App Log Viewer", "PX4 Log Transfer"] }
+    ]
+
+    function _groupPages(groupIndex) {
+        const known = groupIndex < _groups.length ? _groups[groupIndex].pages : null
+        const found = []
+        for (let i = 0; i < settingsPagesModel.count; i++) {
+            const entry = settingsPagesModel.get(i)
+            if (entry.name === "Divider") {
+                continue
+            }
+            if (known ? known.includes(entry.nameKey) : !_groups.some(group => group.pages.includes(entry.nameKey))) {
+                found.push(i)
+            }
+        }
+        return known ? found.sort((a, b) => known.indexOf(settingsPagesModel.get(a).nameKey) - known.indexOf(settingsPagesModel.get(b).nameKey)) : found
+    }
+
+    function _changedCount(pageIndex) {
+        const entry = pageIndex >= 0 ? settingsPagesModel.get(pageIndex) : null
+        if (!entry || typeof entry.facts !== "function") {
+            return 0
+        }
+        return entry.facts().filter(fact => fact && fact.userVisible && !fact.typeIsString
+                                            && fact.defaultValueAvailable && !fact.valueEqualsDefault).length
+    }
+
+    readonly property real _defaultTextHeight:  ScreenTools.defaultFontPixelHeight
+
     property int  _selectedPageIndex: -1
     property int  _selectedSectionIndex: -1
-    property var  _expandedPages: ({})  // pageIndex -> bool
-    property int  _expandedRevision: 0  // bumped to trigger re-evaluation
     property string _searchQuery: ""
-
-    function _setExpanded(pageIndex, value) {
-        _expandedPages[pageIndex] = value
-        _expandedRevision++
-    }
-
-    function _isExpanded(pageIndex) {
-        void _expandedRevision  // create binding dependency
-        return !!_expandedPages[pageIndex]
-    }
 
     function _pageSections(entry) {
         return entry && typeof entry.sections === "function" ? entry.sections() : []
@@ -54,36 +86,6 @@ Rectangle {
         if (sectionIndex === -1) return true
         for (var i = 0; i < sections.length; i++) {
             if (sections[i].index === sectionIndex) return sections[i].visible
-        }
-        return false
-    }
-
-    // A divider shows only between two available pages. When consecutive dividers have no
-    // available page between them, only the first one shows.
-    function _dividerVisible(pageIndex) {
-        if (_searchQuery.trim() !== "") {
-            return false
-        }
-
-        let hasPageBefore = false
-        for (let i = pageIndex - 1; i >= 0; i--) {
-            let entry = settingsPagesModel.get(i)
-            if (entry.name === "Divider") {
-                return false
-            }
-            if (_pageAvailable(entry)) {
-                hasPageBefore = true
-                break
-            }
-        }
-        if (!hasPageBefore) {
-            return false
-        }
-
-        for (let j = pageIndex + 1; j < settingsPagesModel.count; j++) {
-            if (_pageAvailable(settingsPagesModel.get(j))) {
-                return true
-            }
         }
         return false
     }
@@ -127,6 +129,7 @@ Rectangle {
 
         if (_selectedPageIndex !== pageIndex) {
             _selectedPageIndex = pageIndex
+            Theme.settingsOnlyChanged = false
             rightPanel.source = url
         }
 
@@ -165,7 +168,16 @@ Rectangle {
         anchors.fill: parent
     }
 
-    QGCPalette { id: qgcPal }
+    Component.onDestruction: {
+        Theme.settingsOnlyChanged = false
+        Theme.settingsNarrow = false
+    }
+
+    Binding {
+        target:     Theme
+        property:   "settingsNarrow"
+        value:      pagePanel.width < settingsView._defaultTextHeight * 34
+    }
 
     Component.onCompleted: {
         // Find and select the default page
@@ -190,6 +202,9 @@ Rectangle {
     Connections {
         target: rightPanel
         function onLoaded() {
+            if (rightPanel.item && typeof rightPanel.item.pageTitle !== "undefined") {
+                rightPanel.item.pageTitle = pageTitle.text
+            }
             if (rightPanel.item && typeof rightPanel.item.sectionFilter !== "undefined") {
                 rightPanel.item.sectionFilter = _selectedSectionIndex
             }
@@ -198,171 +213,360 @@ Rectangle {
 
     SettingsPagesModel { id: settingsPagesModel }
 
-    ColumnLayout {
-        id:                 leftPanel
-        width:              Math.max(buttonColumn.implicitWidth + _horizontalMargin, ScreenTools.defaultFontPixelWidth * 22)
-        anchors.topMargin:  _verticalMargin
-        anchors.top:        parent.top
-        anchors.bottom:     parent.bottom
-        anchors.leftMargin: _horizontalMargin
-        anchors.left:       parent.left
-        spacing:            _verticalMargin / 2
+    component Pill: Rectangle {
+        height:         Math.round(44 * settingsView._k)
+        radius:         height / 2
+        color:          Theme.glassSheetBottom
+        border.width:   1
+        border.color:   Theme.glassEdge
+    }
 
-        QGCTextField {
-            id:                 searchField
-            objectName:         "settings_searchField"
-            Layout.fillWidth:   true
-            placeholderText:    qsTr("Search settings...")
+    // The map darkens towards the top, as under the Fly View toolbar
+    Rectangle {
+        width:      parent.width
+        height:     Math.round(120 * settingsView._k)
+        visible:    !!settingsView._map
+        gradient: Gradient {
+            GradientStop { position: 0.0;  color: Theme.toolbarScrimTop }
+            GradientStop { position: 0.45; color: "#60070B0C" }
+            GradientStop { position: 1.0;  color: "transparent" }
+        }
+    }
 
-            onTextChanged: {
-                settingsView._searchQuery = text
+    //-- Header: back to flight, search, what the vehicle is doing now
+    Item {
+        id:             header
+        x:              settingsView._edge
+        y:              Math.round((settingsView._compact ? 8 : 14) * settingsView._k)
+        width:          settingsView.width - x * 2
+        height:         Math.round(44 * settingsView._k)
+
+        Image {
+            id:                     mark
+            anchors.verticalCenter: parent.verticalCenter
+            height:                 Math.round(30 * settingsView._k)
+            width:                  Math.round(height * Theme.logoAspectRatio)
+            sourceSize.height:      height * Screen.devicePixelRatio
+            source:                 Theme.logoSource
+            visible:                !settingsView._compact
+        }
+
+        Pill {
+            id:             backPill
+            objectName:     "toolbar_exitTool"
+            x:              mark.visible ? mark.width + Math.round(16 * settingsView._k) : 0
+            width:          backRow.implicitWidth + Math.round(36 * settingsView._k)
+            color:          backMouse.containsMouse ? Theme.bgElevated : Theme.glassSheetBottom
+
+            Accessible.role:    Accessible.Button
+            Accessible.name:    backText.text
+
+            Row {
+                id:                 backRow
+                anchors.centerIn:   parent
+                spacing:            Math.round(9 * settingsView._k)
+
+                QGCColoredImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width:                  Math.round(18 * settingsView._k)
+                    height:                 width
+                    sourceSize.height:      height
+                    source:                 "/InstrumentValueIcons/arrow-thin-left.svg"
+                    color:                  Theme.textPrimary
+                }
+                Text {
+                    id:                     backText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   globals.settingsOverFlyView ? qsTr("Fly") : qsTr("Plan")
+                    color:                  Theme.textPrimary
+                    font.family:            Theme.fontFamilyUi
+                    font.pixelSize:         Math.round(14.5 * settingsView._k)
+                    font.weight:            Font.Medium
+                }
             }
+            MouseArea {
+                id:             backMouse
+                anchors.fill:   parent
+                hoverEnabled:   !ScreenTools.isMobile
+                cursorShape:    Qt.PointingHandCursor
+                onClicked:      mainWindow.closeTool()
+            }
+        }
+
+        Pill {
+            id:             searchPill
+            x:              Math.max(backPill.x + backPill.width + settingsView._gap, pagePanel.x - header.x)
+            width:          Math.min(pagePanel.x + pagePanel.width - header.x,
+                                     statusPill.visible ? statusPill.x - settingsView._gap : header.width) - x
+            border.color:   searchField.activeFocus ? Theme.telemetryAccent : Theme.glassEdge
+
+            QGCColoredImage {
+                x:                      Math.round(16 * settingsView._k)
+                anchors.verticalCenter: parent.verticalCenter
+                width:                  Math.round(18 * settingsView._k)
+                height:                 width
+                sourceSize.height:      height
+                source:                 "/InstrumentValueIcons/search.svg"
+                color:                  Theme.textOnGlass
+            }
+            QGCTextField {
+                id:                     searchField
+                objectName:             "settings_searchField"
+                anchors.fill:           parent
+                leftPadding:            Math.round(44 * settingsView._k)
+                rightPadding:           Math.round(40 * settingsView._k)
+                verticalAlignment:      TextInput.AlignVCenter
+                placeholderText:        qsTr("Search settings...")
+                placeholderTextColor:   Theme.textOnGlassQuiet
+                color:                  Theme.textPrimary
+                selectionColor:         Theme.brandPrimary
+                selectedTextColor:      Theme.textPrimary
+                font.family:            Theme.fontFamilyUi
+                font.pointSize:         ScreenTools.defaultFontPointSize * 1.28
+                background:             Item { }
+                onTextChanged:          settingsView._searchQuery = text
+                Keys.onEscapePressed:   text = ""
+            }
+            QGCColoredImage {
+                anchors.right:          parent.right
+                anchors.rightMargin:    Math.round(14 * settingsView._k)
+                anchors.verticalCenter: parent.verticalCenter
+                width:                  Math.round(16 * settingsView._k)
+                height:                 width
+                sourceSize.height:      height
+                source:                 "/InstrumentValueIcons/close.svg"
+                color:                  Theme.textOnGlass
+                visible:                searchField.text !== ""
+
+                MouseArea {
+                    anchors.fill:       parent
+                    anchors.margins:    -Math.round(12 * settingsView._k)
+                    onClicked:          searchField.text = ""
+                }
+            }
+        }
+
+        // Next to the page the HUD shows the numbers; without it they are here
+        Pill {
+            id:             statusPill
+            anchors.right:  parent.right
+            visible:        !!settingsView._vehicle
+            width:          statusRow.implicitWidth + Math.round(38 * settingsView._k)
+
+            Row {
+                id:                 statusRow
+                anchors.centerIn:   parent
+                spacing:            Math.round(16 * settingsView._k)
+
+                component StatusText: Text {
+                    color:          Theme.textPrimary
+                    font.family:    Theme.fontFamilyUi
+                    font.pixelSize: Math.round(15 * settingsView._k)
+                    font.weight:    Font.Medium
+                }
+
+                StatusText {
+                    text:           settingsView._vehicle ? qsTranslate("FlightModeName", settingsView._vehicle.flightMode) : ""
+                    color:          Theme.telemetryAccent
+                    font.weight:    Font.DemiBold
+                }
+                StatusText {
+                    visible:        !settingsView._split && !!settingsView._vehicle
+                    text:           visible ? settingsView._vehicle.altitudeRelative.valueString + " " + settingsView._vehicle.altitudeRelative.units : ""
+                }
+                StatusText {
+                    visible:        !settingsView._split && !settingsView._compact && !!settingsView._vehicle
+                    text:           visible ? settingsView._vehicle.groundSpeed.valueString + " " + settingsView._vehicle.groundSpeed.units : ""
+                }
+            }
+        }
+    }
+
+    //-- Pages
+    Item {
+        id:     navPanel
+        x:      settingsView._edge
+        y:      header.y + header.height + settingsView._gap
+        width:  settingsView._navWidth
+        height: settingsView.height - y - settingsView._edge
+
+        GlassPanel {
+            anchors.fill:   parent
+            source:         settingsView._map
+            live:           !!settingsView._map
+            sheet:          true
+            cornerRadius:   Math.round(24 * settingsView._k)
+            trackedItems:   [navPanel]
         }
 
         QGCFlickable {
             id:                 buttonList
             objectName:         "settings_buttonList"
-            Layout.fillWidth:   true
-            Layout.fillHeight:  true
-            contentHeight:      buttonColumn.height + _verticalMargin
-            flickableDirection:  Flickable.VerticalFlick
+            anchors.fill:       parent
+            anchors.margins:    Math.round(10 * settingsView._k)
+            contentHeight:      navColumn.height
+            flickableDirection: Flickable.VerticalFlick
             clip:               true
 
-        ColumnLayout {
-            id:         buttonColumn
-            width:      buttonList.width
-            spacing:    0
+            Column {
+                id:     navColumn
+                width:  buttonList.width
 
-            Repeater {
-                id:     buttonRepeater
-                model:  settingsPagesModel
+                Repeater {
+                    model: settingsView._groups.length + 1
 
-                ColumnLayout {
-                    id:     pageColumn
-                    spacing: 0
-                    Layout.fillWidth: true
+                    Column {
+                        id:     groupColumn
+                        width:  navColumn.width
+                        visible: pageRepeater.shownCount > 0
 
-                    required property int index
-                    required property var model
+                        required property int index
 
-                    property string pageName:    model.name ?? ""
-                    property string pageUrl:     model.url ?? ""
-                    property string pageIconUrl: model.iconUrl ?? ""
-                    property var    pageVisible: model.pageVisible ?? function() { return true }
-                    property var    pageSections: pageVisible() ? settingsView._pageSections(model) : []
-                    property var    visiblePageSections: pageSections.filter(function(section) {
-                        return section.visible
-                    })
-                    property bool pageAvailable: pageVisible() &&
-                                                 (pageSections.length === 0 || visiblePageSections.length > 0)
-                    property bool isSelected: settingsView._selectedPageIndex === index
-                    property bool hasMultipleSections: visiblePageSections.length > 1
-                    property bool isSearching: settingsView._searchQuery.trim() !== ""
-                    property bool matchesSearch: pageAvailable && settingsView._pageMatchesSearch(index)
-                    property bool isExpanded: hasMultipleSections && (isSearching ? matchesSearch : settingsView._isExpanded(index))
-
-                    onPageSectionsChanged: {
-                        let sections = pageSections ?? []
-                        let visibleCount = sections.filter(function(section) { return section.visible }).length
-                        if (isSelected && pageAvailable && settingsView._selectedSectionIndex !== -1 &&
-                                (visibleCount <= 1 ||
-                                 !settingsView._sectionAvailable(sections, settingsView._selectedSectionIndex))) {
-                            settingsView._navigateTo(index, -1)
+                        Text {
+                            width:              parent.width
+                            height:             Math.round(30 * settingsView._k)
+                            leftPadding:        Math.round(12 * settingsView._k)
+                            verticalAlignment:  Text.AlignVCenter
+                            text:               groupColumn.index < settingsView._groups.length ? settingsView._groups[groupColumn.index].title : qsTr("Other")
+                            color:              Theme.textOnGlassQuiet
+                            font.family:        Theme.fontFamilyUi
+                            font.pixelSize:     Math.round(12.5 * settingsView._k)
+                            font.weight:        Font.Medium
                         }
-                    }
 
-                    onPageAvailableChanged: {
-                        if (isSelected && !pageAvailable) {
-                            settingsView._navigateToFirstAvailablePage()
-                        }
-                    }
+                        Repeater {
+                            id:     pageRepeater
+                            model:  settingsView._groupPages(groupColumn.index)
 
-                    visible: {
-                        if (pageName === "Divider") return settingsView._dividerVisible(index)
-                        if (!pageAvailable) return false
-                        if (isSearching) return matchesSearch
-                        return true
-                    }
+                            readonly property int shownCount: {
+                                void settingsView._searchQuery
+                                return settingsView._groupPages(groupColumn.index).filter(function(page) {
+                                    return settingsView._pageAvailable(settingsPagesModel.get(page)) && settingsView._pageMatchesSearch(page)
+                                }).length
+                            }
 
-                    SidebarDivider {
-                        objectName: pageName === "Divider" ? "settingsDivider_" + index : ""
-                        visible:    pageName === "Divider"
-                    }
+                            Column {
+                                id:         pageColumn
+                                width:      groupColumn.width
+                                visible:    available && settingsView._pageMatchesSearch(page)
 
-                    // Page button
-                    SettingsButton {
-                        Layout.fillWidth: true
-                        objectName:    "settingsButton_" + (model.nameKey ?? pageName)
-                        text:          pageName
-                        icon.source:   pageIconUrl
-                        expandable:    hasMultipleSections
-                        expanded:      isExpanded
-                        checked:       isSelected && settingsView._selectedSectionIndex === -1
-                        visible:       pageName !== "Divider" && pageAvailable
+                                required property int modelData
+                                readonly property int  page:        modelData
+                                readonly property var  entry:       settingsPagesModel.get(page)
+                                readonly property bool available:   settingsView._pageAvailable(entry)
+                                readonly property bool searching:   settingsView._searchQuery.trim() !== ""
+                                readonly property bool selected:    settingsView._selectedPageIndex === page
+                                readonly property int  changed:     settingsView._changedCount(page)
+                                readonly property var  sections:    searching ? settingsView._pageSections(entry).filter(section => section.visible) : []
 
-                        onClicked: {
-                            if (mainWindow.allowViewSwitch()) {
-                                settingsView._navigateTo(index, -1)
-                                if (hasMultipleSections) {
-                                    // Toggle expand/collapse when re-clicking the same page
-                                    if (isSelected && isExpanded) {
-                                        settingsView._setExpanded(index, false)
-                                    } else if (!isExpanded) {
-                                        settingsView._setExpanded(index, true)
+                                onAvailableChanged: {
+                                    if (selected && !available) {
+                                        settingsView._navigateToFirstAvailablePage()
                                     }
                                 }
-                            }
-                        }
 
-                        onToggleExpand: {
-                            if (!mainWindow.allowViewSwitch()) {
-                                return
-                            }
-                            var expanding = !isExpanded
-                            settingsView._setExpanded(index, expanding)
-                            if (!expanding && isSelected) {
-                                settingsView._navigateTo(index, -1)
-                            }
-                        }
-                    }
+                                AbstractButton {
+                                    id:             pageButton
+                                    objectName:     "settingsButton_" + pageColumn.entry.nameKey
+                                    width:          parent.width
+                                    height:         Math.round((settingsView._compact ? 44 : 40) * settingsView._k)
+                                    hoverEnabled:   !ScreenTools.isMobile
+                                    focusPolicy:    Qt.TabFocus
+                                    Accessible.name: pageColumn.entry.name
+                                    onClicked: {
+                                        if (mainWindow.allowViewSwitch()) {
+                                            settingsView._navigateTo(pageColumn.page, -1)
+                                        }
+                                    }
 
-                    // Section sub-items (indented, shown when page is expanded)
-                    Repeater {
-                        model: isExpanded ? visiblePageSections : []
+                                    background: Rectangle {
+                                        radius:         Math.round(13 * settingsView._k)
+                                        color:          pageColumn.selected ? "#29FFFFFF" : pageButton.hovered ? "#12FFFFFF" : "transparent"
+                                        border.width:   pageButton.visualFocus ? 1 : 0
+                                        border.color:   Theme.telemetryAccent
+                                    }
+                                    contentItem: Item {
+                                        QGCColoredImage {
+                                            id:                     pageIcon
+                                            x:                      Math.round(12 * settingsView._k)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width:                  Math.round(18 * settingsView._k)
+                                            height:                 width
+                                            sourceSize.height:      height
+                                            source:                 pageColumn.entry.iconUrl
+                                            color:                  pageColumn.selected ? Theme.telemetryAccent : Theme.textPrimary
+                                        }
+                                        Text {
+                                            anchors.left:           pageIcon.right
+                                            anchors.leftMargin:     Math.round(12 * settingsView._k)
+                                            anchors.right:          changedDot.visible ? changedDot.left : parent.right
+                                            anchors.rightMargin:    Math.round(8 * settingsView._k)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text:                   pageColumn.entry.name
+                                            elide:                  Text.ElideRight
+                                            color:                  Theme.textPrimary
+                                            font.family:            Theme.fontFamilyUi
+                                            font.pixelSize:         Math.round(14.5 * settingsView._k)
+                                            font.weight:            pageColumn.selected ? Font.DemiBold : Font.Normal
+                                        }
+                                        Rectangle {
+                                            id:                     changedDot
+                                            anchors.right:          parent.right
+                                            anchors.rightMargin:    Math.round(10 * settingsView._k)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height:                 Math.round(20 * settingsView._k)
+                                            width:                  Math.max(height, changedText.implicitWidth + Math.round(12 * settingsView._k))
+                                            radius:                 height / 2
+                                            color:                  "#2958D8CE"
+                                            visible:                pageColumn.changed > 0
 
-                        Button {
-                            id:             sectionBtn
-                            Layout.fillWidth: true
-                            padding:        ScreenTools.defaultFontPixelWidth * 0.75
-                            leftPadding:    ScreenTools.defaultFontPixelWidth * 3
-                            hoverEnabled:   !ScreenTools.isMobile
+                                            Text {
+                                                id:                 changedText
+                                                anchors.centerIn:   parent
+                                                text:               pageColumn.changed
+                                                color:              Theme.telemetryAccent
+                                                font.family:        Theme.fontFamilyUi
+                                                font.pixelSize:     Math.round(12.5 * settingsView._k)
+                                                font.weight:        Font.DemiBold
+                                            }
+                                        }
+                                    }
+                                }
 
-                            property int sectionIndex: modelData.index
-                            property bool sectionChecked: pageColumn.isSelected && settingsView._selectedSectionIndex === sectionIndex
-                            property bool sectionMatchesSearch: {
-                                if (!pageColumn.isSearching) return true
-                                var matches = settingsView._matchingSections(pageColumn.index)
-                                return matches.indexOf(sectionIndex) !== -1
-                            }
-                            property color textColor: sectionChecked || pressed ? qgcPal.buttonHighlightText : qgcPal.buttonText
-                            visible: sectionMatchesSearch
+                                // Sections that match the search
+                                Repeater {
+                                    model: pageColumn.sections
 
-                            background: Rectangle {
-                                color:   qgcPal.buttonHighlight
-                                opacity: sectionBtn.sectionChecked || sectionBtn.pressed ? 1 : sectionBtn.enabled && sectionBtn.hovered ? 0.2 : 0
-                                radius:  ScreenTools.defaultFontPixelWidth / 2
-                            }
+                                    AbstractButton {
+                                        id:             sectionButton
+                                        required property var modelData
+                                        readonly property bool current: pageColumn.selected && settingsView._selectedSectionIndex === modelData.index
 
-                            contentItem: QGCLabel {
-                                text:  modelData.name
-                                color: sectionBtn.textColor
-                                font.pointSize: ScreenTools.defaultFontPointSize * 0.9
-                                horizontalAlignment: Text.AlignLeft
-                            }
+                                        width:          pageColumn.width
+                                        height:         Math.round(36 * settingsView._k)
+                                        hoverEnabled:   !ScreenTools.isMobile
+                                        focusPolicy:    Qt.TabFocus
+                                        visible:        settingsView._matchingSections(pageColumn.page).indexOf(modelData.index) !== -1
+                                        onClicked: {
+                                            if (mainWindow.allowViewSwitch()) {
+                                                settingsView._navigateTo(pageColumn.page, modelData.index)
+                                            }
+                                        }
 
-                            onClicked: {
-                                if (mainWindow.allowViewSwitch()) {
-                                    settingsView._navigateTo(pageColumn.index, sectionIndex)
+                                        background: Rectangle {
+                                            radius: Math.round(12 * settingsView._k)
+                                            color:  sectionButton.current ? "#29FFFFFF" : sectionButton.hovered ? "#12FFFFFF" : "transparent"
+                                        }
+                                        contentItem: Text {
+                                            leftPadding:        Math.round(42 * settingsView._k)
+                                            verticalAlignment:  Text.AlignVCenter
+                                            text:               sectionButton.modelData.name
+                                            elide:              Text.ElideRight
+                                            color:              sectionButton.current ? Theme.telemetryAccent : Theme.textOnGlass
+                                            font.family:        Theme.fontFamilyUi
+                                            font.pixelSize:     Math.round(13.5 * settingsView._k)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -371,31 +575,79 @@ Rectangle {
             }
         }
     }
-    }
 
-    Rectangle {
-        id:                     divider
-        anchors.topMargin:      _verticalMargin
-        anchors.bottomMargin:   _verticalMargin
-        anchors.leftMargin:     _horizontalMargin
-        anchors.left:           leftPanel.right
-        anchors.top:            parent.top
-        anchors.bottom:         parent.bottom
-        width:                  1
-        color:                  Theme.toastDivider
-    }
+    //-- The page
+    Item {
+        id:     pagePanel
+        x:      navPanel.x + navPanel.width + settingsView._gap
+        y:      navPanel.y
+        width:  settingsView._split ? Math.min(Math.round(720 * settingsView._k), settingsView.width - x - settingsView._flightWidth)
+                                    : settingsView.width - x - settingsView._edge
+        height: navPanel.height
 
-    //-- Panel Contents
-    Loader {
-        id:                     rightPanel
-        objectName:             "settings_rightPanel"
-        anchors.leftMargin:     _horizontalMargin
-        anchors.rightMargin:    _horizontalMargin
-        anchors.topMargin:      _verticalMargin
-        anchors.bottomMargin:   _verticalMargin
-        anchors.left:           divider.right
-        anchors.right:          parent.right
-        anchors.top:            parent.top
-        anchors.bottom:         parent.bottom
+        readonly property int pad: Math.round((settingsView._compact ? 18 : 28) * settingsView._k)
+        readonly property int changed: settingsView._changedCount(settingsView._selectedPageIndex)
+
+        GlassPanel {
+            anchors.fill:   parent
+            source:         settingsView._map
+            live:           !!settingsView._map
+            sheet:          true
+            cornerRadius:   Math.round(24 * settingsView._k)
+            trackedItems:   [pagePanel]
+        }
+
+        Text {
+            id:                 pageTitle
+            x:                  pagePanel.pad
+            y:                  Math.round((settingsView._compact ? 8 : 14) * settingsView._k)
+            height:             Math.round(44 * settingsView._k)
+            verticalAlignment:  Text.AlignVCenter
+            text:               settingsView._selectedPageIndex >= 0 ? settingsPagesModel.get(settingsView._selectedPageIndex).name : ""
+            color:              Theme.textPrimary
+            font.family:        Theme.fontFamilyUi
+            font.pixelSize:     Math.round(22 * settingsView._k)
+            font.weight:        Font.DemiBold
+        }
+
+        AbstractButton {
+            id:                 changedFilter
+            anchors.right:      parent.right
+            anchors.rightMargin: pagePanel.pad
+            anchors.verticalCenter: pageTitle.verticalCenter
+            height:             Math.round(36 * settingsView._k)
+            width:              filterText.implicitWidth + Math.round(28 * settingsView._k)
+            visible:            pagePanel.changed > 0 || Theme.settingsOnlyChanged
+            hoverEnabled:       !ScreenTools.isMobile
+            focusPolicy:        Qt.TabFocus
+            onClicked:          Theme.settingsOnlyChanged = !Theme.settingsOnlyChanged
+
+            background: Rectangle {
+                radius:         Math.round(12 * settingsView._k)
+                color:          Theme.settingsOnlyChanged ? Theme.brandPrimary : changedFilter.hovered ? "#3858D8CE" : "#2458D8CE"
+                border.width:   changedFilter.visualFocus ? 1 : 0
+                border.color:   Theme.telemetryAccent
+            }
+            contentItem: Text {
+                id:                     filterText
+                text:                   Theme.settingsOnlyChanged ? qsTr("Show all") : qsTr("Only changed") + " \u00B7 " + pagePanel.changed
+                color:                  Theme.settingsOnlyChanged ? Theme.textPrimary : Theme.telemetryAccent
+                font.family:            Theme.fontFamilyUi
+                font.pixelSize:         Math.round(13.5 * settingsView._k)
+                font.weight:            Font.Medium
+                horizontalAlignment:    Text.AlignHCenter
+                verticalAlignment:      Text.AlignVCenter
+            }
+        }
+
+        Loader {
+            id:                     rightPanel
+            objectName:             "settings_rightPanel"
+            anchors.fill:           parent
+            anchors.leftMargin:     pagePanel.pad
+            anchors.rightMargin:    pagePanel.pad
+            anchors.topMargin:      pageTitle.y + pageTitle.height + Math.round(8 * settingsView._k)
+            anchors.bottomMargin:   Math.round(14 * settingsView._k)
+        }
     }
 }

@@ -115,14 +115,20 @@ Item {
                 context.reset()
                 context.beginPath()
 
-                context.moveTo(panelX, panelY)
-                context.lineTo(panelX + panelWidth, panelY)
-                context.lineTo(panelX + panelWidth, panelX + panelHeight)
-                context.lineTo(panelX, panelY + panelHeight)
-                context.lineTo(arrowBase2.x, arrowBase2.y)
+                const r = Math.min(ScreenTools.defaultFontPixelHeight, panelHeight / 2)
+                const right = panelX + panelWidth - 0.5, bottom = panelHeight - 0.5
+                context.moveTo(panelX + r, 0.5)
+                context.lineTo(right - r, 0.5)
+                context.arcTo(right, 0.5, right, r, r)
+                context.lineTo(right, bottom - r)
+                context.arcTo(right, bottom, right - r, bottom, r)
+                context.lineTo(panelX + r, bottom)
+                context.arcTo(panelX, bottom, panelX, bottom - r, r)
+                context.lineTo(arrowBase2.x, Math.min(arrowBase2.y, bottom - r))
                 context.lineTo(arrowPoint.x, arrowPoint.y)
-                context.lineTo(arrowBase1.x, arrowBase1.y)
-                context.lineTo(panelX, panelY)
+                context.lineTo(arrowBase1.x, Math.max(arrowBase1.y, r))
+                context.lineTo(panelX, r)
+                context.arcTo(panelX, 0.5, panelX + r, 0.5, r)
 
                 context.closePath()
                 context.fillStyle = Theme.toastFillHex

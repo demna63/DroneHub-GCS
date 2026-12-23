@@ -1,15 +1,41 @@
 diff --git a/src/PlanView/PlanViewRightPanel.qml b/src/PlanView/PlanViewRightPanel.qml
-index 5136776..0973b42 100644
+index 5136776..c109a5d 100644
 --- a/src/PlanView/PlanViewRightPanel.qml
 +++ b/src/PlanView/PlanViewRightPanel.qml
-@@ -31,11 +31,16 @@ Item {
-     Rectangle {
-         id:             rightPanelBackground
-         anchors.fill:   parent
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ Item {
+     required property var editorMap
+     required property var planMasterController
+@@ -28,14 +30,30 @@ Item {
+ 
+     QGCPalette { id: qgcPal }
+ 
+-    Rectangle {
+-        id:             rightPanelBackground
+-        anchors.fill:   parent
 -        color:          qgcPal.window
 -        opacity:        0.85
-+        color:          "#151A23"
-+        opacity:        0.92
++    // DroneHub: a glass plate over the plan's map
++    Item {
++        id:                     rightPanelBackground
++        anchors.fill:           parent
++        anchors.topMargin:      _toolsMargin
++        anchors.bottomMargin:   _toolsMargin
++        anchors.rightMargin:    _toolsMargin
++
++        GlassPanel {
++            anchors.fill:   parent
++            source:         root.editorMap
++            live:           root.visible && panelOpenCloseButton._expanded
++            sheet:          true
++            cornerRadius:   Math.round(ScreenTools.defaultFontPixelHeight * 1.2)
++            trackedItems:   [root, rightPanelBackground]
++        }
      }
  
  
@@ -21,7 +47,7 @@ index 5136776..0973b42 100644
      // Open/Close panel
      Item {
          id:                     panelOpenCloseButton
-@@ -49,8 +54,10 @@ Item {
+@@ -49,11 +67,12 @@ Item {
  
          Rectangle {
              id:             toggleButtonRect
@@ -32,5 +58,17 @@ index 5136776..0973b42 100644
 +                                                 : ScreenTools.defaultFontPixelWidth * 2.25
 +            height:         Math.max(width * 3, ScreenTools.defaultFontPixelHeight * 3)
              radius:         ScreenTools.defaultBorderRadius
-             color:          rightPanelBackground.color
-             opacity:        rightPanelBackground.opacity
+-            color:          rightPanelBackground.color
+-            opacity:        rightPanelBackground.opacity
++            color:          Theme.glassSheetBottom
+ 
+             QGCLabel {
+                 id:                 toggleButtonLabel
+@@ -94,6 +113,7 @@ Item {
+             id:                     planTreeView
+             objectName:             "planView_planTree"
+             anchors.fill:           parent
++            anchors.margins:        Math.round(ScreenTools.defaultFontPixelHeight * 0.5)
+             editorMap:              root.editorMap
+             planMasterController:   root.planMasterController
+             onEditingLayerChangeRequested: (layer) => root.editingLayerChangeRequested(layer)

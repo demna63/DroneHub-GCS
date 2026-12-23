@@ -283,6 +283,10 @@ set(DRONEHUB_TOOLSTRIP_DROP_PANEL_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/Controls/ToolStripDropPanel.qml")
 set(DRONEHUB_TOOLSTRIP_DROP_PANEL_DST
     "${CMAKE_SOURCE_DIR}/src/QmlControls/ToolStripDropPanel.qml")
+set(DRONEHUB_SETTINGS_PAGE_SRC
+    "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/SettingsPage.qml")
+set(DRONEHUB_SETTINGS_PAGE_DST
+    "${CMAKE_SOURCE_DIR}/src/AppSettings/SettingsPage.qml")
 set(DRONEHUB_DHGM_SETTINGS_GROUP_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/DhgmSettingsGroup.qml")
 set(DRONEHUB_DHGM_SETTINGS_GROUP_DST

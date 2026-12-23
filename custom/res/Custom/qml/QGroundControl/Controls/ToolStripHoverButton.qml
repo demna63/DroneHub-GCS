@@ -13,12 +13,13 @@ import Custom
 Button {
     id:             control
     objectName:     toolStripAction ? toolStripAction.objectName : ""
-    width:          contentLayoutItem.contentWidth + (contentMargins * 2)
+    width:          Math.round(60 * _k)
     height:         width
+    padding:        0
     hoverEnabled:   !ScreenTools.isMobile
     enabled:        toolStripAction ? toolStripAction.enabled : true
     visible:        toolStripAction ? toolStripAction.visible : true
-    opacity:        enabled ? 1.0 : 0.45
+    opacity:        enabled ? 1.0 : 0.42
     imageSource:    (toolStripAction && modelData) ? (toolStripAction.showAlternateIcon ? modelData.alternateIconSource : modelData.iconSource) : ""
     text:           toolStripAction ? toolStripAction.text : ""
     checked:        toolStripAction ? toolStripAction.checked : false
@@ -27,15 +28,16 @@ Button {
     property var    toolStripAction:    undefined
     property var    dropPanel:          undefined
     property alias  radius:             buttonBkRect.radius
-    property alias  fontPointSize:      innerText.font.pointSize
+    property real   fontPointSize:      0     // kept for callers; the size follows the rail
+    /// Name under the icon; without it the name comes on hover or a long press
+    property bool   showLabel:          false
+    property bool   startsGroup:        false
     property alias  imageSource:        innerImage.source
     property alias  contentWidth:       innerText.contentWidth
 
-    property bool forceImageScale11: false
-    property real imageScale:        forceImageScale11 && (text == "") ? 0.8 : 0.6
-    property real contentMargins:    innerText.height * 0.1
+    readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
 
-    property color _currentContentColor:  (checked || pressed || hovered) ? Theme.textPrimary : Theme.textSecondary
+    property color _currentContentColor:  (checked || pressed || hovered) ? Theme.textPrimary : Theme.textOnGlassStrong
     property color _currentContentColorSecondary:  _currentContentColor
 
     signal dropped(int index)
@@ -45,7 +47,7 @@ Button {
     // a long press reveals the label without switching views.
     property bool _labelHint: false
 
-    ToolTip.visible: (hovered || _labelHint) && control.text !== ""
+    ToolTip.visible: (hovered || _labelHint) && control.text !== "" && (!showLabel || innerText.truncated)
     ToolTip.text: control.text
     ToolTip.delay: _labelHint ? 0 : 400
 
@@ -88,82 +90,85 @@ Button {
 
     QGCPalette { id: qgcPal; colorGroupEnabled: control.enabled }
 
+    // Hairline between groups of buttons (views, flight commands, tools)
+    Rectangle {
+        visible:    control.startsGroup
+        x:          Math.round(control.width * 0.18)
+        y:          -Math.round(2 * control._k)
+        width:      control.width - x * 2
+        height:     1
+        color:      Theme.fieldEdge
+    }
+
     contentItem: Item {
-        id:                 contentLayoutItem
-        anchors.fill:       parent
-        anchors.margins:    contentMargins
+        id: contentLayoutItem
 
         Column {
             anchors.centerIn:   parent
-            spacing:            0
+            width:              parent.width
+            spacing:            Math.round(5 * control._k)
 
-            Image {
-                id:                         innerImageColorful
-                height:                     contentLayoutItem.height * imageScale
-                width:                      contentLayoutItem.width  * imageScale
-                smooth:                     true
-                mipmap:                     true
-                fillMode:                   Image.PreserveAspectFit
-                antialiasing:               true
-                sourceSize.height:          height
-                sourceSize.width:           width
+            Item {
                 anchors.horizontalCenter:   parent.horizontalCenter
-                source:                     control.imageSource
-                visible:                    source != "" && !!modelData && modelData.fullColorIcon
-            }
+                width:                      Math.round((control.showLabel ? 22 : 24) * control._k)
+                height:                     width
+                visible:                    control.imageSource != ""
 
-            QGCColoredImage {
-                id:                         innerImage
-                height:                     contentLayoutItem.height * imageScale
-                width:                      contentLayoutItem.width  * imageScale
-                smooth:                     true
-                mipmap:                     true
-                color:                      _currentContentColor
-                fillMode:                   Image.PreserveAspectFit
-                antialiasing:               true
-                sourceSize.height:          height
-                sourceSize.width:           width
-                anchors.horizontalCenter:   parent.horizontalCenter
-                visible:                    source != "" && !(modelData && modelData.fullColorIcon)
-
+                Image {
+                    anchors.fill:       parent
+                    mipmap:             true
+                    fillMode:           Image.PreserveAspectFit
+                    sourceSize.height:  height * 2
+                    source:             visible ? control.imageSource : ""
+                    visible:            !!modelData && modelData.fullColorIcon
+                }
                 QGCColoredImage {
-                    id:                         innerImageSecondColor
-                    source:                     modelData ? modelData.alternateIconSource : ""
-                    height:                     contentLayoutItem.height * imageScale
-                    width:                      contentLayoutItem.width  * imageScale
-                    smooth:                     true
-                    mipmap:                     true
-                    color:                      _currentContentColorSecondary
-                    fillMode:                   Image.PreserveAspectFit
-                    antialiasing:               true
-                    sourceSize.height:          height
-                    sourceSize.width:           width
-                    anchors.horizontalCenter:   parent.horizontalCenter
-                    visible:                    source != "" && !!modelData && modelData.biColorIcon
+                    id:                 innerImage
+                    anchors.fill:       parent
+                    mipmap:             true
+                    color:              control._currentContentColor
+                    fillMode:           Image.PreserveAspectFit
+                    sourceSize.height:  height * 2
+                    visible:            !(modelData && modelData.fullColorIcon)
+
+                    QGCColoredImage {
+                        anchors.fill:       parent
+                        source:             modelData ? modelData.alternateIconSource : ""
+                        mipmap:             true
+                        color:              control._currentContentColorSecondary
+                        fillMode:           Image.PreserveAspectFit
+                        sourceSize.height:  height * 2
+                        visible:            source != "" && !!modelData && modelData.biColorIcon
+                    }
                 }
             }
 
-            QGCLabel {
-                id:                         innerText
-                text:                       control.text
-                color:                      _currentContentColor
-                anchors.horizontalCenter:   parent.horizontalCenter
-                horizontalAlignment:        Text.AlignHCenter
-                wrapMode:                   Text.WordWrap
-                maximumLineCount:           2
-                font.family:                Theme.fontFamily
-                font.bold:                  true
-                visible:                    !innerImage.visible && !innerImageColorful.visible
+            Text {
+                id:                     innerText
+                width:                  parent.width
+                height:                 Math.round(14 * control._k)
+                text:                   toolStripAction && toolStripAction.stripText ? toolStripAction.stripText : control.text
+                color:                  control._currentContentColor
+                horizontalAlignment:    Text.AlignHCenter
+                verticalAlignment:      Text.AlignVCenter
+                elide:                  Text.ElideRight
+                maximumLineCount:       1
+                font.family:            Theme.fontFamilyUi
+                font.pixelSize:         Math.round(11.5 * control._k)
+                minimumPixelSize:       Math.round(10.5 * control._k)
+                fontSizeMode:           Text.HorizontalFit
+                font.weight:            Font.Medium
+                visible:                control.showLabel || control.imageSource == ""
             }
         }
     }
 
     background: Rectangle {
         id:             buttonBkRect
-        radius:         Theme.radiusSm
-        color:          (control.checked || control.pressed) ? "#30FFFFFF"
-                            : ((control.enabled && control.hovered) ? "#15FFFFFF" : "transparent")
-        border.width:   (control.checked || control.pressed) ? 1 : 0
-        border.color:   "#40FFFFFF"
+        radius:         Math.round((control.showLabel ? 19 : 13) * control._k)
+        color:          control.checked || control.pressed ? "#3DFFFFFF"
+                            : control.enabled && control.hovered ? "#1AFFFFFF" : "transparent"
+        border.width:   control.visualFocus ? 1 : 0
+        border.color:   Theme.telemetryAccent
     }
 }

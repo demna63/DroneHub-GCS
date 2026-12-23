@@ -1,11 +1,37 @@
+diff --git a/src/QmlControls/QGCTabButton.qml b/src/QmlControls/QGCTabButton.qml
+index e92f631..193cb17 100644
 --- a/src/QmlControls/QGCTabButton.qml
 +++ b/src/QmlControls/QGCTabButton.qml
-@@ -34,7 +34,7 @@
+@@ -4,6 +4,7 @@ import QtQuick.Layouts
+ 
+ import QGroundControl
+ import QGroundControl.Controls
++import Custom
+ 
+ // We implement our own TabButton to get around the fact that QtQuick.Controls TabBar does not
+ // support hiding tabs. This version supports hiding tabs by setting the visible property
+@@ -34,12 +35,12 @@ Button {
  
      background: Rectangle {
          id: backRect
 -        implicitWidth: ScreenTools.implicitButtonWidth
 +        implicitWidth: Math.max(ScreenTools.implicitButtonWidth, control.contentItem.implicitWidth + control.leftPadding + control.rightPadding + ScreenTools.defaultFontPixelWidth * 1.5)
          implicitHeight: ScreenTools.implicitButtonHeight
-         //radius: backRadius
+-        //radius: backRadius
++        radius: backRadius
          border.width: showBorder ? 1 : 0
+         border.color: qgcPal.buttonBorder
+-        color: _showHighlight ? qgcPal.buttonHighlight : qgcPal.button
++        color: _showHighlight ? qgcPal.buttonHighlight : control.enabled && control.hovered ? "#1FFFFFFF" : "transparent"
+ 
+         Rectangle {
+             anchors.right: parent.right
+@@ -78,7 +79,7 @@ Button {
+             antialiasing: true
+             text: control.text
+             font.pointSize: control.pointSize
+-            font.family: ScreenTools.normalFontFamily
++            font.family: Theme.fontFamilyUi
+             color: _showHighlight ? qgcPal.buttonHighlightText : qgcPal.buttonText
+             visible: !_showIcon
+         }

@@ -31,6 +31,8 @@ Item {
     /// Distance from the layer's bottom edge to the bottom of the instrument cluster. FlyView sets
     /// it to the PiP margin so the dock and the collapsed video/map PiP share a baseline.
     property real dockBottomMargin: _bottomSafe
+    /// Small cluster in a narrow strip (Application Settings are open next to it)
+    property bool compact: false
     /// Height of the dock in the collapsed (compact, non-edit) state — FlyView sizes the
     /// PiP from it so both read as one row. 0 until first layout.
     property real hudCompactDockHeight: 0
@@ -55,7 +57,7 @@ Item {
     /// 28 px values) took half the screen height on a phone. Scale the whole HUD by the
     /// available height; desktop windows taller than 640 px stay at 1.0 (unchanged).
     /// Test on desktop with `--fake-mobile` and a ~900×410 window.
-    readonly property bool _compactUi:  ScreenTools.isMobile || ScreenTools.isFakeMobile || height < 560
+    readonly property bool _compactUi:  ScreenTools.isMobile || ScreenTools.isFakeMobile || compact || height < 560
     readonly property real _uiScale:    _compactUi ? Math.max(0.55, Math.min(1.0, height / 640)) : 1.0
     /// Text shrinks less than geometry so labels stay readable.
     readonly property real _fontScale:  Math.max(0.72, _uiScale)
@@ -848,7 +850,7 @@ Item {
             // mapToItem() is not reactive: reference the geometry it depends on so the rect
             // is recomputed on HUD expand/collapse, edit mode and window resize.
             sourceRect: {
-                void(osRoot.x); void(osRoot.y); void(osRoot.width); void(osRoot.height)
+                void(_root.x); void(osRoot.x); void(osRoot.y); void(osRoot.width); void(osRoot.height)
                 void(_root.width); void(_root.height)
                 void(glass.x); void(glass.y); void(glass.width); void(glass.height)
                 void(clusterBox.y); void(expandedCard.y)

@@ -4367,6 +4367,42 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <source>Search settings...</source>
       <translation>პარამეტრების ძებნა...</translation>
     </message>
+    <message>
+      <source>App</source>
+      <translation>აპი</translation>
+    </message>
+    <message>
+      <source>Flight</source>
+      <translation>ფრენა</translation>
+    </message>
+    <message>
+      <source>Connection</source>
+      <translation>კავშირი</translation>
+    </message>
+    <message>
+      <source>Records</source>
+      <translation>ჩანაწერები</translation>
+    </message>
+    <message>
+      <source>Other</source>
+      <translation>სხვა</translation>
+    </message>
+    <message>
+      <source>Fly</source>
+      <translation>ფრენა</translation>
+    </message>
+    <message>
+      <source>Plan</source>
+      <translation>გეგმა</translation>
+    </message>
+    <message>
+      <source>Only changed</source>
+      <translation>მხოლოდ შეცვლილი</translation>
+    </message>
+    <message>
+      <source>Show all</source>
+      <translation>ყველას ჩვენება</translation>
+    </message>
   </context>
   <context>
     <name>ArmedIndicator</name>
@@ -11694,6 +11730,18 @@ VTOL</translation>
       <source>Settings</source>
       <translation>პარამეტრები</translation>
     </message>
+    <message>
+      <source>Check</source>
+      <translation>შემოწმება</translation>
+    </message>
+    <message>
+      <source>Return</source>
+      <translation>დაბრუნება</translation>
+    </message>
+    <message>
+      <source>Action</source>
+      <translation>მოქმედება</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewTopRightPanel</name>
@@ -16329,6 +16377,14 @@ VTOL</translation>
     <message>
       <source>Exit %1</source>
       <translation>გასვლა: %1</translation>
+    </message>
+    <message>
+      <source>Fly</source>
+      <translation>ფრენა</translation>
+    </message>
+    <message>
+      <source>Plan</source>
+      <translation>გეგმა</translation>
     </message>
   </context>
   <context>
@@ -21449,6 +21505,10 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location filename="../qgroundcontrol/src/Toolbar/PlanViewToolBar.qml" line="+9"/>
       <source>Click anywhere to hide</source>
       <translation>დამალვისთვის დააწკაპუნეთ ნებისმიერ ადგილას</translation>
+    </message>
+    <message>
+      <source>Fly</source>
+      <translation>ფრენა</translation>
     </message>
   </context>
   <context>
@@ -26738,6 +26798,35 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location line="+43"/>
       <source>Invalid stress test count (must be &gt; 0): %1</source>
       <translation>სტრეს-ტესტების არასწორი რაოდენობა (უნდა იყოს &gt; 0): %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>SettingRow</name>
+    <message>
+      <source>Reset to default</source>
+      <translation>ნაგულისხმევზე დაბრუნება</translation>
+    </message>
+  </context>
+  <context>
+    <name>SettingBrowse</name>
+    <message>
+      <source>&lt;not set&gt;</source>
+      <translation>&lt;არ არის დაყენებული&gt;</translation>
+    </message>
+    <message>
+      <source>Browse</source>
+      <translation>არჩევა</translation>
+    </message>
+  </context>
+  <context>
+    <name>SettingStepper</name>
+    <message>
+      <source>Decrease</source>
+      <translation>შემცირება</translation>
+    </message>
+    <message>
+      <source>Increase</source>
+      <translation>გაზრდა</translation>
     </message>
   </context>
 </TS>

@@ -1,0 +1,24 @@
+diff --git a/src/AppSettings/LinkConfigurationManager.qml b/src/AppSettings/LinkConfigurationManager.qml
+index 1079208..ad3290c 100644
+--- a/src/AppSettings/LinkConfigurationManager.qml
++++ b/src/AppSettings/LinkConfigurationManager.qml
+@@ -22,6 +22,7 @@ SettingsGroupLayout {
+             QGCLabel {
+                 Layout.fillWidth:   true
+                 text:               object.name
++                font.pointSize:     ScreenTools.defaultFontPointSize * 1.32
+             }
+             QGCColoredImage {
+                 height:                 ScreenTools.minTouchPixels
+diff --git a/src/AppSettings/OfflineMapInfo.qml b/src/AppSettings/OfflineMapInfo.qml
+index b6a57c1..fb04a8b 100644
+--- a/src/AppSettings/OfflineMapInfo.qml
++++ b/src/AppSettings/OfflineMapInfo.qml
+@@ -19,6 +19,7 @@ RowLayout {
+     QGCLabel {
+         Layout.fillWidth:   true
+         text:               tileSet.name
++        font.pointSize:     ScreenTools.defaultFontPointSize * 1.32
+     }
+ 
+     QGCLabel {

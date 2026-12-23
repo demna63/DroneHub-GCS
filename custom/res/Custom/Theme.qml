@@ -56,16 +56,16 @@ Item {
     readonly property color danger:         "#FF453A"
     readonly property color telemetryAccent: "#58D8CE"   // targets, selection, focus — never a measured value
 
-    readonly property color bgBase:         "#0B0E14"
-    readonly property color bgSurface:      "#151A23"
-    readonly property color bgElevated:     "#1E2530"
-    readonly property color divider:        "#2A323F"
+    readonly property color bgBase:         "#0E1416"
+    readonly property color bgSurface:      "#161E20"
+    readonly property color bgElevated:     "#263032"
+    readonly property color divider:        "#2F3A3D"
 
     readonly property color hudGlass:           "#28000000"
     readonly property color hudGlassStrong:   "#D9151820"   // telemetry card over map — readable scrim
     readonly property color hudMetricPlate:   "#C8151820"   // compact HUD metric cells (Altitude/Speed/Battery/Sats)
     readonly property color instrumentGlass:    "#18000000"
-    readonly property color toolbarGlass:     "#D1151A23"
+    readonly property color toolbarGlass:     "#D1161E20"
     /// Fly View toolbar: the map darkens towards the top edge instead of ending at a bar.
     readonly property color toolbarScrimTop:    "#DC070B0C"
     readonly property color toolbarScrimMid:    "#A8070B0C"
@@ -81,15 +81,30 @@ Item {
     readonly property color glassPanelBottomLight:  "#C80B1012"
     readonly property color glassPanelEdge:         "#1FFFFFFF"
     readonly property color glassSheen:             "#1FFFFFFF"
+    readonly property color textOnGlassStrong:      "#F2FFFFFF"
     /// Labels on glass (white at 80 %), and quieter detail text (74 %)
     readonly property color textOnGlass:            "#CCFFFFFF"
     readonly property color textOnGlassQuiet:       "#BDFFFFFF"
     /// Latin text and digits in Barlow; Georgian letters fall back to Noto Sans Georgian
     /// (CustomPlugin::_registerFonts sets that substitution)
     readonly property string fontFamilyUi:          fontFamilyNumeric
+    /// Large text plates (settings): dense enough to read a page of text over any map
+    readonly property color glassSheetTop:          "#A80E1416"
+    readonly property color glassSheetBottom:       "#CC0B1012"
+    readonly property color glassSheetTopLight:     "#D60E1416"
+    readonly property color glassSheetBottomLight:  "#E60B1012"
+    /// Input controls on glass
+    readonly property color fieldFill:              "#17FFFFFF"
+    readonly property color fieldHover:             "#26FFFFFF"
+    readonly property color fieldEdge:              "#1FFFFFFF"
+    readonly property color rowDivider:             "#1AFFFFFF"
+    /// Settings pages: show only the values that differ from their defaults
+    property bool settingsOnlyChanged:              false
+    /// Settings page too narrow for a row: the control goes under its name (phones)
+    property bool settingsNarrow:                   false
     /// Unfilled part of a meter or ring
     readonly property color meterTrack:             "#2EFFFFFF"
-    readonly property color chromeGlass:      Qt.rgba(0.08, 0.11, 0.14, 0.82)
+    readonly property color chromeGlass:      Qt.rgba(0.07, 0.10, 0.11, 0.82)
     readonly property color hudBorder:              "#55FFFFFF"
     readonly property color instrumentBorder:       "#66FFFFFF"
     readonly property color hudControlActive:       "#6620B2AA"
@@ -97,8 +112,8 @@ Item {
     readonly property color hudMetricBackground:    "#FF1E2530"
 
     /// Toast / modal / drop-panel glass (QGCPopupDialog, DropPanel, vehicle alerts).
-    readonly property color toastFill:          Qt.rgba(0.08, 0.11, 0.14, 0.92)
-    readonly property string toastFillHex:      "#EB141923"
+    readonly property color toastFill:          Qt.rgba(0.07, 0.10, 0.11, 0.94)
+    readonly property string toastFillHex:      "#F0121A1C"
     readonly property color toastBorder:        hudBorder
     readonly property color toastDivider:       "#33FFFFFF"
     readonly property real  toastRadius:        radiusLg
@@ -136,4 +151,14 @@ Item {
     readonly property real  fontMicro:      12
 
     readonly property string emptyValue:    "—"
+
+    /// True for an item on a page of Application Settings (SettingsPage.flatSettingsGroups)
+    function inSettingsPage(item) {
+        for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
+            if (ancestor.flatSettingsGroups === true) {
+                return true
+            }
+        }
+        return false
+    }
 }

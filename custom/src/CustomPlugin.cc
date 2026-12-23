@@ -197,6 +197,10 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
             metaData.setRawDefaultValue(QGCMAVLink::VehicleClassMultiRotor);
             userVisible = false;
             return;
+        } else if (metaData.name() == AppSettings::indoorPaletteName) {
+            // The palette is always dark (QGCPalette-force-dark.patch): a choice here would do nothing
+            userVisible = false;
+            return;
         }
     }
 
@@ -258,31 +262,35 @@ void CustomPlugin::paletteOverride(const QString& colorName, QGCPalette::Palette
     };
 
     if (colorName == QStringLiteral("window")) {
-        set(QColor("#0B0E14"), QColor("#0B0E14"), QColor("#FFFFFF"), QColor("#F8F9FA"));        // bgBase
+        set(QColor("#0E1416"), QColor("#0E1416"), QColor("#FFFFFF"), QColor("#F8F9FA"));        // bgBase
     } else if (colorName == QStringLiteral("windowShade")) {
-        set(QColor("#151A23"), QColor("#151A23"), QColor("#F1F3F5"), QColor("#E9ECEF"));        // bgSurface
+        set(QColor("#161E20"), QColor("#161E20"), QColor("#F1F3F5"), QColor("#E9ECEF"));        // bgSurface
     } else if (colorName == QStringLiteral("windowShadeDark")) {
-        set(QColor("#080A0F"), QColor("#080A0F"), QColor("#E9ECEF"), QColor("#D9D9D9"));
+        set(QColor("#0A0F10"), QColor("#0A0F10"), QColor("#E9ECEF"), QColor("#D9D9D9"));
     } else if (colorName == QStringLiteral("text")) {
-        set(QColor("#FFFFFF"), QColor("#9AA6B8"), QColor("#212529"), QColor("#9D9D9D"));
+        set(QColor("#FFFFFF"), QColor("#93A0A3"), QColor("#212529"), QColor("#9D9D9D"));
     } else if (colorName == QStringLiteral("warningText")) {
         set(QColor("#FF453A"), QColor("#FF453A"), QColor("#CC0808"), QColor("#CC0808"));        // danger
     } else if (colorName == QStringLiteral("button")) {
-        set(QColor("#1E2530"), QColor("#1E2530"), QColor("#FFFFFF"), QColor("#FFFFFF"));        // bgElevated
+        set(QColor("#263032"), QColor("#263032"), QColor("#FFFFFF"), QColor("#FFFFFF"));        // bgElevated
     } else if (colorName == QStringLiteral("buttonText")) {
-        set(QColor("#FFFFFF"), QColor("#9AA6B8"), QColor("#212529"), QColor("#9D9D9D"));
+        set(QColor("#FFFFFF"), QColor("#93A0A3"), QColor("#212529"), QColor("#9D9D9D"));
     } else if (colorName == QStringLiteral("buttonHighlight")) {
-        set(QColor("#0F7F79"), QColor("#2A323F"), QColor("#0F7F79"), QColor("#E4E4E4"));        // brandPrimary
+        set(QColor("#0F7F79"), QColor("#2F3A3D"), QColor("#0F7F79"), QColor("#E4E4E4"));        // brandPrimary
     } else if (colorName == QStringLiteral("buttonHighlightText")) {
-        set(QColor("#FFFFFF"), QColor("#5A6473"), QColor("#FFFFFF"), QColor("#2C2C2C"));
+        set(QColor("#FFFFFF"), QColor("#6B787B"), QColor("#FFFFFF"), QColor("#2C2C2C"));
     } else if (colorName == QStringLiteral("primaryButton")) {
-        set(QColor("#0F7F79"), QColor("#2A323F"), QColor("#0F7F79"), QColor("#585858"));        // brandPrimary
+        set(QColor("#0F7F79"), QColor("#2F3A3D"), QColor("#0F7F79"), QColor("#585858"));        // brandPrimary
     } else if (colorName == QStringLiteral("primaryButtonText")) {
         set(QColor("#FFFFFF"), QColor("#FFFFFF"), QColor("#FFFFFF"), QColor("#CAD0D0"));
     } else if (colorName == QStringLiteral("textField")) {
-        set(QColor("#0B0E14"), QColor("#1E2530"), QColor("#F1F3F5"), QColor("#FFFFFF"));
+        set(QColor("#1B2426"), QColor("#161E20"), QColor("#F1F3F5"), QColor("#FFFFFF"));
     } else if (colorName == QStringLiteral("textFieldText")) {
-        set(QColor("#F2F4F8"), QColor("#5A6473"), QColor("#212529"), QColor("#808080"));
+        set(QColor("#F2F4F8"), QColor("#6B787B"), QColor("#212529"), QColor("#808080"));
+    } else if (colorName == QStringLiteral("buttonBorder") || colorName == QStringLiteral("groupBorder")) {
+        set(QColor("#2FFFFFFF"), QColor("#1FFFFFFF"), QColor("#9D9D9D"), QColor("#BBBBBB"));    // hairline
+    } else if (colorName == QStringLiteral("windowShadeLight")) {
+        set(QColor("#2F3A3D"), QColor("#263032"), QColor("#909090"), QColor("#828282"));
     } else if (colorName == QStringLiteral("colorGreen")) {
         set(QColor("#30D158"), QColor("#1F8F3C"), QColor("#1A9E31"), QColor("#1A9E31"));        // brandAccent
     } else if (colorName == QStringLiteral("colorOrange")) {
@@ -290,9 +298,9 @@ void CustomPlugin::paletteOverride(const QString& colorName, QGCPalette::Palette
     } else if (colorName == QStringLiteral("colorRed")) {
         set(QColor("#FF453A"), QColor("#C32C25"), QColor("#ED3939"), QColor("#ED3939"));        // danger
     } else if (colorName == QStringLiteral("colorBlue")) {
-        set(QColor("#0A84FF"), QColor("#0A84FF"), QColor("#1A72FF"), QColor("#1A72FF"));        // brandPrimary
+        set(QColor("#58D8CE"), QColor("#3C8F89"), QColor("#1A72FF"), QColor("#1A72FF"));        // brandPrimary
     } else if (colorName == QStringLiteral("colorGrey")) {
-        set(QColor("#A0AAB8"), QColor("#A0AAB8"), QColor("#808080"), QColor("#808080"));        // textSecondary
+        set(QColor("#A5B0B2"), QColor("#A5B0B2"), QColor("#808080"), QColor("#808080"));        // textSecondary
     } else if (colorName == QStringLiteral("colorYellow")) {
         set(QColor("#FF9F0A"), QColor("#B45D04"), QColor("#B95604"), QColor("#B95604"));        // warning
     } else if (colorName == QStringLiteral("colorYellowGreen")) {
@@ -300,11 +308,11 @@ void CustomPlugin::paletteOverride(const QString& colorName, QGCPalette::Palette
     } else if (colorName == QStringLiteral("hoverColor")) {
         set(QColor("#0F7F79"), QColor("#33C494"), QColor("#AEEBD0"), QColor("#464F5A"));
     } else if (colorName == QStringLiteral("alertBackground")) {
-        set(QColor("#1E2530"), QColor("#151A23"), QColor("#1E2530"), QColor("#151A23"));        // toast surface
+        set(QColor("#263032"), QColor("#161E20"), QColor("#263032"), QColor("#161E20"));        // toast surface
     } else if (colorName == QStringLiteral("alertBorder")) {
         set(QColor("#FF453A"), QColor("#88FF453A"), QColor("#FF453A"), QColor("#88FF453A"));  // danger accent
     } else if (colorName == QStringLiteral("alertText")) {
-        set(QColor("#FFFFFF"), QColor("#D0D8E4"), QColor("#FFFFFF"), QColor("#D0D8E4"));
+        set(QColor("#FFFFFF"), QColor("#D3DCDE"), QColor("#FFFFFF"), QColor("#D3DCDE"));
     }
     // დანარჩენი palette tokens — QGC default-ზე რჩება.
 }

@@ -16,6 +16,15 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - The logo in the Fly View toolbar and on the video placeholder is the "D" mark of the app icon, in glass,
   instead of the DHG lettering. The same mark replaces the old logos in Application Settings and at the
   ground station's position on the map; with a heading that position is an arrow in the mark's colours.
+- Application Settings: a new page layout on glass. In a wide window the map, the vehicle and the
+  instruments stay visible and live next to the page. Pages are grouped into App, Flight, Connection and
+  Records; each shows how many of its values differ from the defaults, "Only changed" lists just those, and
+  every changed value has a button that restores its default. On phones the control moves under its name.
+- "Color Scheme" is no longer offered: the app is always dark and the choice had no effect.
+- Fly View and Plan View: the left tool strip is a glass rail with a name under each icon, in groups (views,
+  flight commands, tools). Short windows and phones keep the icons alone.
+- Vehicle Configuration, Analyze Tools and the Plan View panel sit on the same glass, and buttons, fields,
+  lists, switches, check boxes and sliders share one style in the whole app.
 
 ## [1.2.0] - 2026-12-23
 

@@ -14,10 +14,13 @@ Item {
     /// true over satellite imagery, false over a light street map (a denser tint there)
     property bool  darkSource:      true
     property real  cornerRadius:    Theme.radiusLg
+    /// Denser tint for plates that carry a page of text
+    property bool  sheet:           false
     /// Items whose geometry moves this plate. mapToItem() is not reactive, so the snapshot
     /// rectangle re-reads their position and size.
     property var   trackedItems:    []
 
+    readonly property bool _lightMap: !darkSource || (!!source && source.isSatelliteMap === false)
     readonly property bool _live:   live && !!source && visible && width > 0 && height > 0
     /// Pixels sampled outside the plate so the blur kernel never reads empty texture.
     readonly property real _pad:    24
@@ -95,8 +98,10 @@ Item {
         antialiasing:   true
         gradient: Gradient {
             GradientStop { position: 0.0; color: !glass._live ? Theme.hudGlassStrong
+                                                 : glass.sheet ? (glass._lightMap ? Theme.glassSheetTopLight : Theme.glassSheetTop)
                                                  : glass.darkSource ? Theme.glassPanelTopDark : Theme.glassPanelTopLight }
             GradientStop { position: 1.0; color: !glass._live ? Theme.hudGlassStrong
+                                                 : glass.sheet ? (glass._lightMap ? Theme.glassSheetBottomLight : Theme.glassSheetBottom)
                                                  : glass.darkSource ? Theme.glassPanelBottomDark : Theme.glassPanelBottomLight }
         }
     }
