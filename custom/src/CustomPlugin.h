@@ -19,6 +19,7 @@ class QQmlApplicationEngine;
 class CotForwarder;
 class DroneHubCloudForwarder;
 class StagedParameters;
+class PlanDraft;
 class McpProtocol;
 class McpServer;
 class McpTools;
@@ -72,6 +73,11 @@ public:
     Q_PROPERTY(QObject* stagedParameters READ stagedParameters CONSTANT)
 
     QObject* stagedParameters() const;
+
+    /// Mission drafted by Claude, waiting for the user (PlanDraft).
+    Q_PROPERTY(QObject* planDraft READ planDraft CONSTANT)
+
+    QObject* planDraft() const;
 
     /// Connection to Claude (Application Settings > Claude), see McpServer.
     Q_PROPERTY(ClaudeSettings* claudeSettings READ claudeSettings CONSTANT)
@@ -130,6 +136,7 @@ private:
     DhgmSettings*                   _dhgmSettings = nullptr;
 
     StagedParameters*               _stagedParameters = nullptr;
+    PlanDraft*                      _planDraft = nullptr;
 
     std::unique_ptr<McpProtocol>    _mcpProtocol;
     McpServer*                      _mcpServer = nullptr;

@@ -8,6 +8,7 @@
 
 class Fact;
 class FactGroup;
+class PlanDraft;
 class StagedParameters;
 class Vehicle;
 
@@ -15,12 +16,12 @@ class Vehicle;
 ///
 /// Nothing here sends a command, writes a parameter or asks the vehicle for data; the answers come from
 /// what the app already holds. Suggested parameter values go to StagedParameters, where only the user
-/// can write them to the vehicle. Text from the vehicle (status messages) is passed on as data.
+/// can write them to the vehicle; a drafted mission waits in PlanDraft until the user opens it. Text from the vehicle (status messages) is passed on as data.
 class McpTools : public QObject
 {
     Q_OBJECT
 public:
-    explicit McpTools(StagedParameters *staged, QObject *parent = nullptr);
+    McpTools(StagedParameters *staged, PlanDraft *planDraft, QObject *parent = nullptr);
 
     /// Attaches a handler to every tool. Call once, after QGC has created the vehicle list.
     void init(McpProtocol &protocol);
@@ -37,6 +38,7 @@ private:
     Result _suggest(const QJsonObject &arguments);
     Result _suggestions(const QJsonObject &arguments) const;
     Result _withdraw(const QJsonObject &arguments);
+    Result _draftMission(const QJsonObject &arguments);
 
     void _watch(Vehicle *vehicle);
 
@@ -58,6 +60,7 @@ private:
     };
     QList<Message> _messages;   ///< Oldest first, of all vehicles
     StagedParameters *_staged;
+    PlanDraft *_planDraft;
 
     static constexpr int kMaxMessages = 300;
     static constexpr int kMaxSuggestions = 20;

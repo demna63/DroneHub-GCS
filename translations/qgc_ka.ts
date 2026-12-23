@@ -16482,6 +16482,10 @@ VTOL</translation>
         <source>Claude suggests parameter changes: %1</source>
         <translation>Claude გთავაზობთ პარამეტრების შეცვლას: %1</translation>
     </message>
+    <message>
+        <source>Claude drafted a mission</source>
+        <translation>Claude-მა მისია მოამზადა</translation>
+    </message>
 </context>
   <context>
     <name>MapProviderSettings</name>
@@ -17449,7 +17453,7 @@ VTOL</translation>
     <message>
       <location line="+9"/>
       <source>Rally Points</source>
-      <translation>რალის ქულები</translation>
+      <translation>რალის წერტილები</translation>
     </message>
     <message>
       <location line="+9"/>
@@ -21027,7 +21031,7 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     <message>
       <location line="+1"/>
       <source>Rally Points</source>
-      <translation>რალის ქულები</translation>
+      <translation>რალის წერტილები</translation>
     </message>
   </context>
   <context>
@@ -22617,7 +22621,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location filename="../qgroundcontrol/src/PlanView/RallyPointEditorHeader.qml" line="+23"/>
       <source>Rally Points</source>
-      <translation>რალის ქულები</translation>
+      <translation>რალის წერტილები</translation>
     </message>
     <message>
       <location line="+21"/>
@@ -27421,8 +27425,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <translation>დაუკავშირდეს Claude-ს</translation>
     </message>
     <message>
-        <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs, and suggest parameter values. Only you write them to the vehicle. It cannot arm or fly.</source>
-        <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია და შემოგთავაზოთ პარამეტრების მნიშვნელობები. დრონში მათ მხოლოდ თქვენ წერთ. ძრავების ჩართვა და ფრენა არ შეუძლია.</translation>
+        <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs, suggest parameter values and draft missions. Only you send them to the vehicle. It cannot arm or fly.</source>
+        <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია, შემოგთავაზოთ პარამეტრების მნიშვნელობები და შეადგინოს მისიის მონახაზი. დრონში მათ მხოლოდ თქვენ აგზავნით. ძრავების ჩართვა და ფრენა არ შეუძლია.</translation>
     </message>
     <message>
         <source>Status</source>
@@ -27488,6 +27492,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>Withdrew suggestions</source>
         <translation>უკან წაიღო შეთავაზება</translation>
     </message>
+    <message>
+        <source>Drafted a mission</source>
+        <translation>შეადგინა მისიის მონახაზი</translation>
+    </message>
 </context>
 <context>
     <name>McpServer</name>
@@ -27512,6 +27520,80 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
         <source>Claude</source>
         <translation>Claude</translation>
+    </message>
+</context>
+<context>
+    <name>PlanDraft</name>
+    <message>
+        <source>There is no draft to open.</source>
+        <translation>გასახსნელი მონახაზი არ არის.</translation>
+    </message>
+    <message>
+        <source>Plan View is exchanging a plan with the vehicle. Try again when it is done.</source>
+        <translation>გეგმის გვერდი ახლა დრონთან ცვლის გეგმას. სცადეთ, როცა დასრულდება.</translation>
+    </message>
+    <message>
+        <source>The draft could not be saved: %1</source>
+        <translation>მონახაზი ვერ შეინახა: %1</translation>
+    </message>
+    <message>
+        <source>Plan View could not load the draft.</source>
+        <translation>გეგმის გვერდმა მონახაზი ვერ ჩატვირთა.</translation>
+    </message>
+</context>
+<context>
+    <name>PlanDraftCard</name>
+    <message>
+        <source>Return to launch</source>
+        <translation>დაბრუნება აფრენის ადგილას</translation>
+    </message>
+    <message>
+        <source>Land at the last waypoint</source>
+        <translation>დაჯდომა ბოლო წერტილზე</translation>
+    </message>
+    <message>
+        <source>Hold at the last waypoint</source>
+        <translation>გაჩერება ბოლო წერტილზე</translation>
+    </message>
+    <message>
+        <source>Mission drafted by Claude</source>
+        <translation>Claude-ის მომზადებული მისია</translation>
+    </message>
+    <message>
+        <source>Waypoints</source>
+        <translation>წერტილები</translation>
+    </message>
+    <message>
+        <source>Whole route</source>
+        <translation>მთელი მარშრუტი</translation>
+    </message>
+    <message>
+        <source>Farthest from home</source>
+        <translation>მაქსიმალური დაშორება აფრენის ადგილიდან</translation>
+    </message>
+    <message>
+        <source>Highest above home</source>
+        <translation>მაქსიმალური სიმაღლე აფრენის ადგილიდან</translation>
+    </message>
+    <message>
+        <source>At the end</source>
+        <translation>ბოლოს</translation>
+    </message>
+    <message>
+        <source>Terrain, buildings and trees were not checked. Look at the route and the heights in Plan View before you upload it.</source>
+        <translation>რელიეფი, შენობები და ხეები შემოწმებული არ არის. ატვირთვამდე გეგმის გვერდზე შეამოწმეთ მარშრუტი და სიმაღლეები.</translation>
+    </message>
+    <message>
+        <source>The plan open now has changes that are not saved. The draft replaces its mission; the geofence and rally points stay.</source>
+        <translation>ახლა გახსნილ გეგმაში შეუნახავი ცვლილებებია. მონახაზი მის მისიას ჩაანაცვლებს; GeoFence და რალის წერტილები დარჩება.</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>უარყოფა</translation>
+    </message>
+    <message>
+        <source>Open in Plan View</source>
+        <translation>გეგმის გვერდზე გახსნა</translation>
     </message>
 </context>
 </TS>

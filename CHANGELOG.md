@@ -17,6 +17,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Claude can suggest parameter values. They join the list of changes, marked "Claude" and with its reason, and only
   "Write to vehicle" sends them. A suggestion never replaces a change that you prepared, and the button waits a
   moment after the list has changed.
+- Claude can draft a multirotor mission: takeoff, waypoints, end. The draft waits until you open it in Plan View, where
+  you check it and upload it as usual. The geofence and rally points of the open plan stay.
 
 ### Fixed
 - Application Settings: a long description under a heading no longer widens the page beyond its panel.
