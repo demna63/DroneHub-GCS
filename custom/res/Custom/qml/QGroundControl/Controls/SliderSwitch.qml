@@ -43,9 +43,17 @@ Item {
     Keys.onSpacePressed: (event) => {
         if (visible && event.modifiers === Qt.NoModifier && !sliderDragArea.drag.active) {
             event.accepted = true
-            sliderAnimation.start()
+            // Only a fresh press starts the hold. A space bar still down from the previous
+            // confirmation must not confirm the next one (Pause is followed by "Continue Mission").
+            if (!event.isAutoRepeat) {
+                sliderAnimation.start()
+            }
         }
     }
+
+    // Hidden or no longer focused in the middle of the hold: no release event will come
+    onVisibleChanged:       if (!visible) { slider.reset() }
+    onActiveFocusChanged:   if (!activeFocus && sliderAnimation.running) { slider.reset() }
 
     Keys.onReleased: (event) => {
         if (visible && event.key === Qt.Key_Space && !event.isAutoRepeat) {
