@@ -205,8 +205,11 @@ Item {
     }
 
     VehicleWarnings {
-        anchors.centerIn:   parent
-        z:                  QGroundControl.zOrderTopMost
+        // Top centre, not the map centre: there it covered the vehicle marker
+        anchors.top:                parent.top
+        anchors.topMargin:          _toolsMargin
+        anchors.horizontalCenter:   parent.horizontalCenter
+        z:                          QGroundControl.zOrderTopMost
     }
 
     MapScale {

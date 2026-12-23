@@ -9,6 +9,20 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Fixed
+- Battery: with no pack connected (reported voltage practically zero, e.g. an ArduPilot board on USB power)
+  the app no longer shows "99 %" in green. The percentage and the "OK" state are treated as unknown;
+  the toolbar shows the voltage in red, the HUD value turns red and the health indicator warns.
+  The pre-flight battery check fails in this state, and forwarded telemetry no longer carries the
+  stale percentage.
+- Parameter editor: the value field is wide enough for the number and its units (typing `100` could
+  be displayed as `0 deg/s/s`).
+- Parameters that list presets but accept any value in a range (e.g. `ATC_ACC_Y_MAX`) show the value
+  with units instead of "Unknown: 162".
+- Fly View: the pre-arm / no-GPS warning moved from the map centre, where it covered the vehicle, to
+  the top edge.
+- macOS: Finder shows the full version (1.1.6) instead of "1.1".
+
 ## [1.1.5] - 2026-12-22
 
 ### Added

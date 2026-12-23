@@ -239,7 +239,16 @@ Item {
                 return "/qmlimages/Battery.svg"
             }
 
+            // Known voltage of practically zero: no pack connected (percentage is reported as unknown, see
+            // custom/patches/Battery-no-voltage.patch).
+            function _noVoltage() {
+                return !isNaN(battery.voltage.rawValue) && battery.voltage.rawValue < 0.5
+            }
+
             function getBatteryColor() {
+                if (_noVoltage()) {
+                    return qgcPal.colorRed
+                }
                 switch (battery.chargeState.rawValue) {
                     case MAVLinkEnums.MAV_BATTERY_CHARGE_STATE_OK:
                         return _percentBasedColor()
@@ -256,6 +265,9 @@ Item {
             }
 
             function getBatterySvgSource() {
+                if (_noVoltage()) {
+                    return "/qmlimages/BatteryEMERGENCY.svg"
+                }
                 switch (battery.chargeState.rawValue) {
                     case MAVLinkEnums.MAV_BATTERY_CHARGE_STATE_OK:
                         return _percentBasedSvg()

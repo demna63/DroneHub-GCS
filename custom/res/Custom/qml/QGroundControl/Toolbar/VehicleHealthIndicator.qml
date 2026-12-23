@@ -27,6 +27,7 @@ Item {
                                     ? _activeVehicle.batteries.get(0) : null
     property int  _batteryPct:      (_battery && !isNaN(_battery.percentRemaining.rawValue))
                                     ? Math.round(_battery.percentRemaining.rawValue) : -1
+    property bool _batteryNoVoltage: _battery && _battery.voltage.rawValue < 0.5   // NaN (unknown) compares false
     property bool _rcDataValid:     _activeVehicle
                                     && _activeVehicle.rcRSSI.rawValue > 0
                                     && _activeVehicle.rcRSSI.rawValue <= 100
@@ -53,7 +54,9 @@ Item {
             return _levelCrit
         }
         var level = _levelOk
-        if (_batteryPct >= 0) {
+        if (_batteryNoVoltage) {
+            level = Math.max(level, _levelWarn)
+        } else if (_batteryPct >= 0) {
             if (_batteryPct < 25) {
                 level = Math.max(level, _levelCrit)
             } else if (_batteryPct < 50) {
@@ -125,6 +128,9 @@ Item {
     }
 
     function _batterySummary() {
+        if (_batteryNoVoltage) {
+            return _battery.voltage.valueString + " " + _battery.voltage.units
+        }
         if (!_battery || _batteryPct < 0) {
             return qsTr("No data")
         }

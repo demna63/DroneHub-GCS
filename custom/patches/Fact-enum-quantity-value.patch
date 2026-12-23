@@ -1,0 +1,18 @@
+diff --git a/src/FactSystem/Fact.cc b/src/FactSystem/Fact.cc
+index f50d15a..de9ada7 100644
+--- a/src/FactSystem/Fact.cc
++++ b/src/FactSystem/Fact.cc
+@@ -280,7 +280,12 @@ int Fact::enumIndex()
+             }
+             // Current value is not in list, add it manually. Defer the signal since this can
+             // be called from within a QML binding read and a synchronous emit causes binding loops.
+-            _metaData->addEnumInfo(tr("Unknown: %1").arg(rawValue().toString()), rawValue());
++            // Quantities (units + explicit range, e.g. ATC_ACC_Y_MAX) list only suggested presets: any other in-range
++            // value is legitimate, so show it with its units rather than as "Unknown".
++            const bool isQuantity = !_metaData->cookedUnits().isEmpty()
++                && !_metaData->minIsDefaultForType() && !_metaData->maxIsDefaultForType();
++            _metaData->addEnumInfo(isQuantity ? QStringLiteral("%1 %2").arg(cookedValueString(), _metaData->cookedUnits())
++                                              : tr("Unknown: %1").arg(rawValue().toString()), rawValue());
+             QMetaObject::invokeMethod(this, &Fact::enumsChanged, Qt::QueuedConnection);
+             return index;
+         }

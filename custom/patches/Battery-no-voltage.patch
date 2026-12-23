@@ -1,0 +1,52 @@
+diff --git a/src/Vehicle/FactGroups/BatteryFactGroupListModel.cc b/src/Vehicle/FactGroups/BatteryFactGroupListModel.cc
+index 7b2937d..93c1af2 100644
+--- a/src/Vehicle/FactGroups/BatteryFactGroupListModel.cc
++++ b/src/Vehicle/FactGroups/BatteryFactGroupListModel.cc
+@@ -1,5 +1,6 @@
+ #include "BatteryFactGroupListModel.h"
+ #include "MAVLinkLib.h"
++#include "Vehicle.h"
+ 
+ BatteryFactGroupListModel::BatteryFactGroupListModel(QObject* parent)
+     : FactGroupListModel("battery", parent)
+@@ -100,7 +101,7 @@ void BatteryFactGroup::_handleHighLatency2(Vehicle * /*vehicle*/, const mavlink_
+     _setTelemetryAvailable(true);
+ }
+ 
+-void BatteryFactGroup::_handleBatteryStatus(Vehicle * /*vehicle*/, const mavlink_message_t &message)
++void BatteryFactGroup::_handleBatteryStatus(Vehicle *vehicle, const mavlink_message_t &message)
+ {
+     mavlink_battery_status_t batteryStatus{};
+     mavlink_msg_battery_status_decode(&message, &batteryStatus);
+@@ -131,15 +132,29 @@ void BatteryFactGroup::_handleBatteryStatus(Vehicle * /*vehicle*/, const mavlink
+         totalVoltage += cellVoltage;
+     }
+ 
++    // ArduPilot sends a measured 0 V as "no cell value" (GCS_MAVLINK::send_battery_status), so for it "all cells
++    // unknown" is a reading of zero, not a missing sensor.
++    if (qIsNaN(totalVoltage) && vehicle && vehicle->apmFirmware()) {
++        totalVoltage = 0.0;
++    }
++
++    // A monitor can keep reporting "99 %, OK" with no pack connected (e.g. ArduPilot on USB power: the percentage is
++    // integrated from consumed mAh and starts at 100 %). With no pack voltage neither value carries information, so
++    // report them as unknown. The limit stays below the fixed 1.0 V of ArduPilot's fuel/generator monitors, whose
++    // percentage is valid.
++    static constexpr double kMinPresentVoltage = 0.5;
++    const bool noVoltage = !qIsNaN(totalVoltage) && (totalVoltage < kMinPresentVoltage);
++
+     function()->setRawValue(batteryStatus.battery_function);
+     type()->setRawValue(batteryStatus.type);
+     temperature()->setRawValue((batteryStatus.temperature == INT16_MAX) ? qQNaN() : (static_cast<double>(batteryStatus.temperature) / 100.0));
+     voltage()->setRawValue(totalVoltage);
+     current()->setRawValue((batteryStatus.current_battery == -1) ? qQNaN() : (static_cast<double>(batteryStatus.current_battery) / 100.0));
+     mahConsumed()->setRawValue((batteryStatus.current_consumed == -1) ? qQNaN() : batteryStatus.current_consumed);
+-    percentRemaining()->setRawValue((batteryStatus.battery_remaining == -1) ? qQNaN() : batteryStatus.battery_remaining);
++    percentRemaining()->setRawValue((noVoltage || (batteryStatus.battery_remaining == -1)) ? qQNaN() : batteryStatus.battery_remaining);
+     timeRemaining()->setRawValue((batteryStatus.time_remaining == 0) ? qQNaN() : batteryStatus.time_remaining);
+-    chargeState()->setRawValue(batteryStatus.charge_state);
++    chargeState()->setRawValue((noVoltage && (batteryStatus.charge_state == MAV_BATTERY_CHARGE_STATE_OK))
++                                   ? static_cast<uint8_t>(MAV_BATTERY_CHARGE_STATE_UNDEFINED) : batteryStatus.charge_state);
+     instantPower()->setRawValue(totalVoltage * current()->rawValue().toDouble());
+ 
+     _setTelemetryAvailable(true);
