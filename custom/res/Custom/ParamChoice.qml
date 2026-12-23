@@ -8,6 +8,8 @@ import QGroundControl.Controls
 ParamRow {
     id: root
 
+    function focusInput() { combo.forceActiveFocus() }
+
     function _index() {
         if (fact && value !== undefined) {
             for (let i = 0; i < fact.enumValues.length; i++) {

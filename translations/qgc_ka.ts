@@ -11742,6 +11742,10 @@ VTOL</translation>
       <source>Action</source>
       <translation>მოქმედება</translation>
     </message>
+    <message>
+      <source>Search</source>
+      <translation>ძებნა</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewTopRightPanel</name>
@@ -16385,6 +16389,10 @@ VTOL</translation>
     <message>
       <source>Plan</source>
       <translation>გეგმა</translation>
+    </message>
+    <message>
+      <source>Changes not written to the vehicle: %1</source>
+      <translation>დრონში ჩაუწერელი ცვლილებები: %1</translation>
     </message>
   </context>
   <context>
@@ -27174,6 +27182,140 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Turned off: %1</source>
       <translation>გამორთული: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>SearchPalette</name>
+    <message>
+      <source>Flight command: opens the slide to confirm</source>
+      <translation>ფრენის ბრძანება: გახსნის დასადასტურებელ სლაიდერს</translation>
+    </message>
+    <message>
+      <source>View</source>
+      <translation>ეკრანი</translation>
+    </message>
+    <message>
+      <source>Fly View</source>
+      <translation>ფრენის ეკრანი</translation>
+    </message>
+    <message>
+      <source>Plan View</source>
+      <translation>გეგმის ეკრანი</translation>
+    </message>
+    <message>
+      <source>Preflight checklist</source>
+      <translation>ფრენისწინა ჩეკლისტი</translation>
+    </message>
+    <message>
+      <source>Engineer panel</source>
+      <translation>ინჟინრის პანელი</translation>
+    </message>
+    <message>
+      <source>Camera panel</source>
+      <translation>კამერის პანელი</translation>
+    </message>
+    <message>
+      <source>Vehicle Configuration</source>
+      <translation>აპარატის კონფიგურაცია</translation>
+    </message>
+    <message>
+      <source>Vehicle summary</source>
+      <translation>აპარატის მიმოხილვა</translation>
+    </message>
+    <message>
+      <source>Firmware</source>
+      <translation>პროგრამული უზრუნველყოფა</translation>
+    </message>
+    <message>
+      <source>All parameters</source>
+      <translation>ყველა პარამეტრი</translation>
+    </message>
+    <message>
+      <source>Analyze Tools</source>
+      <translation>ანალიზის ხელსაწყოები</translation>
+    </message>
+    <message>
+      <source>Application Settings</source>
+      <translation>აპის პარამეტრები</translation>
+    </message>
+    <message>
+      <source>App</source>
+      <translation>აპი</translation>
+    </message>
+    <message>
+      <source>Functions</source>
+      <translation>ფუნქციები</translation>
+    </message>
+    <message>
+      <source>Vehicle parameters</source>
+      <translation>დრონის პარამეტრები</translation>
+    </message>
+    <message>
+      <source>App settings</source>
+      <translation>აპის პარამეტრები</translation>
+    </message>
+    <message>
+      <source>Go to</source>
+      <translation>გადასვლა</translation>
+    </message>
+    <message>
+      <source>Parameter, function or setting</source>
+      <translation>პარამეტრი, ფუნქცია ან გვერდი</translation>
+    </message>
+    <message>
+      <source>Search</source>
+      <translation>ძებნა</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>დახურვა</translation>
+    </message>
+    <message>
+      <source>Nothing found</source>
+      <translation>ვერაფერი მოიძებნა</translation>
+    </message>
+    <message>
+      <source>Vehicle parameters appear when a vehicle is connected</source>
+      <translation>დრონის პარამეტრები დაკავშირების შემდეგ გამოჩნდება</translation>
+    </message>
+    <message>
+      <source>On</source>
+      <translation>ჩართული</translation>
+    </message>
+    <message>
+      <source>Off</source>
+      <translation>გამორთული</translation>
+    </message>
+    <message>
+      <source>From %1 to %2</source>
+      <translation>%1-დან %2-მდე</translation>
+    </message>
+    <message>
+      <source>Read only</source>
+      <translation>მხოლოდ წასაკითხია</translation>
+    </message>
+    <message>
+      <source>A set of flags. It is edited in the list of all parameters</source>
+      <translation>ალმების ნაკრებია. იცვლება ყველა პარამეტრის სიაში</translation>
+    </message>
+    <message>
+      <source>Move</source>
+      <translation>არჩევა</translation>
+    </message>
+    <message>
+      <source>Open</source>
+      <translation>გახსნა</translation>
+    </message>
+  </context>
+  <context>
+    <name>SearchButton</name>
+    <message>
+      <source>Search</source>
+      <translation>ძებნა</translation>
+    </message>
+    <message>
+      <source>Search (%1)</source>
+      <translation>ძებნა (%1)</translation>
     </message>
   </context>
 </TS>

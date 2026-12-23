@@ -16,6 +16,10 @@ Rectangle {
     readonly property bool _narrow: width < 620 * _k
 
     visible:        stage.count > 0 || stage.message !== ""
+
+    Component.onCompleted:      Theme.stagedBars++
+    Component.onDestruction:    Theme.stagedBars--
+
     implicitHeight: layout.implicitHeight + layout.y * 2
     radius:         Math.round(18 * _k)
     color:          "#162022"

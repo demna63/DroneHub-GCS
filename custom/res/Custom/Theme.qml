@@ -100,6 +100,8 @@ Item {
     readonly property color rowDivider:             "#1AFFFFFF"
     /// Settings pages: show only the values that differ from their defaults
     property bool settingsOnlyChanged:              false
+    /// Visible StagedBars; without one, MainWindow shows a reminder of unwritten changes
+    property int  stagedBars:                       0
     /// Settings page too narrow for a row: the control goes under its name (phones)
     property bool settingsNarrow:                   false
     /// Unfilled part of a meter or ring

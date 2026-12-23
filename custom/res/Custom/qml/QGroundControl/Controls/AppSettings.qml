@@ -152,12 +152,12 @@ Item {
         rightPanel.source = ""
     }
 
-    // settingsPage is the untranslated page name from SettingsPages.json
-    function showSettingsPage(settingsPage) {
+    // settingsPage is the untranslated page name from SettingsPages.json; section -1 = the whole page
+    function showSettingsPage(settingsPage, section = -1) {
         for (var i = 0; i < settingsPagesModel.count; i++) {
             var entry = settingsPagesModel.get(i)
             if (entry && entry.nameKey === settingsPage) {
-                _navigateTo(i, -1)
+                _navigateTo(i, section)
                 break
             }
         }

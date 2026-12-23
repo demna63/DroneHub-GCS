@@ -234,6 +234,11 @@ Item {
         property real leftEdgeCenterInset:  leftEdgeTopInset
     }
 
+    Connections {
+        target: mainWindow
+        function onPreFlightChecklistRequest() { toolStrip.displayPreFlightChecklist() }
+    }
+
     Shortcut {
         sequence:   "I"
         onActivated: Theme.flyToolStripExpanded = !Theme.flyToolStripExpanded

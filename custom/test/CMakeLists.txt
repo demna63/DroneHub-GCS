@@ -54,3 +54,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_SpeechEnglishFallback COMMAND tst_SpeechEnglishFallback)
+
+qt_add_executable(tst_SearchMatch
+    tst_SearchMatch.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/SearchMatch.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/SearchMatch.h
+)
+target_include_directories(tst_SearchMatch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_SearchMatch PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_SearchMatch PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_SearchMatch COMMAND tst_SearchMatch)
