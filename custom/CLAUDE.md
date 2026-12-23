@@ -63,3 +63,5 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Never add a tool that arms, flies, changes the mode, starts a mission or writes to the vehicle without the user's own confirmation in the app.
 - Settings page: `Claude-settings-page.patch` + `ClaudeSettingsGroup.qml`.
 - Tests: no raw string literals with quotes in files that moc reads (it loses the class: "undefined vtable").
+- Suggestions: `suggest_parameters` → `StagedParameters::suggest()`. Only the StagedBar button writes. Keep the mark, the reason and the
+  1.5 s pause (`canWrite`); a suggestion must not replace what the user staged.

@@ -16478,7 +16478,11 @@ VTOL</translation>
       <source>Changes not written to the vehicle: %1</source>
       <translation>დრონში ჩაუწერელი ცვლილებები: %1</translation>
     </message>
-  </context>
+      <message>
+        <source>Claude suggests parameter changes: %1</source>
+        <translation>Claude გთავაზობთ პარამეტრების შეცვლას: %1</translation>
+    </message>
+</context>
   <context>
     <name>MapProviderSettings</name>
     <message>
@@ -27044,7 +27048,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Write to vehicle</source>
       <translation>ჩაწერა დრონში</translation>
     </message>
-  </context>
+      <message>
+        <source>Claude suggests: %1</source>
+        <translation>Claude გთავაზობთ: %1</translation>
+    </message>
+</context>
   <context>
     <name>PowerPage</name>
     <message>
@@ -27413,8 +27421,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <translation>დაუკავშირდეს Claude-ს</translation>
     </message>
     <message>
-        <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs. It cannot arm, fly or change anything.</source>
-        <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია. ძრავების ჩართვა, ფრენა და რაიმეს შეცვლა არ შეუძლია.</translation>
+        <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs, and suggest parameter values. Only you write them to the vehicle. It cannot arm or fly.</source>
+        <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია და შემოგთავაზოთ პარამეტრების მნიშვნელობები. დრონში მათ მხოლოდ თქვენ წერთ. ძრავების ჩართვა და ფრენა არ შეუძლია.</translation>
     </message>
     <message>
         <source>Status</source>
@@ -27467,6 +27475,18 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
         <source>List of logs</source>
         <translation>ლოგების სია</translation>
+    </message>
+    <message>
+        <source>Suggested parameter values</source>
+        <translation>შემოგთავაზათ პარამეტრების მნიშვნელობები</translation>
+    </message>
+    <message>
+        <source>Changes waiting for you</source>
+        <translation>ცვლილებები, რომლებიც თქვენ გელოდებათ</translation>
+    </message>
+    <message>
+        <source>Withdrew suggestions</source>
+        <translation>უკან წაიღო შეთავაზება</translation>
     </message>
 </context>
 <context>

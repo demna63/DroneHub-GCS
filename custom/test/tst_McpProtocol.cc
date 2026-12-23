@@ -51,6 +51,10 @@ private slots:
         for (const QJsonValue &tool : tools) {
             const QJsonObject annotations = tool.toObject().value(QLatin1String("annotations")).toObject();
             QVERIFY(annotations.contains(QLatin1String("readOnlyHint")));
+            // Nothing Claude can call may act on the vehicle by itself
+            const QString name = tool.toObject().value(QLatin1String("name")).toString();
+            static const QStringList changing = { QStringLiteral("suggest_parameters"), QStringLiteral("withdraw_suggestions") };
+            QCOMPARE(annotations.value(QLatin1String("readOnlyHint")).toBool(), !changing.contains(name));
         }
     }
 

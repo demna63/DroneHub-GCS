@@ -3,6 +3,7 @@
 #include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QStringList>
 #include <QtCore/QTimer>
 #include <QtCore/QVariantList>
 
@@ -16,6 +17,10 @@ class Vehicle;
 /// failure stops the run: that change and the ones after it stay staged. Nothing is written while the
 /// vehicle is armed. Changes belong to the active vehicle and are dropped when it changes.
 ///
+/// Claude can add changes too (suggest()). They are marked, carry a reason, never replace a change that
+/// the user staged, and keep write() closed for a moment so that nobody confirms a list that has just
+/// changed under the pointer.
+///
 /// Main thread only, like the Facts it works on.
 class StagedParameters : public QObject
 {
@@ -23,7 +28,7 @@ class StagedParameters : public QObject
     /// Bumped on every change; read it in a QML binding next to value() to keep the binding live
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     Q_PROPERTY(int count READ count NOTIFY changed)
-    /// [{ name, label, from, to, error }] in the order they will be written
+    /// [{ name, label, from, to, error, suggested }] in the order they will be written
     Q_PROPERTY(QVariantList changes READ changes NOTIFY changed)
     Q_PROPERTY(bool writing READ writing NOTIFY changed)
     /// A staged or just written parameter needs a restart of the autopilot
@@ -31,6 +36,12 @@ class StagedParameters : public QObject
     /// Result of the last write(), translated; empty when there is nothing to report
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(bool failed READ failed NOTIFY changed)
+    /// Changes that Claude suggested
+    Q_PROPERTY(int suggestedCount READ suggestedCount NOTIFY changed)
+    /// Claude's reason for them, plain text
+    Q_PROPERTY(QString suggestionReason READ suggestionReason NOTIFY changed)
+    /// False while writing and right after a suggestion arrived
+    Q_PROPERTY(bool canWrite READ canWrite NOTIFY changed)
 
 public:
     explicit StagedParameters(QObject *parent = nullptr);
@@ -45,6 +56,15 @@ public:
     bool rebootRequired() const;
     QString message() const { return _message; }
     bool failed() const { return _failed; }
+    int suggestedCount() const;
+    QString suggestionReason() const { return suggestedCount() > 0 ? _suggestionReason : QString(); }
+    bool canWrite() const { return !_writing && !_settle.isActive(); }
+
+    /// Stages a value on Claude's behalf. Returns why it was refused (English, for Claude), empty when accepted.
+    QString suggest(Fact *fact, const QVariant &cookedValue);
+    void setSuggestionReason(const QString &reason);
+    /// Takes back what Claude suggested and the user has not written; empty list = all of it. Returns the names.
+    QStringList withdrawSuggestions(const QStringList &names);
 
     /// Stages a value in the units the user sees. Staging the vehicle's own value drops the change.
     /// Returns the validation error, empty when the value was accepted.
@@ -71,6 +91,7 @@ private:
         QVariant                from;       ///< vehicle's value (cooked)
         QVariant                to;         ///< staged value (cooked)
         QString                 error;
+        bool                    suggested = false;
         QMetaObject::Connection connection;
     };
 
@@ -88,7 +109,9 @@ private:
     QPointer<Vehicle>   _vehicle;
     QList<Entry>        _entries;
     QTimer              _guard;             ///< Backstop: ParameterManager always answers, unless its link is gone
+    QTimer              _settle;            ///< Runs right after a suggestion
     QString             _message;
+    QString             _suggestionReason;
     int                 _revision = 0;
     int                 _written = 0;
     bool                _writing = false;
@@ -96,4 +119,5 @@ private:
     bool                _writtenNeedsReboot = false;
 
     static constexpr int kGuardMs = 15000;
+    static constexpr int kSettleMs = 1500;
 };

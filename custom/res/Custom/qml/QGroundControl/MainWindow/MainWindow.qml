@@ -67,6 +67,9 @@ ApplicationWindow {
         }
     }
 
+    // Room that the slide to confirm takes under the toolbar: nothing may cover it
+    readonly property var       _confirmPlate:              flyView.visible && globals.guidedControllerFlyView ? globals.guidedControllerFlyView.confirmDialog : null
+    readonly property real      _confirmSpace:              _confirmPlate && _confirmPlate.visible ? _confirmPlate.height + Theme.spacingUnit : 0
     readonly property real      _topBottomMargins:          ScreenTools.defaultFontPixelHeight * 0.5
 
     //-------------------------------------------------------------------------
@@ -588,7 +591,7 @@ ApplicationWindow {
         readonly property var stage: QGroundControl.corePlugin.stagedParameters
         z:                          QGroundControl.zOrderTopMost
         anchors.horizontalCenter:   parent.horizontalCenter
-        y:                          ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight * 0.5
+        y:                          ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight * 0.5 + mainWindow._confirmSpace
         height:                     Math.round(ScreenTools.defaultFontPixelHeight * 2.4)
         width:                      stagedReminderText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2
         visible:                    stage.count > 0 && Theme.stagedBars === 0 && !toolDrawer.visible
@@ -603,7 +606,8 @@ ApplicationWindow {
         }
         contentItem: Text {
             id:                     stagedReminderText
-            text:                   qsTr("Changes not written to the vehicle: %1").arg(stagedReminder.stage.count)
+            text:                   stagedReminder.stage.suggestedCount > 0 ? qsTr("Claude suggests parameter changes: %1").arg(stagedReminder.stage.suggestedCount)
+                                                                            : qsTr("Changes not written to the vehicle: %1").arg(stagedReminder.stage.count)
             color:                  Theme.textPrimary
             horizontalAlignment:    Text.AlignHCenter
             verticalAlignment:      Text.AlignVCenter
@@ -656,10 +660,7 @@ ApplicationWindow {
     Popup {
         id:                 criticalVehicleMessagePopup
         objectName:         "criticalVehicleMessage_popup"
-        // Below the slide to confirm, never on top of it
-        readonly property var _confirm: flyView.visible && globals.guidedControllerFlyView ? globals.guidedControllerFlyView.confirmDialog : null
-        y:                  ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight
-                            + (_confirm && _confirm.visible ? _confirm.height + Theme.spacingUnit : 0)
+        y:                  ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight + mainWindow._confirmSpace
         x:                  Math.round((mainWindow.width - width) * 0.5)
         width:              mainWindow.width  * 0.55
         height:             criticalVehicleMessageText.contentHeight + ScreenTools.defaultFontPixelHeight * 2
