@@ -9,13 +9,14 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
 ### Added
 - Vehicle Configuration opens on a map of the vehicle: a top view inside a ring with one arc and one card
   per setup page. Pages that still need setup are amber, the header counts them and a button opens the
   next one. Motor numbers and rotation come from the parameters (PX4 `CA_ROTORn_*`, ArduPilot quad X and
   quad +); other ArduPilot frames show motors without numbers. The battery, GPS, motors and frame on the
   drawing open their pages. The previous summary is under "Details"; phones get the cards in columns.
-
 - Vehicle Configuration > Power (PX4 and ArduPilot): battery thresholds on a voltage scale with the
   measured voltage; drag them or type them. ArduPilot: critical, low and arming voltage with their
   actions and delay; PX4: empty and full voltage, and the charge thresholds in percent. The page warns
