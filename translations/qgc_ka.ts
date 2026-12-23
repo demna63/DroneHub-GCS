@@ -15951,7 +15951,7 @@ VTOL</translation>
     <message>
       <location line="+1"/>
       <source>Quadrotor</source>
-      <translation>კვადროკოპტერი</translation>
+      <translation>Quadrotor</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -16011,12 +16011,12 @@ VTOL</translation>
     <message>
       <location line="+1"/>
       <source>Hexarotor</source>
-      <translation>ჰექსაკოპტერი</translation>
+      <translation>Hexarotor</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Octorotor</source>
-      <translation>ოქტოკოპტერი</translation>
+      <translation>Octorotor</translation>
     </message>
     <message>
       <location line="+1"/>
