@@ -1,0 +1,12 @@
+diff --git a/src/PlanView/MissionStats.qml b/src/PlanView/MissionStats.qml
+index 45c2926..9a17b16 100644
+--- a/src/PlanView/MissionStats.qml
++++ b/src/PlanView/MissionStats.qml
+@@ -8,6 +8,7 @@ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ 
+ Rectangle {
++    radius:     Math.round(ScreenTools.defaultFontPixelHeight * 0.9)   // DroneHub
+     required property var planMasterController
+ 
+     id: missionStats

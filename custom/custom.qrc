@@ -49,6 +49,15 @@
         <file alias="Theme.qml">res/Custom/Theme.qml</file>
         <file alias="GlassPanel.qml">res/Custom/GlassPanel.qml</file>
         <file alias="EngineerPanel.qml">res/Custom/EngineerPanel.qml</file>
+        <file alias="SettingRow.qml">res/Custom/SettingRow.qml</file>
+        <file alias="SettingButton.qml">res/Custom/SettingButton.qml</file>
+        <file alias="SettingComboBox.qml">res/Custom/SettingComboBox.qml</file>
+        <file alias="SettingSwitch.qml">res/Custom/SettingSwitch.qml</file>
+        <file alias="SettingField.qml">res/Custom/SettingField.qml</file>
+        <file alias="SettingTextField.qml">res/Custom/SettingTextField.qml</file>
+        <file alias="SettingStepper.qml">res/Custom/SettingStepper.qml</file>
+        <file alias="SettingBrowse.qml">res/Custom/SettingBrowse.qml</file>
+        <file alias="SettingSlider.qml">res/Custom/SettingSlider.qml</file>
     </qresource>
 
     <!-- QML view overrides. CustomOverrideInterceptor გადაამისამართებს core URL-ებს:
@@ -76,6 +85,7 @@
         <file alias="QGroundControl/Controls/ToolStripDropPanel.qml">res/Custom/qml/QGroundControl/Controls/ToolStripDropPanel.qml</file>
         <file alias="QGroundControl/Toolbar/PlanViewToolBar.qml">res/Custom/qml/QGroundControl/Controls/PlanViewToolBar.qml</file>
         <file alias="QGroundControl/Controls/AppSettings.qml">res/Custom/qml/QGroundControl/Controls/AppSettings.qml</file>
+        <file alias="QGroundControl/AppSettings/SettingsPage.qml">res/Custom/qml/QGroundControl/AppSettings/SettingsPage.qml</file>
         <file alias="QGroundControl/Controls/ToolIndicatorPage.qml">res/Custom/qml/QGroundControl/Controls/ToolIndicatorPage.qml</file>
         <file alias="QGroundControl/MainWindow/MainWindow.qml">res/Custom/qml/QGroundControl/MainWindow/MainWindow.qml</file>
     </qresource>

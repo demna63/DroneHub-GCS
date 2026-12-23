@@ -81,6 +81,12 @@ ApplicationWindow {
         readonly property var       planMasterControllerFlyView:    flyView.planController
         readonly property var       guidedControllerFlyView:        flyView.guidedController
 
+        // Application Settings: glass over the running Fly View. The source is null while the map is
+        // not the main view (video, 3D); the settings then use a plain tint.
+        readonly property bool      settingsOverFlyView:            flyView.visible
+        readonly property var       settingsGlassSource:            flyView.visible ? (flyView.mapIsMainView ? flyView.mapView : null)
+                                                                        : (planView.visible ? planView.glassMap : null)
+
         // Number of QGCTextField's with validation errors. Used to prevent closing panels with validation errors.
         property int                validationErrorCount:           0
 
@@ -145,6 +151,12 @@ ApplicationWindow {
         flyView.visible = true
         planView.visible = false
         toolDrawer.visible = false
+    }
+
+    function closeTool() {
+        if (mainWindow.allowViewSwitch()) {
+            toolDrawer.visible = false
+        }
     }
 
     function showTool(toolTitle, toolSource, toolIcon) {
@@ -332,6 +344,8 @@ ApplicationWindow {
         id:                     flyView
         objectName:             "mainView_fly"
         anchors.fill:           parent
+        settingsOpen:           toolDrawer.visible
+        settingsInset:          toolDrawer.visible && toolDrawer.overlay && toolDrawerLoader.item ? toolDrawerLoader.item.sideInset : 0
     }
 
     PlanView {
@@ -414,7 +428,10 @@ ApplicationWindow {
         objectName:     "mainView_toolDrawer"
         anchors.fill:   parent
         visible:        false
-        color:          qgcPal.window
+        color:          flyView.visible ? (overlay ? "transparent" : "#66070B0C") : Theme.bgBase
+
+        // Application Settings bring their own header and sit on glass over the Fly View
+        readonly property bool overlay: toolSource.toString().endsWith("/AppSettings.qml")
 
         property var backIcon
         property string toolTitle
@@ -432,64 +449,61 @@ ApplicationWindow {
             anchors.fill: parent
         }
 
+        // The map darkens towards the top, so the title reads over a light street map too
+        Rectangle {
+            width:      parent.width
+            height:     ScreenTools.defaultFontPixelHeight * 7
+            visible:    !toolDrawer.overlay && flyView.visible
+            gradient: Gradient {
+                GradientStop { position: 0.0;  color: Theme.toolbarScrimTop }
+                GradientStop { position: 1.0;  color: "transparent" }
+            }
+        }
+
         Rectangle {
             id:             toolDrawerToolbar
             anchors.left:   parent.left
             anchors.right:  parent.right
             anchors.top:    parent.top
-            height:         ScreenTools.toolbarHeight
+            height:         toolDrawer.overlay ? 0 : Math.round(ScreenTools.defaultFontPixelHeight * 3.6)
+            visible:        !toolDrawer.overlay
             color:          qgcPal.toolbarBackground
 
             Rectangle {
                 id:                     toolDrawerBackButton
                 objectName:             "toolbar_exitTool"
                 anchors.left:           parent.left
-                anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.2
+                anchors.leftMargin:     Math.round(ScreenTools.defaultFontPixelHeight * 1.25)
                 anchors.verticalCenter: parent.verticalCenter
-                height:                 Math.round(parent.height * 0.76)
-                width:                  backButtonLayout.width + ScreenTools.defaultFontPixelWidth * 2.4
+                height:                 Math.round(ScreenTools.defaultFontPixelHeight * 2.5)
+                width:                  backButtonLayout.width + ScreenTools.defaultFontPixelHeight * 2.2
                 radius:                 height / 2
-                color:                  backMouseArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.05)
+                color:                  backMouseArea.containsMouse ? Theme.bgElevated : Theme.glassSheetBottom
                 border.width:           1
-                border.color:           backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(1, 1, 1, 0.15)
+                border.color:           Theme.glassEdge
                 Behavior on color        { ColorAnimation { duration: 150 } }
                 Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                RowLayout {
-                    id:                     backButtonLayout
-                    anchors.centerIn:       parent
-                    spacing:                ScreenTools.defaultFontPixelWidth * 0.8
+                Row {
+                    id:                 backButtonLayout
+                    anchors.centerIn:   parent
+                    spacing:            Math.round(ScreenTools.defaultFontPixelHeight * 0.55)
 
-                    Rectangle {
-                        Layout.preferredWidth:  Math.round(toolDrawerBackButton.height * 0.7)
-                        Layout.preferredHeight: Layout.preferredWidth
-                        Layout.alignment:       Qt.AlignVCenter
-                        radius:                 width / 2
-                        color:                  backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.22)
-                        border.width:           1.5
-                        border.color:           backMouseArea.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.60)
-                        Behavior on color        { ColorAnimation { duration: 150 } }
-                        Behavior on border.color { ColorAnimation { duration: 150 } }
-
-                        QGCColoredImage {
-                            anchors.centerIn:   parent
-                            width:              Math.round(parent.width * 0.55)
-                            height:             width
-                            sourceSize.height:  height
-                            source:             "/InstrumentValueIcons/arrow-simple-left.svg"
-                            color:              backMouseArea.containsMouse ? "#FFFFFF" : Theme.brandPrimary
-                            fillMode:           Image.PreserveAspectFit
-                        }
+                    QGCColoredImage {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width:                  Math.round(ScreenTools.defaultFontPixelHeight * 1.1)
+                        height:                 width
+                        sourceSize.height:      height
+                        source:                 "/InstrumentValueIcons/arrow-thin-left.svg"
+                        color:                  Theme.textPrimary
                     }
-
                     QGCLabel {
-                        id:             toolbarDrawerText
-                        //: Back button of a full-screen tool; %1 is the tool title (e.g. Application Settings)
-                        text:           qsTr("Exit %1").arg(toolDrawer.toolTitle)
-                        color:          backMouseArea.containsMouse ? "#FFFFFF" : Theme.textPrimary
-                        font.pointSize: ScreenTools.largeFontPointSize
-                        font.bold:      true
-                        Layout.alignment: Qt.AlignVCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   flyView.visible ? qsTr("Fly") : qsTr("Plan")
+                        color:                  Theme.textPrimary
+                        font.family:            Theme.fontFamilyUi
+                        font.pointSize:         ScreenTools.defaultFontPointSize * 1.25
+                        font.weight:            Font.Medium
                     }
                 }
 
@@ -498,12 +512,19 @@ ApplicationWindow {
                     anchors.fill:   parent
                     hoverEnabled:   true
                     cursorShape:    Qt.PointingHandCursor
-                    onClicked: {
-                        if (mainWindow.allowViewSwitch()) {
-                            toolDrawer.visible = false
-                        }
-                    }
+                    onClicked:      mainWindow.closeTool()
                 }
+            }
+
+            QGCLabel {
+                anchors.left:           toolDrawerBackButton.right
+                anchors.leftMargin:     Math.round(ScreenTools.defaultFontPixelHeight * 1.1)
+                anchors.verticalCenter: parent.verticalCenter
+                text:                   toolDrawer.toolTitle
+                color:                  Theme.textPrimary
+                font.family:            Theme.fontFamilyUi
+                font.pointSize:         ScreenTools.defaultFontPointSize * 1.5
+                font.weight:            Font.DemiBold
             }
         }
 

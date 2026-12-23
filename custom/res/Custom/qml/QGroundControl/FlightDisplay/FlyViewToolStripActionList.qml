@@ -28,32 +28,48 @@ ToolStripActionList {
         }
     }
 
+    // stripText: shorter name for the rail; the full one stays in the tooltip and for screen readers.
+    // stripGroup: ToolStrip draws a hairline where it changes (views, flight commands, tools)
     model: [
-        Viewer3DShowAction { },
+        Viewer3DShowAction { property int stripGroup: 0 },
         ToolStripAction {
+            property int stripGroup: 0
             text:           qsTr("Plan")
             iconSource:     "/qmlimages/Plan.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showPlanView() })
         },
-        PreFlightCheckListShowAction { onTriggered: displayPreFlightChecklist() },
-        GuidedActionTakeoff { },
-        GuidedActionLand { },
-        GuidedActionRTL { },
-        GuidedActionPause { },
-        FlyViewAdditionalActionsButton { },
-        FlyViewGripperButton { },
+        PreFlightCheckListShowAction {
+            property int stripGroup: 1
+            property string stripText: qsTr("Check")
+            onTriggered: displayPreFlightChecklist()
+        },
+        GuidedActionTakeoff { property int stripGroup: 1 },
+        GuidedActionLand { property int stripGroup: 1 },
+        GuidedActionRTL {
+            property int stripGroup: 1
+            property string stripText: qsTr("Return")
+        },
+        GuidedActionPause { property int stripGroup: 1 },
+        FlyViewAdditionalActionsButton {
+            property int stripGroup: 1
+            property string stripText: qsTr("Action")
+        },
+        FlyViewGripperButton { property int stripGroup: 1 },
         ToolStripAction {
+            property int stripGroup: 2
             text:           qsTr("Setup")
             // Wrench, not gears: Gears read as a second "Settings" next to the CogWheel below.
             iconSource:     "/InstrumentValueIcons/wrench.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showVehicleConfig() })
         },
         ToolStripAction {
+            property int stripGroup: 2
             text:           qsTr("Analyze")
             iconSource:     "/qmlimages/Analyze.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showAnalyzeTool() })
         },
         ToolStripAction {
+            property int stripGroup: 2
             text:           qsTr("Settings")
             iconSource:     "/qmlimages/CogWheel.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showSettingsTool() })

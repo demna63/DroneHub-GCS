@@ -1,0 +1,329 @@
+diff --git a/src/AnalyzeView/AnalyzeView.qml b/src/AnalyzeView/AnalyzeView.qml
+index 4dd46b1..be2b4a6 100644
+--- a/src/AnalyzeView/AnalyzeView.qml
++++ b/src/AnalyzeView/AnalyzeView.qml
+@@ -4,9 +4,11 @@ import QtQuick.Controls
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ Rectangle {
+     id:     _root
+-    color:  qgcPal.window
++    color:  "transparent"
+     z:      QGroundControl.zOrderTopMost
+ 
+     readonly property real  _defaultTextHeight:     ScreenTools.defaultFontPixelHeight
+@@ -14,6 +16,10 @@ Rectangle {
+     readonly property real  _horizontalMargin:      _defaultTextWidth / 2
+     readonly property real  _verticalMargin:        _defaultTextHeight / 2
+ 
++    // DroneHub: two glass plates over the map, like Application Settings
++    readonly property real _edge:       Math.round(_defaultTextHeight * (height < _defaultTextHeight * 35 ? 0.6 : 1.25))
++    readonly property real _platePad:   Math.round(_defaultTextHeight * 0.6)
++
+     property var  _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
+     property var  _currentPage:   null
+     property var  _currentItem:   null
+@@ -61,13 +67,47 @@ Rectangle {
+         anchors.fill: parent
+     }
+ 
++    Item {
++        id:                 navPlate
++        anchors.fill:       buttonScroll
++        anchors.margins:    -_platePad
++
++        GlassPanel {
++            anchors.fill:   parent
++            source:         globals.settingsGlassSource
++            live:           !!globals.settingsGlassSource
++            sheet:          true
++            cornerRadius:   Math.round(_defaultTextHeight * 1.5)
++            trackedItems:   [navPlate, buttonScroll]
++        }
++    }
++
++    Item {
++        id:                 pagePlate
++        readonly property int _pad: Math.round(_defaultTextHeight * 1.4)
++        anchors.fill:       panelContainer
++        anchors.margins:    -_pad
++        anchors.topMargin:  -_platePad
++        anchors.bottomMargin: -_platePad
++
++        GlassPanel {
++            anchors.fill:   parent
++            source:         globals.settingsGlassSource
++            live:           !!globals.settingsGlassSource
++            sheet:          true
++            cornerRadius:   Math.round(_defaultTextHeight * 1.5)
++            trackedItems:   [pagePlate, panelContainer]
++        }
++    }
++
+     QGCFlickable {
+         id:                 buttonScroll
+         width:              buttonColumn.width
+-        anchors.topMargin:  _defaultTextHeight / 2
++        anchors.topMargin:  _platePad
+         anchors.top:        parent.top
+         anchors.bottom:     parent.bottom
+-        anchors.leftMargin: _horizontalMargin
++        anchors.bottomMargin: _edge + _platePad
++        anchors.leftMargin: _edge + _platePad
+         anchors.left:       parent.left
+         contentHeight:      buttonColumn.height
+         flickableDirection: Flickable.VerticalFlick
+@@ -76,7 +116,7 @@ Rectangle {
+         Column {
+             id:         buttonColumn
+             width:      _maxButtonWidth
+-            spacing:    _defaultTextHeight / 2
++            spacing:    Math.round(_defaultTextHeight * 0.15)
+ 
+             property real _maxButtonWidth: {
+                 var maxW = 0
+@@ -84,7 +124,7 @@ Rectangle {
+                     var item = buttonRepeater.itemAt(i)
+                     if (item) maxW = Math.max(maxW, item.implicitWidth)
+                 }
+-                return maxW
++                return Math.max(maxW, _defaultTextHeight * 13)
+             }
+ 
+             Repeater {
+@@ -128,16 +168,16 @@ Rectangle {
+         anchors.top:            parent.top
+         anchors.bottom:         parent.bottom
+         width:                  1
+-        color:                  qgcPal.windowShade
++        visible:                false
+     }
+ 
+     Item {
+         id:                     panelContainer
+-        anchors.topMargin:      _verticalMargin
+-        anchors.bottomMargin:   _verticalMargin
+-        anchors.leftMargin:     _horizontalMargin
+-        anchors.rightMargin:    _horizontalMargin
+-        anchors.left:           divider.right
++        anchors.topMargin:      _platePad
++        anchors.bottomMargin:   _edge + _platePad
++        anchors.leftMargin:     _platePad + pagePlate._pad + Math.round(_defaultTextHeight * 0.75)
++        anchors.rightMargin:    _edge + pagePlate._pad
++        anchors.left:           buttonScroll.right
+         anchors.right:          parent.right
+         anchors.top:            parent.top
+         anchors.bottom:         parent.bottom
+diff --git a/src/AppSettings/HelpSettings.qml b/src/AppSettings/HelpSettings.qml
+index 7979467..991c41d 100644
+--- a/src/AppSettings/HelpSettings.qml
++++ b/src/AppSettings/HelpSettings.qml
+@@ -6,7 +6,7 @@ import QGroundControl.Controls
+ 
+ Rectangle {
+     objectName: "settingsPage_Help"
+-    color:          qgcPal.window
++    color:          "transparent"
+     anchors.fill:   parent
+ 
+     readonly property real _margins: ScreenTools.defaultFontPixelHeight
+diff --git a/src/AppSettings/PX4LogFileManager.qml b/src/AppSettings/PX4LogFileManager.qml
+index a03aeb2..87e1f8e 100644
+--- a/src/AppSettings/PX4LogFileManager.qml
++++ b/src/AppSettings/PX4LogFileManager.qml
+@@ -40,7 +40,7 @@ SettingsGroupLayout {
+     Rectangle {
+         Layout.fillWidth:       true
+         Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 14
+-        color:                  qgcPal.window
++        color:                  "transparent"
+         border.color:           qgcPal.text
+         border.width:           0.5
+ 
+diff --git a/src/QmlControls/SetupPage.qml b/src/QmlControls/SetupPage.qml
+index b3de0eb..a7b6529 100644
+--- a/src/QmlControls/SetupPage.qml
++++ b/src/QmlControls/SetupPage.qml
+@@ -105,7 +105,7 @@ Item {
+             visible:            !setupView.enabled
+             anchors.fill:       parent
+             color:              "black"
+-            opacity:            0.5
++            opacity:            0.15   // DroneHub: the controls are already greyed; keep the page readable
+         }
+     }
+ }
+diff --git a/src/Vehicle/VehicleSetup/VehicleConfigView.qml b/src/Vehicle/VehicleSetup/VehicleConfigView.qml
+index 88e74b7..d042188 100644
+--- a/src/Vehicle/VehicleSetup/VehicleConfigView.qml
++++ b/src/Vehicle/VehicleSetup/VehicleConfigView.qml
+@@ -5,10 +5,12 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ Rectangle {
+     id:             vehicleConfigView
+     objectName:     "vehicleConfig_root"
+-    color:          qgcPal.window
++    color:          "transparent"
+     z:      QGroundControl.zOrderTopMost
+ 
+     // This need to block click event leakage to underlying map.
+@@ -22,6 +24,10 @@ Rectangle {
+     readonly property real      _defaultTextWidth:  ScreenTools.defaultFontPixelWidth
+     readonly property real      _horizontalMargin:  _defaultTextWidth / 2
+     readonly property real      _verticalMargin:    _defaultTextHeight / 2
++    // DroneHub: two glass plates over the map, like Application Settings
++    readonly property real _edge:       Math.round(_defaultTextHeight * (height < _defaultTextHeight * 35 ? 0.6 : 1.25))
++    readonly property real _platePad:   Math.round(_defaultTextHeight * 0.6)
++
+     readonly property real      _buttonWidth:       _defaultTextWidth * 18
+     readonly property string    _armedVehicleText:  qsTr("This operation cannot be performed while the vehicle is armed.")
+ 
+@@ -346,13 +352,47 @@ Rectangle {
+         }
+     }
+ 
++    Item {
++        id:                 navPlate
++        anchors.fill:       leftPanel
++        anchors.margins:    -_platePad
++
++        GlassPanel {
++            anchors.fill:   parent
++            source:         globals.settingsGlassSource
++            live:           !!globals.settingsGlassSource
++            sheet:          true
++            cornerRadius:   Math.round(_defaultTextHeight * 1.5)
++            trackedItems:   [navPlate, leftPanel]
++        }
++    }
++
++    Item {
++        id:                 pagePlate
++        readonly property int _pad: Math.round(_defaultTextHeight * 1.4)
++        anchors.fill:       panelLoader
++        anchors.margins:    -_pad
++        anchors.topMargin:  -_platePad
++        anchors.bottomMargin: -_platePad
++
++        GlassPanel {
++            anchors.fill:   parent
++            source:         globals.settingsGlassSource
++            live:           !!globals.settingsGlassSource
++            sheet:          true
++            cornerRadius:   Math.round(_defaultTextHeight * 1.5)
++            trackedItems:   [pagePlate, panelLoader]
++        }
++    }
++
+     ColumnLayout {
+         id:                 leftPanel
+-        width:              Math.max(buttonColumn.implicitWidth + _horizontalMargin, ScreenTools.defaultFontPixelWidth * 22)
+-        anchors.topMargin:  _verticalMargin
++        width:              Math.max(buttonColumn.implicitWidth + _horizontalMargin, ScreenTools.defaultFontPixelHeight * 14)
++        anchors.topMargin:  _platePad
+         anchors.top:        parent.top
+         anchors.bottom:     parent.bottom
+-        anchors.leftMargin: _horizontalMargin
++        anchors.bottomMargin: _edge + _platePad
++        anchors.leftMargin: _edge + _platePad
+         anchors.left:       parent.left
+         spacing:            _verticalMargin / 2
+ 
+@@ -466,7 +506,7 @@ Rectangle {
+                                 objectName:     "vehicleConfig_section_" + modelData.replace(/ /g, "")
+                                 Layout.fillWidth: true
+                                 padding:        ScreenTools.defaultFontPixelWidth * 0.75
+-                                leftPadding:    ScreenTools.defaultFontPixelWidth * 3
++                                leftPadding:    Math.round(_defaultTextHeight * 2.4)
+                                 hoverEnabled:   !ScreenTools.isMobile
+ 
+                                 property int sectionIndex: index
+@@ -493,13 +533,12 @@ Rectangle {
+                                     if (typeof panelLoader.item.sectionVisible !== "function") return true
+                                     return panelLoader.item.sectionVisible(modelData)
+                                 }
+-                                property color textColor: sectionChecked || pressed ? qgcPal.buttonHighlightText : qgcPal.buttonText
++                                property color textColor: sectionChecked ? Theme.telemetryAccent : Theme.textOnGlass
+                                 visible: sectionMatchesSearch && sectionContentVisible
+ 
+                                 background: Rectangle {
+-                                    color:   qgcPal.buttonHighlight
+-                                    opacity: sectionBtn.sectionChecked || sectionBtn.pressed ? 1 : sectionBtn.enabled && sectionBtn.hovered ? 0.2 : 0
+-                                    radius:  ScreenTools.defaultFontPixelWidth / 2
++                                    color:   sectionBtn.sectionChecked || sectionBtn.pressed ? "#29FFFFFF" : sectionBtn.enabled && sectionBtn.hovered ? "#12FFFFFF" : "transparent"
++                                    radius:  Math.round(_defaultTextHeight * 0.7)
+                                 }
+ 
+                                 contentItem: RowLayout {
+@@ -516,7 +555,7 @@ Rectangle {
+                                     QGCLabel {
+                                         text:  vehicleConfigView._sectionDisplayName(compColumn.comp, modelData)
+                                         color: sectionBtn.textColor
+-                                        font.pointSize: ScreenTools.defaultFontPointSize * 0.9
++                                        font.pointSize: ScreenTools.defaultFontPointSize * 1.1
+                                         horizontalAlignment: Text.AlignLeft
+                                         Layout.fillWidth: true
+                                     }
+@@ -585,17 +624,17 @@ Rectangle {
+         anchors.top:            parent.top
+         anchors.bottom:         parent.bottom
+         width:                  1
+-        color:                  qgcPal.windowShade
++        visible:                false
+     }
+ 
+     Loader {
+         id:                     panelLoader
+         objectName:             "vehicleConfig_panelLoader"
+-        anchors.topMargin:      _verticalMargin
+-        anchors.bottomMargin:   _verticalMargin
+-        anchors.leftMargin:     _horizontalMargin
+-        anchors.rightMargin:    _horizontalMargin
+-        anchors.left:           divider.right
++        anchors.topMargin:      _platePad
++        anchors.bottomMargin:   _edge + _platePad
++        anchors.leftMargin:     _platePad + pagePlate._pad + Math.round(_defaultTextHeight * 0.75)
++        anchors.rightMargin:    _edge + pagePlate._pad
++        anchors.left:           leftPanel.right
+         anchors.right:          parent.right
+         anchors.top:            parent.top
+         anchors.bottom:         parent.bottom
+diff --git a/src/Vehicle/VehicleSetup/VehicleSummary.qml b/src/Vehicle/VehicleSetup/VehicleSummary.qml
+index c9798a6..98d7611 100644
+--- a/src/Vehicle/VehicleSetup/VehicleSummary.qml
++++ b/src/Vehicle/VehicleSetup/VehicleSummary.qml
+@@ -10,7 +10,7 @@ Rectangle {
+     anchors.fill:   parent
+     anchors.rightMargin: ScreenTools.defaultFontPixelWidth
+     anchors.leftMargin:  ScreenTools.defaultFontPixelWidth
+-    color:          qgcPal.window
++    color:          "transparent"
+ 
+     property real _minSummaryW:     ScreenTools.isTinyScreen ? ScreenTools.defaultFontPixelWidth * 28 : ScreenTools.defaultFontPixelWidth * 36
+     property real _summaryBoxSpace: ScreenTools.defaultFontPixelWidth * 2
+@@ -41,8 +41,7 @@ Rectangle {
+                 width:			parent.width
+                 wrapMode:		Text.WordWrap
+                 color:			setupComplete ? qgcPal.text : qgcPal.warningText
+-                font.bold:      true
+-                horizontalAlignment: Text.AlignHCenter
++                font.pointSize: ScreenTools.defaultFontPointSize * 1.2
+                 text:           setupComplete ?
+                     qsTr("Your vehicle configuration summary appears below. Select components on the left to review or fine-tune settings.") :
+                     qsTr("WARNING: Configuration tasks remain before this vehicle is ready to fly. Open the red-marked components on the left to finish setup.")
+@@ -66,7 +65,7 @@ Rectangle {
+                         Layout.fillHeight: true
+                         implicitWidth: _minSummaryW
+                         implicitHeight: mainLayout.implicitHeight + (_margins * 2)
+-                        radius: ScreenTools.defaultFontPixelHeight / 4
++                        radius: ScreenTools.defaultFontPixelHeight
+                         color: qgcPal.windowShade
+                         visible: modelData.summaryQmlSource.toString() !== ""
+                         border.width: 1

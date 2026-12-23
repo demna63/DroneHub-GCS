@@ -1,5 +1,5 @@
 /****************************************************************************
- * DroneHub GCS — Fly View left tool strip (icon-first glass panel; 5.1 structure kept).
+ * DroneHub GCS — left tool strip: glass rail with an icon and its name per button (5.1 structure kept).
  ****************************************************************************/
 
 import QtQuick
@@ -10,18 +10,28 @@ import QGroundControl.Controls
 
 import Custom
 
-Rectangle {
+Item {
     id:         _root
-    color:      Theme.toolbarGlass
-    border.width: 1
-    border.color: Theme.divider
-    width:      ScreenTools.defaultFontPixelWidth * 8
+    width:      Math.round((showLabels ? 92 : 58) * _k)
     height:     Math.min(maxHeight, toolStripColumn.height + (flickable.anchors.margins * 2))
-    radius:     Theme.radiusMd
+
+    readonly property real _k:          ScreenTools.defaultFontPixelHeight / 16
+    /// Names need the room of a desktop window; a short one keeps the icons alone (name on hover or long press)
+    readonly property int  _shown: {
+        let count = 0
+        for (let i = 0; i < repeater.count; i++) {
+            if (model[i] && model[i].visible) {
+                count++
+            }
+        }
+        return count
+    }
+    readonly property bool showLabels:  !ScreenTools.isMobile && !ScreenTools.isFakeMobile
+                                        && maxHeight >= _shown * Math.round(59 * _k) + Math.round(16 * _k)
 
     property alias  model:              repeater.model
     property real   maxHeight           ///< Maximum height for control, determines whether text is hidden to make control shorter
-    property var    fontSize:           ScreenTools.defaultFontPointSize * 0.72
+    property var    fontSize:           ScreenTools.defaultFontPointSize
 
     property var _dropPanel: dropPanel
 
@@ -35,13 +45,23 @@ Rectangle {
 
     signal dropped(int index)
 
+    GlassPanel {
+        anchors.fill:   parent
+        source:         globals.settingsGlassSource
+        live:           !!globals.settingsGlassSource
+        sheet:          _root.showLabels   // small text needs the denser tint
+        darkSource:     !source || source.isSatelliteMap !== false
+        cornerRadius:   Math.round((_root.showLabels ? 24 : 18) * _root._k)
+        trackedItems:   [_root, _root.parent]
+    }
+
     DeadMouseArea {
         anchors.fill: parent
     }
 
     QGCFlickable {
         id:                 flickable
-        anchors.margins:    ScreenTools.defaultFontPixelWidth * 0.4
+        anchors.margins:    Math.round((_root.showLabels ? 5 : 6) * _root._k)
         anchors.fill:       parent
         contentHeight:      toolStripColumn.height
         flickableDirection: Flickable.VerticalFlick
@@ -51,7 +71,7 @@ Rectangle {
             id:             toolStripColumn
             anchors.left:   parent.left
             anchors.right:  parent.right
-            spacing:        ScreenTools.defaultFontPixelWidth * 0.25
+            spacing:        Math.round(3 * _root._k)
 
             Repeater {
                 id: repeater
@@ -60,8 +80,20 @@ Rectangle {
                     id:                 buttonTemplate
                     anchors.left:       toolStripColumn.left
                     anchors.right:      toolStripColumn.right
-                    height:             width
-                    radius:             Theme.radiusSm
+                    height:             _root.showLabels ? Math.round(56 * _root._k) : width
+                    showLabel:          _root.showLabels
+                    startsGroup: {
+                        const group = modelData.stripGroup
+                        if (group === undefined) {
+                            return false
+                        }
+                        for (let i = index - 1; i >= 0; i--) {
+                            if (_root.model[i].visible) {
+                                return _root.model[i].stripGroup !== group
+                            }
+                        }
+                        return false
+                    }
                     fontPointSize:      _root.fontSize
                     toolStripAction:    modelData
                     dropPanel:          _dropPanel

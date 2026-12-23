@@ -29,6 +29,22 @@ ColumnLayout {
 
     property real _margins: ScreenTools.defaultFontPixelHeight / 2
 
+    /// Set when the group sits on a settings page (SettingsPage.flatSettingsGroups): rows on glass
+    /// with hairlines between them, no frame.
+    property bool _flat: false
+    property var  _page: null
+    readonly property bool _framed: showBorder && !_flat
+
+    Component.onCompleted: {
+        for (let item = parent; item; item = item.parent) {
+            if (item.flatSettingsGroups === true) {
+                _page = item
+                _flat = true
+                break
+            }
+        }
+    }
+
     // We work with a y sorted list of children for divider visibility checks
     property var _ySortedChildren: {
         let arr = []
@@ -39,14 +55,15 @@ ColumnLayout {
     }
 
     ColumnLayout {
-        Layout.leftMargin:  _margins
+        Layout.leftMargin:  _flat ? 0 : _margins
         Layout.fillWidth:   true
         spacing:            0
-        visible:            heading !== ""
+        visible:            heading !== "" && !(_page && _page.pageTitle === heading)
 
         QGCLabel {
             text:           heading
-            font.pointSize: headingPointSize
+            font.pointSize: _flat ? ScreenTools.defaultFontPointSize * 1.5 : headingPointSize
+            font.family:    _flat ? Theme.fontFamilyUi : ScreenTools.normalFontFamily
             font.bold:      true
         }
 
@@ -54,7 +71,8 @@ ColumnLayout {
             Layout.fillWidth:   true
             text:               headingDescription
             wrapMode:           Text.WordWrap
-            font.pointSize:     ScreenTools.smallFontPointSize
+            font.pointSize:     _flat ? ScreenTools.defaultFontPointSize * 1.15 : ScreenTools.smallFontPointSize
+            color:              _flat ? Theme.textOnGlassQuiet : Theme.textPrimary
             visible:            headingDescription !== ""
         }
     }
@@ -62,22 +80,22 @@ ColumnLayout {
     Rectangle {
         id:                 outerRect
         Layout.fillWidth:   true
-        implicitWidth:      _contentLayout.implicitWidth + (showBorder ? _margins * 2 : 0)
-        implicitHeight:     _contentLayout.implicitHeight + (showBorder ? _margins * 2: 0)
+        implicitWidth:      _contentLayout.implicitWidth + (_framed ? _margins * 2 : 0)
+        implicitHeight:     _contentLayout.implicitHeight + (_framed ? _margins * 2: 0)
         color:              "transparent"
         border.color:       outerBorderColor
-        border.width:       showBorder ? 1 : 0
+        border.width:       _framed ? 1 : 0
         radius:             Theme.toastRadius
 
         Repeater {
             model: showDividers ? _ySortedChildren.length : 0
 
             Rectangle {
-                x:          showBorder ? _margins : 0
-                y:          _contentItem ? (_contentItem.y + _contentItem.height + _margins + (showBorder ? _margins : 0)) : 0
-                width:      parent.width - (showBorder ? _margins * 2 : 0)
+                x:          _framed ? _margins : 0
+                y:          _contentItem ? (_contentItem.y + _contentItem.height + _margins + (_framed ? _margins : 0)) : 0
+                width:      parent.width - (_framed ? _margins * 2 : 0)
                 height:     1
-                color:      Theme.toastDivider
+                color:      _flat ? Theme.rowDivider : Theme.toastDivider
                 visible:    _contentItem ? _isContentItemVisible() : false
 
                 property var _contentItem: index < _ySortedChildren.length ? _ySortedChildren[index] : undefined
@@ -106,9 +124,9 @@ ColumnLayout {
 
         ColumnLayout {
             id:                 _contentLayout
-            x:                  showBorder ? _margins : 0
-            y:                  showBorder ? _margins : 0
-            width:              parent.width - (showBorder ? _margins * 2 : 0)
+            x:                  _framed ? _margins : 0
+            y:                  _framed ? _margins : 0
+            width:              parent.width - (_framed ? _margins * 2 : 0)
             spacing:            _margins * (showDividers ? 2 : 1)
         }
     }

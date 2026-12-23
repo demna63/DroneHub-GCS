@@ -1,8 +1,14 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..c160212 100644
+index 257a99c..b169227 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
-@@ -20,7 +20,14 @@ Item {
+@@ -16,11 +16,20 @@ import QGroundControl.Toolbar
+ 
+ Item {
+     id: _root
++    /// DroneHub: the map under the glass panels
++    readonly property var glassMap: editorMap
+ 
      readonly property int   _decimalPlaces: 8
      readonly property real  _margin: ScreenTools.defaultFontPixelHeight * 0.5
      readonly property real  _toolsMargin: ScreenTools.defaultFontPixelWidth * 0.75
@@ -18,7 +24,7 @@ index 257a99c..c160212 100644
  
      property var    _planMasterController: planMasterController
      property var    _missionController: _planMasterController.missionController
-@@ -557,7 +564,8 @@ Item {
+@@ -557,7 +566,8 @@ Item {
              width:                  layerRow.width
              height:                 _layerButtonSize
              z:                      QGroundControl.zOrderWidgets
@@ -28,7 +34,7 @@ index 257a99c..c160212 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +673,7 @@ Item {
+@@ -665,7 +675,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0

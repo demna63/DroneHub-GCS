@@ -7,3 +7,12 @@ module Custom
 singleton Theme 1.0 Theme.qml
 GlassPanel 1.0 GlassPanel.qml
 EngineerPanel 1.0 EngineerPanel.qml
+SettingRow 1.0 SettingRow.qml
+SettingButton 1.0 SettingButton.qml
+SettingComboBox 1.0 SettingComboBox.qml
+SettingSwitch 1.0 SettingSwitch.qml
+SettingField 1.0 SettingField.qml
+SettingTextField 1.0 SettingTextField.qml
+SettingStepper 1.0 SettingStepper.qml
+SettingBrowse 1.0 SettingBrowse.qml
+SettingSlider 1.0 SettingSlider.qml

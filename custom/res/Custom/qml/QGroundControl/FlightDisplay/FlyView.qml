@@ -30,6 +30,13 @@ Item {
     property var planController:    _planController
     property var guidedController:  _guidedController
 
+    /// Application Settings are open over this view: only the map and the instruments stay, in the
+    /// part of the window to the right of settingsInset. With no inset there is no room for them.
+    property bool           settingsOpen:   false
+    property real           settingsInset:  0
+    readonly property bool  mapIsMainView:  _mainWindowIsMap && !_is3DMode
+    readonly property var   mapView:        mapControl
+
     PlanMasterController {
         id:                     _planController
         flyView:                true
@@ -73,6 +80,33 @@ Item {
         bottomEdgeLeftInset:    _pipView.bottomEdgeLeftInset
     }
 
+    // While the settings are open the vehicle is kept in the visible part of the map
+    QGCToolInsets {
+        id:                     _settingsInsets
+        leftEdgeTopInset:       _root.settingsInset
+        leftEdgeCenterInset:    _root.settingsInset
+        leftEdgeBottomInset:    _root.settingsInset
+        bottomEdgeCenterInset:  customOverlay.visible ? customOverlay.hudFootprint : 0
+    }
+    // What was in the middle of the map moves to the middle of the part that stays visible, and back
+    property real _shiftedInset: 0
+    onSettingsInsetChanged: {
+        const shift = (settingsInset - _shiftedInset) / 2
+        _shiftedInset = settingsInset
+        if (shift !== 0 && mapIsMainView && mapControl.width > 0) {
+            mapControl.center = mapControl.toCoordinate(Qt.point(mapControl.width / 2 - shift, mapControl.height / 2), false /* clipToViewPort */)
+        }
+    }
+    // "Keep map centered on vehicle" would pull the vehicle back under the settings. Without it
+    // FlyViewMap recentres inside the insets above.
+    Binding {
+        target:     mapControl
+        property:   "_keepMapCenteredOnVehicle"
+        value:      false
+        when:       _root.settingsInset > 0
+    }
+    QGCToolInsets { id: _noInsets }
+
     Item {
         id:                 mapHolder
         anchors.fill:       parent
@@ -83,7 +117,7 @@ Item {
             rightPanelWidth:        ScreenTools.defaultFontPixelHeight * 9
             pipView:                _pipView
             pipMode:                !_mainWindowIsMap
-            toolInsets:             customOverlay.totalToolInsets
+            toolInsets:             _root.settingsInset > 0 ? _settingsInsets : customOverlay.totalToolInsets
             mapName:                "FlightDisplayView"
             enabled:                !_is3DMode
             visible:                !_is3DMode
@@ -102,7 +136,7 @@ Item {
             item1IsFullSettingsKey: "MainFlyWindowIsMap"
             item1:                  mapControl
             item2:                  QGroundControl.videoManager.hasVideo ? videoControl : null
-            show:                   QGroundControl.videoManager.hasVideo && !QGroundControl.videoManager.fullScreen &&
+            show:                   !_root.settingsOpen && QGroundControl.videoManager.hasVideo && !QGroundControl.videoManager.fullScreen &&
                                         (videoControl.pipState.state === videoControl.pipState.pipState || mapControl.pipState.state === mapControl.pipState.pipState)
             z:                      _fullItemZorder + 4
             // About two thirds of the instrument cluster (16:9): clearly smaller than the lens.
@@ -181,17 +215,22 @@ Item {
             hudFootprint:           customOverlay.hudFootprint
             hudWidth:               customOverlay.hudCollapsedWidth
             viewer3DCameraController: viewer3DLoader.item ? viewer3DLoader.item.cameraController : null
-            visible:                !QGroundControl.videoManager.fullScreen
+            visible:                !QGroundControl.videoManager.fullScreen && !_root.settingsOpen
         }
 
         FlyViewCustomLayer {
             id:                 customOverlay
-            anchors.fill:       widgetLayer
+            anchors.top:        widgetLayer.top
+            anchors.bottom:     widgetLayer.bottom
+            anchors.right:      widgetLayer.right
+            anchors.left:       widgetLayer.left
+            anchors.leftMargin: _root.settingsInset
+            compact:            _root.settingsInset > 0
             z:                  _fullItemZorder + 2
-            parentToolInsets:   widgetLayer.totalToolInsets
+            parentToolInsets:   _root.settingsOpen ? _noInsets : widgetLayer.totalToolInsets
             mapControl:         _mapControl
             dockBottomMargin:   _pipView.anchors.margins
-            visible:            !QGroundControl.videoManager.fullScreen
+            visible:            !QGroundControl.videoManager.fullScreen && (!_root.settingsOpen || _root.settingsInset > 0)
         }
 
         // Development tool for visualizing the insets for a paticular layer, show if needed
@@ -247,6 +286,6 @@ Item {
     FlyViewToolBar {
         id:                 toolbar
         guidedValueSlider:  _guidedValueSlider
-        visible:            !QGroundControl.videoManager.fullScreen
+        visible:            !QGroundControl.videoManager.fullScreen && !_root.settingsOpen
     }
 }

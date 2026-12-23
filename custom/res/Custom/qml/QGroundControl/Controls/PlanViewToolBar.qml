@@ -1,5 +1,5 @@
 /****************************************************************************
- * DroneHub GCS — Plan View toolbar (frosted chrome + "Exit Plan" affordance; 5.1 layout kept).
+ * DroneHub GCS — Plan View toolbar (frosted chrome + back button; 5.1 layout kept).
  ****************************************************************************/
 
 import QtQuick
@@ -39,7 +39,7 @@ Rectangle {
         color: Theme.divider
     }
 
-    // Replaces the stock QGC logo button: DroneHub plan view leaves via an explicit "Exit Plan" control.
+    // Replaces the stock QGC logo button: DroneHub plan view leaves via an explicit back button.
     Item {
         id:         qgcButton
         objectName: "toolbar_exitPlan"
@@ -51,48 +51,35 @@ Rectangle {
             anchors.left:           parent.left
             anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
             anchors.verticalCenter: parent.verticalCenter
-            height:                 Math.round(parent.height * 0.76)
-            width:                  viewButtonRow.width + ScreenTools.defaultFontPixelWidth * 2.4
+            height:                 Math.round(parent.height * 0.8)
+            width:                  viewButtonRow.width + ScreenTools.defaultFontPixelHeight * 2.2
             radius:                 height / 2
-            color:                  planExitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.05)
+            color:                  planExitMouse.containsMouse ? Theme.fieldHover : Theme.fieldFill
             border.width:           1
-            border.color:           planExitMouse.containsMouse ? Theme.brandPrimary : Qt.rgba(1, 1, 1, 0.15)
+            border.color:           Theme.glassEdge
             Behavior on color        { ColorAnimation { duration: 150 } }
             Behavior on border.color { ColorAnimation { duration: 150 } }
 
-            RowLayout {
-                id:                     viewButtonRow
-                anchors.centerIn:       parent
-                spacing:                ScreenTools.defaultFontPixelWidth * 0.8
+            Row {
+                id:                 viewButtonRow
+                anchors.centerIn:   parent
+                spacing:            Math.round(ScreenTools.defaultFontPixelHeight * 0.55)
 
-                Rectangle {
-                    Layout.preferredWidth:  Math.round(exitPlanPill.height * 0.7)
-                    Layout.preferredHeight: Layout.preferredWidth
-                    Layout.alignment:       Qt.AlignVCenter
-                    radius:                 width / 2
-                    color:                  planExitMouse.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.22)
-                    border.width:           1.5
-                    border.color:           planExitMouse.containsMouse ? Theme.brandPrimary : Qt.rgba(10/255, 132/255, 255/255, 0.60)
-                    Behavior on color        { ColorAnimation { duration: 150 } }
-                    Behavior on border.color { ColorAnimation { duration: 150 } }
-
-                    QGCColoredImage {
-                        anchors.centerIn:   parent
-                        width:              Math.round(parent.width * 0.55)
-                        height:             width
-                        sourceSize.height:  height
-                        source:             "/InstrumentValueIcons/arrow-simple-left.svg"
-                        color:              planExitMouse.containsMouse ? "#FFFFFF" : Theme.brandPrimary
-                        fillMode:           Image.PreserveAspectFit
-                    }
+                QGCColoredImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width:                  Math.round(ScreenTools.defaultFontPixelHeight * 1.1)
+                    height:                 width
+                    sourceSize.height:      height
+                    source:                 "/InstrumentValueIcons/arrow-thin-left.svg"
+                    color:                  Theme.textPrimary
                 }
-
                 QGCLabel {
-                    text:           qsTr("Exit Plan")
-                    font.pointSize: ScreenTools.largeFontPointSize
-                    font.bold:      true
-                    color:          planExitMouse.containsMouse ? "#FFFFFF" : Theme.textPrimary
-                    Layout.alignment: Qt.AlignVCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   qsTr("Fly")
+                    font.family:            Theme.fontFamilyUi
+                    font.pointSize:         ScreenTools.defaultFontPointSize * 1.25
+                    font.weight:            Font.Medium
+                    color:                  Theme.textPrimary
                 }
             }
 
