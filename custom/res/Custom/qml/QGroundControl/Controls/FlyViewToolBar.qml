@@ -311,7 +311,7 @@ Item {
                                     visible:                engineerToggleButton._withLabel
                                     text:                   qsTr("Engineer")
                                     color:                  engineerToggleButton._ink
-                                    font.family:            Theme.fontFamily
+                                    font.family:            Theme.fontFamilyUi
                                     font.pixelSize:         Theme.fontCaption + 1
                                     font.weight:            Font.Medium
                                 }

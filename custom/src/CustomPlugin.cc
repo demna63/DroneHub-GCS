@@ -390,6 +390,9 @@ void CustomPlugin::_registerFonts()
             qCWarning(CustomPluginLog) << "Barlow font failed to load:" << face;
         }
     }
+    // Barlow has no Georgian glyphs: text set in Barlow takes them from Noto Sans Georgian
+    // instead of whatever the system would pick.
+    QFont::insertSubstitution(QStringLiteral("Barlow"), QStringLiteral("Noto Sans Georgian"));
     // QLocale::setDefault აქ აღარ ვაყენებთ: ka default-ს QGC თავად აყენებს, როცა ენა ქართულია.
     // იძულებითი ka (1.1.4-მდე) English UI-ში Qt-ის შეცდომებს ქართულად აჩვენებდა და macOS-ზე
     // TTS-ს ქმედუუნაროს ხდიდა.

@@ -77,6 +77,7 @@ Item {
         autoPaddingEnabled: false
         blurEnabled:        true
         blur:               1.0
+        // Same blur as the HUD's glass, so the two read as one material
         blurMax:            32
         blurMultiplier:     0.5
         saturation:         0.25
@@ -87,16 +88,28 @@ Item {
         maskSpreadAtMin:    1.0
     }
 
+    // Tint: lighter at the top, like the HUD
     Rectangle {
         anchors.fill:   parent
         radius:         glass.cornerRadius
-        color:          !glass._live ? Theme.hudGlassStrong
-                        : glass.darkSource ? Theme.glassPanelTintDark : Theme.glassPanelTintLight
-        border.width:   1
-        border.color:   Theme.glassEdge
         antialiasing:   true
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: !glass._live ? Theme.hudGlassStrong
+                                                 : glass.darkSource ? Theme.glassPanelTopDark : Theme.glassPanelTopLight }
+            GradientStop { position: 1.0; color: !glass._live ? Theme.hudGlassStrong
+                                                 : glass.darkSource ? Theme.glassPanelBottomDark : Theme.glassPanelBottomLight }
+        }
     }
 
+    // Hairline edge and a brighter top lip
+    Rectangle {
+        anchors.fill:   parent
+        radius:         glass.cornerRadius
+        color:          "transparent"
+        border.width:   1
+        border.color:   Theme.glassPanelEdge
+        antialiasing:   true
+    }
     Rectangle {
         anchors.fill:       parent
         anchors.margins:    1
@@ -104,7 +117,7 @@ Item {
         antialiasing:       true
         gradient: Gradient {
             GradientStop { position: 0.0;  color: Theme.glassSheen }
-            GradientStop { position: 0.25; color: "transparent" }
+            GradientStop { position: 0.06; color: "transparent" }
         }
     }
 }

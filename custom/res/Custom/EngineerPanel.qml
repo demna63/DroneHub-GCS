@@ -182,8 +182,8 @@ Item {
                     text:               !panel.vehicle ? Theme.emptyValue
                                         : !panel._paramsReady ? qsTr("Waiting for parameters")
                                         : qsTr("No motor outputs in the parameters")
-                    color:              Theme.textSecondary
-                    font.family:        Theme.fontFamily
+                    color:              Theme.textOnGlass
+                    font.family:        Theme.fontFamilyUi
                     font.pixelSize:     panel._fLabel
                     wrapMode:           Text.WordWrap
                 }
@@ -191,8 +191,8 @@ Item {
                     Layout.fillWidth:   true
                     visible:            panel._motorMap.length > 0 && !panel._servoFresh
                     text:               qsTr("No output data from the vehicle")
-                    color:              Theme.textSecondary
-                    font.family:        Theme.fontFamily
+                    color:              Theme.textOnGlass
+                    font.family:        Theme.fontFamilyUi
                     font.pixelSize:     panel._fLabel
                     wrapMode:           Text.WordWrap
                 }
@@ -255,6 +255,7 @@ Item {
                         joinStyle:      ShapePath.RoundJoin
                         PathSvg { path: panel._voltPath }
                     }
+                    EndDot { point: panel._voltEnd }
                 }
             }
 
@@ -278,8 +279,8 @@ Item {
                     Layout.preferredHeight: Math.round(25 * panel._k)
                     Text {
                         text:           qsTr("Clipping")
-                        color:          Theme.textSecondary
-                        font.family:    Theme.fontFamily
+                        color:          Theme.textOnGlass
+                        font.family:    Theme.fontFamilyUi
                         font.pixelSize: panel._fLabel
                     }
                     Item { Layout.fillWidth: true }
@@ -287,7 +288,7 @@ Item {
                         text:           panel._clipText
                         color:          panel._clipTotal > 0 ? Theme.warning
                                         : panel._clipText === Theme.emptyValue ? Theme.textDisabled : Theme.textPrimary
-                        font.family:    Theme.fontFamilyNumeric
+                        font.family:    Theme.fontFamilyUi
                         font.pixelSize: panel._fValue
                         font.weight:    Font.Medium
                         font.features:  { "tnum": 1 }
@@ -311,6 +312,7 @@ Item {
                         joinStyle:      ShapePath.RoundJoin
                         PathSvg { path: panel._rssiPath }
                     }
+                    EndDot { point: panel._rssiEnd }
                 }
                 RowLayout {
                     Layout.fillWidth:   true
@@ -540,10 +542,14 @@ Item {
     property string _ampPath:   ""
     property string _ampArea:   ""
     property string _rssiPath:  ""
+    /// Newest point of a line, for the dot at its end; null without a reading
+    property var    _voltEnd:   null
+    property var    _rssiEnd:   null
 
     function _clearHistory() {
         _voltHist = []; _ampHist = []; _rssiHist = []
         _voltPath = ""; _ampPath = ""; _ampArea = ""; _rssiPath = ""
+        _voltEnd = null; _rssiEnd = null
     }
 
     function _push(list, v) {
@@ -553,22 +559,39 @@ Item {
         }
     }
 
-    /// Polyline, right-aligned so the newest sample is at the right edge. NaN breaks the line.
-    function _polyline(list, w, toY) {
+    /// Smoothed line (quadratic through the midpoints), right-aligned so the newest sample is
+    /// at the right edge. NaN breaks the line. Returns { path, last } (last = newest point).
+    function _curve(list, w, toY) {
         const step = w / (_historySize - 1)
         let d = ""
-        let pen = false
+        let run = []
+        let last = null
+        const flush = () => {
+            if (run.length === 1) {
+                d += `M${run[0].x.toFixed(1)} ${run[0].y.toFixed(1)}`
+            } else if (run.length > 1) {
+                d += `M${run[0].x.toFixed(1)} ${run[0].y.toFixed(1)}`
+                for (let i = 1; i < run.length - 1; i++) {
+                    const mx = (run[i].x + run[i + 1].x) / 2, my = (run[i].y + run[i + 1].y) / 2
+                    d += `Q${run[i].x.toFixed(1)} ${run[i].y.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`
+                }
+                const e = run[run.length - 1]
+                d += `L${e.x.toFixed(1)} ${e.y.toFixed(1)}`
+            }
+            run = []
+        }
         for (let i = 0; i < list.length; i++) {
             const v = list[i]
             if (isNaN(v)) {
-                pen = false
+                flush()
+                last = null
                 continue
             }
-            const x = w - (list.length - 1 - i) * step
-            d += (pen ? "L" : "M") + x.toFixed(1) + " " + toY(v).toFixed(1)
-            pen = true
+            last = Qt.point(w - (list.length - 1 - i) * step, toY(v))
+            run.push(last)
         }
-        return d
+        flush()
+        return { path: d, last: last }
     }
 
     function _sampleHistory() {
@@ -590,14 +613,16 @@ Item {
             lo = mid - 0.25; hi = mid + 0.25
         }
         const vy = (v) => 2 + (1 - (v - lo) / (hi - lo)) * 22 * _k
-        _voltPath = isFinite(lo) ? _polyline(_voltHist, w, vy) : ""
+        const volt = isFinite(lo) ? _curve(_voltHist, w, vy) : { path: "", last: null }
+        _voltPath = volt.path
+        _voltEnd = volt.last
 
         let amax = 1
         for (const a of _ampHist) {
             if (!isNaN(a)) { amax = Math.max(amax, a) }
         }
         const ay = (a) => h - 1 - a / amax * 30 * _k
-        _ampPath = _polyline(_ampHist, w, ay)
+        _ampPath = _curve(_ampHist, w, ay).path
         // Area under the newest unbroken run only; a gap would close the shape wrongly
         let first = _ampHist.length
         while (first > 0 && !isNaN(_ampHist[first - 1])) { first-- }
@@ -605,12 +630,14 @@ Item {
         if (run.length > 1) {
             const step = w / (_historySize - 1)
             const x0 = w - (run.length - 1) * step
-            _ampArea = _polyline(run, w, ay) + `L${w} ${h}L${x0.toFixed(1)} ${h}Z`
+            _ampArea = _curve(run, w, ay).path + `L${w} ${h}L${x0.toFixed(1)} ${h}Z`
         } else {
             _ampArea = ""
         }
 
-        _rssiPath = _polyline(_rssiHist, w, (r) => 2 + (1 - r / 100) * 26 * _k)
+        const rssi = _curve(_rssiHist, w, (r) => 3 + (1 - r / 100) * 24 * _k)
+        _rssiPath = rssi.path
+        _rssiEnd = rssi.last
     }
 
     Timer {
@@ -644,7 +671,7 @@ Item {
             Layout.bottomMargin:    Math.round(5 * panel._k)
             text:                   parent.title
             color:                  Theme.textPrimary
-            font.family:            Theme.fontFamily
+            font.family:            Theme.fontFamilyUi
             font.pixelSize:         panel._fTitle
             font.weight:            Font.DemiBold
             Accessible.role:        Accessible.Heading
@@ -710,7 +737,7 @@ Item {
             anchors.verticalCenterOffset: -1
             text:           isNaN(mr._pct) ? Theme.emptyValue : Math.round(mr._pct)
             color:          mr._color
-            font.family:    Theme.fontFamilyNumeric
+            font.family:    Theme.fontFamilyUi
             font.pixelSize: Math.round(20 * panel._k * mr.radius / 30)
             font.weight:    Font.Medium
             font.features:  { "tnum": 1 }
@@ -719,9 +746,9 @@ Item {
             anchors.horizontalCenter:   parent.horizontalCenter
             y:              parent.height / 2 + mr.radius * 0.62
             text:           mr._rpm > 0 ? mr._rpm + " rpm" : "M" + mr._n
-            color:          Theme.textSecondary
-            font.family:    Theme.fontFamilyNumeric
-            font.pixelSize: 12
+            color:          Theme.textOnGlassQuiet
+            font.family:    Theme.fontFamilyUi
+            font.pixelSize: Math.round(11.5 * panel._k)
             font.weight:    Font.Medium
         }
     }
@@ -739,7 +766,7 @@ Item {
                 id:             bigText
                 text:           parent.parent.value
                 color:          parent.parent.valueColor
-                font.family:    Theme.fontFamilyNumeric
+                font.family:    Theme.fontFamilyUi
                 font.pixelSize: panel._fBig
                 font.weight:    Font.Medium
                 font.features:  { "tnum": 1 }
@@ -748,15 +775,15 @@ Item {
                 anchors.baseline:   bigText.baseline
                 visible:            parent.parent.value !== Theme.emptyValue
                 text:               parent.parent.unit
-                color:              Theme.textSecondary
-                font.family:        Theme.fontFamilyNumeric
+                color:              Theme.textOnGlass
+                font.family:        Theme.fontFamilyUi
                 font.pixelSize:     panel._fUnit
             }
         }
         Text {
             text:           parent.label
-            color:          Theme.textSecondary
-            font.family:    Theme.fontFamily
+            color:          Theme.textOnGlassQuiet
+            font.family:    Theme.fontFamilyUi
             font.pixelSize: Math.max(12, Math.round(12 * panel._k))
         }
     }
@@ -786,8 +813,8 @@ Item {
         Text {
             Layout.preferredWidth:  Math.round(84 * panel._k)
             text:                   meter.label
-            color:                  Theme.textSecondary
-            font.family:            Theme.fontFamily
+            color:                  Theme.textOnGlass
+            font.family:            Theme.fontFamilyUi
             font.pixelSize:         panel._fLabel
             elide:                  Text.ElideRight
         }
@@ -826,7 +853,7 @@ Item {
             Text {
                 text:           isNaN(meter.value) ? Theme.emptyValue : meter.value.toFixed(meter.decimals)
                 color:          meter._color
-                font.family:    Theme.fontFamilyNumeric
+                font.family:    Theme.fontFamilyUi
                 font.pixelSize: panel._fValue
                 font.weight:    Font.Medium
                 font.features:  { "tnum": 1 }
@@ -849,11 +876,23 @@ Item {
         }
     }
 
+    /// Newest sample of a chart line
+    component EndDot: Rectangle {
+        property var point: null
+        visible:    !!point
+        width:      6.4
+        height:     width
+        radius:     width / 2
+        color:      Theme.textPrimary
+        x:          point ? point.x - width / 2 : 0
+        y:          point ? point.y - height / 2 : 0
+    }
+
     component LinkValue: Text {
         property bool valid:    true
         property bool warn:     false
         color:          !valid ? Theme.textDisabled : warn ? Theme.warning : Theme.textPrimary
-        font.family:    Theme.fontFamilyNumeric
+        font.family:    Theme.fontFamilyUi
         font.pixelSize: panel._fLabel
         font.weight:    Font.Medium
         font.features:  { "tnum": 1 }
