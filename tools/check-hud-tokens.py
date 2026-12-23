@@ -13,13 +13,7 @@ LAYER = ROOT / "custom/res/Custom/qml/QGroundControl/FlightDisplay/FlyViewCustom
 # Documented in .cursor/rules/flyview-hud.mdc — must stay in sync.
 REQUIRED_KEYS = (
     "hudMetricCellWidthEm",
-    "hudMetricColumnGapUnits",
-    "hudCompactWidthPadUnits",
     "hudExpandedMaxWidthEm",
-    "hudMetricLabelMaxLines",
-    "hudMetricLabelLineHeight",
-    "instrumentSizeCompact",
-    "instrumentSizeExpanded",
     "fontCaption",
 )
 
@@ -40,6 +34,8 @@ SHARED_KEYS = (
     "spacingUnit",
     "motionPanel",
     "fontFamily",
+    "fontFamilyNumeric",
+    "glassEdge",
     "emptyValue",
 )
 

@@ -9,7 +9,23 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- Fly View: a new instrument cluster. Compass, attitude and the four main values share one glass outline
+  with a round lens in the middle. The attitude ball is see-through, a marker on the compass shows the way
+  home, and the detail lines give battery voltage and time, throttle, climb rate and the bearing home.
+- A glass version of the DHG logo in the Fly View toolbar and on the video placeholder.
+
+### Changed
+- Fly View colours have one meaning each: white is a measured value, teal is a target or a selection,
+  amber and red are warnings. Normal values are no longer green or blue. The accent colour is DHG teal.
+- Fly View toolbar: the solid bar is a gradient over the map, and the flight mode is a pill in the middle
+  with the waypoint counter during a mission. It steps aside for the confirmation slider.
+- Digits use the Barlow typeface (OFL). The glass is darker over light street maps so the text stays readable.
+- The compact row starts from its new default set (battery, speed, altitude, distance home); an earlier
+  custom selection has to be made again with the pencil button.
+
 ### Fixed
+- Georgian: "Current" in the telemetry panel means electric current ("დენი"), and "Copied" is translated.
 - Fly View HUD: opening and collapsing is one motion. Width, position, height and fade ran on separate
   animations, so the panel drifted sideways and jumped in the last frame; the phone layout now folds the
   dials away in step with the card.

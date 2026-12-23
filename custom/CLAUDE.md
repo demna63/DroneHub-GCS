@@ -16,8 +16,12 @@ ka locale/enum map-ები მხოლოდ მაშინ, როცა �
 **TTS:** ხმა en_US-ზეა pin-ული; engine en_US default-ით იქმნება (`AudioOutput-tts-locale-filter.patch` — macOS-ზე ka locale-ით engine არ ირთვებოდა),
 ქართული ტექსტი ინგლისურად ბრუნდება `SpeechEnglishFallback`-ით (`qgc_ka.ts` → `:/custom/i18n`, lazy-load; test: `tst_SpeechEnglishFallback`).
 
-**Fly view UI:** DroneHub `Theme` (მუქი palette); `FlyViewCustomLayer` — კონფიგურირებადი HUD
-(compact + expanded metrics); custom toolbar (logo, indicators, mission clock, video-status);
+**Fly view UI:** DroneHub `Theme` (მუქი palette); `FlyViewCustomLayer` — კონფიგურირებადი HUD:
+`clusterBox` (ერთი მინის კონტური + `FlightLens` = კომპასი და ავიაჰორიზონტი; ზომები `_c`-ში) და `expandedCard`.
+მთელი გეომეტრია `_openProgress`/`_editProgress`-ის ფუნქციაა — ცალკე animation არ დაამატო.
+ფერების წესი: თეთრი = გაზომილი, teal `#58D8CE` = სამიზნე/არჩეული, ქარვისფერი და წითელი = გაფრთხილება.
+ციფრები = Barlow (`custom/res/fonts/Barlow-*.ttf`, tracked), წარწერები = Noto Sans Georgian;
+custom toolbar (gradient, მინის ლოგო, რეჟიმის pill შუაში, indicators, mission clock, video-status);
 video PiP ყოველთვის-ჩართული + GStreamer (`disableWhenDisarmed=false`, UDP h264 default);
 tool strip — ლოგო toggle-ავს; ნავიგაცია (Plan/Setup/Analyze/Settings) tool strip-შია (`FlyViewToolStripActionList.qml`); Viewer3D default-on (5.1 = Metal RHI, macOS+GStreamer-ზეც).
 

@@ -35,6 +35,8 @@ Item {
     property var  activeVehicle:    QGroundControl.multiVehicleManager.activeVehicle
     property bool allowEditMode:    true
     property bool editMode:         false
+    /// Mode name colour; the toolbar pill passes the accent
+    property color accentColor:     qgcPal.text
 
     // DroneHub: display-only flight-mode labels go through the translator (ts context
     // "FlightModeName"), so they follow the app language: an English UI shows the
@@ -99,8 +101,9 @@ Item {
         QGCLabel {
             id:                 flightModeLabel
             text:               activeVehicle ? control._modeLabel(activeVehicle.flightMode) : qsTr("N/A", "No data to display")
-            color:              qgcPal.text
+            color:              control.accentColor
             font.pointSize:     fontPointSize
+            font.weight:        Font.DemiBold
 
         }
 

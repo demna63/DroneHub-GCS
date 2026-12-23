@@ -76,7 +76,7 @@ private:
     void _sanitizeMavlinkForwardHost();
     /// არეგისტრირებს bundled ქართულ ფონტს. UI locale-ს QGC თავად აყენებს არჩეული ენის მიხედვით
     /// (QGCApplication::setLanguage) — აქ QLocale::setDefault აღარ ხდება.
-    void _registerGeorgianFont();
+    void _registerFonts();
     /// TTS-ის ხმა en_US-ზეა pin-ული და ქართული ხმა არცერთ პლატფორმას არ აქვს: ნათარგმნ
     /// გაფრთხილებებს ინგლისურად ვკითხულობთ (SpeechEnglishFallback, qgc_ka.ts-იდან).
     void _installSpeechEnglishFallback();

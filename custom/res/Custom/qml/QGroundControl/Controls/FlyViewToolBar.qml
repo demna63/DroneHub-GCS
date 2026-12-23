@@ -4,11 +4,11 @@
  * Upstream structure is kept (QGCFlickable > Row[leftPanel, centerPanel, rightPanel],
  * guided-action confirm in the center, ParameterDownloadProgress overlay) so future
  * rebases stay small. DroneHub additions:
- *   • frosted chrome background + bottom hairline (Theme.chromeGlass / Theme.divider)
- *   • logo button toggling the Fly tool strip (Theme.flyToolStripExpanded)
- *   • main-status chip
+ *   • gradient scrim over the map instead of a solid bar
+ *   • glass DHG logo toggling the Fly tool strip (Theme.flyToolStripExpanded)
+ *   • main status next to the logo, flight mode as a glass pill in the middle
  *   • mission clock + camera-panel toggle at the right edge
- * The primary indicator chips (health / mode / GPS / RC / battery / video) live in
+ * The primary indicator chips (health / GPS / RC / battery / video) live in
  * FlyViewToolBarIndicators.qml.
  ****************************************************************************/
 
@@ -43,18 +43,15 @@ Item {
 
     QGCPalette { id: qgcPal }
 
-    // Frosted chrome behind the whole bar (the per-panel backgrounds are intentionally transparent).
+    // The map darkens towards the top edge; there is no bar and no hairline to cut it off.
     Rectangle {
-        anchors.fill:   parent
-        color:          Theme.chromeGlass
-    }
-
-    Rectangle {
-        anchors.left:   parent.left
-        anchors.right:  parent.right
-        anchors.bottom: parent.bottom
-        height:         1
-        color:          Theme.divider
+        width:  parent.width
+        height: parent.height * 2.1
+        gradient: Gradient {
+            GradientStop { position: 0.0;  color: Theme.toolbarScrimTop }
+            GradientStop { position: 0.48; color: Theme.toolbarScrimMid }
+            GradientStop { position: 1.0;  color: "transparent" }
+        }
     }
 
     QGCFlickable {
@@ -75,30 +72,31 @@ Item {
                 RowLayout {
                     id:                 leftPanelLayout
                     x:                  control._leftRightMargin
-                    height:             parent.height - 1   // keep clear of the bottom hairline
-                    spacing:            ScreenTools.defaultFontPixelWidth / 2
+                    height:             parent.height
+                    spacing:            ScreenTools.defaultFontPixelWidth
 
-                    // Brand: "DRONEHUB GCS". Tapping the brand toggles the Fly View tool strip.
+                    // Brand: the glass DHG mark. Tapping the brand toggles the Fly View tool strip.
                     Item {
                         id:                     currentButton
                         objectName:             "toolbar_dhgLogo"
                         Layout.preferredHeight: leftPanelLayout.height
-                        Layout.preferredWidth:  brandLabel.implicitWidth + ScreenTools.defaultFontPixelWidth
+                        Layout.preferredWidth:  brandLogo.width + ScreenTools.defaultFontPixelWidth * 1.5
                         Accessible.role:        Accessible.Button
                         Accessible.name:        Theme.appName
                         Accessible.description: qsTr("Show or hide the tool strip (I)")
                         Accessible.onPressAction: Theme.flyToolStripExpanded = !Theme.flyToolStripExpanded
 
-                        QGCLabel {
-                            id:                     brandLabel
+                        Image {
+                            id:                     brandLogo
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left:           parent.left
-                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth / 2
-                            text:                   Theme.appName
-                            color:                  Theme.textPrimary
-                            font.family:            Theme.fontFamily
-                            font.bold:              true
-                            font.pointSize:         ScreenTools.mediumFontPointSize
+                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
+                            height:                 Math.round(parent.height * 0.60)
+                            width:                  Math.round(height * Theme.logoAspectRatio)
+                            source:                 Theme.logoSource
+                            sourceSize:             Qt.size(width, height)
+                            fillMode:               Image.PreserveAspectFit
+                            opacity:                brandMouse.containsMouse ? 1.0 : 0.94
                         }
 
                         MouseArea {
@@ -115,19 +113,15 @@ Item {
                     }
 
                     Rectangle {
-                        Layout.preferredHeight: leftPanelLayout.height - ScreenTools.defaultFontPixelHeight * 0.35
-                        Layout.preferredWidth:  mainStatusIndicator.implicitWidth + Theme.spacingUnit * 2
-                        radius:                 Theme.radiusSm
-                        color:                  Theme.bgElevated
-                        border.width:           1
-                        border.color:           Theme.divider
+                        Layout.preferredWidth:  1
+                        Layout.preferredHeight: leftPanelLayout.height * 0.46
+                        color:                  Theme.glassEdge
+                    }
 
-                        MainStatusIndicator {
-                            id:                 mainStatusIndicator
-                            objectName:         "toolbar_mainStatusIndicator"
-                            anchors.centerIn:   parent
-                            height:             parent.height - Theme.spacingUnit * 0.5
-                        }
+                    MainStatusIndicator {
+                        id:                     mainStatusIndicator
+                        objectName:             "toolbar_mainStatusIndicator"
+                        Layout.preferredHeight: leftPanelLayout.height - Theme.spacingUnit
                     }
 
                     QGCButton {
@@ -142,7 +136,7 @@ Item {
             Item {
                 id:     centerPanel
                 // center panel takes up all remaining space in toolbar between left and right panels
-                width:  Math.max(guidedActionConfirm.visible ? guidedActionConfirm.width : 0, control.width - (leftPanel.width + rightPanel.width))
+                width:  Math.max(guidedActionConfirm.visible ? guidedActionConfirm.width : (modePill.visible ? modePill.width + Theme.spacingUnit * 2 : 0), control.width - (leftPanel.width + rightPanel.width))
                 height: parent.height
 
                 GuidedActionConfirm {
@@ -152,6 +146,54 @@ Item {
                     guidedController:           control._guidedController
                     guidedValueSlider:          control.guidedValueSlider
                     messageDisplay:             guidedActionMessageDisplay
+                }
+
+                // Flight mode, centred on the window as far as the side panels allow. It steps
+                // aside while an action waits for its confirmation slide.
+                Rectangle {
+                    id:                     modePill
+                    visible:                control._activeVehicle && !guidedActionConfirm.visible
+                    width:                  modeRow.implicitWidth + Theme.spacingUnit * 4
+                    height:                 Math.round(parent.height * 0.78)
+                    anchors.verticalCenter: parent.verticalCenter
+                    x:                      Math.max(0, Math.min(parent.width - width, control.width / 2 - centerPanel.x - width / 2))
+                    radius:                 height / 2
+                    color:                  Theme.glassPill
+                    border.width:           1
+                    border.color:           Theme.glassEdge
+
+                    Row {
+                        id:                 modeRow
+                        anchors.centerIn:   parent
+                        height:             parent.height
+                        spacing:            ScreenTools.defaultFontPixelWidth * 1.25
+
+                        Loader {
+                            id:             modeLoader
+                            height:         parent.height
+                            source:         control._activeVehicle ? "qrc:/qml/QGroundControl/Toolbar/FlightModeIndicator.qml" : ""
+                            onLoaded:       item.accentColor = Theme.telemetryAccent
+                        }
+                        Text {
+                            readonly property var  _mission:    control._guidedController ? control._guidedController.missionController : null
+                            readonly property bool _onMission:  control._activeVehicle && control._activeVehicle.armed
+                                                                && control._activeVehicle.flightMode === control._activeVehicle.missionFlightMode
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible:        _onMission && _mission && _mission.missionItemCount > 0 && _mission.currentMissionIndex >= 0
+                            text:           visible ? "WP " + _mission.currentMissionIndex + " / " + _mission.missionItemCount : ""
+                            color:          Theme.textPrimary
+                            font.family:    Theme.fontFamilyNumeric
+                            font.pixelSize: Theme.fontBody
+                        }
+                        QGCColoredImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width:          Theme.fontMicro
+                            height:         width
+                            sourceSize.height: height
+                            source:         "/InstrumentValueIcons/cheveron-down.svg"
+                            color:          Theme.textSecondary
+                        }
+                    }
                 }
             }
 
@@ -176,12 +218,12 @@ Item {
                         Layout.fillHeight:      true
                         Layout.preferredWidth:  clockColumn.implicitWidth + Theme.spacingUnit * 2.5
 
-                        Rectangle {   // subtle separator from the indicator cluster
+                        Rectangle {   // separator from the indicator cluster
                             anchors.left:           parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             width:                  1
                             height:                 parent.height * 0.5
-                            color:                  Theme.divider
+                            color:                  Theme.glassEdge
                         }
 
                         Column {
@@ -193,15 +235,15 @@ Item {
                                 id:                         clockTime
                                 anchors.horizontalCenter:   parent.horizontalCenter
                                 color:                      Theme.textPrimary
-                                font.family:                Theme.fontFamily
+                                font.family:                Theme.fontFamilyNumeric
                                 font.pixelSize:             Theme.fontBody
-                                font.bold:                  true
+                                font.weight:                Font.DemiBold
                             }
                             Text {
                                 id:                         clockDate
                                 anchors.horizontalCenter:   parent.horizontalCenter
                                 color:                      Theme.textSecondary
-                                font.family:                Theme.fontFamily
+                                font.family:                Theme.fontFamilyNumeric
                                 font.pixelSize:             Theme.fontMicro
                             }
                         }

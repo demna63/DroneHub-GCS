@@ -71,7 +71,7 @@ Item {
 
             Image {
                 id:                       placeholderLogo
-                source:                   "qrc:/custom/img/dhg-logo-dark.png"
+                source:                   "qrc:/custom/img/dhg-logo-glass.svg"
                 width:                    Math.min(root.width * (useSmallFont ? 0.42 : 0.24),
                                                    root.height * (useSmallFont ? 0.9 : 0.5) * sourceSize.width / Math.max(1, sourceSize.height))
                 fillMode:                 Image.PreserveAspectFit

@@ -1,5 +1,5 @@
 /****************************************************************************
- * DroneHub GCS — toolbar indicator row (RC link beside flight mode / GPS / battery).
+ * DroneHub GCS — toolbar indicator row (health / GPS / RC link / battery).
  *
  * QGC 5.1 shape (Item wrapper exposing implicitWidth to FlyViewToolBar's right panel);
  * the indicator list/order is ours.
@@ -19,10 +19,10 @@ Item {
     property real _toolIndicatorMargins:    ScreenTools.defaultFontPixelHeight * 0.66
     property real _widthMargin:             _toolIndicatorMargins * 2
 
-    // Primary status chips in field-ops order: health → mode → GPS → RC link → battery → extras.
+    // Primary status chips in field-ops order: health → GPS → RC link → battery → extras.
+    // The flight mode has its own pill in the middle of FlyViewToolBar.
     readonly property var _primaryVehicleIndicators: [
         "qrc:/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml",
-        "qrc:/qml/QGroundControl/Toolbar/FlightModeIndicator.qml",
         "qrc:/qml/QGroundControl/Toolbar/VehicleGPSIndicator.qml",
         "qrc:/qml/QGroundControl/Toolbar/RCRSSIIndicator.qml",
         "qrc:/qml/QGroundControl/Toolbar/BatteryIndicator.qml",

@@ -11213,13 +11213,13 @@ VTOL</translation>
       <location line="+6"/>
       <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml" line="+6"/>
       <source>Battery</source>
-      <translation>კვების ელემენტი</translation>
+      <translation>ბატარეა</translation>
     </message>
     <message>
       <location line="-3"/>
       <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml" line="-3"/>
-      <source>Distance</source>
-      <translation>მანძილი</translation>
+      <source>To Home</source>
+      <translation>სახლამდე</translation>
     </message>
     <message>
       <location line="-1"/>
@@ -11255,7 +11255,7 @@ VTOL</translation>
       <location line="+9"/>
       <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml" line="+9"/>
       <source>Current</source>
-      <translation>მიმდინარე</translation>
+      <translation>დენი</translation>
     </message>
     <message>
       <location line="+4"/>
@@ -11314,18 +11314,6 @@ VTOL</translation>
       <translation>დარჩენილი დრო</translation>
     </message>
     <message>
-      <location line="+722"/>
-      <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml" line="+722"/>
-      <source>Mag</source>
-      <translation>მაგნ.</translation>
-    </message>
-    <message>
-      <location line="+10"/>
-      <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml" line="+10"/>
-      <source>True</source>
-      <translation>ჭეშმ.</translation>
-    </message>
-    <message>
       <location line="+273"/>
       <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml" line="+273"/>
       <source>WP Distance</source>
@@ -11380,6 +11368,14 @@ VTOL</translation>
       <location filename="../qgroundcontrol/src/FlyView/FlyViewCustomLayer.qml"/>
       <source>no data</source>
       <translation>მონაცემი არ არის</translation>
+    </message>
+    <message>
+      <source>Copied</source>
+      <translation>დაკოპირდა</translation>
+    </message>
+    <message>
+      <source>Throttle %1%</source>
+      <translation>დროსელი %1%</translation>
     </message>
   </context>
   <context>
