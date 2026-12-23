@@ -95,6 +95,9 @@ ApplicationWindow {
 
         // Property to manage RemoteID quick access to settings page
         property bool               commingFromRIDIndicator:        false
+
+        // Guided action (actionGoto / actionOrbit) that takes the next tap on the Fly View map; 0 = none
+        property int                mapPickAction:                  0
     }
 
     /// Default color palette used throughout the UI

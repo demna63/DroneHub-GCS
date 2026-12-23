@@ -20,6 +20,7 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.FlyView
 import QGroundControl.FlightMap
+import QGroundControl.Viewer3D
 
 Item {
     id: _root
@@ -143,6 +144,11 @@ Item {
         readonly property real value:       full ? 32 : 23
         readonly property real unit:        full ? 14 : 12
         readonly property real detail:      14
+        // Ring of flight functions
+        readonly property real fanOuter:    full ? 272 : 224
+        readonly property real fanRing:     full ? 208 : 174    // circle through the buttons
+        readonly property real fanButton:   full ? 48 : 44
+        readonly property real fanCell:     full ? 78 : 62
         // Baselines and bar position, measured from the slab's top
         readonly property real labelLine:   full ? 25 : 20
         readonly property real valueLine:   full ? 63 : 46
@@ -420,6 +426,133 @@ Item {
             return _t.safeWarn
         }
         return _t.textPrimary
+    }
+
+    // ---- Flight functions around the lens ----
+    // The commands are GuidedActionsController's own: this only chooses one. Every command still
+    // waits for the slide to confirm. "Go to" and "Orbit" take a point on the map first
+    // (globals.mapPickAction, see FlyViewMap-pick-point.patch).
+    readonly property var  _guided:             globals.guidedControllerFlyView
+    readonly property bool _functionsAvailable: _hasVehicle && !compact && !_hudEditMode && !!_guided
+    readonly property bool _mapIsMain:          !!mapControl && !!mapControl.pipState
+                                                && mapControl.pipState.state === mapControl.pipState.fullState
+                                                && QGCViewer3DManager.displayMode !== QGCViewer3DManager.View3D
+    readonly property bool _picking:            globals.mapPickAction !== 0
+    readonly property bool _pickValid:          !_picking || (visible && _functionsAvailable && _mapIsMain && !_guided.guidedUIVisible
+                                                              && (globals.mapPickAction === _guided.actionOrbit ? _guided.showOrbit : _guided.showGotoLocation))
+    property bool _functionsOpen:       false
+    /// Command that was chosen here and waits for its confirmation
+    property int  _requestedAction:     -1
+    property real _functionsProgress:   _functionsOpen ? 1 : 0
+    Behavior on _functionsProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+
+    // The places never move while flying: what is not possible right now is dimmed, not removed
+    readonly property var _airFunctions:    ["return", "land", "pause", "mission", "goto", "orbit", "altitude", "speed"]
+    readonly property var _groundFunctions: {
+        const keys = ["takeoff", "mission"]
+        if (_guided && _guided._vehicleArmed) {
+            keys.push("land")   // a vehicle that climbs before it reports "in air" must stay landable
+        }
+        if (_guided && _guided._useChecklist) {
+            keys.push("checklist")
+        }
+        return keys
+    }
+
+    // 24 x 24 line icons
+    readonly property var _functionIcons: ({
+        "return":       "M4 11L12 4.5L20 11M6.5 9.5V19.5H17.5V9.5M10 19.5V14H14V19.5",
+        "land":         "M12 4V15M7.5 10.5L12 15L16.5 10.5M5 20H19",
+        "takeoff":      "M12 16V5M7.5 9.5L12 5L16.5 9.5M5 20H19",
+        "pause":        "M8.5 5.5V18.5M15.5 5.5V18.5",
+        "mission":      "M8.5 18H15A3.25 3.25 0 0 0 15 11.5H9A3.25 3.25 0 0 1 9 5H15.5M4.5 18A2 2 0 1 0 8.5 18A2 2 0 1 0 4.5 18M15.5 5A2 2 0 1 0 19.5 5A2 2 0 1 0 15.5 5",
+        "goto":         "M12 20.5C12 20.5 18 15 18 10A6 6 0 0 0 6 10C6 15 12 20.5 12 20.5ZM9.8 10A2.2 2.2 0 1 0 14.2 10A2.2 2.2 0 1 0 9.8 10",
+        "orbit":        "M19 8.5A8 8 0 1 0 20 12M19.5 4.5V8.7H15.3M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12",
+        "altitude":     "M12 4V20M8 8L12 4L16 8M8 16L12 20L16 16",
+        "speed":        "M5.6 18A8.5 8.5 0 1 1 18.4 18M12 13L16 9",
+        "checklist":    "M5 12.5L10 17.5L19 7"
+    })
+
+    /// { label, icon, name (full name, for screen readers), action, enabled, pick }
+    function _functionState(key) {
+        const g = _guided
+        const none = { label: "", icon: "", name: "", action: -1, enabled: false, pick: false }
+        if (!g) {
+            return none
+        }
+        const entry = (label, name, action, enabled, icon, pick) =>
+            ({ label: label, icon: icon || key, name: name, action: action, enabled: !!enabled, pick: !!pick })
+        switch (key) {
+        case "takeoff":     return entry(qsTr("Takeoff"), g.takeoffTitle, g.actionTakeoff, g.showTakeoff)
+        case "return":      return entry(qsTr("Return"), g.rtlTitle, g.actionRTL, g.showRTL)
+        case "land":        return g.showLandAbort ? entry(qsTr("Go around"), g.landAbortTitle, g.actionLandAbort, true, "takeoff")
+                                                   : entry(qsTr("Land"), g.landTitle, g.actionLand, g.showLand)
+        case "pause":       return entry(qsTr("Pause"), g.pauseTitle, g.actionPause, g.showPause)
+        case "mission":     return g._vehicleFlying ? entry(qsTr("Mission"), g.continueMissionTitle, g.actionContinueMission, g.showContinueMission)
+                                                    : entry(qsTr("Mission"), g.startMissionTitle, g.actionStartMission, g.showStartMission)
+        case "goto":        return entry(qsTr("Go to"), g.gotoTitle, g.actionGoto, g.showGotoLocation && _mapIsMain, "", true)
+        case "orbit":       return entry(qsTr("Orbit"), g.orbitTitle, g.actionOrbit, g.showOrbit && _mapIsMain, "", true)
+        case "altitude":    return entry(qsTr("Altitude"), g.changeAltTitle, g.actionChangeAlt, g.showChangeAlt)
+        case "speed":       return entry(qsTr("Speed"), g.changeSpeedTitle, g.actionChangeSpeed, g.showChangeSpeed)
+        case "checklist":   return entry(qsTr("Checklist"), qsTr("Checklist"), -1, _activeVehicle && !_activeVehicle.armed)
+        default:            return none
+        }
+    }
+
+    function _setFunctionsOpen(open) {
+        if (open && !_functionsAvailable) {
+            return
+        }
+        if (open) {
+            globals.mapPickAction = 0
+            _flyViewPrefs.flyHudExpanded = false    // the card folds the lens away on a phone
+        }
+        _requestedAction = -1
+        _functionsOpen = open
+    }
+
+    function _runFunction(key) {
+        const f = _functionState(key)
+        if (!f.enabled) {
+            return
+        }
+        if (key === "checklist") {
+            _setFunctionsOpen(false)
+            mainWindow.preFlightChecklistRequest()
+        } else if (f.pick) {
+            _guided.confirmDialog.confirmCancelled()
+            _setFunctionsOpen(false)
+            globals.mapPickAction = f.action
+        } else {
+            _guided.confirmAction(f.action)
+            _requestedAction = f.action     // after confirmAction(): it first cancels the pending one
+            requestedTimer.restart()
+        }
+    }
+
+    function _confirmationGone() {
+        if (_guided && !_guided.guidedUIVisible && !requestedTimer.running && _requestedAction !== -1) {
+            _setFunctionsOpen(false)
+        }
+    }
+
+    on_FunctionsAvailableChanged:   if (!_functionsAvailable) { _setFunctionsOpen(false) }
+    on_HudExpandedChanged:          if (_hudExpanded) { _setFunctionsOpen(false) }
+    on_PickValidChanged:            if (!_pickValid) { globals.mapPickAction = 0 }
+    // A point or a command chosen for one vehicle must not reach another one
+    on_ActiveVehicleChanged:        { globals.mapPickAction = 0; _setFunctionsOpen(false) }
+
+    // Missions show their confirmation a second later (GuidedActionConfirm.show)
+    Timer { id: requestedTimer; interval: 1500; onTriggered: _root._confirmationGone() }
+    Connections {
+        target: _root._guided ? _root._guided.confirmDialog : null
+        function onVisibleChanged() {
+            if (_root._guided.confirmDialog.visible) {
+                requestedTimer.stop()
+            } else {
+                Qt.callLater(_root._confirmationGone)
+            }
+        }
     }
 
     // ---- Configurable compact HUD metrics ----
@@ -1157,6 +1290,75 @@ Item {
         }
     }
 
+    /// One command in the ring: round button with its name below.
+    component FunctionButton: Item {
+        id: fb
+        property string functionKey: ""
+        readonly property var  _state:      _root._functionState(functionKey)
+        readonly property bool _selected:   _state.action !== -1 && _root._requestedAction === _state.action
+
+        width:              _c.fanCell
+        height:             _c.fanButton + 4 + fbLabel.height
+        opacity:            _state.enabled ? 1 : 0.38
+        activeFocusOnTab:   _state.enabled
+        // Return only: a space bar that is still down would go on to hold the slide to confirm
+        Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) { _root._runFunction(functionKey) } }
+        Keys.onEnterPressed:  (event) => { if (!event.isAutoRepeat) { _root._runFunction(functionKey) } }
+        Keys.onLeftPressed:         nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
+        Keys.onRightPressed:        nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+        Accessible.role:            Accessible.Button
+        Accessible.name:            _state.name
+        Accessible.onPressAction:   _root._runFunction(functionKey)
+
+        Rectangle {
+            id:                 fbDisc
+            anchors.horizontalCenter: parent.horizontalCenter
+            width:              _c.fanButton
+            height:             width
+            radius:             width / 2
+            color:              fb._selected ? _t.brandPrimary : Qt.rgba(1, 1, 1, fbMouse.containsMouse ? 0.24 : 0.13)
+            border.width:       fb.activeFocus ? 2 : 1
+            border.color:       fb.activeFocus || fb._selected ? _t.telemetryAccent : Qt.rgba(1, 1, 1, 0.18)
+            Behavior on color { ColorAnimation { duration: 100 } }
+
+            Shape {
+                anchors.centerIn:       parent
+                width:                  24
+                height:                 24
+                scale:                  _c.fanButton / 48
+                preferredRendererType:  Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: 1.7; strokeColor: _t.textPrimary; fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: _root._functionIcons[fb._state.icon] ?? "" }
+                }
+            }
+        }
+        Text {
+            id:                 fbLabel
+            anchors.bottom:     parent.bottom
+            width:              parent.width
+            height:             17
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment:  Text.AlignVCenter
+            text:               fb._state.label
+            color:              _t.textPrimary
+            font.family:        _t.fontFamily
+            font.pixelSize:     _c.label
+            font.weight:        fb._selected ? Font.DemiBold : Font.Medium
+            fontSizeMode:       Text.HorizontalFit
+            minimumPixelSize:   10
+        }
+        MouseArea {
+            id:             fbMouse
+            anchors.fill:   parent
+            enabled:        fb._state.enabled
+            hoverEnabled:   enabled
+            cursorShape:    Qt.PointingHandCursor
+            onClicked:      _root._runFunction(fb.functionKey)
+        }
+    }
+
     /// One read-out of the cluster: label, value with small decimals and unit, one detail line.
     component ClusterCell: Item {
         id: cc
@@ -1621,16 +1823,47 @@ Item {
     // Keyboard users cannot tap outside to dismiss the card; Escape does the same.
     Shortcut {
         sequence:   "Escape"
-        enabled:    _hudExpanded || _hudEditMode
+        enabled:    _hudExpanded || _hudEditMode || _functionsOpen || _picking
         onActivated: {
+            globals.mapPickAction = 0
+            _root._setFunctionsOpen(false)
             _flyViewPrefs.flyHudExpanded = false
             _root._hudEditMode = false
         }
     }
 
     Shortcut {
-        sequence:   "H"
+        sequences:  ["H", "ჰ"]    // second one: Georgian keyboard layout
         onActivated: _flyViewPrefs.flyHudExpanded = !_flyViewPrefs.flyHudExpanded
+    }
+
+    Shortcut {
+        sequences:  ["F", "ფ"]    // second one: Georgian keyboard layout
+        enabled:    _root.visible && _root._functionsAvailable
+        onActivated: {
+            _root._setFunctionsOpen(!_root._functionsOpen)
+            if (_root._functionsOpen) {
+                for (let i = 0; i < functionRepeater.count; i++) {
+                    if (functionRepeater.itemAt(i).activeFocusOnTab) {
+                        functionRepeater.itemAt(i).forceActiveFocus(Qt.ShortcutFocusReason)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    // Tap outside the ring closes it. Over the map the tap ends here, or it would also open the
+    // map's own menu; the tool strip and the engineer panel at the sides still get theirs.
+    MouseArea {
+        anchors.fill:   parent
+        visible:        _functionsOpen && osRoot.visible
+        z:              QGroundControl.zOrderWidgets + 1
+        onPressed: (mouse) => {
+            _root._setFunctionsOpen(false)
+            mouse.accepted = !parentToolInsets || (mouse.x > parentToolInsets.leftEdgeCenterInset
+                                                   && mouse.x < width - parentToolInsets.rightEdgeCenterInset)
+        }
     }
 
     MouseArea {
@@ -1686,6 +1919,7 @@ Item {
             z:                  3
             spacing:            _t.spacingUnit
             layoutDirection:    Qt.RightToLeft
+            visible:            !_root._functionsOpen
             opacity:            (_root._hudEditMode || _root._compactUi || clusterHover.hovered
                                  || editToggle.activeFocus) ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -1703,6 +1937,125 @@ Item {
                 text:           "+"
                 accessibleName: qsTr("add metric")
                 onTriggered:    _root._addCompactSlot()
+            }
+        }
+
+        // ---- Flight functions: a half ring of glass behind the cluster ----
+        Item {
+            id:         functionFan
+            readonly property real outer:   _c.fanOuter
+            readonly property real inner:   _c.lens + 12
+            width:      outer * 2
+            height:     outer
+            x:          (osRoot.width - width) / 2
+            y:          clusterBox.y + clusterBox.height - _c.lens - outer
+            visible:    _root._functionsProgress > 0
+            opacity:    _root._functionsProgress
+
+            /// Half ring standing on two rounded feet
+            readonly property string outline: {
+                const O = outer, I = inner, a = 18, b = _c.shoulder + 4, cx = O
+                const xo = Math.sqrt((O - a) * (O - a) - a * a), xi = Math.sqrt((I + b) * (I + b) - b * b)
+                const to = O / (O - a), ti = I / (I + b)
+                return `M${cx - xo} ${O}A${a} ${a} 0 0 1 ${cx - xo * to} ${O - a * to}`
+                     + `A${O} ${O} 0 0 1 ${cx + xo * to} ${O - a * to}A${a} ${a} 0 0 1 ${cx + xo} ${O}`
+                     + `H${cx + xi}A${b} ${b} 0 0 1 ${cx + xi * ti} ${O - b * ti}`
+                     + `A${I} ${I} 0 0 0 ${cx - xi * ti} ${O - b * ti}A${b} ${b} 0 0 1 ${cx - xi} ${O}Z`
+            }
+
+            GlassBackdrop {
+                anchors.fill:   parent
+                outline:        functionFan.outline
+                fallbackTint:   _t.glassDockFallback
+            }
+
+            // The ring keeps its taps; a tap in the corners next to it closes it
+            MouseArea {
+                anchors.fill:   parent
+                onClicked: (mouse) => {
+                    if (Math.hypot(mouse.x - functionFan.outer, mouse.y - functionFan.outer) > functionFan.outer) {
+                        _root._setFunctionsOpen(false)
+                    }
+                }
+            }
+
+            Repeater {
+                id:     functionRepeater
+                model:  _root._guided && _root._guided._vehicleFlying ? _root._airFunctions : _root._groundFunctions
+                delegate: FunctionButton {
+                    readonly property real _step:   Math.min(30, 154 / Math.max(1, functionRepeater.count - 1))
+                    readonly property real _angle:  (index - (functionRepeater.count - 1) / 2) * _step * Math.PI / 180
+                    // They slide out from the lens with the ring
+                    readonly property real _radius: _root._lerp(functionFan.inner, _c.fanRing, _root._functionsProgress)
+                    functionKey:    modelData
+                    x:              functionFan.outer + Math.sin(_angle) * _radius - width / 2
+                    y:              functionFan.outer - Math.cos(_angle) * _radius - height / 2
+                }
+            }
+        }
+
+        // Tab above the lens: opens the functions, and says what a map point is awaited for
+        Rectangle {
+            id:                 functionTab
+            anchors.horizontalCenter: parent.horizontalCenter
+            y:                  Math.min(clusterBox.slabTop, clusterBox.height - clusterBox.lensRadius * 2) - height - _t.spacingUnit
+            z:                  3
+            width:              tabRow.implicitWidth + 24
+            height:             _root._compactUi ? 34 : 30
+            radius:             height / 2
+            color:              tabMouse.containsMouse ? _t.glassButtonHover : _t.glassButton
+            border.width:       activeFocus || _root._picking ? 2 : 1
+            border.color:       activeFocus || _root._picking ? _t.telemetryAccent : _t.glassEdge
+            visible:            _root._functionsAvailable && !_root._functionsOpen
+            activeFocusOnTab:   true
+            Keys.onReturnPressed:       activate()
+            Keys.onEnterPressed:        activate()
+            Accessible.role:            Accessible.Button
+            Accessible.name:            _root._picking ? tabText.text + ". " + qsTr("Cancel") : qsTr("Flight functions")
+            Accessible.onPressAction:   activate()
+
+            function activate() {
+                if (_root._picking) {
+                    globals.mapPickAction = 0
+                } else {
+                    _root._setFunctionsOpen(true)
+                }
+            }
+
+            Row {
+                id:                 tabRow
+                anchors.centerIn:   parent
+                spacing:            8
+                Text {
+                    id:             tabText
+                    text:           !_root._picking ? qsTr("Functions")
+                                    : globals.mapPickAction === _root._guided?.actionOrbit ? qsTr("Tap the centre of the orbit on the map")
+                                                                                           : qsTr("Tap the point on the map")
+                    color:          _t.textPrimary
+                    font.family:    _t.fontFamily
+                    font.pixelSize: _t.fontCaption
+                    font.weight:    Font.DemiBold
+                }
+                Shape {
+                    width:                  12
+                    height:                 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    preferredRendererType:  Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: 1.8; strokeColor: _t.textPrimary; fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: _root._picking ? "M2 2L10 10M10 2L2 10" : "M1.5 8.5L6 4L10.5 8.5" }
+                    }
+                }
+            }
+            MouseArea {
+                id:                 tabMouse
+                anchors.centerIn:   parent
+                width:              Math.max(parent.width, _root._minTouchSize)
+                height:             _root._minTouchSize
+                hoverEnabled:       true
+                cursorShape:        Qt.PointingHandCursor
+                onClicked:          functionTab.activate()
             }
         }
 
@@ -1772,6 +2125,7 @@ Item {
                 }
 
                 FlightLens {
+                    id:                         flightLens
                     anchors.horizontalCenter:   parent.horizontalCenter
                     anchors.bottom:             parent.bottom
                     transformOrigin:            Item.Bottom
@@ -1780,6 +2134,17 @@ Item {
                     visible:                    _root._instrumentReveal > 0
                     opacity:                    _root._instrumentReveal
                     scale:                      Math.max(0.01, _root._instrumentReveal)
+
+                    MouseArea {
+                        anchors.fill:   parent
+                        enabled:        _root._functionsAvailable
+                        cursorShape:    enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        // Round target: the square's corners belong to the map
+                        onPressed: (mouse) => {
+                            mouse.accepted = Math.hypot(mouse.x - width / 2, mouse.y - height / 2) <= flightLens.radius
+                        }
+                        onClicked:      _root._setFunctionsOpen(!_root._functionsOpen)
+                    }
                 }
 
                 Repeater {

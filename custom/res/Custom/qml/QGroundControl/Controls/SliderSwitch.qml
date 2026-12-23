@@ -19,12 +19,16 @@ Item {
     signal accept
 
     property string confirmText: ""
+    /// Hint inside the track; it gives way to the thumb
+    property string trackText: ""
+    /// Red thumb and track edge for actions that can destroy the vehicle
+    property bool   danger: false
     property alias  fontPointSize: hintText.font.pointSize
     property real   trackHeight: ScreenTools.defaultFontPixelHeight * 2.5
 
-    readonly property color _brandPrimary:  Theme.brandPrimary
+    readonly property color _brandPrimary:  danger ? Theme.danger : Theme.brandPrimary
     readonly property color _trackFill:     Theme.sliderTrackFill
-    readonly property color _trackBorder:   Theme.sliderTrackBorder
+    readonly property color _trackBorder:   danger ? Theme.danger : Theme.sliderTrackBorder
     readonly property color _hintText:      Theme.textSecondary
     readonly property color _thumbText:     Theme.textPrimary
 
@@ -83,6 +87,25 @@ Item {
             property real _dragStopX:  Math.max(_root._border, width - (_diameter + _root._border))
 
             onWidthChanged: slider.x = Math.min(slider.x, _dragStopX)
+
+            Text {
+                anchors.fill:           parent
+                anchors.leftMargin:     track.height + ScreenTools.defaultFontPixelWidth * 0.5
+                anchors.rightMargin:    track.height * 0.4
+                visible:                _root.trackText !== ""
+                opacity:                1 - Math.min(1, (slider.x - track._dragStartX) / Math.max(1, (track._dragStopX - track._dragStartX) * 0.4))
+                text:                   _root.trackText
+                horizontalAlignment:    Text.AlignHCenter
+                verticalAlignment:      Text.AlignVCenter
+                color:                  _thumbText
+                font.family:            Theme.fontFamilyUi
+                font.pixelSize:         ScreenTools.defaultFontPixelHeight * 0.88
+                font.weight:            Font.Medium
+                wrapMode:               Text.WordWrap      // long translations take a second line
+                maximumLineCount:       2
+                fontSizeMode:           Text.Fit
+                minimumPixelSize:       10
+            }
 
             Rectangle {
                 id:         slider

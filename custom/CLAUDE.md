@@ -44,3 +44,12 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 **MAVLink actions** (`custom/res/mavlink-actions/*.json`, `bundleVersion` + `kBundledMavlinkActionsVersion` ერთად ზრდება): `requiresConfirm` / `disarmedOnly` (`MavlinkAction-confirm.patch`; default-ები `MavlinkActionManager.cc`-ში — reboot/set-home = disarmedOnly). Fly View JSON ინგლისურადაა; label/description/კატეგორია ითარგმნება QML-ში (`qsTranslate("MavlinkActionLabel")`, NOOP სია `FlyViewAdditionalActionsPanel.qml`-ში; სინქრონს `check-mavlink-actions.py` ამოწმებს). Joystick JSON-ის label-ები **არ** იცვლება — ღილაკების მიბმა label-ით ინახება.
 
 **5.1 API:** `adjustSettingMetaData(..., bool& userVisible)` (void; false = დამალული + default-ზე pinned); URL interceptor იხსნება `destroyQmlApplicationEngine`-ში (არა `cleanup()`-ში — engine უკვე წაშლილია); RSSI = `radioStatus` FactGroup / `rcRSSI` Fact; დრო — `QDateTime(..., QTimeZone::UTC)`; settings — `QtCore` (არა `Qt.labs.settings`). არ არსებობს: `VideoManager.gstreamerEnabled`, BrandImageSettings, `wifiReliableForCalibration`, `Vehicle::telemetryLRSSI`.
+
+## Flight functions (HUD lens)
+- `FlyViewCustomLayer.qml`: `_functionState(key)` maps a place in the ring to a `GuidedActionsController` action; the ring only
+  calls `confirmAction()`, never `executeAction()`. Places in the air are fixed; do not hide or reorder them.
+- "Go to" / "Orbit": `globals.mapPickAction` (MainWindow override) waits for the next map tap (`FlyViewMap-pick-point.patch`).
+  It is dropped when the vehicle, the view or the availability changes.
+- `GuidedActionConfirm.qml` is a plate under the toolbar. Its text column is plain items: wrapped text in nested layouts
+  gave a polish loop that blanked the whole window.
+- One-letter shortcuts need `sequences: ["X", "ქართული ასო"]`: with the Georgian layout the Latin one never fires.

@@ -170,7 +170,7 @@ Item {
         }
 
         Shortcut {
-            sequence:   "V"
+            sequences:  ["V", "ვ"]    // second one: Georgian keyboard layout
             enabled:    _pipView.show
             onActivated: _pipView._swapPip()
         }

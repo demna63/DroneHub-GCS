@@ -26,11 +26,18 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   A parameter opens in place and its change is staged like on the Power page. Flight commands (takeoff, land,
   return, pause, start mission) only open their usual slide to confirm. Changes that are staged and left show
   a reminder in the Fly and Plan views.
+- Flight functions around the HUD lens: tap the lens, the "Functions" tab above it, or press F. In the air there
+  are eight fixed places (return, land, pause, mission, go to, orbit, altitude, speed); what is not possible
+  right now is dimmed, not moved. On the ground: takeoff, mission, checklist. "Go to" and "Orbit" ask for a
+  point on the map first. Every command still waits for its slide.
+- The slide to confirm has its own glass plate under the toolbar, with the action and its explanation; the flight
+  mode stays visible meanwhile.
 - Changes on the Power page wait on the ground. A bar lists each one, old value and new, and "Write to
   vehicle" sends them one by one; every parameter must be confirmed by the vehicle. The first one that is
   not confirmed stops the run and stays in the list with the rest. Nothing is written to an armed vehicle.
 
 ### Changed
+- Takeoff, Land, Return, Pause and the checklist moved from the left tool strip to the ring around the lens.
 - Engineer panel: the same glass as the HUD (lighter at the top, the map's colour shows through) instead
   of a flat grey plate; Latin text and digits in Barlow, Georgian in Noto Sans Georgian; quieter labels;
   smoothed charts with a dot on the newest value.
@@ -46,6 +53,9 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   flight commands, tools). Short windows and phones keep the icons alone.
 - Vehicle Configuration, Analyze Tools and the Plan View panel sit on the same glass, and buttons, fields,
   lists, switches, check boxes and sliders share one style in the whole app.
+
+### Fixed
+- The one-letter shortcuts of the Fly View (E, C, I, V, H) also work with the Georgian keyboard layout.
 
 ## [1.2.0] - 2026-12-23
 
