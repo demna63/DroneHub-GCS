@@ -52,6 +52,15 @@ function(_dronehub_universal_werror_fix)
     endif()
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _dronehub_universal_werror_fix)
+
+# Finder shows CFBundleShortVersionString; core sets it to MAJOR.MINOR only ("1.1" for every 1.1.x).
+function(_dronehub_bundle_short_version)
+    if(APPLE AND TARGET ${CMAKE_PROJECT_NAME})
+        set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${CMAKE_PROJECT_VERSION}")
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _dronehub_bundle_short_version)
 # ────────────────────────────────────────────────────────────────────────────────
 
 # ── Android launcher-icon branding (overlay, not full vendor) ───────────────────

@@ -322,6 +322,9 @@ Item {
 
     function _batteryColor() {
         var pct = _batteryPercent()
+        if (_hasVehicle && _battery && _battery.voltage.rawValue < 0.5) {
+            return _t.safeCrit      // no pack connected; NaN (unknown voltage) compares false
+        }
         if (!_hasVehicle || isNaN(pct)) {
             return _t.textDisabled
         }

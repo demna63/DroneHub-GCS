@@ -1,0 +1,15 @@
+diff --git a/src/QmlControls/ParameterEditorDialog.qml b/src/QmlControls/ParameterEditorDialog.qml
+index 5198251..70fa6be 100644
+--- a/src/QmlControls/ParameterEditorDialog.qml
++++ b/src/QmlControls/ParameterEditorDialog.qml
+@@ -97,8 +97,8 @@ QGCPopupDialog {
+             visible:    !_readOnlyDisplay
+ 
+             QGCTextField {
+-                id:                 valueField
+-                width:              _editFieldWidth
++                id:                     valueField
++                Layout.preferredWidth:  _editFieldWidth     // plain width is ignored by RowLayout and clips "100" next to the units
+                 unitsLabel:         fact.units
+                 showUnits:          fact.units != ""
+                 focus:              setFocus && visible
