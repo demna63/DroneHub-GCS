@@ -34,7 +34,7 @@ Item {
     readonly property var _groups: [
         { title: qsTr("App"),        pages: ["General", "3D View", "Help"] },
         { title: qsTr("Flight"),     pages: ["Fly View", "Plan View", "Maps", "Video"] },
-        { title: qsTr("Connection"), pages: ["Comm Links", "Telemetry", "NTRIP/RTK", "ADSB Server", "Remote ID"] },
+        { title: qsTr("Connection"), pages: ["Comm Links", "Telemetry", "NTRIP/RTK", "ADSB Server", "Remote ID", "Claude"] },
         { title: qsTr("Records"),    pages: ["App Logging", "App Log Viewer", "PX4 Log Transfer"] }
     ]
 

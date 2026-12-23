@@ -149,6 +149,31 @@ set_property(DIRECTORY ${CMAKE_SOURCE_DIR}
 
 # custom resources (logo, font, Theme module) → QGC_RESOURCES.
 list(APPEND CUSTOM_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/custom.qrc)
+
+# Claude Desktop extension (.mcpb = zip): packed here, carried in the app, saved from Settings > Claude.
+set(_dh_claude_src "${CMAKE_CURRENT_SOURCE_DIR}/res/claude")
+set(_dh_claude_dir "${CMAKE_CURRENT_BINARY_DIR}/claude")
+set(_dh_claude_files "${_dh_claude_src}/manifest.json.in" "${_dh_claude_src}/tools.json"
+                     "${_dh_claude_src}/server/index.js" "${CMAKE_CURRENT_SOURCE_DIR}/res/logo.png")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dh_claude_files})
+file(MAKE_DIRECTORY "${_dh_claude_dir}/bundle/server")
+configure_file("${_dh_claude_src}/manifest.json.in" "${_dh_claude_dir}/bundle/manifest.json" @ONLY)
+configure_file("${_dh_claude_src}/tools.json" "${_dh_claude_dir}/bundle/tools.json" COPYONLY)
+configure_file("${_dh_claude_src}/server/index.js" "${_dh_claude_dir}/bundle/server/index.js" COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/res/logo.png" "${_dh_claude_dir}/bundle/icon.png" COPYONLY)
+execute_process(
+    COMMAND ${CMAKE_COMMAND} -E tar cf "${_dh_claude_dir}/dronehub-gcs.mcpb" --format=zip manifest.json tools.json icon.png server
+    WORKING_DIRECTORY "${_dh_claude_dir}/bundle"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+file(CONFIGURE OUTPUT "${_dh_claude_dir}/claude.qrc" CONTENT [=[<RCC>
+    <qresource prefix="/custom/claude">
+        <file alias="tools.json">bundle/tools.json</file>
+        <file alias="dronehub-gcs.mcpb">dronehub-gcs.mcpb</file>
+    </qresource>
+</RCC>
+]=] @ONLY)
+list(APPEND CUSTOM_RESOURCES "${_dh_claude_dir}/claude.qrc")
 set(QGC_RESOURCES ${QGC_RESOURCES} ${CUSTOM_RESOURCES} CACHE STRING "Paths to .qrc Resources" FORCE)
 
 # custom plugin sources → core target.
@@ -161,6 +186,14 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SpeechEnglishFallback.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SearchMatch.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SearchMatch.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ClaudeSettings.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ClaudeSettings.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/McpProtocol.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/McpProtocol.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/McpServer.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/McpServer.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/McpTools.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/McpTools.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/StagedParameters.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/StagedParameters.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.cc
@@ -303,6 +336,10 @@ set(DRONEHUB_CLOUD_SETTINGS_GROUP_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/DroneHubCloudSettingsGroup.qml")
 set(DRONEHUB_CLOUD_SETTINGS_GROUP_DST
     "${CMAKE_SOURCE_DIR}/src/AppSettings/DroneHubCloudSettingsGroup.qml")
+set(DRONEHUB_CLAUDESETTINGSGROUP_SRC
+    "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/ClaudeSettingsGroup.qml")
+set(DRONEHUB_CLAUDESETTINGSGROUP_DST
+    "${CMAKE_SOURCE_DIR}/src/AppSettings/ClaudeSettingsGroup.qml")
 set(DRONEHUB_PLAN_TOOLBAR_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/Controls/PlanViewToolBar.qml")
 set(DRONEHUB_PLAN_TOOLBAR_DST

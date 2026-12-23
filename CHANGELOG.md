@@ -9,6 +9,16 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- Connection to Claude (Application Settings > Claude, off by default): an extension for the Claude desktop app
+  lets Claude read the vehicle's state, parameters, telemetry, messages, mission and list of logs, for example to
+  say why the vehicle does not arm. It works only on the same computer and under the same user account, through a
+  local socket, not a network port. Claude cannot arm, fly or change anything. Every question is listed on the
+  page and in a log file.
+
+### Fixed
+- Application Settings: a long description under a heading no longer widens the page beyond its panel.
+
 ## [1.3.0] - 2026-12-23
 
 ### Added

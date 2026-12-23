@@ -67,3 +67,20 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_SearchMatch COMMAND tst_SearchMatch)
+
+qt_add_executable(tst_McpProtocol
+    tst_McpProtocol.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/McpProtocol.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/McpProtocol.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/McpServer.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/McpServer.h
+)
+target_include_directories(tst_McpProtocol PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_definitions(tst_McpProtocol PRIVATE
+    DRONEHUB_CLAUDE_TOOLS="${CMAKE_CURRENT_SOURCE_DIR}/../res/claude/tools.json")
+target_link_libraries(tst_McpProtocol PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_McpProtocol PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_McpProtocol COMMAND tst_McpProtocol)

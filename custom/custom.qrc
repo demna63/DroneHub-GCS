@@ -40,6 +40,7 @@
     <!-- SettingsGroup JSON (SettingsGroup kJsonFile = ":/json/%1.SettingsGroup.json") -->
     <qresource prefix="/json">
         <file alias="Dhgm.SettingsGroup.json">res/json/DHGM.SettingsGroup.json</file>
+        <file alias="Claude.SettingsGroup.json">res/json/Claude.SettingsGroup.json</file>
         <file alias="DroneHubCloud.SettingsGroup.json">res/json/DroneHubCloud.SettingsGroup.json</file>
     </qresource>
 

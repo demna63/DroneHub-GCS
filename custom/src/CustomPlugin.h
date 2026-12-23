@@ -2,19 +2,26 @@
 
 #include <QtCore/QObject>
 #include <QtCore/QLoggingCategory>
+#include <QtCore/QVariantList>
 #include <QtQml/QQmlAbstractUrlInterceptor>
+
+#include <memory>
 
 #include "QGCCorePlugin.h"
 #include "QGCOptions.h"
 #include "QGCPalette.h"
 #include "DhgmSettings.h"
 #include "DroneHubCloudSettings.h"
+#include "ClaudeSettings.h"
 
 class CustomOptions;
 class QQmlApplicationEngine;
 class CotForwarder;
 class DroneHubCloudForwarder;
 class StagedParameters;
+class McpProtocol;
+class McpServer;
+class McpTools;
 
 Q_DECLARE_LOGGING_CATEGORY(CustomPluginLog)
 
@@ -66,6 +73,22 @@ public:
 
     QObject* stagedParameters() const;
 
+    /// Connection to Claude (Application Settings > Claude), see McpServer.
+    Q_PROPERTY(ClaudeSettings* claudeSettings READ claudeSettings CONSTANT)
+    /// One translated line: off, waiting, connected, or what went wrong
+    Q_PROPERTY(QString claudeStatus READ claudeStatus NOTIFY claudeChanged)
+    Q_PROPERTY(bool claudeConnected READ claudeConnected NOTIFY claudeChanged)
+    /// What Claude asked, newest first: [{ time, tool, error }]
+    Q_PROPERTY(QVariantList claudeActivity READ claudeActivity NOTIFY claudeChanged)
+
+    ClaudeSettings* claudeSettings() const { return _claudeSettings; }
+    QString claudeStatus() const;
+    bool claudeConnected() const;
+    QVariantList claudeActivity() const;
+    /// Saves the extension for Claude Desktop to the Downloads folder and opens it there.
+    /// Returns a translated line for the user.
+    Q_INVOKABLE QString installClaudeExtension();
+
     /// App-wide search: match of one entry, 0 = none (SearchMatch::score).
     Q_INVOKABLE int searchScore(const QString& query, const QString& name, const QString& text) const;
     /// Parameters of the active vehicle that match, best first: [{ fact, score }].
@@ -76,10 +99,12 @@ public:
 
 signals:
     void droneHubCloudStatusChanged();
+    void claudeChanged();
 
 private:
     void _wireDhgmForwarding();
     void _wireDroneHubCloudForwarding();
+    void _startClaudeLink();
     /// Normalizes Settings → MAVLink forwarding "Host name" (a bare port such as "14445"
     /// made QGC send to 0.0.56.93:0 and raise a link-error popup on every packet).
     /// Runs in init(), before LinkManager creates the forwarding link, and on every edit.
@@ -105,6 +130,11 @@ private:
     DhgmSettings*                   _dhgmSettings = nullptr;
 
     StagedParameters*               _stagedParameters = nullptr;
+
+    std::unique_ptr<McpProtocol>    _mcpProtocol;
+    McpServer*                      _mcpServer = nullptr;
+    McpTools*                       _mcpTools = nullptr;
+    ClaudeSettings*                 _claudeSettings = nullptr;
 
     /// dronehub.ge Cloud backend forwarding.
     class DroneHubCloudForwarder*   _cloudForwarder = nullptr;

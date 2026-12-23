@@ -69,6 +69,7 @@ ColumnLayout {
 
         QGCLabel {
             Layout.fillWidth:   true
+            Layout.preferredWidth: _flat ? 1 : -1   // on a settings page a long text wraps instead of widening it
             text:               headingDescription
             wrapMode:           Text.WordWrap
             font.pointSize:     _flat ? ScreenTools.defaultFontPointSize * 1.15 : ScreenTools.smallFontPointSize
