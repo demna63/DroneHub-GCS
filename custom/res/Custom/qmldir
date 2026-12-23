@@ -22,5 +22,7 @@ ParamNumberInput 1.0 ParamNumberInput.qml
 ParamNumber 1.0 ParamNumber.qml
 ParamChoice 1.0 ParamChoice.qml
 ThresholdScale 1.0 ThresholdScale.qml
+SearchPalette 1.0 SearchPalette.qml
+SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml
 PowerPage 1.0 PowerPage.qml

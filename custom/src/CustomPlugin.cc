@@ -4,6 +4,7 @@
 #include "DhgmSettings.h"
 #include "DroneHubCloudSettings.h"
 #include "DroneHubCloudForwarder.h"
+#include "SearchMatch.h"
 #include "StagedParameters.h"
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
@@ -22,6 +23,9 @@
 #include "VideoSettings.h"
 #include "Viewer3DSettings.h"
 #include "Fact.h"
+#include "MultiVehicleManager.h"
+#include "ParameterManager.h"
+#include "Vehicle.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -38,6 +42,7 @@
 #include <QtGui/QGuiApplication>
 #include <QtQml/QQmlApplicationEngine>
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 
@@ -528,6 +533,43 @@ QObject* CustomPlugin::stagedParameters() const
     // First read by QML, when the vehicle list exists; init() is safe to repeat
     _stagedParameters->init();
     return _stagedParameters;
+}
+
+int CustomPlugin::searchScore(const QString& query, const QString& name, const QString& text) const
+{
+    return DroneHub::SearchMatch::score(DroneHub::SearchMatch::parse(query), name, text);
+}
+
+QVariantList CustomPlugin::searchParameters(const QString& query, int limit) const
+{
+    const Vehicle* const vehicle = MultiVehicleManager::instance()->activeVehicle();
+    const QList<DroneHub::SearchMatch::Term> terms = DroneHub::SearchMatch::parse(query);
+    if (!vehicle || !vehicle->parameterManager()->parametersReady() || terms.isEmpty() || limit <= 0) {
+        return {};
+    }
+
+    struct Hit { Fact* fact; int score; };
+    QList<Hit> hits;
+    ParameterManager* const parameters = vehicle->parameterManager();
+    for (const QString& name : parameters->parameterNames(ParameterManager::defaultComponentId)) {
+        Fact* const fact = parameters->getParameter(ParameterManager::defaultComponentId, name);
+        const int score = DroneHub::SearchMatch::score(terms, name, fact->shortDescription());
+        if (score > 0) {
+            hits.append({ fact, score });
+        }
+    }
+    const qsizetype count = std::min<qsizetype>(limit, hits.size());
+    std::partial_sort(hits.begin(), hits.begin() + count, hits.end(), [](const Hit& a, const Hit& b) {
+        return a.score != b.score ? a.score > b.score : a.fact->name() < b.fact->name();
+    });
+
+    QVariantList result;
+    result.reserve(count);
+    for (const Hit& hit : hits.first(count)) {
+        QQmlEngine::setObjectOwnership(hit.fact, QQmlEngine::CppOwnership);
+        result.append(QVariantMap{ { QStringLiteral("fact"), QVariant::fromValue(hit.fact) }, { QStringLiteral("score"), hit.score } });
+    }
+    return result;
 }
 
 QString CustomPlugin::droneHubCloudStatus() const

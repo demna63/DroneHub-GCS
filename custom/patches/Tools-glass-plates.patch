@@ -1,5 +1,5 @@
 diff --git a/src/AnalyzeView/AnalyzeView.qml b/src/AnalyzeView/AnalyzeView.qml
-index 4dd46b1..be2b4a6 100644
+index 4dd46b1..b11b228 100644
 --- a/src/AnalyzeView/AnalyzeView.qml
 +++ b/src/AnalyzeView/AnalyzeView.qml
 @@ -4,9 +4,11 @@ import QtQuick.Controls
@@ -26,7 +26,21 @@ index 4dd46b1..be2b4a6 100644
      property var  _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
      property var  _currentPage:   null
      property var  _currentItem:   null
-@@ -61,13 +67,47 @@ Rectangle {
+@@ -37,6 +43,13 @@ Rectangle {
+         }
+     }
+ 
++    /// Opens one of corePlugin.analyzePages
++    function showPage(page) {
++        _currentPage = page
++        panelContainer.title = page.title
++        _updatePanelSource()
++    }
++
+     function _updatePanelSource() {
+         if (_currentPage) {
+             if (_currentPage.requiresVehicle && !_activeVehicle) {
+@@ -61,13 +74,47 @@ Rectangle {
          anchors.fill: parent
      }
  
@@ -76,7 +90,7 @@ index 4dd46b1..be2b4a6 100644
          anchors.left:       parent.left
          contentHeight:      buttonColumn.height
          flickableDirection: Flickable.VerticalFlick
-@@ -76,7 +116,7 @@ Rectangle {
+@@ -76,7 +123,7 @@ Rectangle {
          Column {
              id:         buttonColumn
              width:      _maxButtonWidth
@@ -85,7 +99,7 @@ index 4dd46b1..be2b4a6 100644
  
              property real _maxButtonWidth: {
                  var maxW = 0
-@@ -84,7 +124,7 @@ Rectangle {
+@@ -84,7 +131,7 @@ Rectangle {
                      var item = buttonRepeater.itemAt(i)
                      if (item) maxW = Math.max(maxW, item.implicitWidth)
                  }
@@ -94,7 +108,7 @@ index 4dd46b1..be2b4a6 100644
              }
  
              Repeater {
-@@ -128,16 +168,16 @@ Rectangle {
+@@ -128,16 +175,16 @@ Rectangle {
          anchors.top:            parent.top
          anchors.bottom:         parent.bottom
          width:                  1

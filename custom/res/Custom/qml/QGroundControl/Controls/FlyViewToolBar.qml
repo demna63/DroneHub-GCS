@@ -257,6 +257,12 @@ Item {
                         Component.onCompleted: clockItem._tick()
                     }
 
+                    SearchButton {
+                        visible:                !ScreenTools.isMobile
+                        Layout.preferredHeight: Math.round(parent.height * 0.72)
+                        Layout.rightMargin:     Theme.spacingUnit
+                    }
+
                     // Engineer panel: a glass pill, teal while the panel is open
                     Item {
                         id:                     engineerToggleButton

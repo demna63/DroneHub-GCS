@@ -65,6 +65,11 @@ public:
     Q_PROPERTY(QObject* stagedParameters READ stagedParameters CONSTANT)
 
     QObject* stagedParameters() const;
+
+    /// App-wide search: match of one entry, 0 = none (SearchMatch::score).
+    Q_INVOKABLE int searchScore(const QString& query, const QString& name, const QString& text) const;
+    /// Parameters of the active vehicle that match, best first: [{ fact, score }].
+    Q_INVOKABLE QVariantList searchParameters(const QString& query, int limit) const;
     DhgmSettings* dhgmSettings() { return _dhgmSettings; }
     DroneHubCloudSettings* droneHubCloudSettings() { return _droneHubCloudSettings; }
     QString droneHubCloudStatus() const;

@@ -31,6 +31,14 @@ ToolStripActionList {
     // stripText: shorter name for the rail; the full one stays in the tooltip and for screen readers.
     // stripGroup: ToolStrip draws a hairline where it changes (views, flight commands, tools)
     model: [
+        ToolStripAction {
+            property int stripGroup: 0
+            text:           qsTr("Search")
+            iconSource:     "/InstrumentValueIcons/search.svg"
+            // Elsewhere the magnifier in the toolbar; on a phone that one is scrolled out of view
+            visible:        ScreenTools.isMobile
+            onTriggered:    mainWindow.showSearch()
+        },
         Viewer3DShowAction { property int stripGroup: 0 },
         ToolStripAction {
             property int stripGroup: 0

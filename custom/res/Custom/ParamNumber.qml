@@ -7,6 +7,8 @@ import QGroundControl.Controls
 ParamRow {
     id: root
 
+    function focusInput() { input.forceActiveFocus() }
+
     function _refresh() {
         if (!input.activeFocus || !input._edited) {
             input.text = value === undefined ? "" : String(Number(Number(value).toFixed(fact.decimalPlaces)))

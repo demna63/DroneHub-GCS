@@ -21,6 +21,11 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   actions and delay; PX4: empty and full voltage, and the charge thresholds in percent. The page warns
   about thresholds that are off or in the wrong order. A voltmeter or ammeter reading corrects the scale
   factors, and ArduPilot power modules can be picked from a list.
+- One search for everything (Cmd+K / Ctrl+K, or the magnifier in the toolbar and in the tool pages): vehicle
+  parameters, setup, analysis and settings pages, single app settings and views, in Georgian and English.
+  A parameter opens in place and its change is staged like on the Power page. Flight commands (takeoff, land,
+  return, pause, start mission) only open their usual slide to confirm. Changes that are staged and left show
+  a reminder in the Fly and Plan views.
 - Changes on the Power page wait on the ground. A bar lists each one, old value and new, and "Write to
   vehicle" sends them one by one; every parameter must be confirmed by the vehicle. The first one that is
   not confirmed stops the run and stays in the list with the rest. Nothing is written to an armed vehicle.

@@ -109,6 +109,7 @@ ApplicationWindow {
     signal vtolTransitionToFwdFlightRequest
     signal vtolTransitionToMRFlightRequest
     signal showPreFlightChecklistIfNeeded
+    signal preFlightChecklistRequest
 
     //-------------------------------------------------------------------------
     //-- Global Scope Functions
@@ -188,10 +189,32 @@ ApplicationWindow {
         }
     }
 
-    function showSettingsTool(settingsPage = "") {
+    function showSearch() {
+        searchPalette.open()
+    }
+
+    function showVehicleConfigSection(componentIndex, sectionIndex) {
+        showVehicleConfig()
+        if (sectionIndex >= 0) {
+            toolDrawerLoader.item._setExpanded(componentIndex, true)
+        }
+        toolDrawerLoader.item._navigateToComponent(componentIndex, sectionIndex)
+    }
+
+    function showFirmwarePage() {
+        showVehicleConfig()
+        toolDrawerLoader.item.showPanel("firmware", "qrc:/qml/QGroundControl/VehicleSetup/FirmwareUpgrade.qml")
+    }
+
+    function showAnalyzePage(page) {
+        showAnalyzeTool()
+        toolDrawerLoader.item.showPage(page)
+    }
+
+    function showSettingsTool(settingsPage = "", section = -1) {
         showTool(qsTr("Application Settings"), "qrc:/qml/QGroundControl/Controls/AppSettings.qml", "/custom/img/DroneHubMarkWhite.svg")
         if (settingsPage !== "") {
-            toolDrawerLoader.item.showSettingsPage(settingsPage)
+            toolDrawerLoader.item.showSettingsPage(settingsPage, section)
         }
     }
 
@@ -526,6 +549,14 @@ ApplicationWindow {
                 font.pointSize:         ScreenTools.defaultFontPointSize * 1.5
                 font.weight:            Font.DemiBold
             }
+
+            SearchButton {
+                anchors.right:          parent.right
+                anchors.rightMargin:    toolDrawerBackButton.anchors.leftMargin
+                anchors.verticalCenter: parent.verticalCenter
+                height:                 toolDrawerBackButton.height
+                showLabel:              mainWindow.width > ScreenTools.defaultFontPixelHeight * 60
+            }
         }
 
         Loader {
@@ -534,6 +565,48 @@ ApplicationWindow {
             anchors.right:  parent.right
             anchors.top:    toolDrawerToolbar.bottom
             anchors.bottom: parent.bottom
+        }
+    }
+
+    //-------------------------------------------------------------------------
+    //-- DroneHub: one search for vehicle parameters, functions and app settings
+
+    Shortcut {
+        sequence:       "Ctrl+K"    // Cmd+K on macOS
+        context:        Qt.ApplicationShortcut
+        onActivated:    searchPalette.opened ? searchPalette.close() : searchPalette.open()
+    }
+
+    SearchPalette { id: searchPalette }
+
+    // Parameter changes that were staged and left: nothing is in the vehicle yet
+    AbstractButton {
+        id:                         stagedReminder
+        readonly property var stage: QGroundControl.corePlugin.stagedParameters
+        z:                          QGroundControl.zOrderTopMost
+        anchors.horizontalCenter:   parent.horizontalCenter
+        y:                          ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight * 0.5
+        height:                     Math.round(ScreenTools.defaultFontPixelHeight * 2.4)
+        width:                      stagedReminderText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2
+        visible:                    stage.count > 0 && Theme.stagedBars === 0 && !toolDrawer.visible
+        onClicked:                  mainWindow.showSearch()
+        Accessible.name:            stagedReminderText.text
+
+        background: Rectangle {
+            radius:         height / 2
+            color:          Theme.toastFill
+            border.width:   1
+            border.color:   Theme.telemetryAccent
+        }
+        contentItem: Text {
+            id:                     stagedReminderText
+            text:                   qsTr("Changes not written to the vehicle: %1").arg(stagedReminder.stage.count)
+            color:                  Theme.textPrimary
+            horizontalAlignment:    Text.AlignHCenter
+            verticalAlignment:      Text.AlignVCenter
+            font.family:            Theme.fontFamilyUi
+            font.pixelSize:         Math.round(ScreenTools.defaultFontPixelHeight * 0.88)
+            font.weight:            Font.Medium
         }
     }
 
