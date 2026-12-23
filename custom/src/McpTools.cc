@@ -21,6 +21,7 @@
 #include "ParameterManager.h"
 #include "QmlObjectListModel.h"
 #include "SearchMatch.h"
+#include "PlanDraft.h"
 #include "SettingsManager.h"
 #include "StagedParameters.h"
 #include "Vehicle.h"
@@ -67,9 +68,10 @@ QJsonValue number(double value)
 }
 }
 
-McpTools::McpTools(StagedParameters *staged, QObject *parent)
+McpTools::McpTools(StagedParameters *staged, PlanDraft *planDraft, QObject *parent)
     : QObject(parent)
     , _staged(staged)
+    , _planDraft(planDraft)
 {
 }
 
@@ -84,6 +86,7 @@ void McpTools::init(McpProtocol &protocol)
     protocol.setHandler(QStringLiteral("suggest_parameters"), [this](const QJsonObject &a) { return _suggest(a); });
     protocol.setHandler(QStringLiteral("get_suggestions"), [this](const QJsonObject &a) { return _suggestions(a); });
     protocol.setHandler(QStringLiteral("withdraw_suggestions"), [this](const QJsonObject &a) { return _withdraw(a); });
+    protocol.setHandler(QStringLiteral("draft_mission"), [this](const QJsonObject &a) { return _draftMission(a); });
 
     MultiVehicleManager *const manager = MultiVehicleManager::instance();
     connect(manager, &MultiVehicleManager::vehicleAdded, this, &McpTools::_watch);
@@ -536,7 +539,8 @@ McpTools::Result McpTools::_suggestions(const QJsonObject &) const
     return { QJsonObject{ { QStringLiteral("not_written_yet"), list },
                           { QStringLiteral("writing_now"), _staged->writing() },
                           { QStringLiteral("last_result"), _staged->message() },
-                          { QStringLiteral("restart_needed"), _staged->rebootRequired() } }, QString() };
+                          { QStringLiteral("restart_needed"), _staged->rebootRequired() },
+                          { QStringLiteral("mission_draft"), _planDraft->state() } }, QString() };
 }
 
 McpTools::Result McpTools::_withdraw(const QJsonObject &arguments)
@@ -547,4 +551,37 @@ McpTools::Result McpTools::_withdraw(const QJsonObject &arguments)
         names.append(name.toString().trimmed().toUpper());
     }
     return { QJsonObject{ { QStringLiteral("withdrawn"), QJsonArray::fromStringList(_staged->withdrawSuggestions(names)) } }, QString() };
+}
+
+McpTools::Result McpTools::_draftMission(const QJsonObject &arguments)
+{
+    Vehicle *const vehicle = activeVehicle();
+    std::optional<MissionDraft::Position> home;
+    if (vehicle) {
+        if (!vehicle->multiRotor()) {
+            return { {}, QStringLiteral("Only multirotor missions can be drafted. Plan this vehicle's mission in Plan View.") };
+        }
+        const QGeoCoordinate position = vehicle->homePosition().isValid() ? vehicle->homePosition() : vehicle->coordinate();
+        if (position.isValid()) {
+            home = MissionDraft::Position{ position.latitude(), position.longitude() };
+        }
+    }
+
+    MissionDraft draft;
+    const QString problem = draft.parse(arguments, home);
+    if (!problem.isEmpty()) {
+        return { {}, problem };
+    }
+    _planDraft->set(draft);
+
+    QString note = QStringLiteral("The draft waits in DroneHub GCS: the user opens it in Plan View, checks it and uploads it. "
+                                  "Terrain, obstacles, airspace and battery were not checked; tell the user.");
+    if (!home) {
+        note += QStringLiteral(" No vehicle position is known, so the first waypoint counts as home.");
+    }
+    return { QJsonObject{ { QStringLiteral("waypoints"), draft.waypointCount() },
+                          { QStringLiteral("route_m"), std::round(draft.distance()) },
+                          { QStringLiteral("farthest_from_home_m"), std::round(draft.farthest()) },
+                          { QStringLiteral("highest_above_home_m"), draft.highest() },
+                          { QStringLiteral("note"), note } }, QString() };
 }

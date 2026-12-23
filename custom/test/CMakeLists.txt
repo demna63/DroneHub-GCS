@@ -84,3 +84,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_McpProtocol COMMAND tst_McpProtocol)
+
+qt_add_executable(tst_MissionDraft
+    tst_MissionDraft.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/MissionDraft.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/MissionDraft.h
+)
+target_include_directories(tst_MissionDraft PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_MissionDraft PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_MissionDraft PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_MissionDraft COMMAND tst_MissionDraft)

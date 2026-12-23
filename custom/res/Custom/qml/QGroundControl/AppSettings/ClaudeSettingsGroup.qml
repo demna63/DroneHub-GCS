@@ -30,7 +30,7 @@ ColumnLayout {
         SettingSwitch {
             Layout.fillWidth:   true
             text:               qsTr("Connect to Claude")
-            description:        qsTr("Claude on this computer can read the vehicle's state, parameters, messages, mission and list of logs, and suggest parameter values. Only you write them to the vehicle. It cannot arm or fly.")
+            description:        qsTr("Claude on this computer can read the vehicle's state, parameters, messages, mission and list of logs, suggest parameter values and draft missions. Only you send them to the vehicle. It cannot arm or fly.")
             fact:               root._plugin.claudeSettings ? root._plugin.claudeSettings.enabled : null
         }
 
@@ -105,6 +105,7 @@ ColumnLayout {
         case "suggest_parameters":  return qsTr("Suggested parameter values")
         case "get_suggestions":     return qsTr("Changes waiting for you")
         case "withdraw_suggestions": return qsTr("Withdrew suggestions")
+        case "draft_mission":       return qsTr("Drafted a mission")
         default:                    return tool
         }
     }

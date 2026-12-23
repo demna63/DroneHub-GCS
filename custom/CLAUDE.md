@@ -65,3 +65,5 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Tests: no raw string literals with quotes in files that moc reads (it loses the class: "undefined vtable").
 - Suggestions: `suggest_parameters` → `StagedParameters::suggest()`. Only the StagedBar button writes. Keep the mark, the reason and the
   1.5 s pause (`canWrite`); a suggestion must not replace what the user staged.
+- Mission drafts: `draft_mission` → `MissionDraft` (checks, .plan items, unit-tested) → `PlanDraft` → `PlanDraftCard.qml`. Only the user's
+  click loads it into Plan View; never call `sendToVehicle` here. Fence and rally points come from the open plan.
