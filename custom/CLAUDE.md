@@ -53,3 +53,13 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - `GuidedActionConfirm.qml` is a plate under the toolbar. Its text column is plain items: wrapped text in nested layouts
   gave a polish loop that blanked the whole window.
 - One-letter shortcuts need `sequences: ["X", "ქართული ასო"]`: with the Georgian layout the Latin one never fires.
+
+## Claude link (MCP)
+- `McpServer` (QLocalServer: `~/.dronehub-gcs/claude.sock`, a named pipe on Windows; never TCP) → `McpProtocol` (JSON-RPC, no QGC, unit
+  tests) → `McpTools` (reads what the app already holds). Off by default (`ClaudeSettings.enabled`).
+- One tool list for both sides: `custom/res/claude/tools.json`. The extension (`res/claude/server/index.js`, no dependencies) answers
+  `initialize` and `tools/list` itself, so it works while the app is closed; only `tools/call` goes to the socket.
+- CMake packs `res/claude` into `dronehub-gcs.mcpb` at configure time and puts it into the app's resources.
+- Never add a tool that arms, flies, changes the mode, starts a mission or writes to the vehicle without the user's own confirmation in the app.
+- Settings page: `Claude-settings-page.patch` + `ClaudeSettingsGroup.qml`.
+- Tests: no raw string literals with quotes in files that moc reads (it loses the class: "undefined vtable").

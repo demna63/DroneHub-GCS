@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "fileType": "FactMetaData",
+    "QGC.MetaData.Facts": [
+        {
+            "name": "enabled",
+            "shortDesc": "Connect to Claude",
+            "longDesc": "Lets Claude on this computer read the vehicle's state and parameters.",
+            "type": "bool",
+            "default": false,
+            "label": "Connect to Claude"
+        }
+    ]
+}

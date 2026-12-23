@@ -1,0 +1,48 @@
+--- a/src/AppSettings/CMakeLists.txt
++++ b/src/AppSettings/CMakeLists.txt
+@@ -22,6 +22,7 @@
+ # Generated QML outputs (must match what generate_pages.py produces)
+ set(_generated_qml_names
+     ADSBServerSettings.qml
++    ClaudeSettings.qml
+     CommLinksSettings.qml
+     FlyViewSettings.qml
+     GeneralSettings.qml
+@@ -69,6 +70,7 @@
+         # Hand-coded pages and components
+         AppLogging.qml
+         BluetoothSettings.qml
++        ClaudeSettingsGroup.qml
+         DebugWindow.qml
+         DhgmSettingsGroup.qml
+         GcsPositionStatus.qml
+--- a/src/AppSettings/pages/SettingsPages.json
++++ b/src/AppSettings/pages/SettingsPages.json
+@@ -86,6 +86,13 @@
+             "pageDefinition": "Telemetry.SettingsUI.json"
+         },
+         {
++            "name": "Claude",
++            "qml": "ClaudeSettings.qml",
++            "icon": "qrc:/InstrumentValueIcons/chat-bubble-dots.svg",
++            "pageDefinition": "Claude.SettingsUI.json",
++            "visible": "!ScreenTools.isMobile"
++        },
++        {
+             "name": "Video",
+             "qml": "VideoSettings.qml",
+             "icon": "qrc:/InstrumentValueIcons/camera.svg",
+--- /dev/null
++++ b/src/AppSettings/pages/Claude.SettingsUI.json
+@@ -0,0 +1,11 @@
++{
++    "version": 1,
++    "fileType": "SettingsUI",
++    "groups": [
++        {
++            "component": "ClaudeSettingsGroup",
++            "sectionName": "Claude",
++            "keywords": ["claude", "ai", "assistant", "mcp", "connect"]
++        }
++    ]
++}

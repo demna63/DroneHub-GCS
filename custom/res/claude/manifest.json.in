@@ -1,0 +1,17 @@
+{
+    "manifest_version": "0.3",
+    "name": "dronehub-gcs",
+    "display_name": "DroneHub GCS",
+    "version": "@DRONEHUB_VERSION@",
+    "description": "Lets Claude read the state, parameters, messages and mission of the drone connected to DroneHub GCS on this computer.",
+    "long_description": "Needs the DroneHub GCS app, running on this computer, with Application Settings > Claude > \"Connect to Claude\" switched on. Claude can only read: it cannot arm, fly or change the vehicle. What Claude reads, position included, is sent to Claude.",
+    "author": { "name": "DroneHub Georgia", "url": "https://dronehub.ge" },
+    "icon": "icon.png",
+    "server": {
+        "type": "node",
+        "entry_point": "server/index.js",
+        "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.js"] }
+    },
+    "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=18.0.0" } },
+    "keywords": ["drone", "PX4", "ArduPilot", "QGroundControl", "MAVLink"]
+}

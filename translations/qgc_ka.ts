@@ -5757,7 +5757,35 @@ Click Ok to start the auto-tuning process.
       <source>Advanced mode is intended for experienced operators only and exposes parameters that affect flight safety. Continue?</source>
       <translation>გაფართოებული რეჟიმი მხოლოდ გამოცდილი ოპერატორებისთვისაა და შეიცავს პარამეტრებს, რომლებიც ფრენის უსაფრთხოებაზე მოქმედებს. გავაგრძელო?</translation>
     </message>
-  </context>
+      <message>
+        <source>Off</source>
+        <translation>გამორთულია</translation>
+    </message>
+    <message>
+        <source>Claude is connected</source>
+        <translation>Claude დაკავშირებულია</translation>
+    </message>
+    <message>
+        <source>On. Waiting for Claude</source>
+        <translation>ჩართულია, Claude-ს ელოდება</translation>
+    </message>
+    <message>
+        <source>Cannot replace %1</source>
+        <translation>%1 ვერ ჩანაცვლდა</translation>
+    </message>
+    <message>
+        <source>Cannot save %1</source>
+        <translation>%1 ვერ შეინახა</translation>
+    </message>
+    <message>
+        <source>Saved to Downloads. Confirm the installation in Claude.</source>
+        <translation>შეინახა Downloads-ში. დაადასტურეთ დაყენება Claude-ში.</translation>
+    </message>
+    <message>
+        <source>Saved to Downloads as DroneHub-GCS.mcpb. Open it with the Claude desktop app.</source>
+        <translation>შეინახა Downloads-ში: DroneHub-GCS.mcpb. გახსენით Claude-ის desktop აპით.</translation>
+    </message>
+</context>
   <context>
     <name>DhgmSettingsGroup</name>
     <message>
@@ -27374,4 +27402,96 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>ძებნა (%1)</translation>
     </message>
   </context>
+<context>
+    <name>ClaudeSettingsGroup</name>
+    <message>
+        <source>Connection to Claude</source>
+        <translation>კავშირი Claude-თან</translation>
+    </message>
+    <message>
+        <source>Connect to Claude</source>
+        <translation>დაუკავშირდეს Claude-ს</translation>
+    </message>
+    <message>
+        <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs. It cannot arm, fly or change anything.</source>
+        <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია. ძრავების ჩართვა, ფრენა და რაიმეს შეცვლა არ შეუძლია.</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>მდგომარეობა</translation>
+    </message>
+    <message>
+        <source>Other computers and other user accounts cannot use this connection. What Claude reads, the position included, is sent to Claude over the internet.</source>
+        <translation>სხვა კომპიუტერი და სხვა მომხმარებელი ამ კავშირს ვერ გამოიყენებს. რასაც Claude კითხულობს, მათ შორის კოორდინატები, ინტერნეტით Claude-ს ეგზავნება.</translation>
+    </message>
+    <message>
+        <source>Claude desktop app</source>
+        <translation>Claude-ის desktop აპი</translation>
+    </message>
+    <message>
+        <source>DroneHub GCS extension</source>
+        <translation>DroneHub GCS გაფართოება</translation>
+    </message>
+    <message>
+        <source>Install it once, then ask Claude about the vehicle in any chat, for example: why does it not arm?</source>
+        <translation>ერთხელ დააყენეთ და მერე ნებისმიერ ჩატში ჰკითხეთ Claude-ს დრონის შესახებ, მაგალითად: რატომ არ ირთვება ძრავები?</translation>
+    </message>
+    <message>
+        <source>Install in Claude</source>
+        <translation>დაყენება Claude-ში</translation>
+    </message>
+    <message>
+        <source>What Claude asked</source>
+        <translation>რა იკითხა Claude-მა</translation>
+    </message>
+    <message>
+        <source>Vehicle status</source>
+        <translation>დრონის მდგომარეობა</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>პარამეტრები</translation>
+    </message>
+    <message>
+        <source>Telemetry</source>
+        <translation>ტელემეტრია</translation>
+    </message>
+    <message>
+        <source>Vehicle messages</source>
+        <translation>დრონის შეტყობინებები</translation>
+    </message>
+    <message>
+        <source>Mission</source>
+        <translation>მისია</translation>
+    </message>
+    <message>
+        <source>List of logs</source>
+        <translation>ლოგების სია</translation>
+    </message>
+</context>
+<context>
+    <name>McpServer</name>
+    <message>
+        <source>Another copy of the app is already connected to Claude</source>
+        <translation>Claude-თან აპის სხვა ასლია უკვე დაკავშირებული</translation>
+    </message>
+    <message>
+        <source>Cannot create %1</source>
+        <translation>%1 ვერ შეიქმნა</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPages.json</name>
+    <message>
+        <source>Claude</source>
+        <translation>Claude</translation>
+    </message>
+</context>
+<context>
+    <name>Claude.SettingsUI.json</name>
+    <message>
+        <source>Claude</source>
+        <translation>Claude</translation>
+    </message>
+</context>
 </TS>
