@@ -249,6 +249,22 @@ Item {
             sourceSize.height:      height * Screen.devicePixelRatio
             source:                 Theme.logoSource
             visible:                !settingsView._compact
+            opacity:                markMouse.containsMouse ? 1.0 : 0.94
+
+            Accessible.role:            Accessible.Button
+            Accessible.name:            backText.text
+            Accessible.onPressAction:   mainWindow.closeTool()
+
+            // Same way back as the button next to it. Reaches to the window edge and up to that button.
+            MouseArea {
+                id:                 markMouse
+                anchors.fill:       parent
+                anchors.margins:    -Math.round(8 * settingsView._k)
+                anchors.leftMargin: -header.x
+                hoverEnabled:       !ScreenTools.isMobile
+                cursorShape:        Qt.PointingHandCursor
+                onClicked:          mainWindow.closeTool()
+            }
         }
 
         Pill {
