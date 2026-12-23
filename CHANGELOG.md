@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
 ### Added
 - Fly View: an engineer panel on the right edge, opened from the toolbar ("Engineer", key E). It shows
   the output of each motor in percent (amber near saturation), voltage, current and power with the last
