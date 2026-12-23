@@ -12,3 +12,5 @@
 
 variable font (wght/wdth ღერძით) პირდაპირ მუშაობს — `addApplicationFont` არეგისტრირებს
 ერთ family-ს ყველა weight-ით. ცალკე static weight-ები სავალდებულო არ არის.
+
+`Barlow-*.ttf` (ციფრები HUD-სა და toolbar-ში) repo-შია, ხელით ჩადება არ სჭირდება. ლიცენზია: `OFL-Barlow.txt`.

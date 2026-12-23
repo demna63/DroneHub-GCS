@@ -79,7 +79,7 @@ void CustomPlugin::init()
         _dhgmSettings->pluginTcpPort()->setRawValue(legacy.value(QStringLiteral("DHGM/tcpPort")));
     }
 
-    _registerGeorgianFont();
+    _registerFonts();
     _installSpeechEnglishFallback();
     _installDefaultMavlinkActions();
     _wireDhgmForwarding();
@@ -272,11 +272,11 @@ void CustomPlugin::paletteOverride(const QString& colorName, QGCPalette::Palette
     } else if (colorName == QStringLiteral("buttonText")) {
         set(QColor("#FFFFFF"), QColor("#9AA6B8"), QColor("#212529"), QColor("#9D9D9D"));
     } else if (colorName == QStringLiteral("buttonHighlight")) {
-        set(QColor("#0A84FF"), QColor("#2A323F"), QColor("#0A84FF"), QColor("#E4E4E4"));        // brandPrimary
+        set(QColor("#0F7F79"), QColor("#2A323F"), QColor("#0F7F79"), QColor("#E4E4E4"));        // brandPrimary
     } else if (colorName == QStringLiteral("buttonHighlightText")) {
         set(QColor("#FFFFFF"), QColor("#5A6473"), QColor("#FFFFFF"), QColor("#2C2C2C"));
     } else if (colorName == QStringLiteral("primaryButton")) {
-        set(QColor("#0A84FF"), QColor("#2A323F"), QColor("#0A84FF"), QColor("#585858"));        // brandPrimary
+        set(QColor("#0F7F79"), QColor("#2A323F"), QColor("#0F7F79"), QColor("#585858"));        // brandPrimary
     } else if (colorName == QStringLiteral("primaryButtonText")) {
         set(QColor("#FFFFFF"), QColor("#FFFFFF"), QColor("#FFFFFF"), QColor("#CAD0D0"));
     } else if (colorName == QStringLiteral("textField")) {
@@ -298,7 +298,7 @@ void CustomPlugin::paletteOverride(const QString& colorName, QGCPalette::Palette
     } else if (colorName == QStringLiteral("colorYellowGreen")) {
         set(QColor("#9DBE2F"), QColor("#799F26"), QColor("#9DBE2F"), QColor("#799F26"));
     } else if (colorName == QStringLiteral("hoverColor")) {
-        set(QColor("#0A84FF"), QColor("#33C494"), QColor("#AEEBD0"), QColor("#464F5A"));
+        set(QColor("#0F7F79"), QColor("#33C494"), QColor("#AEEBD0"), QColor("#464F5A"));
     } else if (colorName == QStringLiteral("alertBackground")) {
         set(QColor("#1E2530"), QColor("#151A23"), QColor("#1E2530"), QColor("#151A23"));        // toast surface
     } else if (colorName == QStringLiteral("alertBorder")) {
@@ -370,7 +370,7 @@ void CustomPlugin::_installSpeechEnglishFallback()
     });
 }
 
-void CustomPlugin::_registerGeorgianFont()
+void CustomPlugin::_registerFonts()
 {
     const int fontId = QFontDatabase::addApplicationFont(
         QStringLiteral(":/custom/fonts/NotoSansGeorgian.ttf"));
@@ -382,6 +382,12 @@ void CustomPlugin::_registerGeorgianFont()
         if (!families.isEmpty()) {
             QGuiApplication::setFont(QFont(families.first()));
             qCDebug(CustomPluginLog) << "Georgian font registered:" << families.first();
+        }
+    }
+    // Barlow (OFL): HUD-ისა და toolbar-ის ციფრები. ქართული ასოები Noto-დან მოდის.
+    for (const QString& face : { QStringLiteral("Regular"), QStringLiteral("Medium"), QStringLiteral("SemiBold") }) {
+        if (QFontDatabase::addApplicationFont(QStringLiteral(":/custom/fonts/Barlow-%1.ttf").arg(face)) < 0) {
+            qCWarning(CustomPluginLog) << "Barlow font failed to load:" << face;
         }
     }
     // QLocale::setDefault აქ აღარ ვაყენებთ: ka default-ს QGC თავად აყენებს, როცა ენა ქართულია.

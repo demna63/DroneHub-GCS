@@ -13,6 +13,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Effects
+import QtQuick.Shapes
 import QtCore
 
 import QGroundControl
@@ -27,7 +28,7 @@ Item {
     property var totalToolInsets:   _toolInsets
     property var mapControl
 
-    /// Distance from the layer's bottom edge to the bottom of the HUD dock. FlyView sets
+    /// Distance from the layer's bottom edge to the bottom of the instrument cluster. FlyView sets
     /// it to the PiP margin so the dock and the collapsed video/map PiP share a baseline.
     property real dockBottomMargin: _bottomSafe
     /// Height of the dock in the collapsed (compact, non-edit) state — FlyView sizes the
@@ -44,7 +45,7 @@ Item {
         property bool   flyCameraPanelExpanded: true
         // Operator-configurable HUD metrics — comma-separated keys (see
         // _metricCatalog). Edited in-place via the HUD pencil button.
-        property string compactMetricKeys:  "altitude,groundSpeed,battery,satellites"
+        property string clusterMetricKeys:  "battery,groundSpeed,altitude,distanceToHome"
         property string expandedMetricKeys: "distanceToHome,amsl,climbRate,airSpeed,flightTime,voltage,current,timeRemaining,temperature,wind"
     }
 
@@ -67,31 +68,36 @@ Item {
     /// On short screens the attitude/compass row is hidden while the telemetry card is
     /// open, so the card gets the vertical space instead of a 60 px scroll window.
     readonly property bool _hideInstruments: _compactUi && (_hudExpanded || _hudEditMode)
-    readonly property real _dockReservedHeight: compactContainer.height + _t.spacingUnit * 5
-                                                + (_hideInstruments ? 0 : _instrumentSize + _t.spacingUnit * 2)
+    readonly property real _dockReservedHeight: clusterBox.slabHeight + _t.spacingUnit * 3
+                                                + (_hideInstruments ? 0 : Math.max(0, _c.lens * 2 - clusterBox.slabHeight))
 
     // Inline tokens — FlyViewCustomLayer compiles into FlightDisplayModule (qmlcache);
     // must not import Custom module (loads before engine import paths are ready).
     readonly property QtObject _t: QtObject {
-        readonly property color brandPrimary:       "#0A84FF"
-        readonly property color telemetryAccent:    "#64D2FF"
-        readonly property color hudGlass:           "#28000000"
+        readonly property color brandPrimary:       "#0F7F79"
+        readonly property color telemetryAccent:    "#58D8CE"   // targets, selection, focus — never a measured value
         readonly property color hudGlassStrong:     "#D9151820"   // telemetry card over map — readable scrim
         readonly property color hudMetricPlate:     "#C8151820"   // compact HUD metric cells over map
         readonly property color hudBorder:          "#55FFFFFF"
-        readonly property color instrumentGlass:    "#18000000"
-        readonly property color instrumentBorder:   "#66FFFFFF"
-        // Frosted glass (iOS-style). The tint alpha is set so that secondary text stays
-        // ≥ 4.5:1 over a light OSM map (measured: 0x59 gave 1.7:1 for textSecondary).
-        readonly property color glassTint:          "#C8151820"   // metric plates / instruments
-        readonly property color glassTintStrong:    "#D9151820"   // expanded telemetry card
+        // Frosted glass. Satellite tiles are dark enough for a light tint; street maps are
+        // near-white, so the tint closes there to keep secondary text at ≥ 4.5:1.
+        readonly property bool  darkMap:            !mapControl || mapControl.isSatelliteMap !== false
+        readonly property color glassTintTop:       darkMap ? "#380E1416" : "#A80E1416"
+        readonly property color glassTintBottom:    darkMap ? "#780B1012" : "#C80B1012"
+        readonly property color glassTint:          darkMap ? "#700E1416" : "#B80E1416"   // small plates
+        readonly property color glassTintStrong:    darkMap ? "#8C0C1113" : "#CC0C1113"   // expanded telemetry card
+        readonly property real  glassDim:           darkMap ? -0.20 : -0.10
         readonly property color glassEdge:          "#40FFFFFF"   // hairline highlight edge
         readonly property color glassSheen:         "#1FFFFFFF"   // top reflection
+        readonly property color glassButton:        "#A60E1416"
+        readonly property color glassButtonHover:   "#CC1B2427"
+        readonly property color tickMinor:          "#8CFFFFFF"
+        readonly property color ballSky:            "#3DC4DCE6"
+        readonly property color ballGround:         "#6E17120D"
         readonly property real  glassBlurPad:       24            // px sampled outside the plate (no dark blur edges)
         readonly property color glassDockFallback:  "#B3151820"   // dock over video / no live blur
-        readonly property color glassDivider:       "#26FFFFFF"   // hairlines inside the HUD dock
         readonly property color textPrimary:        "#FFFFFF"
-        readonly property color textSecondary:      "#D0D8E4"
+        readonly property color textSecondary:      "#E0E6E8"
         readonly property color textDisabled:       "#9AA6B8"
         readonly property color safeOk:             "#30D158"
         readonly property color safeWarn:           "#FF9F0A"
@@ -101,23 +107,41 @@ Item {
         readonly property real  radiusMd:           12
         readonly property real  radiusLg:           18
         readonly property real  spacingUnit:        8 * _root._uiScale
-        readonly property real  instrumentSizeCompact:  100 * Math.max(0.72, _root._uiScale)
-        readonly property real  instrumentSizeExpanded: 128 * Math.max(0.72, _root._uiScale)
-        // HUD compact row — mirror Custom/Theme.qml (qmlcache cannot import Custom).
+        readonly property int   motionPanel:        200
+        // Metric plates of the expanded card — mirror Custom/Theme.qml (qmlcache cannot import Custom).
         readonly property real  hudMetricCellWidthEm:       12.5
-        readonly property real  hudMetricColumnGapUnits:     1.5
-        readonly property real  hudCompactWidthPadUnits:     2.0
         readonly property real  hudExpandedMaxWidthEm:      58
-        readonly property int   hudMetricLabelMaxLines:      2
-        readonly property real  hudMetricLabelLineHeight:  1.05
         readonly property string fontFamily:        "Noto Sans Georgian"
-        readonly property string fontFamilyNumeric: ScreenTools.normalFontFamily
+        readonly property string fontFamilyNumeric: "Barlow"
         // Floors keep labels legible on phones (12 px ≈ 7.9 px before the clamp).
-        readonly property real  fontHero:           Math.max(24, 24 * _root._fontScale)
         readonly property real  fontBody:           Math.max(17, 17 * _root._fontScale)
         readonly property real  fontCaption:        Math.max(13, 13 * _root._fontScale)
         readonly property real  fontMicro:          Math.max(13, 13 * _root._fontScale)
         readonly property string emptyValue:        "—"
+    }
+
+    // Cluster metrics (px): the desktop instrument and its phone version.
+    readonly property QtObject _c: QtObject {
+        readonly property bool full:        !_root._compactUi
+        readonly property bool details:     full        // detail line and battery bar
+        readonly property real lens:        full ? 112 : 66
+        readonly property real ball:        full ? 69 : 36
+        readonly property real slab:        full ? 106 : 62
+        readonly property real corner:      full ? 30 : 22
+        readonly property real shoulder:    full ? 22 : 15
+        readonly property real pad:         full ? 28 : 20
+        readonly property real gap:         full ? 14 : 10
+        readonly property real cell:        full ? 104 : 86
+        readonly property real label:       full ? 13 : 12
+        readonly property real hero:        full ? 40 : 25
+        readonly property real value:       full ? 32 : 23
+        readonly property real unit:        full ? 14 : 12
+        readonly property real detail:      14
+        // Baselines and bar position, measured from the slab's top
+        readonly property real labelLine:   full ? 25 : 20
+        readonly property real valueLine:   full ? 63 : 46
+        readonly property real barLine:     69
+        readonly property real detailLine:  90
     }
 
     property var  _activeVehicle:   QGroundControl.multiVehicleManager.activeVehicle
@@ -130,14 +154,25 @@ Item {
     property bool _hudExpanded:     _flyViewPrefs.flyHudExpanded
     /// Minimum touch hit-area (px). Visuals may be smaller on phones; the tappable area is not.
     readonly property real _minTouchSize: 44
+
+    // ---- Open/collapse clock ----
+    // Width, x, card height, opacity and the dials are all pure functions of this one
+    // value. Separate Behaviors drifted apart (x chased a width that was itself moving).
+    property real _openProgress:    (_hudExpanded || _hudEditMode) ? 1 : 0
+    Behavior on _openProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+    /// Same clock for the taller picker row of the edit mode.
+    property real _editProgress:    _hudEditMode ? 1 : 0
+    Behavior on _editProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+    /// 1 = dials fully shown. Only short screens trade the dials for the open card.
+    readonly property real _instrumentReveal: _compactUi ? 1 - _openProgress : 1
+
+    function _lerp(from, to, progress) {
+        return from + (to - from) * progress
+    }
+
     property real _margin:          ScreenTools.defaultFontPixelHeight
     property real _bottomSafe:      _margin + (Qt.platform.os === "osx" ? _margin * 0.75 : 0)
     property real _metricCellWidth: ScreenTools.defaultFontPixelWidth * _t.hudMetricCellWidthEm * _fontScale
-    property real _metricColumnGap: _t.spacingUnit * _t.hudMetricColumnGapUnits
-    property real _instrumentSize:  _t.instrumentSizeCompact
-    property real _hudCompactWidth: Math.max(
-        _metricCellWidth * 4 + _metricColumnGap * 3 + _t.spacingUnit * _t.hudCompactWidthPadUnits,
-        _instrumentSize * 2 + _t.spacingUnit * 6 + 12)
 
     function _factValue(fact) {
         if (!fact || fact.rawValue === undefined) {
@@ -338,7 +373,7 @@ Item {
             }
         }
         if (pct > 50) {
-            return _t.safeOk
+            return _t.textPrimary
         }
         if (pct > 25) {
             return _t.safeWarn
@@ -378,7 +413,7 @@ Item {
                 && _activeVehicle.gps.hdop.rawValue > 2.0) {
             return _t.safeWarn
         }
-        return _t.safeOk
+        return _t.textPrimary
     }
 
     // ---- Configurable compact HUD metrics ----
@@ -390,7 +425,7 @@ Item {
         { key: "groundSpeed",    label: qsTr("Speed"),          icon: "speed" },
         { key: "airSpeed",       label: qsTr("Air Speed"),      icon: "speed" },
         { key: "climbRate",      label: qsTr("Climb Rate"),     icon: "height" },
-        { key: "distanceToHome", label: qsTr("Distance"),       icon: "home" },
+        { key: "distanceToHome", label: qsTr("To Home"),        icon: "home" },
         { key: "flightTime",     label: qsTr("Flight Time"),    icon: "clock" },
         { key: "heading",        label: qsTr("Heading"),        icon: "radar" },
         { key: "battery",        label: qsTr("Battery"),        icon: "battery" },
@@ -407,7 +442,7 @@ Item {
     readonly property var _catalogLabels: _metricCatalog.map(function(m) { return m.label })
 
     function _splitKeys(s) { return (s && s.length) ? s.split(",") : [] }
-    property var _compactKeys: _splitKeys(_flyViewPrefs.compactMetricKeys)
+    property var _compactKeys: _splitKeys(_flyViewPrefs.clusterMetricKeys)
 
     function _catalogIndexOf(key) {
         for (var i = 0; i < _metricCatalog.length; ++i) {
@@ -460,7 +495,16 @@ Item {
         return _t.emptyValue
     }
 
+    /// Facts without a reading format as "–", "--.--" or "--:--:--", not as an empty string.
+    function _hasReading(text) {
+        return /[0-9]/.test(text)
+    }
+
     function _metricColor(key) {
+        if (!_hasReading(_metricValue(key))) {
+            // No pack connected reads as a fault, any other missing value as "no data"
+            return (key === "battery" && _batteryColor() == _t.safeCrit) ? _t.safeCrit : _t.textDisabled
+        }
         switch (key) {
         case "battery":
         case "voltage":
@@ -475,7 +519,7 @@ Item {
             if (rc < 0 || rc > 100) return _t.textDisabled
             if (rc < 30) return _t.safeCrit
             if (rc < 60) return _t.safeWarn
-            return _t.safeOk
+            return _t.textPrimary
         }
         case "telemetryRssi": {
             if (!_activeVehicle || !_activeVehicle.radioStatus || !_activeVehicle.radioStatus.lrssi) return _t.textDisabled
@@ -483,32 +527,60 @@ Item {
             if (dbm === undefined || isNaN(dbm) || dbm === 0) return _t.textDisabled
             if (dbm < -95) return _t.safeCrit
             if (dbm < -85) return _t.safeWarn
-            return _t.safeOk
+            return _t.textPrimary
         }
-        case "temperature":
-            return (_hasVehicle && _battery && _battery.temperature.rawValue !== undefined)
-                    ? _t.telemetryAccent : _t.textDisabled
         }
         return _valueColor(_metricValue(key) !== _t.emptyValue)
+    }
+
+    /// Detail line under a cluster value: { text, bearing }. Bearing turns the small arrow
+    /// relative to the nose; NaN hides it. An empty text hides the line.
+    function _metricDetail(key) {
+        const v = _activeVehicle
+        const line = (text, bearing) => ({ text: text, bearing: bearing === undefined ? NaN : bearing })
+        switch (key) {
+        case "battery":
+            return line([_batteryTimeRemainingText(), _batteryVoltageText()].filter(_hasReading).join(" · "))
+        case "groundSpeed": {
+            const pct = v ? v.throttlePct.rawValue : NaN
+            return line(isNaN(pct) ? "" : qsTr("Throttle %1%").arg(Math.round(pct)))
+        }
+        case "altitude": {
+            const rate = v ? v.climbRate.rawValue : NaN
+            if (isNaN(rate)) {
+                return line("")
+            }
+            const still = Math.abs(rate) < 0.05
+            return line((still ? "" : rate > 0 ? "↑ " : "↓ ") + Math.abs(rate).toFixed(1) + " m/s")
+        }
+        case "distanceToHome": {
+            const home = v ? v.headingToHome.rawValue : NaN
+            const far = v ? v.distanceToHome.rawValue : NaN
+            const hdg = _trueHeadingDeg()
+            return (isNaN(home) || isNaN(far) || far < 3) ? line("")
+                    : line(Math.round(_normalizeHeading(home)) + "°", isNaN(hdg) ? NaN : home - hdg)
+        }
+        }
+        return line("")
     }
 
     function _setCompactKey(index, key) {
         var arr = _compactKeys.slice()
         arr[index] = key
-        _flyViewPrefs.compactMetricKeys = arr.join(",")
+        _flyViewPrefs.clusterMetricKeys = arr.join(",")
     }
     function _addCompactSlot() {
         var arr = _compactKeys.slice()
         if (arr.length < 6) {
             arr.push("airSpeed")
-            _flyViewPrefs.compactMetricKeys = arr.join(",")
+            _flyViewPrefs.clusterMetricKeys = arr.join(",")
         }
     }
     function _removeCompactSlot(index) {
         var arr = _compactKeys.slice()
         if (arr.length > 1) {
             arr.splice(index, 1)
-            _flyViewPrefs.compactMetricKeys = arr.join(",")
+            _flyViewPrefs.clusterMetricKeys = arr.join(",")
         }
     }
 
@@ -615,7 +687,7 @@ Item {
                 verticalAlignment:  Text.AlignVCenter
             }
             background: Rectangle {
-                color: highlighted ? "#330A84FF" : "transparent"
+                color: highlighted ? "#3320B2AA" : "transparent"
             }
         }
     }
@@ -749,6 +821,10 @@ Item {
         property color tint:          _t.glassTint
         property color fallbackTint:  _t.hudGlassStrong
         property bool  sheen:         true
+        /// SVG outline of the plate; empty = rounded rectangle
+        property string outline:      ""
+        /// Warning light leaking in from the lower left end
+        property color glow:          "transparent"
 
         readonly property bool _live: _root._glassAvailable && visible && width > 0 && height > 0
         readonly property real _pad:  _t.glassBlurPad
@@ -771,6 +847,7 @@ Item {
                 void(osRoot.x); void(osRoot.y); void(osRoot.width); void(osRoot.height)
                 void(_root.width); void(_root.height)
                 void(glass.x); void(glass.y); void(glass.width); void(glass.height)
+                void(clusterBox.y); void(expandedCard.y)
                 if (!glass._live) {
                     return Qt.rect(0, 0, 0, 0)
                 }
@@ -795,6 +872,16 @@ Item {
                 height:         glass.height
                 radius:         glass.cornerRadius
                 antialiasing:   true
+                visible:        glass.outline === ""
+            }
+            Shape {
+                x:                      glass._pad
+                y:                      glass._pad
+                width:                  glass.width
+                height:                 glass.height
+                visible:                glass.outline !== ""
+                preferredRendererType:  Shape.CurveRenderer
+                ShapePath { strokeWidth: -1; fillColor: "#FFFFFF"; PathSvg { path: glass.outline } }
             }
         }
 
@@ -808,18 +895,49 @@ Item {
             autoPaddingEnabled: false
             blurEnabled:        true
             blur:               1.0
-            blurMax:            48
-            blurMultiplier:     0.6
-            saturation:         0.35
-            brightness:         -0.06
+            blurMax:            32
+            blurMultiplier:     0.5
+            saturation:         0.25
+            brightness:         _t.glassDim
             maskEnabled:        true
             maskSource:         glassMask
             maskThresholdMin:   0.5
             maskSpreadAtMin:    1.0
         }
 
+        // Free outline: gradient tint, glow and edge
+        Shape {
+            anchors.fill:           parent
+            visible:                glass.outline !== ""
+            preferredRendererType:  Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                fillGradient: LinearGradient {
+                    x1: 0; y1: 0; x2: 0; y2: glass.height
+                    GradientStop { position: 0; color: glass._live ? _t.glassTintTop : glass.fallbackTint }
+                    GradientStop { position: 1; color: glass._live ? _t.glassTintBottom : glass.fallbackTint }
+                }
+                PathSvg { path: glass.outline }
+            }
+            ShapePath {
+                strokeWidth: -1
+                fillGradient: RadialGradient {
+                    centerX: 0; centerY: glass.height; focalX: centerX; focalY: centerY
+                    centerRadius: 240; focalRadius: 0
+                    GradientStop { position: 0; color: Qt.rgba(glass.glow.r, glass.glow.g, glass.glow.b, 0.26 * glass.glow.a) }
+                    GradientStop { position: 1; color: Qt.rgba(glass.glow.r, glass.glow.g, glass.glow.b, 0) }
+                }
+                PathSvg { path: glass.outline }
+            }
+            ShapePath {
+                strokeWidth: 1; strokeColor: _t.glassEdge; fillColor: "transparent"
+                PathSvg { path: glass.outline }
+            }
+        }
+
         // Tint + hairline edge
         Rectangle {
+            visible:        glass.outline === ""
             anchors.fill:   parent
             radius:         glass.cornerRadius
             color:          glass._live ? glass.tint : glass.fallbackTint
@@ -830,7 +948,7 @@ Item {
 
         // Top sheen
         Rectangle {
-            visible:            glass.sheen
+            visible:            glass.sheen && glass.outline === ""
             anchors.fill:       parent
             anchors.margins:    1
             radius:             Math.max(0, glass.cornerRadius - 1)
@@ -839,128 +957,6 @@ Item {
                 GradientStop { position: 0.0;  color: _t.glassSheen }
                 GradientStop { position: 0.45; color: "transparent" }
             }
-        }
-    }
-
-    component FloatingMetric: Item {
-        id: metricCell
-        property string label: ""
-        property string valueText: _t.emptyValue
-        property color  valueColor: valueText === _t.emptyValue ? _t.textDisabled : _t.textPrimary
-        /// Critical state — drawn as a shaped badge, so it is not carried by colour alone.
-        property bool   alert: false
-        /// Keyboard reachable only when the cell toggles the expanded card.
-        activeFocusOnTab: togglesExpand
-        property real   valueSize: _t.fontBody + 4
-        property real   cellWidth: _root._metricCellWidth
-        property bool   togglesExpand: false
-        /// false when the metric sits inside the shared HUD dock (no separate plate).
-        property bool   plate: true
-        Accessible.role:        togglesExpand ? Accessible.Button : Accessible.StaticText
-        Accessible.name:        label + ": " + (valueText === _t.emptyValue ? qsTr("no data") : valueText)
-        Accessible.onPressAction: { if (togglesExpand) metricCell._toggleExpanded() }
-
-        // Fixed cell width — every metric plate is identical regardless of content
-        // length, so the compact row reads as one uniform unit in both HUD states.
-        implicitWidth: cellWidth
-        implicitHeight: metricCol.implicitHeight + _t.spacingUnit * 1.25
-
-        GlassBackdrop {
-            visible:            plate
-            anchors.fill:       metricCol
-            anchors.margins:    -_t.spacingUnit * 0.6
-            cornerRadius:       _t.radiusMd
-            tint:               _t.glassTint
-            fallbackTint:       _t.hudMetricPlate
-            z:                  -2
-        }
-
-        // Hover highlight (only on cells that toggle the expanded card)
-        Rectangle {
-            anchors.fill:       metricCol
-            anchors.margins:    -_t.spacingUnit * 0.6
-            radius:             _t.radiusMd
-            color:              togglesExpand && metricMouse.containsMouse
-                                    ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
-            border.width:       metricCell.activeFocus ? 2 : 0
-            border.color:       _t.telemetryAccent
-            z:                  -1
-            Behavior on color { ColorAnimation { duration: 100 } }
-        }
-
-        // Critical-state badge: shape + "!" so the alarm reads without colour.
-        Rectangle {
-            visible:            metricCell.alert
-            z:                  2
-            anchors.top:        parent.top
-            anchors.right:      parent.right
-            anchors.margins:    -_t.spacingUnit * 0.6
-            width:              _t.fontCaption * 1.4
-            height:             width
-            radius:             width / 2
-            color:              _t.safeCrit
-
-            Text {
-                anchors.centerIn:   parent
-                text:               "!"
-                color:              _t.textPrimary
-                font.family:        _t.fontFamilyNumeric
-                font.pixelSize:     _t.fontCaption
-                font.bold:          true
-            }
-        }
-
-        ColumnLayout {
-            id: metricCol
-            width: parent.width
-            spacing: _t.spacingUnit * 0.35
-
-            Text {
-                text: label
-                color: _t.textSecondary
-                font.pixelSize: _t.fontCaption
-                font.family: _t.fontFamily
-                font.weight: Font.Medium
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                Layout.fillWidth: true
-                // Always reserve two label lines so 1-line and 2-line labels
-                // produce identical cell heights (uniform plates across the row).
-                Layout.preferredHeight: _t.fontCaption * 2 * _t.hudMetricLabelLineHeight
-                wrapMode: Text.WordWrap
-                maximumLineCount: _t.hudMetricLabelMaxLines
-                lineHeight: _t.hudMetricLabelLineHeight
-            }
-            Text {
-                text: valueText
-                color: valueColor
-                font.pixelSize: valueSize
-                font.bold: true
-                font.family: _t.fontFamilyNumeric
-                horizontalAlignment: Text.AlignHCenter
-                Layout.fillWidth: true
-                style: Text.Outline
-                styleColor: _t.textOutline
-            }
-        }
-
-        function _toggleExpanded() {
-            if (togglesExpand) {
-                _flyViewPrefs.flyHudExpanded = !_flyViewPrefs.flyHudExpanded
-            }
-        }
-
-        Keys.onReturnPressed:   _toggleExpanded()
-        Keys.onSpacePressed:    _toggleExpanded()
-
-        MouseArea {
-            id:                 metricMouse
-            anchors.fill:       parent
-            enabled:            togglesExpand
-            hoverEnabled:       togglesExpand
-            cursorShape:        togglesExpand ? Qt.PointingHandCursor : Qt.ArrowCursor
-            preventStealing:    true
-            onClicked:          metricCell._toggleExpanded()
         }
     }
 
@@ -1026,7 +1022,7 @@ Item {
         id: gpsRow
         property string label: ""
         property string valueText: _t.emptyValue
-        property color  valueColor: _t.telemetryAccent
+        property color  valueColor: _t.textPrimary
         property bool   copyable: true
         property bool   _copied: false
 
@@ -1102,149 +1098,515 @@ Item {
         bottomPadding: _t.spacingUnit * 0.35
     }
 
-    component CompassDial: Rectangle {
-        id:             compassRoot
-        property real  dialSize: _root._instrumentSize
-        // Labels follow the dial size (not the global font scale) so N/E/S/W and the
-        // Mag/True readout never collide when the dial shrinks on phones.
-        readonly property real _labelPx: Math.max(_t.fontMicro, Math.min(_t.fontCaption, dialSize * 0.16))
-        readonly property real _edge:    Math.max(3, dialSize * 0.08)
+    /// Small glass button for the HUD's own controls (icon, or text when it has one).
+    component GlassButton: Rectangle {
+        id: gb
+        property string text:           ""
+        property string iconSource:     ""
+        property bool   highlighted:    false
+        property string accessibleName: ""
+        signal triggered()
 
-        // implicit + Layout sizing so the RowLayout gives the compass the SAME
-        // diameter as the attitude wrapper (which is sized via Layout.preferredWidth).
-        implicitWidth:          dialSize
-        implicitHeight:         dialSize
-        Layout.preferredWidth:  dialSize
-        Layout.preferredHeight: dialSize
-        width:          dialSize
-        height:         dialSize
-        radius:         width / 2
-        color:          "transparent"
-        border.width:   1.5
-        border.color:   _t.instrumentBorder
+        width:              text !== "" ? Math.max(height, gbText.implicitWidth + _t.spacingUnit * 2.5) : height
+        height:             _root._compactUi ? 34 : 30
+        radius:             height / 2
+        color:              gbMouse.containsMouse ? _t.glassButtonHover : _t.glassButton
+        border.width:       activeFocus ? 2 : 1
+        border.color:       activeFocus || highlighted ? _t.telemetryAccent : _t.glassEdge
+        activeFocusOnTab:   true
+        Keys.onReturnPressed:   triggered()
+        Keys.onSpacePressed:    triggered()
+        Accessible.role:        Accessible.Button
+        Accessible.name:        accessibleName
+        Accessible.onPressAction: triggered()
 
-        Repeater {
-            model: 12
+        Text {
+            id:                 gbText
+            anchors.centerIn:   parent
+            visible:            gb.text !== ""
+            text:               gb.text
+            color:              gb.highlighted ? _t.telemetryAccent : _t.textPrimary
+            font.family:        _t.fontFamily
+            font.pixelSize:     _t.fontCaption
+            font.weight:        Font.DemiBold
+        }
+        // Pencil as an SVG — "✎" is missing from the Android system fonts (rendered "▯").
+        QGCColoredImage {
+            anchors.centerIn:   parent
+            visible:            gb.text === ""
+            width:              _t.fontCaption * 1.15
+            height:             width
+            sourceSize.height:  height
+            source:             gb.iconSource
+            color:              _t.textPrimary
+        }
+        MouseArea {
+            id:                 gbMouse
+            anchors.centerIn:   parent
+            width:              Math.max(parent.width, _root._minTouchSize)
+            height:             Math.max(parent.height, _root._minTouchSize)
+            hoverEnabled:       true
+            cursorShape:        Qt.PointingHandCursor
+            onClicked:          gb.triggered()
+        }
+    }
+
+    /// One read-out of the cluster: label, value with small decimals and unit, one detail line.
+    component ClusterCell: Item {
+        id: cc
+        property string metricKey:  ""
+        property int    slot:       0
+        property bool   hero:       false
+        property bool   alignRight: false
+
+        readonly property string _text:     _root._metricValue(metricKey)
+        readonly property color  _color:    _root._metricColor(metricKey)
+        readonly property bool   _alert:    _color == _t.safeCrit
+        /// ["-12", ".4", "m/s"]; anything that is not a plain number stays in one piece
+        readonly property var    _parts: {
+            const m = /^([-−]?\d+)(\.\d+)?\s*([^\d·:]*)$/.exec(_text)
+            return m ? [m[1], m[2] || "", m[3]] : [_text, "", ""]
+        }
+        readonly property var    _detail:   _c.details ? _root._metricDetail(metricKey) : { text: "", bearing: NaN }
+        readonly property bool   _hasBar:   _c.details && metricKey === "battery" && !isNaN(_root._batteryPercent())
+        readonly property real   _valuePx:  hero ? _c.hero : _c.value
+
+        activeFocusOnTab:           !_root._hudEditMode
+        Keys.onReturnPressed:       _toggle()
+        Keys.onSpacePressed:        _toggle()
+        Accessible.role:            Accessible.Button
+        Accessible.name:            _root._metricLabel(metricKey) + ": " + (_root._hasReading(_text) ? _text : qsTr("no data"))
+        Accessible.onPressAction:   _toggle()
+
+        function _toggle() {
+            if (!_root._hudEditMode) {
+                _flyViewPrefs.flyHudExpanded = !_flyViewPrefs.flyHudExpanded
+            }
+        }
+
+        Rectangle {
+            anchors.fill:           parent
+            anchors.topMargin:      _root._compactUi ? 4 : 8
+            anchors.bottomMargin:   anchors.topMargin
+            anchors.leftMargin:     -_c.gap / 2
+            anchors.rightMargin:    -_c.gap / 2
+            radius:                 _t.radiusMd
+            color:                  ccMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+            border.width:           cc.activeFocus ? 2 : 0
+            border.color:           _t.telemetryAccent
+            Behavior on color { ColorAnimation { duration: 100 } }
+        }
+
+        MouseArea {
+            id:             ccMouse
+            anchors.fill:   parent
+            enabled:        !_root._hudEditMode
+            hoverEnabled:   enabled
+            cursorShape:    Qt.PointingHandCursor
+            onClicked:      cc._toggle()
+        }
+
+        // ---- reading ----
+        Item {
+            anchors.fill:   parent
+            opacity:        1 - _root._editProgress
+            visible:        opacity > 0
+
+            Text {
+                width:                  parent.width
+                y:                      _c.labelLine - baselineOffset
+                horizontalAlignment:    cc.alignRight ? Text.AlignRight : Text.AlignLeft
+                text:                   _root._metricLabel(cc.metricKey)
+                color:                  _t.textSecondary
+                font.family:            _t.fontFamily
+                font.pixelSize:         _c.label
+                font.weight:            Font.Medium
+                elide:                  Text.ElideRight
+            }
+
+            Row {
+                x:                  cc.alignRight ? parent.width - width : 0
+                y:                  _c.valueLine - ccInt.baselineOffset
+                // Long readings (wind, times) shrink instead of running into the next cell
+                scale:              Math.min(1, parent.width / Math.max(1, width))
+                transformOrigin:    cc.alignRight ? Item.Right : Item.Left
+
+                Text {
+                    id:             ccInt
+                    text:           cc._parts[0]
+                    color:          cc._color
+                    font.family:    _t.fontFamilyNumeric
+                    font.pixelSize: cc._valuePx
+                    font.weight:    Font.Medium
+                    font.features:  { "tnum": 1 }
+                }
+                Text {
+                    anchors.baseline: ccInt.baseline
+                    text:           cc._parts[1]
+                    color:          cc._color
+                    font.family:    _t.fontFamilyNumeric
+                    font.pixelSize: Math.round(cc._valuePx * 0.64)
+                    font.weight:    Font.Medium
+                    font.features:  { "tnum": 1 }
+                }
+                Text {
+                    anchors.baseline: ccInt.baseline
+                    leftPadding:    cc._parts[2] !== "" ? 4 : 0
+                    text:           cc._parts[2]
+                    color:          _t.textSecondary
+                    font.family:    _t.fontFamilyNumeric
+                    font.pixelSize: _c.unit
+                }
+                // Critical state has a shape as well, so it is not carried by colour alone
+                Item {
+                    visible:        cc._alert
+                    width:          _c.label * 1.35 + 6
+                    height:         ccInt.height
+                    Rectangle {
+                        anchors.right:          parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width:      _c.label * 1.35
+                        height:     width
+                        radius:     width / 2
+                        color:      _t.safeCrit
+                        Text { anchors.centerIn: parent; text: "!"; color: "#FFFFFF"; font.pixelSize: _c.label; font.bold: true }
+                    }
+                }
+            }
+
             Rectangle {
-                width:  1.5
-                height: (index % 3 === 0) ? 8 : 4
-                color:  _t.textSecondary
-                x:      compassRoot.width / 2 - width / 2
-                y:      2
-                transformOrigin: Item.Bottom
-                transform: Rotation {
-                    angle: index * 30
-                    origin.x: width / 2
-                    origin.y: compassRoot.height / 2 - 2
+                visible:    cc._hasBar
+                x:          cc.alignRight ? parent.width - width : 0
+                y:          _c.barLine
+                width:      Math.min(parent.width, 92)
+                height:     3.5
+                radius:     height / 2
+                color:      Qt.rgba(1, 1, 1, 0.22)
+                Rectangle {
+                    width:  cc._hasBar ? parent.width * Math.max(0.03, Math.min(1, _root._batteryPercent() / 100)) : 0
+                    height: parent.height
+                    radius: height / 2
+                    color:  cc._color
+                }
+            }
+
+            Row {
+                visible:            cc._detail.text !== ""
+                x:                  cc.alignRight ? parent.width - width : 0
+                y:                  _c.detailLine - detailText.baselineOffset
+                spacing:            6
+                scale:              Math.min(1, parent.width / Math.max(1, width))
+                transformOrigin:    cc.alignRight ? Item.Right : Item.Left
+
+                Shape {
+                    visible:                !isNaN(cc._detail.bearing)
+                    width:                  11
+                    height:                 13
+                    anchors.verticalCenter: detailText.verticalCenter
+                    rotation:               visible ? cc._detail.bearing : 0
+                    preferredRendererType:  Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth:    -1
+                        fillColor:      _t.textPrimary
+                        PathSvg { path: "M5.5 0L10.5 13L5.5 10L0.5 13Z" }
+                    }
+                }
+                Text {
+                    id:             detailText
+                    text:           cc._detail.text
+                    color:          _t.textPrimary
+                    font.family:    _t.fontFamily
+                    font.pixelSize: _c.detail
+                    font.weight:    Font.Medium
                 }
             }
         }
 
-        Text {
-            text: "N"
-            color: _t.textPrimary
-            font.bold: true
-            font.pixelSize: compassRoot._labelPx
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: compassRoot._edge
-        }
-        Text {
-            text: "S"
-            color: _t.textPrimary
-            font.bold: true
-            font.pixelSize: compassRoot._labelPx
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: compassRoot._edge
-        }
-        Text {
-            text: "W"
-            color: _t.textPrimary
-            font.bold: true
-            font.pixelSize: compassRoot._labelPx
+        // ---- picker ----
+        ColumnLayout {
+            anchors.left:           parent.left
+            anchors.right:          parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: compassRoot._edge
+            visible:                _root._editProgress > 0
+            enabled:                _root._hudEditMode
+            opacity:                _root._editProgress
+            spacing:                _t.spacingUnit * 0.4
+
+            HudComboBox {
+                Layout.fillWidth:   true
+                model:              _root._catalogLabels
+                currentIndex:       _root._catalogIndexOf(cc.metricKey)
+                onActivated:        _root._setCompactKey(cc.slot, _root._metricCatalog[currentIndex].key)
+            }
+            RowLayout {
+                Layout.alignment:       Qt.AlignHCenter
+                visible:                _root._compactKeys.length > 1
+                spacing:                _t.spacingUnit * 0.4
+                Layout.minimumHeight:   _root._minTouchSize
+                QGCColoredImage {
+                    Layout.preferredWidth:  _t.fontMicro
+                    Layout.preferredHeight: _t.fontMicro
+                    sourceSize.height:      height
+                    source:                 "/res/XDelete.svg"
+                    color:                  _t.safeCrit
+                }
+                Text {
+                    text:               qsTr("remove")
+                    color:              _t.textPrimary
+                    font.family:        _t.fontFamily
+                    font.pixelSize:     _t.fontMicro
+                }
+                Accessible.role:        Accessible.Button
+                Accessible.name:        qsTr("remove")
+                Accessible.onPressAction: _root._removeCompactSlot(cc.slot)
+                TapHandler { onTapped: _root._removeCompactSlot(cc.slot) }
+            }
         }
-        Text {
-            text: "E"
-            color: _t.textPrimary
-            font.bold: true
-            font.pixelSize: compassRoot._labelPx
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            anchors.rightMargin: compassRoot._edge
+    }
+
+    /// Compass card around a see-through attitude ball. Replaces the two separate dials.
+    component FlightLens: Item {
+        id: lens
+        property real radius:       112
+        property real ballRadius:   69
+        readonly property bool _full:   radius > 90
+        readonly property real _k:      radius / 112
+        readonly property real _ring:   radius - 9 * _k
+
+        function _angle(fact) { return fact && !isNaN(fact.rawValue) ? fact.rawValue : 0 }
+        readonly property bool _hasHdg: !isNaN(_root._trueHeadingDeg())
+        readonly property real _hdg:    _hasHdg ? _root._normalizeHeading(_activeVehicle.heading.rawValue) : 0
+        readonly property real _roll:   _activeVehicle ? _angle(_activeVehicle.roll) : 0
+        readonly property real _pitch:  _activeVehicle ? _angle(_activeVehicle.pitch) : 0
+        /// Bearing home; unknown while standing on it
+        readonly property real _home: {
+            const h = _activeVehicle ? _activeVehicle.headingToHome.rawValue : NaN
+            const d = _activeVehicle ? _activeVehicle.distanceToHome.rawValue : NaN
+            return (isNaN(h) || isNaN(d) || d < 3) ? NaN : h
         }
 
-        Canvas {
-            id:                 arrowCanvas
+        width:              radius * 2
+        height:             width
+        Accessible.role:    Accessible.Graphic
+        Accessible.name:    qsTr("Heading") + " " + _root._trueHeadingLabel()
+
+        function _delta(a, b) { return ((a - b) % 360 + 540) % 360 - 180 }
+        function _spokes(degrees, centre, outer, lengthOf) {
+            let d = ""
+            for (const a of degrees) {
+                const s = Math.sin(a * Math.PI / 180), c = -Math.cos(a * Math.PI / 180), inner = outer - lengthOf(a)
+                d += `M${centre + s * outer} ${centre + c * outer}L${centre + s * inner} ${centre + c * inner}`
+            }
+            return d
+        }
+        function _card(step, major) {
+            const out = []
+            for (let a = 0; a < 360; a += step) {
+                if ((a % 30 === 0) === major) {
+                    out.push(a)
+                }
+            }
+            return out
+        }
+
+        // ---- compass card ----
+        Shape {
+            anchors.fill:           parent
+            rotation:               -lens._hdg
+            opacity:                lens._hasHdg ? 1 : 0.45
+            preferredRendererType:  Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: 1; strokeColor: _t.tickMinor; fillColor: "transparent"
+                PathSvg { path: lens._spokes(lens._card(lens._full ? 5 : 10, false), lens.radius, lens._ring, a => (a % 10 === 0 ? 6 : 3.5) * lens._k) }
+            }
+            ShapePath {
+                strokeWidth: 1.5; strokeColor: _t.textPrimary; fillColor: "transparent"
+                PathSvg { path: lens._spokes(lens._card(30, true), lens.radius, lens._ring, () => 9 * lens._k) }
+            }
+        }
+        // Labels stay upright: a "W" turned with the card reads as "M"
+        Repeater {
+            model: lens._full ? 12 : 4
+            Text {
+                readonly property int  _deg:        index * (lens._full ? 30 : 90)
+                readonly property real _rel:        lens._delta(_deg, lens._hdg)
+                readonly property bool _cardinal:   _deg % 90 === 0
+                readonly property real _r:          lens._ring - (lens._full ? 19.5 : 12)
+                x:                  lens.radius + Math.sin(_rel * Math.PI / 180) * _r - width / 2
+                y:                  lens.radius - Math.cos(_rel * Math.PI / 180) * _r - height / 2
+                visible:            lens._hasHdg && (!lens._full || Math.abs(_rel) > 25)
+                                    && (isNaN(lens._home) || Math.abs(lens._delta(_deg, lens._home)) > 11)
+                text:               _cardinal ? ["N", "E", "S", "W"][_deg / 90] : String(_deg / 10)
+                color:              _cardinal ? _t.textPrimary : _t.textSecondary
+                font.family:        _t.fontFamilyNumeric
+                font.pixelSize:     lens._full ? (_cardinal ? 13 : 12) : 11
+                font.weight:        _cardinal ? Font.DemiBold : Font.Medium
+            }
+        }
+        // Way home
+        Rectangle {
+            readonly property real _rel: isNaN(lens._home) ? 0 : lens._delta(lens._home, lens._hdg)
+            visible:    lens._hasHdg && !isNaN(lens._home)
+            width:      lens._full ? 17 : 13
+            height:     width
+            radius:     width / 2
+            color:      "#FFFFFF"
+            x:          lens.radius + Math.sin(_rel * Math.PI / 180) * lens._ring - width / 2
+            y:          lens.radius - Math.cos(_rel * Math.PI / 180) * lens._ring - height / 2
+            Shape {
+                anchors.centerIn:       parent
+                width:                  9
+                height:                 9
+                scale:                  parent.width / 17
+                preferredRendererType:  Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: -1; fillColor: "#12181A"
+                    PathSvg { path: "M4.5 0L9 3.7V8.6H5.8V5.8H3.2V8.6H0V3.7Z" }
+                }
+            }
+        }
+
+        // ---- attitude ball: tinted, not painted, so the map stays visible through it ----
+        Item {
+            id:                 ball
             anchors.centerIn:   parent
-            width:              compassRoot.dialSize * 0.22
+            width:              r * 2
             height:             width
-            rotation:           !isNaN(_root._magneticHeadingDeg())
-                                ? _root._magneticHeadingDeg() : 0
+            opacity:            _hasVehicle ? 1 : 0.55
 
-            onPaint: {
-                var ctx = getContext("2d")
-                var cx = width / 2
-                var cy = height / 2
-                ctx.reset()
-                ctx.fillStyle = _t.textPrimary
-                ctx.beginPath()
-                ctx.moveTo(cx, 2)
-                ctx.lineTo(width - 2, height - 2)
-                ctx.lineTo(cx, cy)
-                ctx.lineTo(2, height - 2)
-                ctx.closePath()
-                ctx.fill()
-                ctx.strokeStyle = _t.textOutline
-                ctx.lineWidth = 1.5
-                ctx.stroke()
+            readonly property real r:       lens.ballRadius
+            readonly property real k:       r / 69
+            readonly property real perDeg:  r * 0.034
+            /// Offset of the horizon from the aircraft symbol, kept inside the ball. Nose down moves it up.
+            readonly property real dy:      Math.max(-r * 0.94, Math.min(r * 0.94, lens._pitch * perDeg))
+            /// Half of the arc below the horizon, degrees
+            readonly property real half:    Math.acos(dy / r) * 180 / Math.PI
+
+            Item {
+                anchors.fill:   parent
+                rotation:       -lens._roll
+
+                Shape {
+                    anchors.fill:           parent
+                    preferredRendererType:  Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: -1; fillColor: _t.ballSky
+                        PathAngleArc { centerX: ball.r; centerY: ball.r; radiusX: ball.r; radiusY: ball.r
+                                       startAngle: 90 + ball.half; sweepAngle: 360 - ball.half * 2 }
+                    }
+                    ShapePath {
+                        strokeWidth: -1; fillColor: _t.ballGround
+                        PathAngleArc { centerX: ball.r; centerY: ball.r; radiusX: ball.r; radiusY: ball.r
+                                       startAngle: 90 - ball.half; sweepAngle: ball.half * 2 }
+                    }
+                }
+                Rectangle {
+                    width:                      2 * Math.sqrt(ball.r * ball.r - ball.dy * ball.dy)
+                    height:                     1.5
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    y:                          ball.r + ball.dy - height / 2
+                    color:                      _t.textPrimary
+                    antialiasing:               true
+                }
+                Repeater {      // pitch ladder: the nine 5° rungs around the current pitch
+                    model: 9
+                    Item {
+                        readonly property int  _deg:    (Math.round(lens._pitch / 5) + index - 4) * 5
+                        readonly property real _off:    (lens._pitch - _deg) * ball.perDeg
+                        readonly property bool _major:  _deg % 10 === 0
+                        visible:    _deg !== 0 && Math.abs(_deg) <= 90 && Math.abs(_off) < ball.r * 0.62
+                        x:          ball.r
+                        y:          ball.r + _off
+                        Rectangle {
+                            anchors.centerIn:   parent
+                            width:              ball.r * (parent._major ? 0.48 : 0.24)
+                            height:             1
+                            color:              _t.textSecondary
+                            antialiasing:       true
+                        }
+                        Text {
+                            visible:                lens._full && parent._major
+                            x:                      ball.r * 0.24 + 5
+                            anchors.verticalCenter: parent.verticalCenter
+                            text:                   Math.abs(parent._deg)
+                            color:                  _t.textPrimary
+                            font.family:            _t.fontFamilyNumeric
+                            font.pixelSize:         11
+                            font.weight:            Font.Medium
+                        }
+                    }
+                }
+                Shape {         // bank pointer
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    y:                          8 * ball.k
+                    width:                      11
+                    height:                     7
+                    scale:                      Math.max(0.7, ball.k)
+                    preferredRendererType:      Shape.CurveRenderer
+                    ShapePath { strokeWidth: -1; fillColor: _t.textPrimary; PathSvg { path: "M5.5 0L11 7H0Z" } }
+                }
             }
 
-            Connections {
-                target: _activeVehicle ? _activeVehicle.heading : null
-                function onRawValueChanged() { arrowCanvas.requestPaint() }
+            Rectangle {
+                anchors.fill:   parent
+                radius:         width / 2
+                color:          "transparent"
+                border.width:   1
+                border.color:   _t.glassEdge
             }
-            Connections {
-                target: _activeVehicle ? _activeVehicle.gps.lat : null
-                function onRawValueChanged() { arrowCanvas.requestPaint() }
+            Shape {
+                id:                     symbol
+                anchors.fill:           parent
+                preferredRendererType:  Shape.CurveRenderer
+                readonly property string wings: {
+                    const side = s => `M${ball.r + s * 38 * ball.k} ${ball.r}H${ball.r + s * 15 * ball.k}L${ball.r + s * 10 * ball.k} ${ball.r + 6 * ball.k}`
+                    return side(-1) + side(1)
+                }
+                ShapePath {     // bank scale
+                    strokeWidth: 1.2; strokeColor: _t.textPrimary; fillColor: "transparent"
+                    PathSvg { path: lens._spokes(lens._full ? [-45, -30, -20, -10, 0, 10, 20, 30, 45] : [-30, 0, 30], ball.r, ball.r - 1, a => a % 30 === 0 ? 6 : 3.5) }
+                }
+                ShapePath {     // aircraft: dark casing, so it reads on sky and ground
+                    strokeWidth: 4.6 * ball.k; strokeColor: "#73000000"; fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: symbol.wings }
+                }
+                ShapePath {
+                    strokeWidth: Math.max(1.6, 2.4 * ball.k); strokeColor: "#FFFFFF"; fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: symbol.wings }
+                }
             }
-            Connections {
-                target: _activeVehicle ? _activeVehicle.gps.lon : null
-                function onRawValueChanged() { arrowCanvas.requestPaint() }
+            Rectangle {
+                anchors.centerIn:   parent
+                width:              Math.max(3, 4.6 * ball.k)
+                height:             width
+                radius:             width / 2
+                color:              "#FFFFFF"
             }
-
-            Component.onCompleted: requestPaint()
         }
 
-        Column {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom:           parent.bottom
-            anchors.bottomMargin:       compassRoot.height * 0.10
-            spacing:                    1
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text:               qsTr("Mag") + " " + _root._magneticHeadingLabel()
-                color:              _t.textPrimary
-                font.bold:          true
-                font.pixelSize:     compassRoot._labelPx
-                font.family:        _t.fontFamilyNumeric
-                style:              Text.Outline
-                styleColor:         _t.textOutline
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text:               qsTr("True") + " " + _root._trueHeadingLabel()
-                color:              _t.telemetryAccent
-                font.bold:          true
-                font.pixelSize:     compassRoot._labelPx
-                font.family:        _t.fontFamilyNumeric
-                style:              Text.Outline
-                styleColor:         _t.textOutline
-            }
+        // ---- heading read-out under a fixed lubber mark ----
+        Shape {
+            anchors.horizontalCenter:   parent.horizontalCenter
+            y:                          2 * lens._k
+            width:                      10
+            height:                     6
+            scale:                      Math.max(0.7, lens._k)
+            preferredRendererType:      Shape.CurveRenderer
+            ShapePath { strokeWidth: -1; fillColor: _t.textPrimary; PathSvg { path: "M0 0H10L5 6Z" } }
+        }
+        Text {
+            visible:                    lens._full
+            anchors.horizontalCenter:   parent.horizontalCenter
+            anchors.horizontalCenterOffset: lens._hasHdg ? 3 : 0
+            y:                          19
+            text:                       lens._hasHdg ? String(_root._trueHeadingDeg() % 360).padStart(3, "0") + "°" : _t.emptyValue
+            color:                      _t.textPrimary
+            font.family:                _t.fontFamilyNumeric
+            font.pixelSize:             17
+            font.weight:                Font.DemiBold
+            font.features:              { "tnum": 1 }
         }
     }
 
@@ -1285,267 +1647,154 @@ Item {
     Item {
         id:                     osRoot
         anchors.bottom:         parent.bottom
-        // Dock padding extends below osColumn — offset so the dock's outer edge sits
-        // exactly dockBottomMargin above the bottom (same baseline as the PiP).
-        anchors.bottomMargin:   dockBottomMargin + hudDock.dockPad
+        anchors.bottomMargin:   dockBottomMargin
         // Centered, but pushed right of anything docked on the bottom-left (the video/map
         // PiP) so the two never overlap on narrow screens. Desktop: usually just centered.
-        readonly property real _leftClear: (parentToolInsets ? parentToolInsets.leftEdgeBottomInset : 0) + _margin * 0.5
+        property real _leftClear: (parentToolInsets ? parentToolInsets.leftEdgeBottomInset : 0) + _margin * 0.5
+        Behavior on _leftClear { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+
+        // The two end widths do not depend on the animation, so the card content is laid
+        // out once at its final width and never re-wraps while the panel moves.
+        readonly property int  _side:           Math.ceil(_root._compactKeys.length / 2)
+        readonly property real _clusterWidth:   2 * (_c.pad + _side * _c.cell + (_side - 1) * _c.gap + _c.lens + 10)
+        readonly property real _collapsedWidth: Math.min(_root.width - _margin * 2, _clusterWidth)
+        readonly property real _openWidth:      Math.max(_collapsedWidth,
+                                                         Math.min(_root.width - _margin * 3,
+                                                                  ScreenTools.defaultFontPixelWidth * _t.hudExpandedMaxWidthEm))
         x:                      Math.max(Math.min((_root.width - width) / 2, _root.width - width - _margin * 0.5),
                                          Math.min(_leftClear, Math.max(0, _root.width - width)))
-        Behavior on x     { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-        // Dock and expanded card share this width, so both edges line up. In edit mode
-        // the picker row (+ add button) may be wider than the view row — grow to fit.
-        width:                  Math.max(_hudExpanded
-                                    ? Math.min(_root.width - _margin * 3,
-                                               ScreenTools.defaultFontPixelWidth * _t.hudExpandedMaxWidthEm)
-                                    : Math.min(_hudCompactWidth, _root.width - _margin * 2),
-                                    Math.min(compactRow.width + _t.spacingUnit * 3 + hudEditButton.width * 2,
-                                             _root.width - _margin * 2))
-        Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+        // Cluster and expanded card share this width, so both edges line up.
+        width:                  _root._lerp(_collapsedWidth, _openWidth, _root._openProgress)
         height:                 osColumn.implicitHeight
         // Show on mobile/touch too — otherwise the stock TelemetryValuesBar is
         // disabled in this fork and the operator gets no telemetry panel at all.
         visible:                true
         z:                      QGroundControl.zOrderWidgets + 2
 
-        // One glass dock behind the instruments and the compact metric row, so the
-        // HUD reads as a single unit instead of separate plates. osColumn sits at
-        // (0,0) in osRoot, so its children's coordinates are usable directly.
-        GlassBackdrop {
-            id:             hudDock
-            readonly property real dockPad:  _t.spacingUnit * 1.5
-            x:              0
-            readonly property real _topY: _root._hideInstruments ? compactContainer.y : instrumentRow.y
-            y:              _topY - dockPad
-            width:          osRoot.width
-            height:         (compactContainer.y + compactContainer.height) - _topY + dockPad * 2
-            z:              -1
-            cornerRadius:   _t.radiusLg
-            tint:           _t.glassTint
-            fallbackTint:   _t.glassDockFallback
+        // ---- Instrument cluster: one glass outline, a slab with a round lens in the middle ----
+        HoverHandler { id: clusterHover }
 
-            function _publishCompactHeight() {
-                if (!_hudExpanded && !_hudEditMode && height > 0) {
-                    _root.hudCompactDockHeight = height
-                }
-            }
-            onHeightChanged:        _publishCompactHeight()
-            Component.onCompleted:  _publishCompactHeight()
+        // Edit / Done and "+": they sit above the slab's right half, also when the lens is folded away.
+        Row {
+            x:                  osRoot.width - width - _c.pad * 0.5
+            y:                  clusterBox.slabTop - height - _t.spacingUnit
+            z:                  3
+            spacing:            _t.spacingUnit
+            layoutDirection:    Qt.RightToLeft
+            opacity:            (_root._hudEditMode || _root._compactUi || clusterHover.hovered
+                                 || editToggle.activeFocus) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 140 } }
 
-            // Hairline between the instrument row and the metric strip
-            Rectangle {
-                x:          _t.radiusLg
-                width:      parent.width - _t.radiusLg * 2
-                height:     1
-                y:          (instrumentRow.y + instrumentRow.height + compactContainer.y) / 2 - hudDock.y
-                visible:    !_root._hideInstruments
-                color:      _t.glassDivider
+            GlassButton {
+                id:             editToggle
+                text:           _root._hudEditMode ? qsTr("Done") : ""
+                iconSource:     "/InstrumentValueIcons/edit-pencil.svg"
+                highlighted:    _root._hudEditMode
+                accessibleName: _root._hudEditMode ? qsTr("Done") : qsTr("Edit telemetry")
+                onTriggered:    _root._hudEditMode = !_root._hudEditMode
             }
-        }
-
-        // Edit / Done toggle — top-right corner of the dock, so it never pushes the
-        // metric row off-centre or sticks out of the panel.
-        Rectangle {
-            id:                     hudEditButton
-            Accessible.role:        Accessible.Button
-            Accessible.name:        _root._hudEditMode ? qsTr("Done") : qsTr("Edit telemetry")
-            Accessible.onPressAction: _root._hudEditMode = !_root._hudEditMode
-            anchors.right:          hudDock.right
-            anchors.top:            hudDock.top
-            anchors.margins:        _t.spacingUnit
-            z:                      1
-            width:                  _hudEditMode ? editButtonText.implicitWidth + _t.spacingUnit * 2.5 : height
-            height:                 _t.spacingUnit * 3.25
-            radius:                 height / 2
-            color:                  _hudEditMode ? "#330A84FF"
-                                                 : (editButtonMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent")
-            border.width:           activeFocus ? 2 : (_hudEditMode ? 1 : 0)
-            border.color:           activeFocus ? _t.telemetryAccent : "#800A84FF"
-            activeFocusOnTab:       true
-            Keys.onReturnPressed:   _root._hudEditMode = !_root._hudEditMode
-            Keys.onSpacePressed:    _root._hudEditMode = !_root._hudEditMode
-            Behavior on color { ColorAnimation { duration: 100 } }
-
-            Text {
-                id:                 editButtonText
-                anchors.centerIn:   parent
-                visible:            _hudEditMode
-                text:               qsTr("Done")
-                color:              _hudEditMode ? _t.telemetryAccent : _t.textSecondary
-                opacity:            _hudEditMode || editButtonMouse.containsMouse ? 1.0 : 0.6
-                font.family:        _t.fontFamily
-                font.pixelSize:     _t.fontCaption
-                font.weight:        _hudEditMode ? Font.DemiBold : Font.Normal
-            }
-            // Pencil as an SVG — "✎" is missing from the Android system fonts (rendered "▯").
-            QGCColoredImage {
-                anchors.centerIn:   parent
-                visible:            !_hudEditMode
-                width:              _t.fontCaption * 1.2
-                height:             width
-                sourceSize.height:  height
-                source:             "/InstrumentValueIcons/edit-pencil.svg"
-                color:              _t.textSecondary
-                opacity:            1.0
-            }
-            MouseArea {
-                id:             editButtonMouse
-                anchors.centerIn: parent
-                width:          Math.max(parent.width, _root._minTouchSize)
-                height:         Math.max(parent.height, _root._minTouchSize)
-                hoverEnabled:   true
-                cursorShape:    Qt.PointingHandCursor
-                onClicked:      _root._hudEditMode = !_root._hudEditMode
+            GlassButton {
+                visible:        _root._hudEditMode && _root._compactKeys.length < 6
+                text:           "+"
+                accessibleName: qsTr("add metric")
+                onTriggered:    _root._addCompactSlot()
             }
         }
 
         ColumnLayout {
             id:                 osColumn
             width:              parent.width
-            spacing:            _t.spacingUnit
-
-            RowLayout {
-                id:                     instrumentRow
-                Layout.alignment:       Qt.AlignHCenter
-                visible:                !_root._hideInstruments
-                spacing:                _t.spacingUnit * 2
-
-                Item {
-                    // Same outer diameter + glass ring as CompassDial so the two
-                    // instruments read as a matched pair.
-                    Layout.preferredWidth:  _instrumentSize
-                    Layout.preferredHeight: _instrumentSize
-                    Layout.alignment:       Qt.AlignVCenter
-
-                    Rectangle {
-                        anchors.fill:       parent
-                        radius:             width / 2
-                        color:              "transparent"
-                        border.width:       1.5
-                        border.color:       _t.instrumentBorder
-                    }
-                    QGCAttitudeWidget {
-                        anchors.centerIn:   parent
-                        size:               _instrumentSize - 4   // inset so the glass ring shows (matches compass)
-                        vehicle:            _activeVehicle
-                        showHeading:        false
-                        opacity:            _hasVehicle ? 1.0 : 0.75
-                    }
-                }
-
-                CompassDial {
-                    Layout.alignment: Qt.AlignVCenter
-                }
-            }
+            // Gaps live in the item margins: a fixed spacing made the panel jump by one
+            // unit in the last frame, when the collapsed card left the layout.
+            spacing:            0
 
             Item {
-                id:                 compactContainer
-                Layout.alignment:   Qt.AlignHCenter
-                Layout.topMargin:   _t.spacingUnit   // clear the compass Mag/True readout above
-                implicitWidth:      compactRow.implicitWidth
-                implicitHeight:     compactRow.implicitHeight
+                id:                     clusterBox
+                Layout.fillWidth:       true
+                Layout.preferredHeight: slabTop + slabHeight
 
-                // Operator-configurable telemetry cells (centered).
-                RowLayout {
-                    id:                 compactRow
-                    anchors.centerIn:   parent
-                    spacing:            _metricColumnGap
+                readonly property int  _count:      _root._compactKeys.length
+                readonly property int  _leftCount:  Math.ceil(_count / 2)
+                readonly property int  _side:       Math.max(1, _leftCount)
+                /// Pickers are taller than the read-outs; the slab grows on the edit clock.
+                readonly property real slabHeight:  _root._lerp(_c.slab, Math.max(_c.slab, _root._minTouchSize * 2 + _t.spacingUnit * 3), _root._editProgress)
+                readonly property real lensRadius:  _c.lens * _root._instrumentReveal
+                readonly property real slabTop:     Math.max(0, lensRadius * 2 - slabHeight)
+                readonly property real halfGap:     _root._lerp(_c.gap / 2, _c.lens + 10, _root._instrumentReveal)
+                readonly property real cellWidth:   Math.max(10, (width / 2 - _c.pad - halfGap - (_side - 1) * _c.gap) / _side)
 
-                    Repeater {
-                        model: _compactKeys
-                        delegate: Item {
-                            id:                     cell
-                            property string _key:   modelData
-                            property int    _idx:   index
-                            Layout.preferredWidth:  _metricCellWidth
-                            Layout.alignment:       Qt.AlignVCenter
-                            implicitWidth:          _metricCellWidth
-                            implicitHeight:         _hudEditMode ? editCol.implicitHeight : viewMetric.implicitHeight
-
-                            // Hairline between cells — the row reads as one strip of the dock.
-                            Rectangle {
-                                visible:                cell._idx > 0 && !_hudEditMode
-                                x:                      -_metricColumnGap / 2
-                                anchors.verticalCenter: parent.verticalCenter
-                                width:                  1
-                                height:                 parent.height * 0.6
-                                color:                  _t.glassDivider
-                            }
-
-                            FloatingMetric {
-                                id:             viewMetric
-                                width:          parent.width
-                                visible:        !_hudEditMode
-                                togglesExpand:  true
-                                plate:          false
-                                label:          _root._metricLabel(cell._key)
-                                valueText:      _root._metricValue(cell._key)
-                                valueColor:     _root._metricColor(cell._key)
-                                alert:          _root._metricColor(cell._key) == _t.safeCrit
-                            }
-
-                            ColumnLayout {
-                                id:         editCol
-                                width:      parent.width
-                                visible:    _hudEditMode
-                                spacing:    _t.spacingUnit * 0.4
-
-                                HudComboBox {
-                                    Layout.fillWidth:   true
-                                    model:              _root._catalogLabels
-                                    currentIndex:       _root._catalogIndexOf(cell._key)
-                                    onActivated:        _root._setCompactKey(cell._idx, _root._metricCatalog[currentIndex].key)
-                                }
-                                RowLayout {
-                                    Layout.alignment:   Qt.AlignHCenter
-                                    visible:            _root._compactKeys.length > 1
-                                    spacing:            _t.spacingUnit * 0.4
-                                    Layout.minimumHeight: _root._minTouchSize
-                                    Layout.minimumWidth:  _root._minTouchSize * 2
-                                    QGCColoredImage {
-                                        Layout.preferredWidth:  _t.fontMicro
-                                        Layout.preferredHeight: _t.fontMicro
-                                        sourceSize.height:      height
-                                        source:                 "/res/XDelete.svg"
-                                        color:                  _t.safeCrit
-                                    }
-                                    Text {
-                                        text:               qsTr("remove")
-                                        color:              _t.safeCrit
-                                        font.family:        _t.fontFamily
-                                        font.pixelSize:     _t.fontMicro
-                                    }
-                                    Accessible.role:        Accessible.Button
-                                    Accessible.name:        qsTr("remove")
-                                    Accessible.onPressAction: _root._removeCompactSlot(cell._idx)
-                                    TapHandler { onTapped: _root._removeCompactSlot(cell._idx) }
-                                }
-                            }
-                        }
-                    }
-
-                    // Add a metric slot (edit mode only)
-                    Rectangle {
-                        visible:                _hudEditMode && _root._compactKeys.length < 6
-                        Layout.alignment:       Qt.AlignVCenter
-                        Layout.preferredWidth:  Math.max(_t.spacingUnit * 4, _root._minTouchSize)
-                        Layout.preferredHeight: Math.max(_t.spacingUnit * 4, _root._minTouchSize)
-                        radius:                 width / 2
-                        color:                  Qt.rgba(1, 1, 1, 0.06)
-                        border.width:           activeFocus ? 2 : 1
-                        border.color:           activeFocus ? _t.telemetryAccent : _t.glassEdge
-                        activeFocusOnTab:       true
-                        Keys.onReturnPressed:   _root._addCompactSlot()
-                        Keys.onSpacePressed:    _root._addCompactSlot()
-                        Accessible.role:        Accessible.Button
-                        Accessible.name:        qsTr("add metric")
-                        Accessible.onPressAction: _root._addCompactSlot()
-                        Text { anchors.centerIn: parent; text: "+"; color: _t.textSecondary; font.pixelSize: _t.fontBody }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: _root._addCompactSlot() }
+                function _publishCompactHeight() {
+                    // Only at rest: intermediate heights would resize the PiP during the animation
+                    if (_root._openProgress === 0 && _root._editProgress === 0 && height > 0) {
+                        _root.hudCompactDockHeight = Math.round(height * 0.68)
                     }
                 }
+                onHeightChanged:        _publishCompactHeight()
+                Component.onCompleted:  _publishCompactHeight()
+                Connections {
+                    target: _root
+                    function on_OpenProgressChanged() { clusterBox._publishCompactHeight() }
+                    function on_EditProgressChanged() { clusterBox._publishCompactHeight() }
+                }
 
+                /// Slab with the lens growing out of it through two soft shoulders.
+                readonly property string outline: {
+                    const w = width, top = slabTop, bot = slabTop + slabHeight, r = Math.min(_c.corner, slabHeight / 2)
+                    if (w <= r * 2) {
+                        return "M0 0Z"
+                    }
+                    const end = `A${r} ${r} 0 0 1 ${w} ${top + r}V${bot - r}A${r} ${r} 0 0 1 ${w - r} ${bot}H${r}`
+                              + `A${r} ${r} 0 0 1 0 ${bot - r}V${top + r}A${r} ${r} 0 0 1 ${r} ${top}Z`
+                    const R = lensRadius, cx = w / 2, cy = bot - R
+                    const f = Math.min(_c.shoulder, top)
+                    if (f < 0.5) {
+                        return `M${r} ${top}H${w - r}` + end
+                    }
+                    const dx = Math.sqrt(Math.max(0, (R + f) * (R + f) - Math.pow(cy - (top - f), 2)))
+                    const k = R / (R + f), ax = k * dx, ay = cy + k * (top - f - cy)
+                    return `M${r} ${top}H${cx - dx}A${f} ${f} 0 0 0 ${cx - ax} ${ay}`
+                         + `A${R} ${R} 0 0 1 ${cx + ax} ${ay}A${f} ${f} 0 0 0 ${cx + dx} ${top}H${w - r}` + end
+                }
+
+                GlassBackdrop {
+                    anchors.fill:   parent
+                    z:              -1
+                    outline:        clusterBox.outline
+                    fallbackTint:   _t.glassDockFallback
+                    // The glass warms up only when it is time to come back, not from the first amber digit
+                    glow:           _root._batteryColor() == _t.safeCrit ? _t.safeCrit
+                                    : _root._batteryPercent() <= 30 ? _t.safeWarn : "transparent"
+                }
+
+                FlightLens {
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    anchors.bottom:             parent.bottom
+                    transformOrigin:            Item.Bottom
+                    radius:                     _c.lens
+                    ballRadius:                 _c.ball
+                    visible:                    _root._instrumentReveal > 0
+                    opacity:                    _root._instrumentReveal
+                    scale:                      Math.max(0.01, _root._instrumentReveal)
+                }
+
+                Repeater {
+                    model: _root._compactKeys
+                    delegate: ClusterCell {
+                        readonly property bool _left:   index < clusterBox._leftCount
+                        readonly property int  _pos:    _left ? index : index - clusterBox._leftCount
+                        readonly property int  _last:   (_left ? clusterBox._leftCount : clusterBox._count - clusterBox._leftCount) - 1
+                        slot:           index
+                        metricKey:      modelData
+                        width:          clusterBox.cellWidth
+                        height:         clusterBox.slabHeight
+                        y:              clusterBox.slabTop
+                        x:              _left ? clusterBox.width / 2 - clusterBox.halfGap - (_last + 1 - _pos) * width - (_last - _pos) * _c.gap
+                                              : clusterBox.width / 2 + clusterBox.halfGap + _pos * (width + _c.gap)
+                        // Flight values hug the lens, the outer ones line up with the slab's ends
+                        hero:           _left ? _pos === _last : _pos === 0
+                        alignRight:     _left ? hero : (!hero && _pos === _last)
+                    }
+                }
             }
 
             Rectangle {
@@ -1553,18 +1802,19 @@ Item {
                 clip:                   true
                 // Also shown while editing so the expanded-metric pickers are
                 // reachable from the (collapsed-position) pencil button.
-                property bool _isOpen:  _hudExpanded || _hudEditMode
-                property real _targetHeight: Math.min(expandedBody.implicitHeight + _t.spacingUnit * 2, _root._maxCardHeight)
-                property real _animatedHeight: _isOpen ? _targetHeight : 0
+                property real _targetHeight: Math.min(expandedBody.implicitHeight + _t.spacingUnit * 4, _root._maxCardHeight)
+                // Rows that appear while the card is open (GPS lock, mission) still slide in
+                Behavior on _targetHeight {
+                    enabled: _root._openProgress === 1
+                    NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic }
+                }
+                readonly property real _animatedHeight: _targetHeight * _root._openProgress
 
-                Behavior on _animatedHeight { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-
-                visible:                _animatedHeight > 0 || opacity > 0
-                opacity:                _isOpen ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                visible:                _root._openProgress > 0
+                opacity:                Math.min(1, _root._openProgress * 2)
 
                 Layout.fillWidth:       true
-                Layout.topMargin:       (_targetHeight > 0) ? (_animatedHeight / _targetHeight) * (_t.spacingUnit * 1.5) : 0
+                Layout.topMargin:       _t.spacingUnit * 2.5 * _root._openProgress
                 radius:                 _t.radiusLg
                 color:                  "transparent"
                 // Capped so the card never runs off a short (phone) screen; the content
@@ -1583,9 +1833,12 @@ Item {
 
                 Flickable {
                     id:                 expandedFlick
-                    anchors.fill:       parent
-                    anchors.margins:    _t.spacingUnit
-                    visible:            parent.height > _t.spacingUnit * 2
+                    // Final size from the first frame; the card only uncovers it
+                    anchors.top:                parent.top
+                    anchors.topMargin:          _t.spacingUnit * 2
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    width:              osRoot._openWidth - _c.pad * 2
+                    height:             expandedCard._targetHeight - _t.spacingUnit * 4
                     contentWidth:       width
                     contentHeight:      expandedBody.implicitHeight
                     interactive:        contentHeight > height
@@ -1598,22 +1851,27 @@ Item {
                     width:              expandedFlick.width
                     spacing:            _t.spacingUnit
 
-                    RowLayout {
-                        Layout.alignment:   Qt.AlignHCenter
-                        spacing:            _t.spacingUnit * 2
+                    GridLayout {
+                        Layout.fillWidth:   true
                         visible:            _root._missionNavVisible()
+                        columns:            2
+                        columnSpacing:      _t.spacingUnit * 2
 
-                        FloatingMetric {
-                            Layout.preferredWidth:  _metricCellWidth
+                        MetricRow {
+                            Layout.fillWidth:       true
+                            Layout.preferredWidth:  1
                             label:                  qsTr("WP Distance")
                             valueText:              _root._factWithUnit(
                                 _activeVehicle ? _activeVehicle.distanceToNextWP : null, " m")
+                            iconType:               "radar"
                         }
-                        FloatingMetric {
-                            Layout.preferredWidth:  _metricCellWidth
+                        MetricRow {
+                            Layout.fillWidth:       true
+                            Layout.preferredWidth:  1
                             label:                  qsTr("WP Heading")
                             valueText:              _root._headingLabel(
                                 _activeVehicle ? _activeVehicle.headingToNextWP : null)
+                            iconType:               "radar"
                         }
                     }
 
@@ -1655,7 +1913,7 @@ Item {
                                 Text {
                                     text: latLonRow._copied ? qsTr("Copied") : _root._coordText(
                                         _activeVehicle ? _activeVehicle.gps.lat : null, 5)
-                                    color: latLonRow._copied ? _t.safeOk : _t.telemetryAccent
+                                    color: latLonRow._copied ? _t.safeOk : _t.textPrimary
                                     font.pixelSize: _t.fontBody
                                     font.bold: true
                                     font.family: _t.fontFamilyNumeric
@@ -1682,7 +1940,7 @@ Item {
                                 Text {
                                     text: latLonRow._copied ? "" : _root._coordText(
                                         _activeVehicle ? _activeVehicle.gps.lon : null, 5)
-                                    color: latLonRow._copied ? _t.safeOk : _t.telemetryAccent
+                                    color: latLonRow._copied ? _t.safeOk : _t.textPrimary
                                     font.pixelSize: _t.fontBody
                                     font.bold: true
                                     font.family: _t.fontFamilyNumeric
@@ -1740,7 +1998,8 @@ Item {
                         Repeater {
                             model: _expandedKeys
                             delegate: MetricRow {
-                                Layout.fillWidth:   true
+                                Layout.fillWidth:       true
+                                Layout.preferredWidth:  1
                                 label:      _root._metricLabel(modelData)
                                 valueText:  _root._metricValue(modelData)
                                 valueColor: _root._metricColor(modelData)

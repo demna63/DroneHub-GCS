@@ -105,10 +105,11 @@ Item {
             show:                   QGroundControl.videoManager.hasVideo && !QGroundControl.videoManager.fullScreen &&
                                         (videoControl.pipState.state === videoControl.pipState.pipState || mapControl.pipState.state === mapControl.pipState.pipState)
             z:                      _fullItemZorder + 4
-            // Same height as the collapsed HUD dock (16:9), so PiP and HUD sit on one row.
-            // A manual resize via the PiP handle overrides this binding.
+            // About two thirds of the instrument cluster (16:9): clearly smaller than the lens.
+            // A manual resize via the PiP handle overrides this binding; so would PipView's own
+            // clamp at 10 % of the width, hence the 12 % floor.
             _pipSize:               customOverlay.hudCompactDockHeight > 0
-                                        ? Math.min(customOverlay.hudCompactDockHeight * 16 / 9, parent.width * 0.4, _pipMaxWidth)
+                                        ? Math.max(parent.width * 0.12, Math.min(customOverlay.hudCompactDockHeight * 16 / 9, parent.width * 0.4, _pipMaxWidth))
                                         : Math.min(parent.width * 0.2, _pipMaxWidth)
             // Manual resize limit (fraction of parent width). Upstream allows 75 % of the width,
             // which on a short landscape phone is taller than the whole screen and buries the HUD
