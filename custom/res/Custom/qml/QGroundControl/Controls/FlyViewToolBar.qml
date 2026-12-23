@@ -15,6 +15,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtQuick.Dialogs
 
 import QGroundControl
@@ -257,6 +258,75 @@ Item {
                         Component.onCompleted: clockItem._tick()
                     }
 
+                    // Engineer panel: a glass pill, teal while the panel is open
+                    Item {
+                        id:                     engineerToggleButton
+                        Layout.fillHeight:      true
+                        Layout.preferredWidth:  engineerPill.width + Theme.spacingUnit
+                        Accessible.role:        Accessible.Button
+                        Accessible.name:        qsTr("Engineer panel")
+                        Accessible.checkable:   true
+                        Accessible.checked:     Theme.flyEngineerPanelExpanded
+                        Accessible.onPressAction: Theme.toggleEngineerPanel()
+                        ToolTip.visible:        engineerMouse.containsMouse
+                        ToolTip.delay:          400
+                        ToolTip.text:           Theme.flyEngineerPanelExpanded ? qsTr("Hide engineer panel (E)") : qsTr("Show engineer panel (E)")
+
+                        readonly property bool  _on:        Theme.flyEngineerPanelExpanded
+                        readonly property color _ink:       _on ? Theme.telemetryAccent : Theme.textPrimary
+                        /// Phones and narrow windows: icon only
+                        readonly property bool  _withLabel: !ScreenTools.isMobile && !ScreenTools.isFakeMobile && control.width > 1100
+
+                        Rectangle {
+                            id:                     engineerPill
+                            anchors.centerIn:       parent
+                            height:                 Math.round(parent.height * 0.72)
+                            width:                  engineerRow.implicitWidth + Theme.spacingUnit * 2.5
+                            radius:                 height / 2
+                            color:                  engineerMouse.containsMouse ? Qt.lighter(Theme.glassPill, 1.6) : Theme.glassPill
+                            border.width:           1
+                            border.color:           engineerToggleButton._on ? Theme.hudControlBorder : Theme.glassEdge
+
+                            Row {
+                                id:                 engineerRow
+                                anchors.centerIn:   parent
+                                spacing:            Theme.spacingUnit
+
+                                Shape {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width:                  18
+                                    height:                 18
+                                    preferredRendererType:  Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor:    engineerToggleButton._ink
+                                        strokeWidth:    1.8
+                                        fillColor:      "transparent"
+                                        capStyle:       ShapePath.RoundCap
+                                        joinStyle:      ShapePath.RoundJoin
+                                        PathSvg { path: "M1 10H4.5L7 4L10.5 15L13 8L14.5 10H17" }
+                                    }
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible:                engineerToggleButton._withLabel
+                                    text:                   qsTr("Engineer")
+                                    color:                  engineerToggleButton._ink
+                                    font.family:            Theme.fontFamily
+                                    font.pixelSize:         Theme.fontCaption + 1
+                                    font.weight:            Font.Medium
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id:                 engineerMouse
+                            anchors.fill:       parent
+                            cursorShape:        Qt.PointingHandCursor
+                            hoverEnabled:       true
+                            onClicked:          Theme.toggleEngineerPanel()
+                        }
+                    }
+
                     Item {
                         id:                     cameraToggleButton
                         Layout.fillHeight:      true
@@ -265,10 +335,10 @@ Item {
                         Accessible.name:        qsTr("Camera panel")
                         Accessible.checkable:   true
                         Accessible.checked:     Theme.flyCameraPanelExpanded
-                        Accessible.onPressAction: Theme.flyCameraPanelExpanded = !Theme.flyCameraPanelExpanded
+                        Accessible.onPressAction: Theme.toggleCameraPanel()
                         ToolTip.visible:        cameraMouse.containsMouse
                         ToolTip.delay:          400
-                        ToolTip.text:           Theme.flyCameraPanelExpanded ? qsTr("Hide camera panel") : qsTr("Show camera panel")
+                        ToolTip.text:           Theme.flyCameraPanelExpanded ? qsTr("Hide camera panel (C)") : qsTr("Show camera panel (C)")
 
                         Image {
                             source:             "/qmlimages/camera_video.svg"
@@ -282,7 +352,7 @@ Item {
                             anchors.fill:       parent
                             cursorShape:        Qt.PointingHandCursor
                             hoverEnabled:       true
-                            onClicked:          Theme.flyCameraPanelExpanded = !Theme.flyCameraPanelExpanded
+                            onClicked:          Theme.toggleCameraPanel()
                         }
                     }
                 }

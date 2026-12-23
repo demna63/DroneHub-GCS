@@ -1,5 +1,6 @@
 /****************************************************************************
- * DroneHub GCS — Fly View widget layer (collapsible left tool strip + right camera panel).
+ * DroneHub GCS — Fly View widget layer (collapsible left tool strip; on the right either the
+ * camera panel or the engineer panel).
  ****************************************************************************/
 
 import QtQuick
@@ -28,6 +29,9 @@ Item {
     property var    totalToolInsets:        _totalToolInsets
     property var    mapControl
     property var    viewer3DCameraController
+    /// From the HUD layer: height of the collapsed HUD at the bottom, and its width
+    property real   hudFootprint:           0
+    property real   hudWidth:               0
 
     property var    _activeVehicle:         QGroundControl.multiVehicleManager.activeVehicle
     property var    _planMasterController:  globals.planMasterControllerFlyView
@@ -49,10 +53,10 @@ Item {
         leftEdgeCenterInset:    toolStrip.leftEdgeCenterInset
         leftEdgeBottomInset:    virtualJoystickMultiTouch.visible ? virtualJoystickMultiTouch.leftEdgeBottomInset : parentToolInsets.leftEdgeBottomInset
         rightEdgeTopInset:      Math.max(topRightPanel.visible ? topRightPanel.rightEdgeTopInset : 0,
-                                    topRightColumnLayout.rightEdgeTopInset)
+                                    topRightColumnLayout.rightEdgeTopInset, engineerPanel.rightEdgeInset)
         rightEdgeCenterInset:   Math.max(topRightPanel.visible ? topRightPanel.rightEdgeCenterInset : 0,
-                                    topRightColumnLayout.rightEdgeCenterInset)
-        rightEdgeBottomInset:   bottomRightRowLayout.rightEdgeBottomInset
+                                    topRightColumnLayout.rightEdgeCenterInset, engineerPanel.rightEdgeInset)
+        rightEdgeBottomInset:   Math.max(bottomRightRowLayout.rightEdgeBottomInset, engineerPanel.rightEdgeBottomInset)
         topEdgeLeftInset:       toolStrip.topEdgeLeftInset
         topEdgeCenterInset:     mapScale.topEdgeCenterInset
         topEdgeRightInset:      Math.max(topRightPanel.visible ? topRightPanel.topEdgeRightInset : 0,
@@ -95,6 +99,36 @@ Item {
         property real topEdgeRightInset:    _panelOpen ? childrenRect.height + _layoutMargin : 0
         property real rightEdgeTopInset:    _panelOpen ? width + _layoutMargin : 0
         property real rightEdgeCenterInset: rightEdgeTopInset
+    }
+
+    // Engineer panel: same right edge as the camera panel (Theme keeps the two exclusive)
+    EngineerPanel {
+        id:             engineerPanel
+        anchors.top:    parent.top
+        x:              parent.width - width - _layoutMargin + (1 - progress) * Theme.spacingUnit * 3
+        z:              QGroundControl.zOrderWidgets
+        // A narrow window has no room for the HUD beside the panel: the panel ends above it
+        readonly property bool _sharesHudRow: _root.width - width - _layoutMargin * 2 < _root.hudWidth + _layoutMargin * 2
+        maxHeight:      _sharesHudRow ? Math.max(Theme.spacingUnit * 15, parent.height - _root.hudFootprint - _layoutMargin) : parent.height
+        mapControl:     _root.mapControl
+        glassAvailable: Qt.platform.os !== "wasm" && !!_root.mapControl && !!_root.mapControl.pipState
+                        && _root.mapControl.pipState.state === _root.mapControl.pipState.fullState
+        open:           Theme.flyEngineerPanelExpanded && !QGroundControl.videoManager.fullScreen
+
+        // From the target state, not the animation: the HUD moves once, in step with it
+        readonly property real rightEdgeInset:          open ? width + _layoutMargin : 0
+        /// Moves the HUD left when both fit on the bottom row
+        readonly property real rightEdgeBottomInset:    open && !_sharesHudRow && height > parent.height - _root.hudFootprint ? rightEdgeInset : 0
+    }
+
+    Shortcut {
+        sequence:   "E"
+        onActivated: Theme.toggleEngineerPanel()
+    }
+
+    Shortcut {
+        sequence:   "C"
+        onActivated: Theme.toggleCameraPanel()
     }
 
     FlyViewBottomRightRowLayout {

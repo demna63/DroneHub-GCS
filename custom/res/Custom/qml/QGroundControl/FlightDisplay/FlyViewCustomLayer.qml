@@ -68,6 +68,10 @@ Item {
     /// On short screens the attitude/compass row is hidden while the telemetry card is
     /// open, so the card gets the vertical space instead of a 60 px scroll window.
     readonly property bool _hideInstruments: _compactUi && (_hudExpanded || _hudEditMode)
+    /// For the widget layer: height the collapsed HUD takes at the bottom, and its width.
+    /// Neither depends on the right-edge insets, so the engineer panel can read them.
+    readonly property real hudFootprint:        _dockReservedHeight + dockBottomMargin
+    readonly property real hudCollapsedWidth:   osRoot._collapsedWidth
     readonly property real _dockReservedHeight: clusterBox.slabHeight + _t.spacingUnit * 3
                                                 + (_hideInstruments ? 0 : Math.max(0, _c.lens * 2 - clusterBox.slabHeight))
 
@@ -1627,11 +1631,6 @@ Item {
         onActivated: _flyViewPrefs.flyHudExpanded = !_flyViewPrefs.flyHudExpanded
     }
 
-    Shortcut {
-        sequence:   "C"
-        onActivated: _flyViewPrefs.flyCameraPanelExpanded = !_flyViewPrefs.flyCameraPanelExpanded
-    }
-
     MouseArea {
         anchors.fill:               parent
         visible:                    _hudExpanded && osRoot.visible
@@ -1652,6 +1651,10 @@ Item {
         // PiP) so the two never overlap on narrow screens. Desktop: usually just centered.
         property real _leftClear: (parentToolInsets ? parentToolInsets.leftEdgeBottomInset : 0) + _margin * 0.5
         Behavior on _leftClear { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+        // And left of the engineer panel when it reaches down to this row
+        readonly property real _rightClearTarget: Math.max(_margin * 0.5, parentToolInsets ? parentToolInsets.rightEdgeBottomInset : 0)
+        property real _rightClear: _rightClearTarget
+        Behavior on _rightClear { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
 
         // The two end widths do not depend on the animation, so the card content is laid
         // out once at its final width and never re-wraps while the panel moves.
@@ -1659,9 +1662,9 @@ Item {
         readonly property real _clusterWidth:   2 * (_c.pad + _side * _c.cell + (_side - 1) * _c.gap + _c.lens + 10)
         readonly property real _collapsedWidth: Math.min(_root.width - _margin * 2, _clusterWidth)
         readonly property real _openWidth:      Math.max(_collapsedWidth,
-                                                         Math.min(_root.width - _margin * 3,
+                                                         Math.min(_root.width - _margin * 2.5 - _rightClearTarget,
                                                                   ScreenTools.defaultFontPixelWidth * _t.hudExpandedMaxWidthEm))
-        x:                      Math.max(Math.min((_root.width - width) / 2, _root.width - width - _margin * 0.5),
+        x:                      Math.max(Math.min((_root.width - width) / 2, _root.width - width - _rightClear),
                                          Math.min(_leftClear, Math.max(0, _root.width - width)))
         // Cluster and expanded card share this width, so both edges line up.
         width:                  _root._lerp(_collapsedWidth, _openWidth, _root._openProgress)

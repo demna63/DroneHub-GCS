@@ -1,0 +1,59 @@
+--- a/src/Vehicle/FactGroups/VehicleEstimatorStatusFactGroup.cc
++++ b/src/Vehicle/FactGroups/VehicleEstimatorStatusFactGroup.cc
+@@ -30,6 +30,12 @@
+ {
+     Q_UNUSED(vehicle);
+ 
++    // DroneHub: ArduPilot reports EKF health in EKF_STATUS_REPORT, not ESTIMATOR_STATUS.
++    if (message.msgid == MAVLINK_MSG_ID_EKF_STATUS_REPORT) {
++        _handleEkfStatusReport(message);
++        return;
++    }
++
+     if (message.msgid != MAVLINK_MSG_ID_ESTIMATOR_STATUS) {
+         return;
+     }
+@@ -60,3 +66,32 @@
+ 
+     _setTelemetryAvailable(true);
+ }
++
++/// ArduPilot (ardupilotmega dialect). Its "variances" are innovation test ratios on the same
++/// scale as PX4's: 1.0 is where a measurement is rejected. The flag bits 0..9 share the
++/// ESTIMATOR_* layout; the GPS glitch bit does not. Accel error and accuracy are not reported.
++void VehicleEstimatorStatusFactGroup::_handleEkfStatusReport(const mavlink_message_t &message)
++{
++    mavlink_ekf_status_report_t ekf{};
++    mavlink_msg_ekf_status_report_decode(&message, &ekf);
++
++    goodAttitudeEstimate()->setRawValue(!!(ekf.flags & EKF_ATTITUDE));
++    goodHorizVelEstimate()->setRawValue(!!(ekf.flags & EKF_VELOCITY_HORIZ));
++    goodVertVelEstimate()->setRawValue(!!(ekf.flags & EKF_VELOCITY_VERT));
++    goodHorizPosRelEstimate()->setRawValue(!!(ekf.flags & EKF_POS_HORIZ_REL));
++    goodHorizPosAbsEstimate()->setRawValue(!!(ekf.flags & EKF_POS_HORIZ_ABS));
++    goodVertPosAbsEstimate()->setRawValue(!!(ekf.flags & EKF_POS_VERT_ABS));
++    goodVertPosAGLEstimate()->setRawValue(!!(ekf.flags & EKF_POS_VERT_AGL));
++    goodConstPosModeEstimate()->setRawValue(!!(ekf.flags & EKF_CONST_POS_MODE));
++    goodPredHorizPosRelEstimate()->setRawValue(!!(ekf.flags & EKF_PRED_POS_HORIZ_REL));
++    goodPredHorizPosAbsEstimate()->setRawValue(!!(ekf.flags & EKF_PRED_POS_HORIZ_ABS));
++    gpsGlitch()->setRawValue(!!(ekf.flags & EKF_GPS_GLITCHING));
++    velRatio()->setRawValue(ekf.velocity_variance);
++    horizPosRatio()->setRawValue(ekf.pos_horiz_variance);
++    vertPosRatio()->setRawValue(ekf.pos_vert_variance);
++    magRatio()->setRawValue(ekf.compass_variance);
++    haglRatio()->setRawValue(ekf.terrain_alt_variance);
++    tasRatio()->setRawValue(ekf.airspeed_variance);
++
++    _setTelemetryAvailable(true);
++}
+--- a/src/Vehicle/FactGroups/VehicleEstimatorStatusFactGroup.h
++++ b/src/Vehicle/FactGroups/VehicleEstimatorStatusFactGroup.h
+@@ -54,6 +54,8 @@
+     void handleMessage(Vehicle *vehicle, const mavlink_message_t &message) final;
+ 
+ private:
++    void _handleEkfStatusReport(const mavlink_message_t &message);
++
+     Fact _goodAttitudeEstimateFact = Fact(0, QStringLiteral("goodAttitudeEsimate"), FactMetaData::valueTypeBool);
+     Fact _goodHorizVelEstimateFact = Fact(0, QStringLiteral("goodHorizVelEstimate"), FactMetaData::valueTypeBool);
+     Fact _goodVertVelEstimateFact = Fact(0, QStringLiteral("goodVertVelEstimate"), FactMetaData::valueTypeBool);
