@@ -1,0 +1,42 @@
+import QtQuick
+import QtQuick.Layouts
+
+import QGroundControl
+import QGroundControl.Controls
+
+/// Choice of a staged parameter.
+ParamRow {
+    id: root
+
+    function _index() {
+        if (fact && value !== undefined) {
+            for (let i = 0; i < fact.enumValues.length; i++) {
+                if (fact.enumValues[i] == value) {
+                    return i
+                }
+            }
+        }
+        return -1
+    }
+    function _rebind() {
+        Qt.callLater(() => { combo.currentIndex = Qt.binding(() => root._index()) })
+    }
+
+    QGCComboBox {
+        id:                     combo
+        Layout.preferredWidth:  Math.round(240 * root._k)
+        leftPadding:            Math.round(14 * root._k)
+        enabled:                !root.stage.writing
+        model:                  root.fact ? root.fact.enumStrings : []
+        currentIndex:           root._index()
+        // The model resets the index
+        onModelChanged:         root._rebind()
+        onActivated:            (index) => {
+            root.error = root.stage.set(root.fact, root.fact.enumValues[index])
+            root._rebind()
+        }
+        // enumIndex adds an "Unknown" entry when the vehicle holds a value that is not in the list
+        Component.onCompleted:  if (root.fact) { void(root.fact.enumIndex) }
+        Accessible.name:        root.label
+    }
+}

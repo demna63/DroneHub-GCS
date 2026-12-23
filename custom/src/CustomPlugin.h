@@ -14,6 +14,7 @@ class CustomOptions;
 class QQmlApplicationEngine;
 class CotForwarder;
 class DroneHubCloudForwarder;
+class StagedParameters;
 
 Q_DECLARE_LOGGING_CATEGORY(CustomPluginLog)
 
@@ -60,6 +61,10 @@ public:
     /// Live state of the Cloud forwarder (translated text, never contains the token).
     Q_PROPERTY(QString droneHubCloudStatus READ droneHubCloudStatus NOTIFY droneHubCloudStatusChanged)
 
+    /// Parameter changes waiting for "Write to vehicle" on the setup pages.
+    Q_PROPERTY(QObject* stagedParameters READ stagedParameters CONSTANT)
+
+    QObject* stagedParameters() const;
     DhgmSettings* dhgmSettings() { return _dhgmSettings; }
     DroneHubCloudSettings* droneHubCloudSettings() { return _droneHubCloudSettings; }
     QString droneHubCloudStatus() const;
@@ -93,6 +98,8 @@ private:
     /// DHGM ინტეგრაცია — ვეჰიკლების ტელემეტრია → CoT/JSON (DHGM plugin).
     class CotForwarder*             _cotForwarder = nullptr;
     DhgmSettings*                   _dhgmSettings = nullptr;
+
+    StagedParameters*               _stagedParameters = nullptr;
 
     /// dronehub.ge Cloud backend forwarding.
     class DroneHubCloudForwarder*   _cloudForwarder = nullptr;
