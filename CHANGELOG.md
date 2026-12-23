@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-23
+
 ### Fixed
 - Battery: with no pack connected (reported voltage practically zero, e.g. an ArduPilot board on USB power)
   the app no longer shows "99 %" in green. The percentage and the "OK" state are treated as unknown;
