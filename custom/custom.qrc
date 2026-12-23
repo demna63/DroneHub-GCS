@@ -48,6 +48,13 @@
         <file alias="qmldir">res/Custom/qmldir</file>
         <file alias="Theme.qml">res/Custom/Theme.qml</file>
         <file alias="GlassPanel.qml">res/Custom/GlassPanel.qml</file>
+        <file alias="ParamRow.qml">res/Custom/ParamRow.qml</file>
+        <file alias="ParamNumberInput.qml">res/Custom/ParamNumberInput.qml</file>
+        <file alias="ParamNumber.qml">res/Custom/ParamNumber.qml</file>
+        <file alias="ParamChoice.qml">res/Custom/ParamChoice.qml</file>
+        <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
+        <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>
+        <file alias="PowerPage.qml">res/Custom/PowerPage.qml</file>
         <file alias="VehicleTopView.qml">res/Custom/VehicleTopView.qml</file>
         <file alias="EngineerPanel.qml">res/Custom/EngineerPanel.qml</file>
         <file alias="SettingRow.qml">res/Custom/SettingRow.qml</file>
@@ -87,6 +94,8 @@
         <file alias="QGroundControl/Toolbar/PlanViewToolBar.qml">res/Custom/qml/QGroundControl/Controls/PlanViewToolBar.qml</file>
         <file alias="QGroundControl/Controls/AppSettings.qml">res/Custom/qml/QGroundControl/Controls/AppSettings.qml</file>
         <file alias="QGroundControl/AppSettings/SettingsPage.qml">res/Custom/qml/QGroundControl/AppSettings/SettingsPage.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/PowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PowerComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml</file>
         <file alias="QGroundControl/VehicleSetup/VehicleSummary.qml">res/Custom/qml/QGroundControl/VehicleSetup/VehicleSummary.qml</file>
         <file alias="QGroundControl/Controls/ToolIndicatorPage.qml">res/Custom/qml/QGroundControl/Controls/ToolIndicatorPage.qml</file>
         <file alias="QGroundControl/MainWindow/MainWindow.qml">res/Custom/qml/QGroundControl/MainWindow/MainWindow.qml</file>

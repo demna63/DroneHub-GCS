@@ -4,6 +4,7 @@
 #include "DhgmSettings.h"
 #include "DroneHubCloudSettings.h"
 #include "DroneHubCloudForwarder.h"
+#include "StagedParameters.h"
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
 #include "geo/geo_mag_declination.h"
@@ -50,6 +51,7 @@ CustomPlugin::CustomPlugin(QObject* parent)
     : QGCCorePlugin(parent)
     , _options(new CustomOptions(this, this))
     , _cotForwarder(new CotForwarder(this))
+    , _stagedParameters(new StagedParameters(this))
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
     // DhgmSettings/DroneHubCloudSettings extend SettingsGroup, whose ctor calls QGCCorePlugin::instance().
@@ -519,6 +521,13 @@ void CustomPlugin::_sanitizeMavlinkForwardHost()
 
     sanitize();
     connect(hostFact, &Fact::rawValueChanged, this, sanitize);
+}
+
+QObject* CustomPlugin::stagedParameters() const
+{
+    // First read by QML, when the vehicle list exists; init() is safe to repeat
+    _stagedParameters->init();
+    return _stagedParameters;
 }
 
 QString CustomPlugin::droneHubCloudStatus() const

@@ -26869,4 +26869,311 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>გაზრდა</translation>
     </message>
   </context>
+  <context>
+    <name>StagedParameters</name>
+    <message>
+      <source>Not possible right now</source>
+      <translation>ახლა შეუძლებელია</translation>
+    </message>
+    <message>
+      <source>Written and confirmed by the vehicle: %1</source>
+      <translation>დრონმა ჩაწერა დაადასტურა: %1</translation>
+    </message>
+    <message>
+      <source>The vehicle is gone</source>
+      <translation>დრონთან კავშირი აღარ არის</translation>
+    </message>
+    <message>
+      <source>Not written: the vehicle is armed</source>
+      <translation>არ ჩაიწერა: ძრავები ჩართულია</translation>
+    </message>
+    <message>
+      <source>The vehicle did not confirm %1</source>
+      <translation>დრონმა არ დაადასტურა: %1</translation>
+    </message>
+    <message>
+      <source>Not confirmed</source>
+      <translation>დაუდასტურებელია</translation>
+    </message>
+    <message>
+      <source>Written before that: %1</source>
+      <translation>მანამდე ჩაიწერა: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>ParamRow</name>
+    <message>
+      <source>Drop this change</source>
+      <translation>ამ ცვლილების გაუქმება</translation>
+    </message>
+    <message>
+      <source>now %1</source>
+      <translation>ახლა %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>ThresholdScale</name>
+    <message>
+      <source>now %1</source>
+      <translation>ახლა %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>StagedBar</name>
+    <message>
+      <source>Writing, changes left: %1</source>
+      <translation>იწერება, დარჩა: %1</translation>
+    </message>
+    <message>
+      <source>Changes not in the vehicle yet: %1</source>
+      <translation>ცვლილებები, რომლებიც დრონში ჯერ არ არის: %1</translation>
+    </message>
+    <message>
+      <source>Restart the autopilot after writing: some of these work only after that</source>
+      <translation>ჩაწერის შემდეგ გადატვირთე ავტოპილოტი: ნაწილი მხოლოდ მერე ამოქმედდება</translation>
+    </message>
+    <message>
+      <source>Restart the autopilot: some of the new values work only after that</source>
+      <translation>გადატვირთე ავტოპილოტი: ახალი მნიშვნელობების ნაწილი მხოლოდ მერე ამოქმედდება</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>გაუქმება</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>დახურვა</translation>
+    </message>
+    <message>
+      <source>Try again</source>
+      <translation>ხელახლა ცდა</translation>
+    </message>
+    <message>
+      <source>Write to vehicle</source>
+      <translation>ჩაწერა დრონში</translation>
+    </message>
+  </context>
+  <context>
+    <name>PowerPage</name>
+    <message>
+      <source>Critical</source>
+      <translation>კრიტიკული</translation>
+    </message>
+    <message>
+      <source>Low</source>
+      <translation>დაბალი</translation>
+    </message>
+    <message>
+      <source>Arming allowed</source>
+      <translation>ჩართვის ნებართვა</translation>
+    </message>
+    <message>
+      <source>Empty</source>
+      <translation>ცარიელი</translation>
+    </message>
+    <message>
+      <source>Full</source>
+      <translation>სავსე</translation>
+    </message>
+    <message>
+      <source>Emergency</source>
+      <translation>ავარიული</translation>
+    </message>
+    <message>
+      <source>&quot;%1&quot; must be lower than &quot;%2&quot;</source>
+      <translation>„%1“ უნდა იყოს „%2“-ზე ნაკლები</translation>
+    </message>
+    <message>
+      <source>Appears when the vehicle measures it</source>
+      <translation>გამოჩნდება, როცა დრონი გაზომავს</translation>
+    </message>
+    <message>
+      <source>The vehicle reads %1. Type what your meter shows</source>
+      <translation>დრონი აჩვენებს %1-ს. ჩაწერე, რას აჩვენებს შენი საზომი</translation>
+    </message>
+    <message>
+      <source>Calculate</source>
+      <translation>გამოთვლა</translation>
+    </message>
+    <message>
+      <source>Type a number above zero</source>
+      <translation>ჩაწერე ნულზე მეტი რიცხვი</translation>
+    </message>
+    <message>
+      <source>The vehicle uses a built-in value here: type the factor first and write it</source>
+      <translation>დრონი აქ ჩაშენებულ მნიშვნელობას იყენებს: ჯერ კოეფიციენტი ჩაწერე დრონში</translation>
+    </message>
+    <message>
+      <source>Battery %1</source>
+      <translation>ბატარეა %1</translation>
+    </message>
+    <message>
+      <source>off</source>
+      <translation>გამორთული</translation>
+    </message>
+    <message>
+      <source>Voltage thresholds</source>
+      <translation>ძაბვის ზღვრები</translation>
+    </message>
+    <message>
+      <source>Choose the number of cells first: the scale needs it</source>
+      <translation>ჯერ უჯრედების რაოდენობა აირჩიე: სკალას სჭირდება</translation>
+    </message>
+    <message>
+      <source>Drag a threshold or type it below.</source>
+      <translation>გადაათრიე ზღვარი ან ქვემოთ ჩაწერე.</translation>
+    </message>
+    <message>
+      <source>Per cell: %1 V</source>
+      <translation>უჯრედზე: %1 V</translation>
+    </message>
+    <message>
+      <source>Off (0 V): %1. Type a voltage below to turn it on</source>
+      <translation>გამორთულია (0 V): %1. ჩასართავად ქვემოთ ძაბვა ჩაწერე</translation>
+    </message>
+    <message>
+      <source>Charge thresholds</source>
+      <translation>მუხტის ზღვრები</translation>
+    </message>
+    <message>
+      <source>PX4 acts on the remaining charge. They are the same for every battery</source>
+      <translation>PX4 დარჩენილ მუხტს უყურებს. ზღვრები ყველა ბატარეისთვის საერთოა</translation>
+    </message>
+    <message>
+      <source>When the battery runs low</source>
+      <translation>როცა ბატარეა იცლება</translation>
+    </message>
+    <message>
+      <source>At the low threshold</source>
+      <translation>დაბალ ზღვარზე</translation>
+    </message>
+    <message>
+      <source>At the critical threshold</source>
+      <translation>კრიტიკულ ზღვარზე</translation>
+    </message>
+    <message>
+      <source>Only a warning: the vehicle keeps flying</source>
+      <translation>მხოლოდ გაფრთხილება: დრონი ფრენას აგრძელებს</translation>
+    </message>
+    <message>
+      <source>Delay</source>
+      <translation>დაყოვნება</translation>
+    </message>
+    <message>
+      <source>How long the voltage must stay below a threshold</source>
+      <translation>რამდენ ხანს უნდა იყოს ძაბვა ზღვარს ქვემოთ</translation>
+    </message>
+    <message>
+      <source>Voltage to compare</source>
+      <translation>რომელ ძაბვას ადარებს</translation>
+    </message>
+    <message>
+      <source>Raw, or corrected for the sag under load</source>
+      <translation>გაზომილს თუ დატვირთვის ვარდნით შესწორებულს</translation>
+    </message>
+    <message>
+      <source>Action</source>
+      <translation>მოქმედება</translation>
+    </message>
+    <message>
+      <source>Battery</source>
+      <translation>ბატარეა</translation>
+    </message>
+    <message>
+      <source>Battery monitor</source>
+      <translation>ბატარეის მონიტორი</translation>
+    </message>
+    <message>
+      <source>Source</source>
+      <translation>წყარო</translation>
+    </message>
+    <message>
+      <source>Off. More settings appear after it is turned on and the autopilot is restarted</source>
+      <translation>გამორთულია. დანარჩენი გამოჩნდება, როცა ჩართავ და ავტოპილოტს გადატვირთავ</translation>
+    </message>
+    <message>
+      <source>Capacity</source>
+      <translation>ტევადობა</translation>
+    </message>
+    <message>
+      <source>-1 turns charge counting off</source>
+      <translation>-1 მუხტის დათვლას თიშავს</translation>
+    </message>
+    <message>
+      <source>Cells in series</source>
+      <translation>უჯრედები მიმდევრობით</translation>
+    </message>
+    <message>
+      <source>Only for the scale on this screen, not written to the vehicle</source>
+      <translation>მხოლოდ ამ სკალისთვის, დრონში არ იწერება</translation>
+    </message>
+    <message>
+      <source>Estimated: check it</source>
+      <translation>სავარაუდოა: გადაამოწმე</translation>
+    </message>
+    <message>
+      <source>Thresholds as numbers</source>
+      <translation>ზღვრები რიცხვებით</translation>
+    </message>
+    <message>
+      <source>Below this voltage the vehicle refuses to arm. 0 = off</source>
+      <translation>ამ ძაბვის ქვემოთ დრონი ძრავებს არ ჩართავს. 0 = გამორთული</translation>
+    </message>
+    <message>
+      <source>0 = off</source>
+      <translation>0 = გამორთული</translation>
+    </message>
+    <message>
+      <source>Full, per cell</source>
+      <translation>სავსე, უჯრედზე</translation>
+    </message>
+    <message>
+      <source>Empty, per cell</source>
+      <translation>ცარიელი, უჯრედზე</translation>
+    </message>
+    <message>
+      <source>Measurement</source>
+      <translation>გაზომვა</translation>
+    </message>
+    <message>
+      <source>Power module</source>
+      <translation>კვების მოდული</translation>
+    </message>
+    <message>
+      <source>Fills in the three values below</source>
+      <translation>ავსებს ქვემოთ მოცემულ სამ მნიშვნელობას</translation>
+    </message>
+    <message>
+      <source>Other</source>
+      <translation>სხვა</translation>
+    </message>
+    <message>
+      <source>Voltage multiplier</source>
+      <translation>ძაბვის მამრავლი</translation>
+    </message>
+    <message>
+      <source>Voltage divider</source>
+      <translation>ძაბვის გამყოფი</translation>
+    </message>
+    <message>
+      <source>Check with a voltmeter</source>
+      <translation>ვოლტმეტრით შემოწმება</translation>
+    </message>
+    <message>
+      <source>Amps per volt</source>
+      <translation>ამპერი ვოლტზე</translation>
+    </message>
+    <message>
+      <source>Check with an ammeter</source>
+      <translation>ამპერმეტრით შემოწმება</translation>
+    </message>
+    <message>
+      <source>Current sensor offset</source>
+      <translation>დენის სენსორის ნული</translation>
+    </message>
+    <message>
+      <source>Turned off: %1</source>
+      <translation>გამორთული: %1</translation>
+    </message>
+  </context>
 </TS>

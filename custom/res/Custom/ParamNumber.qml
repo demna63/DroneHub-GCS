@@ -1,0 +1,39 @@
+import QtQuick
+
+import QGroundControl
+import QGroundControl.Controls
+
+/// Typed number of a staged parameter.
+ParamRow {
+    id: root
+
+    function _refresh() {
+        if (!input.activeFocus || !input._edited) {
+            input.text = value === undefined ? "" : String(Number(Number(value).toFixed(fact.decimalPlaces)))
+        }
+    }
+    onValueChanged: {
+        error = ""
+        _refresh()
+    }
+    onFactChanged: {
+        error = ""
+        input._edited = false
+        _refresh()
+    }
+
+    ParamNumberInput {
+        id:         input
+        units:      root.fact ? root.fact.units : ""
+        enabled:    !root.stage.writing
+        invalid:    root.error !== ""
+        accept:     (text) => {
+            const refused = root.stage.set(root.fact, text)
+            root._refresh()
+            root.error = refused
+            return refused === ""
+        }
+        Component.onCompleted:  root._refresh()
+        Accessible.name:        root.label
+    }
+}
