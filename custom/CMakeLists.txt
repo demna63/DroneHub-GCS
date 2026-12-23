@@ -287,6 +287,10 @@ set(DRONEHUB_SETTINGS_PAGE_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/SettingsPage.qml")
 set(DRONEHUB_SETTINGS_PAGE_DST
     "${CMAKE_SOURCE_DIR}/src/AppSettings/SettingsPage.qml")
+set(DRONEHUB_VEHICLE_SUMMARY_SRC
+    "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/VehicleSetup/VehicleSummary.qml")
+set(DRONEHUB_VEHICLE_SUMMARY_DST
+    "${CMAKE_SOURCE_DIR}/src/Vehicle/VehicleSetup/VehicleSummary.qml")
 set(DRONEHUB_DHGM_SETTINGS_GROUP_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Custom/qml/QGroundControl/AppSettings/DhgmSettingsGroup.qml")
 set(DRONEHUB_DHGM_SETTINGS_GROUP_DST

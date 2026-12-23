@@ -26,6 +26,8 @@ custom toolbar (gradient, მინის "D" ნიშანი = `dronehub-mar
 video PiP ყოველთვის-ჩართული + GStreamer (`disableWhenDisarmed=false`, UDP h264 default);
 tool strip — ლოგო toggle-ავს; ნავიგაცია (Plan/Setup/Analyze/Settings) tool strip-შია (`FlyViewToolStripActionList.qml`); Viewer3D default-on (5.1 = Metal RHI, macOS+GStreamer-ზეც).
 
+**აპარატის რუკა:** `VehicleSetup/VehicleSummary.qml` (override; "Map" / "Details") + `res/Custom/VehicleTopView.qml` (ნახაზი ზემოდან, მხოლოდ კითხულობს). გვერდის ტიპი განისაზღვრება `setupSource`-ის ფაილის სახელით (`_kinds`), რადგან `name` ნათარგმნია; ახალი გვერდი უცნობი სახელით რგოლში მაინც ჩნდება. `setupComplete` იკითხება `requiresSetup`-მდე (ამ უკანასკნელს notify არ აქვს).
+
 **პარამეტრები (glass):** `Controls/AppSettings.qml` = Fly View-ზე დადებული მინის ორი პანელი (`GlassPanel sheet: true`, წყარო `globals.settingsGlassSource`); `sideInset` → `FlyView.settingsInset` ტოვებს რუკას/HUD-ს მარჯვნივ. გვერდის რიგები = Custom მოდულის `Setting*.qml` (`SettingRow` = სახელი/აღწერა/reset chip/კონტროლი); გენერატორი მათ `SettingsGenerator-dronehub-rows.patch`-ით იყენებს. საერთო კონტროლების სტილი = `Controls-dronehub-style.patch` (`Theme.inSettingsPage()` → 40 px ვარიანტი); VehicleConfig/Analyze = `Tools-glass-plates.patch`. ახალი გვერდი → `_groups` სიაში `AppSettings.qml`-ში.
 tool strip: `stripText` (მოკლე სახელი) და `stripGroup` (ჯგუფის ხაზი) `FlyViewToolStripActionList.qml`-ში.
 
