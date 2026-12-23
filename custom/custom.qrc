@@ -8,8 +8,8 @@
         <file alias="DroneHubLogo.svg">res/DroneHubLogo.svg</file>
         <file alias="logo.png">res/logo.png</file>
         <file alias="dhg-logo.png">res/dhg-logo.png</file>
-        <file alias="dhg-logo-glass.svg">res/dhg-logo-glass.svg</file>
-        <file alias="dhg-logo-glass-small.svg">res/dhg-logo-glass-small.svg</file>
+        <file alias="dronehub-mark-glass.svg">res/dronehub-mark-glass.svg</file>
+        <file alias="dronehub-mark-glass-small.svg">res/dronehub-mark-glass-small.svg</file>
         <file alias="dhg-logo-dark.png">res/dhg-logo-dark.png</file>
         <file alias="dggcs-logo-original.png">res/dggcs-logo-original.png</file>
         <file alias="DroneHubMarkWhite.svg">res/DroneHubMarkWhite.svg</file>

@@ -15,11 +15,11 @@ Item {
         property bool flyEngineerPanelExpanded: false
     }
 
-    /// Toolbar brand mark (DHG, tight-cropped, transparent) — shown next to appName.
-    readonly property string logoSource:           "qrc:/custom/img/dhg-logo-glass-small.svg"
-    readonly property real   logoAspectRatio:      852 / 320   // viewBox of the glass logo
-    readonly property string videoPlaceholderLogo: "qrc:/custom/img/dhg-logo-glass.svg"
-    /// Teal of the DHG mark; only for brand artwork companions (video placeholder dots).
+    /// Brand mark: the "D" of the app icon in glass. The small one has wider cuts, for ~30 px.
+    readonly property string logoSource:           "qrc:/custom/img/dronehub-mark-glass-small.svg"
+    readonly property real   logoAspectRatio:      556 / 570   // viewBox of the mark
+    readonly property string videoPlaceholderLogo: "qrc:/custom/img/dronehub-mark-glass.svg"
+    /// Teal of the brand mark; only for brand artwork companions (video placeholder dots).
     readonly property color  brandLogoAccent:      "#20B2AA"
     readonly property string appName:       "DRONEHUB GCS"
 
@@ -50,7 +50,7 @@ Item {
     }
 
 
-    readonly property color brandPrimary:   "#0F7F79"   // DHG teal, darkened until white text on it reaches 4.5:1
+    readonly property color brandPrimary:   "#0F7F79"   // brand teal, darkened until white text on it reaches 4.5:1
     readonly property color brandAccent:    "#30D158"
     readonly property color warning:        "#FF9F0A"
     readonly property color danger:         "#FF453A"

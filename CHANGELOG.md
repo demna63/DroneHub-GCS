@@ -13,6 +13,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Engineer panel: the same glass as the HUD (lighter at the top, the map's colour shows through) instead
   of a flat grey plate; Latin text and digits in Barlow, Georgian in Noto Sans Georgian; quieter labels;
   smoothed charts with a dot on the newest value.
+- The logo in the Fly View toolbar and on the video placeholder is the "D" mark of the app icon, in glass,
+  instead of the DHG lettering.
 
 ## [1.2.0] - 2026-12-23
 

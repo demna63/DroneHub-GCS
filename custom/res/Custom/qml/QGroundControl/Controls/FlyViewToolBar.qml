@@ -5,7 +5,7 @@
  * guided-action confirm in the center, ParameterDownloadProgress overlay) so future
  * rebases stay small. DroneHub additions:
  *   • gradient scrim over the map instead of a solid bar
- *   • glass DHG logo toggling the Fly tool strip (Theme.flyToolStripExpanded)
+ *   • glass "D" mark toggling the Fly tool strip (Theme.flyToolStripExpanded)
  *   • main status next to the logo, flight mode as a glass pill in the middle
  *   • mission clock + camera-panel toggle at the right edge
  * The primary indicator chips (health / GPS / RC / battery / video) live in
@@ -76,12 +76,12 @@ Item {
                     height:             parent.height
                     spacing:            ScreenTools.defaultFontPixelWidth
 
-                    // Brand: the glass DHG mark. Tapping the brand toggles the Fly View tool strip.
+                    // Brand: the glass "D" mark. Tapping the brand toggles the Fly View tool strip.
                     Item {
                         id:                     currentButton
                         objectName:             "toolbar_dhgLogo"
                         Layout.preferredHeight: leftPanelLayout.height
-                        Layout.preferredWidth:  brandLogo.width + ScreenTools.defaultFontPixelWidth * 1.5
+                        Layout.preferredWidth:  Math.max(brandLogo.width + ScreenTools.defaultFontPixelWidth * 2, ScreenTools.minTouchPixels)
                         Accessible.role:        Accessible.Button
                         Accessible.name:        Theme.appName
                         Accessible.description: qsTr("Show or hide the tool strip (I)")
@@ -90,9 +90,8 @@ Item {
                         Image {
                             id:                     brandLogo
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left:           parent.left
-                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
-                            height:                 Math.round(parent.height * 0.60)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            height:                 Math.round(parent.height * 0.64)
                             width:                  Math.round(height * Theme.logoAspectRatio)
                             source:                 Theme.logoSource
                             sourceSize:             Qt.size(width, height)
