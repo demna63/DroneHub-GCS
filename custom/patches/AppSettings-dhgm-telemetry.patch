@@ -15,7 +15,7 @@
              "name": "General",
              "qml": "GeneralSettings.qml",
 -            "icon": "qrc:/res/QGCLogoWhite.svg",
-+            "icon": "qrc:/custom/img/logo.png",
++            "icon": "qrc:/custom/img/DroneHubMarkWhite.svg",
              "pageDefinition": "General.SettingsUI.json"
          },
          {

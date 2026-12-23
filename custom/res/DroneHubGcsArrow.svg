@@ -1,18 +1,5 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!--
-  DroneHub GCS — ground station marker with heading (points up at 0°; FlightMap rotates it
-  around the image centre). Replaces /res/QGCLogoArrow.svg via CustomOverrideInterceptor.
--->
-<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="DroneHub GCS heading">
-  <!-- arrow body: tip at top centre, notched tail -->
-  <path d="M36 2 L68 69 L36 53 L4 69 Z" fill="#0A84FF" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
-  <!-- brand hexagon on a dark core -->
-  <path d="M36 25 L46.4 31 V43 L36 49 L25.6 43 V31 Z" fill="#0B0E14" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/>
-  <g stroke="#0A84FF" stroke-width="1.8" stroke-linecap="round">
-    <line x1="36" y1="37" x2="31" y2="32.5"/>
-    <line x1="36" y1="37" x2="41" y2="32.5"/>
-    <line x1="36" y1="37" x2="31" y2="41.5"/>
-    <line x1="36" y1="37" x2="41" y2="41.5"/>
-  </g>
-  <circle cx="36" cy="37" r="2.2" fill="#0A84FF"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+<path d="M36 3L66 66L36 52L6 66Z" fill="#FFFFFF" stroke="#0B1413" stroke-opacity="0.55" stroke-width="2" stroke-linejoin="round"/>
+<path d="M36 14L55.500 55.500L36 46.500Z" fill="#0F2E5A"/>
+<path d="M36 14L16.500 55.500L36 46.500Z" fill="#049A93"/>
 </svg>

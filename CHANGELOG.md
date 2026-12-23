@@ -14,7 +14,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   of a flat grey plate; Latin text and digits in Barlow, Georgian in Noto Sans Georgian; quieter labels;
   smoothed charts with a dot on the newest value.
 - The logo in the Fly View toolbar and on the video placeholder is the "D" mark of the app icon, in glass,
-  instead of the DHG lettering.
+  instead of the DHG lettering. The same mark replaces the old logos in Application Settings and at the
+  ground station's position on the map; with a heading that position is an arrow in the mark's colours.
 
 ## [1.2.0] - 2026-12-23
 

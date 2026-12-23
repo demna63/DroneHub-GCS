@@ -1,26 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!--
-  DroneHub GCS — ground station marker on the map (no heading available).
-  Replaces /res/QGCLogoFull.svg via CustomOverrideInterceptor (qrc:/Custom/res/...).
-  Dark badge + brand hexagon/quad, so it reads on light and dark map tiles.
--->
-<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="DroneHub GCS">
-  <rect x="2" y="2" width="68" height="68" rx="18" fill="#0B0E14" stroke="#FFFFFF" stroke-width="3"/>
-  <g transform="translate(16 15.5)">
-    <path d="M20 1.5 L35.6 10.5 V28.5 L20 37.5 L4.4 28.5 V10.5 Z"
-          fill="none" stroke="#0A84FF" stroke-width="3" stroke-linejoin="round"/>
-    <circle cx="20" cy="19.5" r="3.8" fill="#0A84FF"/>
-    <g stroke="#0A84FF" stroke-width="2.6" stroke-linecap="round">
-      <line x1="20" y1="19.5" x2="11" y2="11"/>
-      <line x1="20" y1="19.5" x2="29" y2="11"/>
-      <line x1="20" y1="19.5" x2="11" y2="28"/>
-      <line x1="20" y1="19.5" x2="29" y2="28"/>
-    </g>
-    <g fill="#0B0E14" stroke="#0A84FF" stroke-width="2.2">
-      <circle cx="11" cy="11" r="3.2"/>
-      <circle cx="29" cy="11" r="3.2"/>
-      <circle cx="11" cy="28" r="3.2"/>
-      <circle cx="29" cy="28" r="3.2"/>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+<rect x="3" y="3" width="66" height="66" rx="19" fill="#FFFFFF" stroke="#0B1413" stroke-opacity="0.45" stroke-width="2"/>
+<g transform="translate(18.7 16.7) scale(0.0685)"><path d="M0 0H273.8C423.1 0 549.3 109.4 549.3 282C549.3 454.6 423.1 564 273.8 564H0V397L122 316.5V454.3H256.1C352 454.3 426.2 390 426.2 282C426.2 174 352 109.7 256.1 109.7H122V247.5L0 167Z" fill="#0F2E5A"/><path d="M0 198L122 279V285L0 366Z" fill="#049A93"/></g>
 </svg>
