@@ -11533,6 +11533,81 @@ VTOL</translation>
     </message>
   </context>
   <context>
+    <name>EngineerPanel</name>
+    <message>
+      <source>Engineer panel</source>
+      <translation>საინჟინრო პანელი</translation>
+    </message>
+    <message>
+      <source>Motors, %</source>
+      <translation>ძრავები, %</translation>
+    </message>
+    <message>
+      <source>Waiting for parameters</source>
+      <translation>პარამეტრებს ველოდები</translation>
+    </message>
+    <message>
+      <source>No motor outputs in the parameters</source>
+      <translation>პარამეტრებში ძრავის გამოსავლები ვერ მოიძებნა</translation>
+    </message>
+    <message>
+      <source>No output data from the vehicle</source>
+      <translation>დრონიდან გამოსავლების მონაცემი არ მოდის</translation>
+    </message>
+    <message>
+      <source>Power</source>
+      <translation>კვება</translation>
+    </message>
+    <message>
+      <source>Voltage</source>
+      <translation>ძაბვა</translation>
+    </message>
+    <message>
+      <source>Current</source>
+      <translation>დენი</translation>
+    </message>
+    <message>
+      <source>Draw</source>
+      <translation>სიმძლავრე</translation>
+    </message>
+    <message>
+      <source>Velocity</source>
+      <translation>სიჩქარე</translation>
+    </message>
+    <message>
+      <source>Position</source>
+      <translation>პოზიცია</translation>
+    </message>
+    <message>
+      <source>Height</source>
+      <translation>სიმაღლე</translation>
+    </message>
+    <message>
+      <source>Compass</source>
+      <translation>კომპასი</translation>
+    </message>
+    <message>
+      <source>Vibration, m/s²</source>
+      <translation>ვიბრაცია, m/s²</translation>
+    </message>
+    <message>
+      <source>Clipping</source>
+      <translation>კლიპინგი</translation>
+    </message>
+    <message>
+      <source>Link</source>
+      <translation>კავშირი</translation>
+    </message>
+    <message>
+      <source>Loss %1 %</source>
+      <translation>დანაკარგი %1 %</translation>
+    </message>
+    <message>
+      <source>no data</source>
+      <translation>მონაცემი არ არის</translation>
+    </message>
+  </context>
+  <context>
     <name>FlyViewToolBar</name>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/Controls/FlyViewToolBar.qml" line="+127"/>
@@ -11569,12 +11644,28 @@ VTOL</translation>
       <translation>კამერის პანელი</translation>
     </message>
     <message>
-      <source>Hide camera panel</source>
-      <translation>კამერის პანელის დამალვა</translation>
+      <source>Hide camera panel (C)</source>
+      <translation>კამერის პანელის დამალვა (C)</translation>
     </message>
     <message>
-      <source>Show camera panel</source>
-      <translation>კამერის პანელის ჩვენება</translation>
+      <source>Show camera panel (C)</source>
+      <translation>კამერის პანელის ჩვენება (C)</translation>
+    </message>
+    <message>
+      <source>Engineer panel</source>
+      <translation>საინჟინრო პანელი</translation>
+    </message>
+    <message>
+      <source>Hide engineer panel (E)</source>
+      <translation>საინჟინრო პანელის დამალვა (E)</translation>
+    </message>
+    <message>
+      <source>Show engineer panel (E)</source>
+      <translation>საინჟინრო პანელის ჩვენება (E)</translation>
+    </message>
+    <message>
+      <source>Engineer</source>
+      <translation>ინჟინერი</translation>
     </message>
   </context>
   <context>

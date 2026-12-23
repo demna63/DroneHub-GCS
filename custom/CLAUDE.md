@@ -22,6 +22,7 @@ ka locale/enum map-ები მხოლოდ მაშინ, როცა �
 ფერების წესი: თეთრი = გაზომილი, teal `#58D8CE` = სამიზნე/არჩეული, ქარვისფერი და წითელი = გაფრთხილება.
 ციფრები = Barlow (`custom/res/fonts/Barlow-*.ttf`, tracked), წარწერები = Noto Sans Georgian;
 custom toolbar (gradient, მინის ლოგო, რეჟიმის pill შუაში, indicators, mission clock, video-status);
+საინჟინრო პანელი = `res/Custom/EngineerPanel.qml` (Custom მოდული, `FlyViewWidgetLayer`-ში; მინა = `GlassPanel.qml`): მხოლოდ კითხულობს — ძრავები `servoOutputsChanged` + output-function პარამეტრები (`FactPanelController`), EKF = `estimatorStatus` (ArduPilot `EKF_STATUS_REPORT` → `VehicleEstimatorStatus-ekf-status-report.patch`). კამერის პანელთან ერთმანეთს გამორიცხავს (`Theme.toggleEngineerPanel/toggleCameraPanel`, ღილაკები E/C).
 video PiP ყოველთვის-ჩართული + GStreamer (`disableWhenDisarmed=false`, UDP h264 default);
 tool strip — ლოგო toggle-ავს; ნავიგაცია (Plan/Setup/Analyze/Settings) tool strip-შია (`FlyViewToolStripActionList.qml`); Viewer3D default-on (5.1 = Metal RHI, macOS+GStreamer-ზეც).
 

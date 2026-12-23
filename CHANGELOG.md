@@ -10,12 +10,21 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 ## [Unreleased]
 
 ### Added
+- Fly View: an engineer panel on the right edge, opened from the toolbar ("Engineer", key E). It shows
+  the output of each motor in percent (amber near saturation), voltage, current and power with the last
+  two minutes, EKF test ratios, vibration with clipping counts, and RC, radio and MAVLink loss. It is
+  read-only. Motors are found through the output functions (ArduPilot `SERVOn_FUNCTION`, PX4
+  `PWM_MAIN_FUNCn`); a quad is drawn as a frame, other frames as a row of rings.
+- ArduPilot: EKF health from `EKF_STATUS_REPORT` reaches the estimator status (it was read only from
+  PX4's `ESTIMATOR_STATUS`), so the EKF rows work on ArduPilot too.
 - Fly View: a new instrument cluster. Compass, attitude and the four main values share one glass outline
   with a round lens in the middle. The attitude ball is see-through, a marker on the compass shows the way
   home, and the detail lines give battery voltage and time, throttle, climb rate and the bearing home.
 - A glass version of the DHG logo in the Fly View toolbar and on the video placeholder.
 
 ### Changed
+- The camera panel and the engineer panel share the right edge: opening one closes the other. The HUD
+  moves left when the panel would cover it; in a window too narrow for both, the panel ends above the HUD.
 - Fly View colours have one meaning each: white is a measured value, teal is a target or a selection,
   amber and red are warnings. Normal values are no longer green or blue. The accent colour is DHG teal.
 - Fly View toolbar: the solid bar is a gradient over the map, and the flight mode is a pill in the middle
@@ -25,6 +34,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   custom selection has to be made again with the pencil button.
 
 ### Fixed
+- The C key now opens and closes the camera panel; it changed a separate copy of the setting.
 - Georgian: "Current" in the telemetry panel means electric current ("დენი"), and "Copied" is translated.
 - Fly View HUD: opening and collapsing is one motion. Width, position, height and fade ran on separate
   animations, so the panel drifted sideways and jumped in the last frame; the phone layout now folds the

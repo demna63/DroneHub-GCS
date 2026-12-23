@@ -12,6 +12,7 @@ Item {
         category: "DroneHub/FlyView"
         property bool flyToolStripExpanded:     true
         property bool flyCameraPanelExpanded:   true
+        property bool flyEngineerPanelExpanded: false
     }
 
     /// Toolbar brand mark (DHG, tight-cropped, transparent) — shown next to appName.
@@ -27,6 +28,26 @@ Item {
 
     /// Fly View მარჯვენა კამერის პანელი — ზედა პანელის კამერის ხატულაზე დაჭერით (persisted).
     property alias flyCameraPanelExpanded:   _flyViewUi.flyCameraPanelExpanded
+
+    /// Fly View engineer panel on the right edge (motors, power, EKF, vibration, link; persisted).
+    /// It shares that edge with the camera panel, so opening one closes the other.
+    property alias flyEngineerPanelExpanded: _flyViewUi.flyEngineerPanelExpanded
+
+    function toggleCameraPanel() {
+        const open = !flyCameraPanelExpanded
+        if (open) {
+            flyEngineerPanelExpanded = false
+        }
+        flyCameraPanelExpanded = open
+    }
+
+    function toggleEngineerPanel() {
+        const open = !flyEngineerPanelExpanded
+        if (open) {
+            flyCameraPanelExpanded = false
+        }
+        flyEngineerPanelExpanded = open
+    }
 
 
     readonly property color brandPrimary:   "#0F7F79"   // DHG teal, darkened until white text on it reaches 4.5:1
@@ -50,6 +71,13 @@ Item {
     readonly property color toolbarScrimMid:    "#A8070B0C"
     readonly property color glassPill:          "#8C0E1416"
     readonly property color glassEdge:          "#40FFFFFF"
+    /// Panel glass over the map. Satellite tiles are dark enough for a light tint; street maps
+    /// are near-white, so the tint closes there to keep secondary text at ≥ 4.5:1.
+    readonly property color glassPanelTintDark:     "#8C0C1113"
+    readonly property color glassPanelTintLight:    "#CC0C1113"
+    readonly property color glassSheen:             "#1FFFFFFF"
+    /// Unfilled part of a meter or ring
+    readonly property color meterTrack:             "#2EFFFFFF"
     readonly property color chromeGlass:      Qt.rgba(0.08, 0.11, 0.14, 0.82)
     readonly property color hudBorder:              "#55FFFFFF"
     readonly property color instrumentBorder:       "#66FFFFFF"

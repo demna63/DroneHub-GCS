@@ -5,3 +5,5 @@
 #   ... color: Theme.brandPrimary
 module Custom
 singleton Theme 1.0 Theme.qml
+GlassPanel 1.0 GlassPanel.qml
+EngineerPanel 1.0 EngineerPanel.qml

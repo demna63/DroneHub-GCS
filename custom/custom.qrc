@@ -47,6 +47,8 @@
     <qresource prefix="/Custom/imports/Custom">
         <file alias="qmldir">res/Custom/qmldir</file>
         <file alias="Theme.qml">res/Custom/Theme.qml</file>
+        <file alias="GlassPanel.qml">res/Custom/GlassPanel.qml</file>
+        <file alias="EngineerPanel.qml">res/Custom/EngineerPanel.qml</file>
     </qresource>
 
     <!-- QML view overrides. CustomOverrideInterceptor გადაამისამართებს core URL-ებს:
