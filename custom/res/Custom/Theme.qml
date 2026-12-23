@@ -75,6 +75,9 @@ Item {
     readonly property real  radiusLg:       18
     readonly property real  spacingUnit:    8
 
+    /// Open/collapse duration shared by every Fly View panel (ms).
+    readonly property int   motionPanel:    200
+
     readonly property real  instrumentSizeCompact:  100
     readonly property real  instrumentSizeExpanded: 128
 

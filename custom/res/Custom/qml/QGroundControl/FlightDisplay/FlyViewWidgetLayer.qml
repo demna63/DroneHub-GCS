@@ -78,15 +78,16 @@ Item {
         anchors.top:        parent.top
         anchors.right:      parent.right
         spacing:            _layoutSpacing
+        // Stay visible until the fade-out ends: bound to the setting it vanished at once on close
         visible:            !topRightPanel.visible
                             && !QGroundControl.videoManager.fullScreen
-                            && Theme.flyCameraPanelExpanded
+                            && opacity > 0
         enabled:            Theme.flyCameraPanelExpanded
         opacity:            Theme.flyCameraPanelExpanded ? 1.0 : 0.0
         scale:              Theme.flyCameraPanelExpanded ? 1.0 : 0.96
         transformOrigin:    Item.TopRight
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.motionPanel; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Theme.motionPanel; easing.type: Easing.OutCubic } }
 
         property bool _panelOpen: !topRightPanel.visible
                 && !QGroundControl.videoManager.fullScreen
@@ -177,13 +178,13 @@ Item {
         anchors.top:            parent.top
         z:                      QGroundControl.zOrderWidgets
         maxHeight:              parent.height - y - parentToolInsets.bottomEdgeLeftInset - _toolsMargin
-        visible:                !QGroundControl.videoManager.fullScreen && Theme.flyToolStripExpanded
+        visible:                !QGroundControl.videoManager.fullScreen && opacity > 0
         enabled:                Theme.flyToolStripExpanded
         opacity:                Theme.flyToolStripExpanded ? 1.0 : 0.0
         scale:                  Theme.flyToolStripExpanded ? 1.0 : 0.96
         transformOrigin:        Item.TopLeft
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.motionPanel; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Theme.motionPanel; easing.type: Easing.OutCubic } }
 
         onDisplayPreFlightChecklist: {
             if (!preFlightChecklistLoader.active) {

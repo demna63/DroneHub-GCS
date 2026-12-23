@@ -101,6 +101,7 @@ Item {
         readonly property real  radiusMd:           12
         readonly property real  radiusLg:           18
         readonly property real  spacingUnit:        8 * _root._uiScale
+        readonly property int   motionPanel:        200
         readonly property real  instrumentSizeCompact:  100 * Math.max(0.72, _root._uiScale)
         readonly property real  instrumentSizeExpanded: 128 * Math.max(0.72, _root._uiScale)
         // HUD compact row — mirror Custom/Theme.qml (qmlcache cannot import Custom).
@@ -130,6 +131,22 @@ Item {
     property bool _hudExpanded:     _flyViewPrefs.flyHudExpanded
     /// Minimum touch hit-area (px). Visuals may be smaller on phones; the tappable area is not.
     readonly property real _minTouchSize: 44
+
+    // ---- Open/collapse clock ----
+    // Width, x, card height, opacity and the dials are all pure functions of this one
+    // value. Separate Behaviors drifted apart (x chased a width that was itself moving).
+    property real _openProgress:    (_hudExpanded || _hudEditMode) ? 1 : 0
+    Behavior on _openProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+    /// Same clock for the taller picker row of the edit mode.
+    property real _editProgress:    _hudEditMode ? 1 : 0
+    Behavior on _editProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+    /// 1 = dials fully shown. Only short screens trade the dials for the open card.
+    readonly property real _instrumentReveal: _compactUi ? 1 - _openProgress : 1
+
+    function _lerp(from, to, progress) {
+        return from + (to - from) * progress
+    }
+
     property real _margin:          ScreenTools.defaultFontPixelHeight
     property real _bottomSafe:      _margin + (Qt.platform.os === "osx" ? _margin * 0.75 : 0)
     property real _metricCellWidth: ScreenTools.defaultFontPixelWidth * _t.hudMetricCellWidthEm * _fontScale
@@ -460,7 +477,16 @@ Item {
         return _t.emptyValue
     }
 
+    /// Facts without a reading format as "–", "--.--" or "--:--:--", not as an empty string.
+    function _hasReading(text) {
+        return /[0-9]/.test(text)
+    }
+
     function _metricColor(key) {
+        if (!_hasReading(_metricValue(key))) {
+            // No pack connected reads as a fault, any other missing value as "no data"
+            return (key === "battery" && _batteryColor() == _t.safeCrit) ? _t.safeCrit : _t.textDisabled
+        }
         switch (key) {
         case "battery":
         case "voltage":
@@ -771,6 +797,7 @@ Item {
                 void(osRoot.x); void(osRoot.y); void(osRoot.width); void(osRoot.height)
                 void(_root.width); void(_root.height)
                 void(glass.x); void(glass.y); void(glass.width); void(glass.height)
+                void(compactContainer.y); void(expandedCard.y)
                 if (!glass._live) {
                     return Qt.rect(0, 0, 0, 0)
                 }
@@ -1290,19 +1317,26 @@ Item {
         anchors.bottomMargin:   dockBottomMargin + hudDock.dockPad
         // Centered, but pushed right of anything docked on the bottom-left (the video/map
         // PiP) so the two never overlap on narrow screens. Desktop: usually just centered.
-        readonly property real _leftClear: (parentToolInsets ? parentToolInsets.leftEdgeBottomInset : 0) + _margin * 0.5
+        property real _leftClear: (parentToolInsets ? parentToolInsets.leftEdgeBottomInset : 0) + _margin * 0.5
+        Behavior on _leftClear { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
+
+        // The two end widths do not depend on the animation, so the card content is laid
+        // out once at its final width and never re-wraps while the panel moves.
+        readonly property int  _cellCount:      _root._compactKeys.length
+        readonly property real _rowWidth:       _cellCount * _metricCellWidth + Math.max(0, _cellCount - 1) * _metricColumnGap
+        readonly property real _addSlotWidth:   _cellCount < 6 ? _metricColumnGap + Math.max(_t.spacingUnit * 4, _root._minTouchSize) : 0
+        readonly property real _collapsedWidth: Math.min(_root.width - _margin * 2,
+                                                         Math.max(_hudCompactWidth,
+                                                                  _rowWidth + _t.spacingUnit * 9.5))
+        readonly property real _openWidth:      Math.max(Math.min(_root.width - _margin * 3,
+                                                                  ScreenTools.defaultFontPixelWidth * _t.hudExpandedMaxWidthEm),
+                                                         Math.min(_root.width - _margin * 2,
+                                                                  _rowWidth + _addSlotWidth + _t.spacingUnit * 3
+                                                                  + hudEditButton.doneWidth * 2))
         x:                      Math.max(Math.min((_root.width - width) / 2, _root.width - width - _margin * 0.5),
                                          Math.min(_leftClear, Math.max(0, _root.width - width)))
-        Behavior on x     { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-        // Dock and expanded card share this width, so both edges line up. In edit mode
-        // the picker row (+ add button) may be wider than the view row — grow to fit.
-        width:                  Math.max(_hudExpanded
-                                    ? Math.min(_root.width - _margin * 3,
-                                               ScreenTools.defaultFontPixelWidth * _t.hudExpandedMaxWidthEm)
-                                    : Math.min(_hudCompactWidth, _root.width - _margin * 2),
-                                    Math.min(compactRow.width + _t.spacingUnit * 3 + hudEditButton.width * 2,
-                                             _root.width - _margin * 2))
-        Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+        // Dock and expanded card share this width, so both edges line up.
+        width:                  _root._lerp(_collapsedWidth, _openWidth, _root._openProgress)
         height:                 osColumn.implicitHeight
         // Show on mobile/touch too — otherwise the stock TelemetryValuesBar is
         // disabled in this fork and the operator gets no telemetry panel at all.
@@ -1316,7 +1350,8 @@ Item {
             id:             hudDock
             readonly property real dockPad:  _t.spacingUnit * 1.5
             x:              0
-            readonly property real _topY: _root._hideInstruments ? compactContainer.y : instrumentRow.y
+            // compactContainer.y without the dials, 0 with them
+            readonly property real _topY: _t.spacingUnit * (1 - _root._instrumentReveal)
             y:              _topY - dockPad
             width:          osRoot.width
             height:         (compactContainer.y + compactContainer.height) - _topY + dockPad * 2
@@ -1326,9 +1361,15 @@ Item {
             fallbackTint:   _t.glassDockFallback
 
             function _publishCompactHeight() {
-                if (!_hudExpanded && !_hudEditMode && height > 0) {
+                // Only at rest: intermediate heights would resize the PiP during the animation
+                if (_root._openProgress === 0 && _root._editProgress === 0 && height > 0) {
                     _root.hudCompactDockHeight = height
                 }
+            }
+            Connections {
+                target: _root
+                function on_OpenProgressChanged() { hudDock._publishCompactHeight() }
+                function on_EditProgressChanged() { hudDock._publishCompactHeight() }
             }
             onHeightChanged:        _publishCompactHeight()
             Component.onCompleted:  _publishCompactHeight()
@@ -1339,7 +1380,8 @@ Item {
                 width:      parent.width - _t.radiusLg * 2
                 height:     1
                 y:          (instrumentRow.y + instrumentRow.height + compactContainer.y) / 2 - hudDock.y
-                visible:    !_root._hideInstruments
+                visible:    _root._instrumentReveal > 0
+                opacity:    _root._instrumentReveal
                 color:      _t.glassDivider
             }
         }
@@ -1355,7 +1397,8 @@ Item {
             anchors.top:            hudDock.top
             anchors.margins:        _t.spacingUnit
             z:                      1
-            width:                  _hudEditMode ? editButtonText.implicitWidth + _t.spacingUnit * 2.5 : height
+            readonly property real doneWidth: editButtonText.implicitWidth + _t.spacingUnit * 2.5
+            width:                  _hudEditMode ? doneWidth : height
             height:                 _t.spacingUnit * 3.25
             radius:                 height / 2
             color:                  _hudEditMode ? "#330A84FF"
@@ -1403,12 +1446,18 @@ Item {
         ColumnLayout {
             id:                 osColumn
             width:              parent.width
-            spacing:            _t.spacingUnit
+            // Gaps live in the item margins: a fixed spacing made the panel jump by one
+            // unit in the last frame, when the collapsed card left the layout.
+            spacing:            0
 
             RowLayout {
                 id:                     instrumentRow
                 Layout.alignment:       Qt.AlignHCenter
-                visible:                !_root._hideInstruments
+                Layout.preferredHeight: _instrumentSize * _root._instrumentReveal
+                Layout.maximumHeight:   Layout.preferredHeight
+                visible:                _root._instrumentReveal > 0
+                opacity:                _root._instrumentReveal
+                scale:                  _root._instrumentReveal
                 spacing:                _t.spacingUnit * 2
 
                 Item {
@@ -1442,7 +1491,8 @@ Item {
             Item {
                 id:                 compactContainer
                 Layout.alignment:   Qt.AlignHCenter
-                Layout.topMargin:   _t.spacingUnit   // clear the compass Mag/True readout above
+                // Clear the compass Mag/True readout above
+                Layout.topMargin:   _t.spacingUnit * (1 + _root._instrumentReveal)
                 implicitWidth:      compactRow.implicitWidth
                 implicitHeight:     compactRow.implicitHeight
 
@@ -1461,7 +1511,7 @@ Item {
                             Layout.preferredWidth:  _metricCellWidth
                             Layout.alignment:       Qt.AlignVCenter
                             implicitWidth:          _metricCellWidth
-                            implicitHeight:         _hudEditMode ? editCol.implicitHeight : viewMetric.implicitHeight
+                            implicitHeight:         _root._lerp(viewMetric.implicitHeight, editCol.implicitHeight, _root._editProgress)
 
                             // Hairline between cells — the row reads as one strip of the dock.
                             Rectangle {
@@ -1489,6 +1539,7 @@ Item {
                                 id:         editCol
                                 width:      parent.width
                                 visible:    _hudEditMode
+                                opacity:    _root._editProgress
                                 spacing:    _t.spacingUnit * 0.4
 
                                 HudComboBox {
@@ -1553,18 +1604,19 @@ Item {
                 clip:                   true
                 // Also shown while editing so the expanded-metric pickers are
                 // reachable from the (collapsed-position) pencil button.
-                property bool _isOpen:  _hudExpanded || _hudEditMode
                 property real _targetHeight: Math.min(expandedBody.implicitHeight + _t.spacingUnit * 2, _root._maxCardHeight)
-                property real _animatedHeight: _isOpen ? _targetHeight : 0
+                // Rows that appear while the card is open (GPS lock, mission) still slide in
+                Behavior on _targetHeight {
+                    enabled: _root._openProgress === 1
+                    NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic }
+                }
+                readonly property real _animatedHeight: _targetHeight * _root._openProgress
 
-                Behavior on _animatedHeight { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-
-                visible:                _animatedHeight > 0 || opacity > 0
-                opacity:                _isOpen ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                visible:                _root._openProgress > 0
+                opacity:                Math.min(1, _root._openProgress * 2)
 
                 Layout.fillWidth:       true
-                Layout.topMargin:       (_targetHeight > 0) ? (_animatedHeight / _targetHeight) * (_t.spacingUnit * 1.5) : 0
+                Layout.topMargin:       _t.spacingUnit * 2.5 * _root._openProgress
                 radius:                 _t.radiusLg
                 color:                  "transparent"
                 // Capped so the card never runs off a short (phone) screen; the content
@@ -1583,9 +1635,12 @@ Item {
 
                 Flickable {
                     id:                 expandedFlick
-                    anchors.fill:       parent
-                    anchors.margins:    _t.spacingUnit
-                    visible:            parent.height > _t.spacingUnit * 2
+                    // Final size from the first frame; the card only uncovers it
+                    anchors.top:                parent.top
+                    anchors.topMargin:          _t.spacingUnit
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    width:              osRoot._openWidth - _t.spacingUnit * 2
+                    height:             expandedCard._targetHeight - _t.spacingUnit * 2
                     contentWidth:       width
                     contentHeight:      expandedBody.implicitHeight
                     interactive:        contentHeight > height

@@ -9,6 +9,13 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Fixed
+- Fly View HUD: opening and collapsing is one motion. Width, position, height and fade ran on separate
+  animations, so the panel drifted sideways and jumped in the last frame; the phone layout now folds the
+  dials away in step with the card.
+- Fly View: the tool strip and the camera panel fade out when closed instead of vanishing at once.
+- HUD metrics without a reading (`--:--:--`, `–°C`) are grey; they were shown in the "OK" green.
+
 ## [1.1.6] - 2026-12-23
 
 ### Fixed

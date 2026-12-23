@@ -38,6 +38,7 @@ SHARED_KEYS = (
     "radiusSm",
     "radiusMd",
     "spacingUnit",
+    "motionPanel",
     "fontFamily",
     "emptyValue",
 )
