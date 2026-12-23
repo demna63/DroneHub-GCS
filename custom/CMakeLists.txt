@@ -192,6 +192,10 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpProtocol.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpServer.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpServer.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MissionDraft.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MissionDraft.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PlanDraft.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PlanDraft.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpTools.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpTools.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/StagedParameters.cc

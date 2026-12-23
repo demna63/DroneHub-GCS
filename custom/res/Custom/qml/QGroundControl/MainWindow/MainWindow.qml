@@ -67,6 +67,9 @@ ApplicationWindow {
         }
     }
 
+    // Room that the slide to confirm takes under the toolbar: nothing may cover it
+    readonly property var       _confirmPlate:              flyView.visible && globals.guidedControllerFlyView ? globals.guidedControllerFlyView.confirmDialog : null
+    readonly property real      _confirmSpace:              _confirmPlate && _confirmPlate.visible ? _confirmPlate.height + Theme.spacingUnit : 0
     readonly property real      _topBottomMargins:          ScreenTools.defaultFontPixelHeight * 0.5
 
     //-------------------------------------------------------------------------
@@ -582,18 +585,13 @@ ApplicationWindow {
 
     SearchPalette { id: searchPalette }
 
-    // Parameter changes that were staged and left: nothing is in the vehicle yet
-    AbstractButton {
-        id:                         stagedReminder
-        readonly property var stage: QGroundControl.corePlugin.stagedParameters
+    component ReminderPill: AbstractButton {
+        id:                         pill
         z:                          QGroundControl.zOrderTopMost
         anchors.horizontalCenter:   parent.horizontalCenter
-        y:                          ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight * 0.5
         height:                     Math.round(ScreenTools.defaultFontPixelHeight * 2.4)
-        width:                      stagedReminderText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2
-        visible:                    stage.count > 0 && Theme.stagedBars === 0 && !toolDrawer.visible
-        onClicked:                  mainWindow.showSearch()
-        Accessible.name:            stagedReminderText.text
+        width:                      pillText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2
+        Accessible.name:            text
 
         background: Rectangle {
             radius:         height / 2
@@ -602,8 +600,9 @@ ApplicationWindow {
             border.color:   Theme.telemetryAccent
         }
         contentItem: Text {
-            id:                     stagedReminderText
-            text:                   qsTr("Changes not written to the vehicle: %1").arg(stagedReminder.stage.count)
+            id:                     pillText
+            text:                   pill.text
+            textFormat:             Text.PlainText
             color:                  Theme.textPrimary
             horizontalAlignment:    Text.AlignHCenter
             verticalAlignment:      Text.AlignVCenter
@@ -611,6 +610,35 @@ ApplicationWindow {
             font.pixelSize:         Math.round(ScreenTools.defaultFontPixelHeight * 0.88)
             font.weight:            Font.Medium
         }
+    }
+
+    // Parameter changes that were staged and left: nothing is in the vehicle yet
+    ReminderPill {
+        id:         stagedReminder
+        readonly property var stage: QGroundControl.corePlugin.stagedParameters
+        y:          ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight * 0.5 + mainWindow._confirmSpace
+        visible:    stage.count > 0 && Theme.stagedBars === 0 && !planDraftCard.opened && !toolDrawer.visible
+        text:       stage.suggestedCount > 0 ? qsTr("Claude suggests parameter changes: %1").arg(stage.suggestedCount)
+                                             : qsTr("Changes not written to the vehicle: %1").arg(stage.count)
+        onClicked:  mainWindow.showSearch()
+    }
+
+    // Mission drafted by Claude: goes to Plan View only when the user opens it
+    ReminderPill {
+        y:          stagedReminder.y + (stagedReminder.visible ? stagedReminder.height + Theme.spacingUnit : 0)
+        visible:    QGroundControl.corePlugin.planDraft.available && !planDraftCard.opened && !searchPalette.opened && !toolDrawer.visible
+        text:       qsTr("Claude drafted a mission")
+        onClicked: {
+            if (mainWindow.allowViewSwitch()) {
+                planDraftCard.open()
+            }
+        }
+    }
+
+    PlanDraftCard {
+        id:             planDraftCard
+        planController: planView._planMasterController
+        onLoaded:       mainWindow.showPlanView()
     }
 
     //-------------------------------------------------------------------------
@@ -656,10 +684,7 @@ ApplicationWindow {
     Popup {
         id:                 criticalVehicleMessagePopup
         objectName:         "criticalVehicleMessage_popup"
-        // Below the slide to confirm, never on top of it
-        readonly property var _confirm: flyView.visible && globals.guidedControllerFlyView ? globals.guidedControllerFlyView.confirmDialog : null
-        y:                  ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight
-                            + (_confirm && _confirm.visible ? _confirm.height + Theme.spacingUnit : 0)
+        y:                  ScreenTools.toolbarHeight + ScreenTools.defaultFontPixelHeight + mainWindow._confirmSpace
         x:                  Math.round((mainWindow.width - width) * 0.5)
         width:              mainWindow.width  * 0.55
         height:             criticalVehicleMessageText.contentHeight + ScreenTools.defaultFontPixelHeight * 2

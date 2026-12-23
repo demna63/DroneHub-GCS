@@ -1,5 +1,6 @@
 #include "StagedParameters.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Fact.h"
@@ -14,6 +15,9 @@ StagedParameters::StagedParameters(QObject *parent)
     _guard.setSingleShot(true);
     _guard.setInterval(kGuardMs);
     connect(&_guard, &QTimer::timeout, this, &StagedParameters::_writeTimeout);
+    _settle.setSingleShot(true);
+    _settle.setInterval(kSettleMs);
+    connect(&_settle, &QTimer::timeout, this, &StagedParameters::_notify);
 }
 
 void StagedParameters::init()
@@ -59,6 +63,7 @@ QVariantList StagedParameters::changes() const
                 { QStringLiteral("from"),  _text(entry.fact, entry.from) },
                 { QStringLiteral("to"),    _text(entry.fact, entry.to) },
                 { QStringLiteral("error"), entry.error },
+                { QStringLiteral("suggested"), entry.suggested },
             });
         }
     }
@@ -96,6 +101,7 @@ QString StagedParameters::set(Fact *fact, const QVariant &cookedValue)
     } else if (index >= 0) {
         _entries[index].to = cookedValue;
         _entries[index].error.clear();
+        _entries[index].suggested = false;  // the user has decided on this one
     } else {
         Entry entry;
         entry.fact = fact;
@@ -106,6 +112,90 @@ QString StagedParameters::set(Fact *fact, const QVariant &cookedValue)
     }
     _notify();
     return QString();
+}
+
+int StagedParameters::suggestedCount() const
+{
+    return static_cast<int>(std::count_if(_entries.cbegin(), _entries.cend(), [](const Entry &entry) { return entry.suggested; }));
+}
+
+QString StagedParameters::suggest(Fact *fact, const QVariant &cookedValue)
+{
+    if (!fact || !_vehicle) {
+        return QStringLiteral("no such parameter on this vehicle");
+    }
+    if (_writing) {
+        return QStringLiteral("the app is writing parameters right now, try again in a few seconds");
+    }
+    if (fact->readOnly()) {
+        return QStringLiteral("this parameter is read-only");
+    }
+    qsizetype index = _indexOf(fact);
+    if (index >= 0 && !_entries.at(index).suggested) {
+        return QStringLiteral("the user has already prepared a change of this parameter: %1").arg(_text(fact, _entries.at(index).to));
+    }
+
+    // Limits are checked by the Fact. A list of choices or flags is not, so do it here.
+    bool isNumber = false;
+    const double number = cookedValue.toDouble(&isNumber);
+    if (!fact->typeIsString() && !isNumber) {
+        return QStringLiteral("the value must be a number");
+    }
+    const QVariantList choices = fact->enumValues();
+    if (!choices.isEmpty() && std::none_of(choices.cbegin(), choices.cend(), [&](const QVariant &choice) { return _same(choice, cookedValue); })) {
+        return QStringLiteral("not one of the options of this parameter");
+    }
+    const QVariantList flags = fact->bitmaskValues();
+    if (!flags.isEmpty()) {
+        quint64 known = 0;
+        for (const QVariant &flag : flags) {
+            known |= flag.toULongLong();
+        }
+        if (number < 0 || number != std::floor(number) || (static_cast<quint64>(number) & ~known) != 0) {
+            return QStringLiteral("not a sum of the flags of this parameter");
+        }
+    }
+
+    const QString error = set(fact, cookedValue);
+    if (!error.isEmpty()) {
+        return error;
+    }
+    index = _indexOf(fact);
+    if (index < 0) {
+        return QStringLiteral("the vehicle already has this value");
+    }
+    _entries[index].suggested = true;
+    _settle.start();
+    _notify();
+    return QString();
+}
+
+void StagedParameters::setSuggestionReason(const QString &reason)
+{
+    _suggestionReason = reason;
+    _notify();
+}
+
+QStringList StagedParameters::withdrawSuggestions(const QStringList &names)
+{
+    QStringList removed;
+    if (_writing) {
+        return removed;
+    }
+    for (qsizetype i = _entries.count() - 1; i >= 0; --i) {
+        const Entry &entry = _entries.at(i);
+        const QString name = entry.fact ? entry.fact->name() : QString();
+        if (entry.suggested && (names.isEmpty() || names.contains(name))) {
+            _readBack(entry);
+            _remove(i);
+            removed.prepend(name);
+        }
+    }
+    if (!removed.isEmpty()) {
+        _settle.start();
+        _notify();
+    }
+    return removed;
 }
 
 QVariant StagedParameters::value(Fact *fact) const
@@ -151,7 +241,7 @@ void StagedParameters::discardAll()
 
 void StagedParameters::write()
 {
-    if (_writing || _entries.isEmpty() || !_vehicle) {
+    if (!canWrite() || _entries.isEmpty() || !_vehicle) {
         return;
     }
     for (Entry &entry : _entries) {

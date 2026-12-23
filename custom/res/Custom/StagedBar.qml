@@ -13,6 +13,10 @@ Rectangle {
 
     readonly property var  stage:   QGroundControl.corePlugin.stagedParameters
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
+    function _plain(value) {
+        return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    }
+
     readonly property bool _narrow: width < 620 * _k
 
     visible:        stage.count > 0 || stage.message !== ""
@@ -56,10 +60,22 @@ Rectangle {
                 font.pixelSize:     Math.round(15 * root._k)
                 font.weight:        Font.DemiBold
             }
+            Text {
+                Layout.fillWidth:   true
+                visible:            root.stage.suggestionReason !== ""
+                text:               qsTr("Claude suggests: %1").arg(root.stage.suggestionReason)
+                textFormat:         Text.PlainText
+                color:              Theme.textOnGlass
+                wrapMode:           Text.WordWrap
+                maximumLineCount:   root._narrow ? 3 : 6
+                elide:              Text.ElideRight
+                font.family:        Theme.fontFamilyUi
+                font.pixelSize:     Math.round(13.5 * root._k)
+            }
             Flickable {
                 id:                     changeList
                 Layout.fillWidth:       true
-                Layout.preferredHeight: root._narrow ? Math.round(30 * root._k) : Math.min(chips.height, Math.round(68 * root._k))
+                Layout.preferredHeight: root._narrow ? Math.round(30 * root._k) : Math.min(chips.height, Math.round(142 * root._k))
                 visible:                root.stage.count > 0
                 contentHeight:          chips.height
                 contentWidth:           chips.width
@@ -77,18 +93,19 @@ Rectangle {
                         Rectangle {
                             required property var modelData
                             width:          Math.min(chips.width, chipText.implicitWidth + Math.round(22 * root._k))
-                            height:         Math.round(30 * root._k)
+                            height:         Math.max(Math.round(30 * root._k), chipText.contentHeight + Math.round(13 * root._k))
                             radius:         Math.round(9 * root._k)
                             color:          Theme.fieldFill
-                            border.width:   modelData.error !== "" ? 1 : 0
-                            border.color:   Theme.warning
+                            border.width:   modelData.error !== "" || modelData.suggested ? 1 : 0
+                            border.color:   modelData.error !== "" ? Theme.warning : Theme.telemetryAccent
                             Text {
                                 id:                     chipText
                                 anchors.centerIn:       parent
                                 width:                  Math.min(implicitWidth, parent.width - Math.round(22 * root._k))
-                                elide:                  Text.ElideRight
+                                // Never cut short: this is what the user agrees to
+                                wrapMode:               Text.Wrap
                                 textFormat:             Text.StyledText
-                                text:                   `${modelData.name}&nbsp; ${modelData.from} → <font color="${Theme.telemetryAccent}">${modelData.to}</font>`
+                                text:                   `${modelData.suggested ? "Claude · " : ""}${modelData.name}&nbsp; ${root._plain(modelData.from)} → <font color="${Theme.telemetryAccent}">${root._plain(modelData.to)}</font>`
                                 color:                  Theme.textOnGlassStrong
                                 font.family:            Theme.fontFamilyUi
                                 font.pixelSize:         Math.round(13.5 * root._k)
@@ -126,7 +143,7 @@ Rectangle {
                 Layout.fillWidth:       root._narrow
                 Layout.preferredWidth:  root._narrow ? 1 : -1
                 visible:        root.stage.count > 0
-                enabled:        !root.stage.writing
+                enabled:        root.stage.canWrite
                 hoverEnabled:   !ScreenTools.isMobile
                 focusPolicy:    Qt.TabFocus
                 implicitHeight: Math.round(44 * root._k)
