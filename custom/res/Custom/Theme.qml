@@ -73,9 +73,20 @@ Item {
     readonly property color glassEdge:          "#40FFFFFF"
     /// Panel glass over the map. Satellite tiles are dark enough for a light tint; street maps
     /// are near-white, so the tint closes there to keep secondary text at ≥ 4.5:1.
-    readonly property color glassPanelTintDark:     "#8C0C1113"
-    readonly property color glassPanelTintLight:    "#CC0C1113"
+    /// Top and bottom of the panel tint: the HUD's glass (FlyViewCustomLayer _t.glassTintTop/Bottom).
+    /// A light tint lets the blurred map carry the colour; the denser pair is for street maps.
+    readonly property color glassPanelTopDark:      "#380E1416"
+    readonly property color glassPanelBottomDark:   "#780B1012"
+    readonly property color glassPanelTopLight:     "#A80E1416"
+    readonly property color glassPanelBottomLight:  "#C80B1012"
+    readonly property color glassPanelEdge:         "#1FFFFFFF"
     readonly property color glassSheen:             "#1FFFFFFF"
+    /// Labels on glass (white at 80 %), and quieter detail text (74 %)
+    readonly property color textOnGlass:            "#CCFFFFFF"
+    readonly property color textOnGlassQuiet:       "#BDFFFFFF"
+    /// Latin text and digits in Barlow; Georgian letters fall back to Noto Sans Georgian
+    /// (CustomPlugin::_registerFonts sets that substitution)
+    readonly property string fontFamilyUi:          fontFamilyNumeric
     /// Unfilled part of a meter or ring
     readonly property color meterTrack:             "#2EFFFFFF"
     readonly property color chromeGlass:      Qt.rgba(0.08, 0.11, 0.14, 0.82)
