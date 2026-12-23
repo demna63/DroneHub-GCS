@@ -16,3 +16,4 @@ SettingTextField 1.0 SettingTextField.qml
 SettingStepper 1.0 SettingStepper.qml
 SettingBrowse 1.0 SettingBrowse.qml
 SettingSlider 1.0 SettingSlider.qml
+VehicleTopView 1.0 VehicleTopView.qml

@@ -295,35 +295,3 @@ index 88e74b7..d042188 100644
          anchors.right:          parent.right
          anchors.top:            parent.top
          anchors.bottom:         parent.bottom
-diff --git a/src/Vehicle/VehicleSetup/VehicleSummary.qml b/src/Vehicle/VehicleSetup/VehicleSummary.qml
-index c9798a6..98d7611 100644
---- a/src/Vehicle/VehicleSetup/VehicleSummary.qml
-+++ b/src/Vehicle/VehicleSetup/VehicleSummary.qml
-@@ -10,7 +10,7 @@ Rectangle {
-     anchors.fill:   parent
-     anchors.rightMargin: ScreenTools.defaultFontPixelWidth
-     anchors.leftMargin:  ScreenTools.defaultFontPixelWidth
--    color:          qgcPal.window
-+    color:          "transparent"
- 
-     property real _minSummaryW:     ScreenTools.isTinyScreen ? ScreenTools.defaultFontPixelWidth * 28 : ScreenTools.defaultFontPixelWidth * 36
-     property real _summaryBoxSpace: ScreenTools.defaultFontPixelWidth * 2
-@@ -41,8 +41,7 @@ Rectangle {
-                 width:			parent.width
-                 wrapMode:		Text.WordWrap
-                 color:			setupComplete ? qgcPal.text : qgcPal.warningText
--                font.bold:      true
--                horizontalAlignment: Text.AlignHCenter
-+                font.pointSize: ScreenTools.defaultFontPointSize * 1.2
-                 text:           setupComplete ?
-                     qsTr("Your vehicle configuration summary appears below. Select components on the left to review or fine-tune settings.") :
-                     qsTr("WARNING: Configuration tasks remain before this vehicle is ready to fly. Open the red-marked components on the left to finish setup.")
-@@ -66,7 +65,7 @@ Rectangle {
-                         Layout.fillHeight: true
-                         implicitWidth: _minSummaryW
-                         implicitHeight: mainLayout.implicitHeight + (_margins * 2)
--                        radius: ScreenTools.defaultFontPixelHeight / 4
-+                        radius: ScreenTools.defaultFontPixelHeight
-                         color: qgcPal.windowShade
-                         visible: modelData.summaryQmlSource.toString() !== ""
-                         border.width: 1

@@ -15951,7 +15951,7 @@ VTOL</translation>
     <message>
       <location line="+1"/>
       <source>Quadrotor</source>
-      <translation>Quadrotor</translation>
+      <translation>კვადროკოპტერი</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -16011,12 +16011,12 @@ VTOL</translation>
     <message>
       <location line="+1"/>
       <source>Hexarotor</source>
-      <translation>Hexarotor</translation>
+      <translation>ჰექსაკოპტერი</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Octorotor</source>
-      <translation>Octorotor</translation>
+      <translation>ოქტოკოპტერი</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -26318,6 +26318,46 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location line="+1"/>
       <source>WARNING: Configuration tasks remain before this vehicle is ready to fly. Open the red-marked components on the left to finish setup.</source>
       <translation>გაფრთხილება: აპარატი ფრენისთვის ჯერ მზად არ არის — დარჩენილია კონფიგურაციის ამოცანები. დაყენების დასასრულებლად გახსენით მარცხნივ წითლად მონიშნული კომპონენტები.</translation>
+    </message>
+    <message>
+      <source>All setup steps are done</source>
+      <translation>ყველა ნაბიჯი შესრულებულია</translation>
+    </message>
+    <message>
+      <source>Setup steps left: %1</source>
+      <translation>დარჩენილი ნაბიჯები: %1</translation>
+    </message>
+    <message>
+      <source>This page is not a preflight check</source>
+      <translation>ფრენისწინა შემოწმება ცალკეა</translation>
+    </message>
+    <message>
+      <source>Map</source>
+      <translation>რუკა</translation>
+    </message>
+    <message>
+      <source>Details</source>
+      <translation>დეტალები</translation>
+    </message>
+    <message>
+      <source>needs setup</source>
+      <translation>გამართვა სჭირდება</translation>
+    </message>
+    <message>
+      <source>Needs setup</source>
+      <translation>გამართვა სჭირდება</translation>
+    </message>
+    <message>
+      <source>Next: %1</source>
+      <translation>შემდეგი: %1</translation>
+    </message>
+    <message>
+      <source>List</source>
+      <translation>სია</translation>
+    </message>
+    <message>
+      <source>Motors: %1</source>
+      <translation>ძრავები: %1</translation>
     </message>
   </context>
   <context>

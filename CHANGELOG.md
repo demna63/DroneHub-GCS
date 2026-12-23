@@ -9,6 +9,13 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- Vehicle Configuration opens on a map of the vehicle: a top view inside a ring with one arc and one card
+  per setup page. Pages that still need setup are amber, the header counts them and a button opens the
+  next one. Motor numbers and rotation come from the parameters (PX4 `CA_ROTORn_*`, ArduPilot quad X and
+  quad +); other ArduPilot frames show motors without numbers. The battery, GPS, motors and frame on the
+  drawing open their pages. The previous summary is under "Details"; phones get the cards in columns.
+
 ### Changed
 - Engineer panel: the same glass as the HUD (lighter at the top, the map's colour shows through) instead
   of a flat grey plate; Latin text and digits in Barlow, Georgian in Noto Sans Georgian; quieter labels;
