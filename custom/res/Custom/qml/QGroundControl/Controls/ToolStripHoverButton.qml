@@ -34,8 +34,16 @@ Button {
     property bool   startsGroup:        false
     property alias  imageSource:        innerImage.source
     property alias  contentWidth:       innerText.contentWidth
+    /// Room that the name needs at its normal size
+    readonly property real labelWidth:  labelMetrics.advanceWidth
 
     readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
+
+    TextMetrics {
+        id:     labelMetrics
+        font:   innerText.font
+        text:   innerText.text
+    }
 
     property color _currentContentColor:  (checked || pressed || hovered) ? Theme.textPrimary : Theme.textOnGlassStrong
     property color _currentContentColorSecondary:  _currentContentColor
