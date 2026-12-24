@@ -2039,7 +2039,27 @@
             <source>Max</source>
             <translation>მაქსიმალური</translation>
         </message>
-    </context>
+        <message>
+        <source>Slide to the right if the copter is sluggish or slide to the left if the copter is twitchy</source>
+        <translation>მარჯვნივ, თუ აპარატი ზანტია; მარცხნივ, თუ ნერვიულად რეაგირებს</translation>
+    </message>
+    <message>
+        <source>Slide to the right to climb more aggressively or slide to the left to climb more gently</source>
+        <translation>მარჯვნივ უფრო მკვეთრი აწევისთვის, მარცხნივ უფრო რბილისთვის</translation>
+    </message>
+    <message>
+        <source>Slide to the left for soft control, slide to the right for crisp control</source>
+        <translation>მარცხნივ რბილი მართვისთვის, მარჯვნივ მკვეთრისთვის</translation>
+    </message>
+    <message>
+        <source>Adjust the amount the motors spin to indicate armed. Should be lower than Minimum Thrust.</source>
+        <translation>რამდენად ბრუნავს ძრავები შეიარაღებისას. მინიმალურ წევაზე ნაკლები უნდა იყოს.</translation>
+    </message>
+    <message>
+        <source>Adjust the minimum amount of thrust required for the vehicle to move. Should be higher than Spin While Armed.</source>
+        <translation>წევა, რომელზეც აპარატი მოძრაობას იწყებს. შეიარაღებისას ბრუნვაზე მეტი უნდა იყოს.</translation>
+    </message>
+</context>
     <context>
         <name>APMPower.VehicleConfig.json</name>
         <message>
@@ -3567,7 +3587,11 @@
             <source>Stop Assignment</source>
             <translation>მინიჭების შეწყვეტა</translation>
         </message>
-    </context>
+        <message>
+        <source>Set to -1 to disable. When set to a positive value, enables coulomb counting for more accurate state-of-charge and time-remaining estimates.</source>
+        <translation>-1 თიშავს. დადებითი მნიშვნელობა რთავს დახარჯული მუხტის დათვლას: ბატარეის დონე და დარჩენილი დრო უფრო ზუსტია.</translation>
+    </message>
+</context>
     <context>
         <name>APM-MavCmdInfoCommon.json</name>
         <message>

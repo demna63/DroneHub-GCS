@@ -62,6 +62,10 @@
         <file alias="ParamLimit.qml">res/Custom/ParamLimit.qml</file>
         <file alias="ParamOptions.qml">res/Custom/ParamOptions.qml</file>
         <file alias="ParamFlags.qml">res/Custom/ParamFlags.qml</file>
+        <file alias="ParamCell.qml">res/Custom/ParamCell.qml</file>
+        <file alias="ParamAssign.qml">res/Custom/ParamAssign.qml</file>
+        <file alias="ParamChip.qml">res/Custom/ParamChip.qml</file>
+        <file alias="StagedSetupPage.qml">res/Custom/StagedSetupPage.qml</file>
         <file alias="ParamSlider.qml">res/Custom/ParamSlider.qml</file>
         <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
         <file alias="SearchPalette.qml">res/Custom/SearchPalette.qml</file>
@@ -110,6 +114,15 @@
         <file alias="QGroundControl/AppSettings/SettingsPage.qml">res/Custom/qml/QGroundControl/AppSettings/SettingsPage.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PowerComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/ActuatorFact.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/ActuatorFact.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightModes.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightModes.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalInstance.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalInstance.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml</file>
         <file alias="QGroundControl/VehicleSetup/VehicleSummary.qml">res/Custom/qml/QGroundControl/VehicleSetup/VehicleSummary.qml</file>
         <file alias="QGroundControl/Controls/ToolIndicatorPage.qml">res/Custom/qml/QGroundControl/Controls/ToolIndicatorPage.qml</file>
         <file alias="QGroundControl/MainWindow/MainWindow.qml">res/Custom/qml/QGroundControl/MainWindow/MainWindow.qml</file>

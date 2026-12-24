@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 import QGroundControl
@@ -32,55 +31,17 @@ ColumnLayout {
 
         Repeater {
             model: root.fact ? root.fact.bitmaskStrings : []
-            AbstractButton {
-                id:             chip
+            ParamChip {
                 required property int    index
                 required property string modelData
                 readonly property int  bit: Number(root.fact.bitmaskValues[index])
-                readonly property bool on:  (root._flags & bit) !== 0
 
-                enabled:        !header.stage.writing && (!root._all || index === 0)
-                opacity:        enabled ? 1 : 0.5
-                implicitHeight: Math.round(36 * root._k)
-                implicitWidth:  chipRow.implicitWidth + Math.round(24 * root._k)
-                hoverEnabled:   !ScreenTools.isMobile
-                focusPolicy:    Qt.TabFocus
-                Accessible.role:    Accessible.CheckBox
-                Accessible.name:    modelData
-                Accessible.checked: on
+                text:       modelData
+                on:         (root._flags & bit) !== 0
+                enabled:    !header.stage.writing && (!root._all || index === 0)
                 onClicked: {
                     const flags = root.firstEntryIsAll && index === 0 && !on ? bit : on ? root._flags & ~bit : root._flags | bit
                     header.error = header.stage.set(root.fact, flags)
-                }
-
-                background: Rectangle {
-                    radius:         Math.round(12 * root._k)
-                    color:          chip.on ? "#3858D8CE" : chip.hovered ? Theme.fieldHover : Theme.fieldFill
-                    border.width:   1
-                    border.color:   chip.visualFocus || chip.on ? Theme.telemetryAccent : Theme.fieldEdge
-                }
-                contentItem: Item {
-                    Row {
-                        id:                 chipRow
-                        anchors.centerIn:   parent
-                        spacing:            Math.round(7 * root._k)
-                        QGCColoredImage {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible:                chip.on
-                            width:                  Math.round(13 * root._k)
-                            height:                 width
-                            sourceSize.height:      height
-                            source:                 "/InstrumentValueIcons/checkmark.svg"
-                            color:                  Theme.telemetryAccent
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text:                   chip.modelData
-                            color:                  Theme.textPrimary
-                            font.family:            Theme.fontFamilyUi
-                            font.pixelSize:         Math.round(14 * root._k)
-                        }
-                    }
                 }
             }
         }

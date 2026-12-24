@@ -1,0 +1,148 @@
+diff --git a/src/AutoPilotPlugins/Common/RadioComponent.qml b/src/AutoPilotPlugins/Common/RadioComponent.qml
+index 8dcb4f2..898cfc9 100644
+--- a/src/AutoPilotPlugins/Common/RadioComponent.qml
++++ b/src/AutoPilotPlugins/Common/RadioComponent.qml
+@@ -8,6 +8,8 @@ import QGroundControl.FactControls
+ import QGroundControl.Controls
+ import QGroundControl.VehicleSetup
+ 
++import Custom
++
+ SetupPage {
+     id: radioPage
+     pageComponent: pageComponent
+@@ -32,6 +34,7 @@ SetupPage {
+             Component.onCompleted: controller.start()
+ 
+             additionalSetupComponent: ColumnLayout {
++                id: additionalSetup
+                 spacing: ScreenTools.defaultFontPixelHeight / 2
+ 
+                 ColumnLayout {
+@@ -45,10 +48,10 @@ SetupPage {
+                                         [ "RC_MAP_FLAPS", "RC_MAP_AUX1", "RC_MAP_AUX2", "RC_MAP_PARAM1", "RC_MAP_PARAM2", "RC_MAP_PARAM3", "RC_MAP_PAY_SW"]) :
+                                     0
+ 
+-                        LabelledFactComboBox {
+-                            label: fact.shortDescription
++                        ParamChoice {
++                            Layout.fillWidth: true
++                            label: fact ? fact.shortDescription : ""
+                             fact: controller.getParameterFact(-1, modelData)
+-                            indexModel: false
+                         }
+                     }
+                 }
+@@ -139,4 +142,13 @@ SetupPage {
+             }
+         }
+     }
++
++    // DroneHub: changes wait here until "Write to vehicle"
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ }
+diff --git a/src/AutoPilotPlugins/Common/ScriptingComponent.qml b/src/AutoPilotPlugins/Common/ScriptingComponent.qml
+index 833fece..e7f2980 100644
+--- a/src/AutoPilotPlugins/Common/ScriptingComponent.qml
++++ b/src/AutoPilotPlugins/Common/ScriptingComponent.qml
+@@ -6,6 +6,8 @@ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ 
++import Custom
++
+ SetupPage {
+     id:             scriptingPage
+     pageComponent:  pageComponent
+@@ -112,10 +114,10 @@ SetupPage {
+ 
+             QGCPalette { id: qgcPal; colorGroupEnabled: true }
+ 
+-            FactCheckBoxSlider {
+-                text: qsTr("Enable Scripting")
++            ParamSwitch {
++                Layout.fillWidth: true
++                label: qsTr("Enable Scripting")
+                 fact: scriptingEnabledFact
+-                enabled: scriptingEnabledFact !== null
+             }
+ 
+             QGCLabel {
+@@ -296,4 +298,13 @@ SetupPage {
+             }
+         }
+     }
++
++    // DroneHub: changes wait here until "Write to vehicle"
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ }
+diff --git a/src/AutoPilotPlugins/PX4/ActuatorComponent.qml b/src/AutoPilotPlugins/PX4/ActuatorComponent.qml
+index 32fe17e..768cfcc 100644
+--- a/src/AutoPilotPlugins/PX4/ActuatorComponent.qml
++++ b/src/AutoPilotPlugins/PX4/ActuatorComponent.qml
+@@ -8,6 +8,8 @@ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ import QGroundControl.AutoPilotPlugins.PX4
+ 
++import Custom
++
+ SetupPage {
+     id:             actuatorPage
+     pageComponent:  pageComponent
+@@ -23,6 +25,7 @@ SetupPage {
+ 
+         Row {
+             spacing:                        ScreenTools.defaultFontPixelWidth * 4
++            bottomPadding:                  stagedBar.height + ScreenTools.defaultFontPixelHeight * 2
+             property var _leftColumnWidth:  Math.max(actuatorTesting.implicitWidth, mixerUi.implicitWidth) + (_margins * 2)
+ 
+             ColumnLayout {
+@@ -549,4 +552,13 @@ SetupPage {
+         } // Row
+ 
+     }
++
++    // DroneHub: changes wait here until "Write to vehicle"
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ }
+diff --git a/src/Vehicle/Actuators/Common.h b/src/Vehicle/Actuators/Common.h
+index 3aaa656..ae65577 100644
+--- a/src/Vehicle/Actuators/Common.h
++++ b/src/Vehicle/Actuators/Common.h
+@@ -33,6 +33,9 @@ struct Parameter {
+ class FactBitset : public Fact
+ {
+     Q_OBJECT
++    // DroneHub: the parameter behind this flag, for pages that stage its change
++    Q_PROPERTY(Fact* sourceFact MEMBER _integerFact CONSTANT)
++    Q_PROPERTY(int   sourceBit  MEMBER _offset      CONSTANT)
+ public:
+     FactBitset(QObject* parent, Fact* integerFact, int offset);
+ 
+@@ -53,6 +56,8 @@ private slots:
+ class FactFloatAsBool : public Fact
+ {
+     Q_OBJECT
++    // DroneHub: the parameter behind this flag (on = positive), for pages that stage its change
++    Q_PROPERTY(Fact* sourceFact MEMBER _floatFact CONSTANT)
+ public:
+     FactFloatAsBool(QObject* parent, Fact* floatFact);
+ 

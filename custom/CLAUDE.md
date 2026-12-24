@@ -73,3 +73,10 @@ Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from 
 `tools/generators/config_qml` (patch `ConfigGenerator-staged-rows`). Rows are `Param*.qml`; expressions read parameters through
 `stagedFacts.view("NAME")`, never `controller.getParameterFact`, or the page would ignore a change that waits.
 Link loss: `LinkMonitor` (last 5 s), not `vehicle.mavlinkLossPercent` (whole connection).
+
+## Hand-written setup pages
+`StagedSetupPage` = SetupPage + `StagedBar`; the content takes `pageWidth` and leaves `bottomSpace`. Rows as on the
+generated pages; `ParamAssign` = which channel carries a function (RCn_OPTION, SERVOn_FUNCTION), `ParamCell` = number in
+a table, `ParamChip` = flag. A Fact without a name (FactBitset, FactFloatAsBool of the Actuators) cannot be staged:
+stage its `sourceFact`. Still direct on purpose: calibration, motor test, sensor orientation (calibration needs it in
+the vehicle), PID tuning.

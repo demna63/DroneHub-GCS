@@ -33,7 +33,7 @@ ParamRow {
         id:                     input
         placeholderText:        root.on ? "" : qsTr("Off")
         placeholderTextColor:   Theme.textOnGlass
-        units:                  root.fact ? root.fact.units : ""
+        units:                  root.fact && root.on ? root.fact.units : ""
         enabled:                root.on && !root.stage.writing
         invalid:                root.error !== ""
         accept:                 (text) => {

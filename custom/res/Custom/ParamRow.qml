@@ -21,6 +21,8 @@ GridLayout {
     property var    fact:               null
     /// Second row of the same parameter: no parameter id and no chip
     property bool   secondary:          false
+    /// Short state next to the name, such as the switch position in use now
+    property string badge
     /// Why the last typed value was refused
     property string error
     readonly property var  stage:       QGroundControl.corePlugin.stagedParameters
@@ -59,6 +61,22 @@ GridLayout {
                 color:              Theme.textOnGlassQuiet
                 font.family:        Theme.fontFamilyUi
                 font.pixelSize:     Math.round(12.5 * root._k)
+            }
+            Rectangle {
+                height:         nameText.height
+                width:          badgeText.implicitWidth + Math.round(16 * root._k)
+                visible:        root.badge !== ""
+                radius:         Math.round(8 * root._k)
+                color:          Theme.brandPrimary
+                Text {
+                    id:                 badgeText
+                    anchors.centerIn:   parent
+                    text:               root.badge
+                    color:              Theme.textPrimary
+                    font.family:        Theme.fontFamilyUi
+                    font.pixelSize:     Math.round(12.5 * root._k)
+                    font.weight:        Font.Medium
+                }
             }
             Rectangle {
                 height:         nameText.height
