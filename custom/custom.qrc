@@ -51,6 +51,7 @@
         <file alias="GlassPanel.qml">res/Custom/GlassPanel.qml</file>
         <file alias="ParamRow.qml">res/Custom/ParamRow.qml</file>
         <file alias="ParamNumberInput.qml">res/Custom/ParamNumberInput.qml</file>
+        <file alias="NumberCell.qml">res/Custom/NumberCell.qml</file>
         <file alias="ParamNumber.qml">res/Custom/ParamNumber.qml</file>
         <file alias="LinkMonitor.qml">res/Custom/LinkMonitor.qml</file>
         <file alias="ParamChoice.qml">res/Custom/ParamChoice.qml</file>
@@ -74,6 +75,7 @@
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>
         <file alias="PowerPage.qml">res/Custom/PowerPage.qml</file>
         <file alias="VehicleTopView.qml">res/Custom/VehicleTopView.qml</file>
+        <file alias="MotorLayout.js">res/Custom/MotorLayout.js</file>
         <file alias="EngineerPanel.qml">res/Custom/EngineerPanel.qml</file>
         <file alias="SettingRow.qml">res/Custom/SettingRow.qml</file>
         <file alias="SettingButton.qml">res/Custom/SettingButton.qml</file>

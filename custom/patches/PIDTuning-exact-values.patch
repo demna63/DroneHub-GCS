@@ -1,0 +1,92 @@
+diff --git a/src/QmlControls/FactSlider.qml b/src/QmlControls/FactSlider.qml
+index b17f793..ec62877 100644
+--- a/src/QmlControls/FactSlider.qml
++++ b/src/QmlControls/FactSlider.qml
+@@ -12,6 +12,8 @@ ValueSlider {
+     to:             _fact.max
+     unitsString:    _fact.units
+     decimalPlaces:  _fact.decimalPlaces
++    // A vehicle parameter: the value it really has, also when that is outside the range of the slider
++    valueText:      _fact.componentId > 0 ? QGroundControl.corePlugin.stagedParameters.numberText(_fact, value) : _clampedSliderValue(value)
+ 
+     required property Fact fact
+ 
+diff --git a/src/QmlControls/PIDTuning.qml b/src/QmlControls/PIDTuning.qml
+index 2a91fb9..9c9b98e 100644
+--- a/src/QmlControls/PIDTuning.qml
++++ b/src/QmlControls/PIDTuning.qml
+@@ -78,7 +78,8 @@ RowLayout {
+         _savedTuningParamValues = [ ]
+         for (var i=0; i<axis[_currentAxis].params.count; i++) {
+             var currentTuneParam = controller.getParameterFact(-1, axis[_currentAxis].params.get(i).param)
+-            _savedTuningParamValues.push(currentTuneParam.valueString)
++            // Not valueString: it rounds, and Restore would write the rounded gains
++            _savedTuningParamValues.push(QGroundControl.corePlugin.stagedParameters.numberText(currentTuneParam, currentTuneParam.value))
+         }
+         savedRepeater.model = _savedTuningParamValues
+     }
+diff --git a/src/QmlControls/ValueSlider.qml b/src/QmlControls/ValueSlider.qml
+index c7af331..b9c1a30 100644
+--- a/src/QmlControls/ValueSlider.qml
++++ b/src/QmlControls/ValueSlider.qml
+@@ -14,6 +14,7 @@ Control {
+     property real   to:                 100
+     property string unitsString
+     property string label
++    property string valueText:          _clampedSliderValue(value)
+ 
+     required property int   decimalPlaces
+     required property real  majorTickStepSize
+@@ -126,6 +127,12 @@ Control {
+         }
+     }
+ 
++    /// A dragged value: one pixel is the smallest step, more digits mean nothing
++    function _draggedValue(value) {
++        const places = Math.max(decimalPlaces, Math.min(8, Math.ceil(-Math.log10(_sliderValuePerPixel))))
++        return Number(Math.min(Math.max(value, from), to).toFixed(places))
++    }
++
+     function _clampedSliderValue(value) {
+         return Math.min(Math.max(value, from), to).toFixed(decimalPlaces)
+     }
+@@ -158,7 +165,7 @@ Control {
+ 
+             onXChanged: {
+                 if (dragHandler.active) {
+-                    value = _sliderXPosToValue(x)
++                    value = _draggedValue(_sliderXPosToValue(x))
+                 }
+             }
+ 
+@@ -281,13 +288,13 @@ Control {
+                 anchors.horizontalCenter:   parent.horizontalCenter
+                 horizontalAlignment:        Text.AlignHCenter
+                 verticalAlignment:          Text.AlignBottom
+-                text:                       _clampedSliderValue(value) + (unitsString !== "" ? " " + unitsString : "")
++                text:                       control.valueText + (unitsString !== "" ? " " + unitsString : "")
+             }
+ 
+             QGCMouseArea {
+                 anchors.fill: parent
+                 onClicked: {
+-                    sliderValueTextField.text = _clampedSliderValue(value)
++                    sliderValueTextField.text = control.valueText
+                     sliderValueTextField.visible = true
+                     sliderValueTextField.forceActiveFocus()
+                 }
+@@ -305,8 +312,12 @@ Control {
+                 onEditingFinished: {
+                     visible = false
+                     focus = false
+-                    value = _clampedSliderValue(parseFloat(text))
+-                    _recalcSliderPos()
++                    // Leaving the field without a change must not round or limit the present value
++                    const typed = parseFloat(text)
++                    if (text !== control.valueText && !isNaN(typed)) {
++                        value = Math.min(Math.max(typed, from), to)
++                        _recalcSliderPos()
++                    }
+                 }
+ 
+                 Connections {

@@ -15,7 +15,7 @@ ParamNumberInput {
 
     function _refresh() {
         if (!activeFocus || !_edited) {
-            text = value === undefined ? "" : String(Number(Number(value).toFixed(fact.decimalPlaces)))
+            text = value === undefined ? "" : stage.numberText(fact, value)
         }
     }
     onValueChanged:         { invalid = false; _refresh() }

@@ -1,8 +1,83 @@
+diff --git a/src/QmlControls/ParameterEditor.qml b/src/QmlControls/ParameterEditor.qml
+index 6b147ac..4537d4e 100644
+--- a/src/QmlControls/ParameterEditor.qml
++++ b/src/QmlControls/ParameterEditor.qml
+@@ -150,10 +150,15 @@ Item {
+ 
+         RowLayout {
+             Layout.alignment:   Qt.AlignLeft
++            Layout.fillWidth:   true
+             spacing:            ScreenTools.defaultFontPixelWidth
+ 
+             QGCTextField {
+                 id:                     searchText
++                // Room for a full parameter name or a few words
++                Layout.fillWidth:       true
++                Layout.minimumWidth:    ScreenTools.defaultFontPixelWidth * 20
++                Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 64
+                 placeholderText:        qsTr("Search")
+                 onDisplayTextChanged:   controller.searchText = displayText
+             }
+@@ -203,7 +208,7 @@ Item {
+     /// Group buttons
+     QGCFlickable {
+         id :                groupScroll
+-        width:              ScreenTools.defaultFontPixelWidth * 25
++        width:              ScreenTools.defaultFontPixelWidth * 34
+         anchors.top:        tabBar.bottom
+         anchors.topMargin:  _margins
+         anchors.bottom:     parent.bottom
+@@ -245,7 +250,7 @@ Item {
+                         model: categoryHeader.checked ? object.groups : 0
+ 
+                         QGCButton {
+-                            width:          ScreenTools.defaultFontPixelWidth * 25
++                            width:          ScreenTools.defaultFontPixelWidth * 34
+                             text:           object.name
+                             height:         _rowHeight
+                             checked:        object == controller.currentGroup
+@@ -432,7 +437,8 @@ Item {
+ 
+                 function col1String() {
+                     if (fact.enumStrings.length === 0) {
+-                        return fact.valueString + " " + fact.units
++                        // Not valueString: it rounds, and 0.0036 looks like 0.004
++                        return QGroundControl.corePlugin.stagedParameters.numberText(fact, fact.value) + " " + fact.units
+                     }
+                     if (fact.bitmaskStrings.length != 0) {
+                         return fact.selectedBitmaskStrings.join(',')
 diff --git a/src/QmlControls/ParameterEditorDialog.qml b/src/QmlControls/ParameterEditorDialog.qml
-index 5198251..70fa6be 100644
+index 5198251..05019d7 100644
 --- a/src/QmlControls/ParameterEditorDialog.qml
 +++ b/src/QmlControls/ParameterEditorDialog.qml
-@@ -97,8 +97,8 @@ QGCPopupDialog {
+@@ -55,18 +55,22 @@ QGCPopupDialog {
+     }
+ 
+     function bitmaskValue() {
+-        var value = 0;
++        // Bits that have no name in the metadata stay as they are
++        var value = fact.value
+         for (var i = 0; i < fact.bitmaskValues.length; ++i) {
+             var checkbox = bitmaskRepeater.itemAt(i)
+             if (checkbox.checked) {
+-                value |= fact.bitmaskValues[i];
++                value |= fact.bitmaskValues[i]
++            } else {
++                value &= ~fact.bitmaskValues[i]
+             }
+         }
+-        return value
++        // JavaScript bit operations give a signed number, bit 31 of an unsigned parameter would be lost
++        return value < 0 && fact.min >= 0 ? value + 4294967296 : value
+     }
+ 
+     Component.onCompleted: {
+-        valueField.text = fact.valueString
++        valueField.text = QGroundControl.corePlugin.stagedParameters.numberText(fact, fact.value)
+     }
+ 
+     ColumnLayout {
+@@ -97,8 +101,8 @@ QGCPopupDialog {
              visible:    !_readOnlyDisplay
  
              QGCTextField {
@@ -13,3 +88,21 @@ index 5198251..70fa6be 100644
                  unitsLabel:         fact.units
                  showUnits:          fact.units != ""
                  focus:              setFocus && visible
+@@ -145,7 +149,7 @@ QGCPopupDialog {
+ 
+         QGCLabel {
+             visible:    _readOnlyDisplay
+-            text:       qsTr("Value: ") + fact.valueString + (fact.units != "" ? (" " + fact.units) : "")
++            text:       qsTr("Value: ") + QGroundControl.corePlugin.stagedParameters.numberText(fact, fact.value) + (fact.units != "" ? (" " + fact.units) : "")
+         }
+ 
+         Column {
+@@ -264,7 +268,7 @@ QGCPopupDialog {
+             text:       qsTr("Manual Entry")
+ 
+             onClicked: {
+-                valueField.text = fact.valueString
++                valueField.text = QGroundControl.corePlugin.stagedParameters.numberText(fact, fact.value)
+             }
+         }
+ 

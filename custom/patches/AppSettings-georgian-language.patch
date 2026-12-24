@@ -1,5 +1,5 @@
 diff --git a/src/Settings/AppSettings.cc b/src/Settings/AppSettings.cc
-index acc3598..ff374fa 100644
+index acc3598..ae77c9b 100644
 --- a/src/Settings/AppSettings.cc
 +++ b/src/Settings/AppSettings.cc
 @@ -23,6 +23,7 @@ QList<QLocale::Language> AppSettings::_rgReleaseLanguages = {
@@ -26,7 +26,7 @@ index acc3598..ff374fa 100644
 +    // writes AnyLanguage ("System") whenever the key is missing, so a stored 0 is not proof of a
 +    // user choice; a one-time marker separates the migration from a later explicit "System" pick.
 +    static const QString kGeorgianDefaultMarker = QStringLiteral("DroneHubGeorgianDefaultApplied");
-+    if (!settings.value(kGeorgianDefaultMarker, false).toBool()) {
++    if (!qgcApp()->runningUnitTests() && !settings.value(kGeorgianDefaultMarker, false).toBool()) {
 +        settings.setValue(kGeorgianDefaultMarker, true);
 +        const int stored = settings.value(qLocaleLanguageName, static_cast<int>(QLocale::AnyLanguage)).toInt();
 +        if (stored == static_cast<int>(QLocale::AnyLanguage)) {

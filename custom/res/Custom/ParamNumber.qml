@@ -14,7 +14,7 @@ ParamRow {
 
     function _refresh() {
         if (!input.activeFocus || !input._edited) {
-            input.text = value === undefined ? "" : String(Number(Number(value).toFixed(fact.decimalPlaces)))
+            input.text = value === undefined ? "" : stage.numberText(fact, value)
         }
     }
     onValueChanged: {

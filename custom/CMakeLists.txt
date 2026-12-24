@@ -474,3 +474,8 @@ if(APPLE)
         endif()
     endforeach()
 endif()
+
+# Tests with a simulated vehicle; the target exists only after the root file has created it
+if(QGC_BUILD_TESTING)
+    cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${CMAKE_CURRENT_SOURCE_DIR}/test/qgc/tests.cmake]])")
+endif()

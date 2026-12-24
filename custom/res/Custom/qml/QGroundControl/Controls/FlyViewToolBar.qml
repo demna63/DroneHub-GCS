@@ -224,16 +224,18 @@ Item {
                             anchors.centerIn:   parent
                             spacing:            -1
 
-                            Text {
+                            NumberCell {
                                 id:                         clockTime
+                                widest:                     "00:00:00"
                                 anchors.horizontalCenter:   parent.horizontalCenter
                                 color:                      Theme.textPrimary
                                 font.family:                Theme.fontFamilyNumeric
                                 font.pixelSize:             Theme.fontBody
                                 font.weight:                Font.DemiBold
                             }
-                            Text {
+                            NumberCell {
                                 id:                         clockDate
+                                widest:                     "00.00.0000"
                                 anchors.horizontalCenter:   parent.horizontalCenter
                                 color:                      Theme.textSecondary
                                 font.family:                Theme.fontFamilyNumeric

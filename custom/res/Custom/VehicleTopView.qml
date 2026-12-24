@@ -5,9 +5,11 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.FactControls
 
+import "MotorLayout.js" as MotorLayout
+
 /// The vehicle from above, nose up, with the parts that have a setup page. Read-only.
-/// Multirotors are drawn from their parameters: PX4 rotor geometry (CA_ROTORn_*), or the two
-/// ArduPilot quad layouts with a known motor order. Any other frame gets its motors without
+/// Multirotors are drawn from their parameters: PX4 rotor geometry (CA_ROTORn_*), or the
+/// ArduPilot quad layouts (MotorLayout.js). Any other frame gets its motors without
 /// numbers; planes, rovers and boats get an outline.
 Item {
     id: view
@@ -58,24 +60,7 @@ Item {
     }
 
     function _readFrame(controller) {
-        const list = []
-        if (vehicle.px4Firmware) {
-            const count = _param(controller, "CA_ROTOR_COUNT")
-            for (let i = 0; i < count && i < 12; i++) {
-                const px = _param(controller, "CA_ROTOR" + i + "_PX"), py = _param(controller, "CA_ROTOR" + i + "_PY")
-                const km = _param(controller, "CA_ROTOR" + i + "_KM")
-                if (isNaN(px) || isNaN(py)) {
-                    break
-                }
-                // Body frame: x forward, y right. A positive moment coefficient is a CCW rotor.
-                list.push({ n: i + 1, x: py, y: -px, ccw: isNaN(km) || km === 0 ? null : km > 0 })
-            }
-        } else if (vehicle.apmFirmware && _param(controller, "FRAME_CLASS") === 1) {
-            const s = Math.SQRT1_2
-            const type = _param(controller, "FRAME_TYPE")
-            const points = type === 0 ? [[1, 0], [-1, 0], [0, -1], [0, 1]] : type === 1 ? [[s, -s], [-s, s], [-s, -s], [s, s]] : []
-            points.forEach((p, i) => list.push({ n: i + 1, x: p[0], y: p[1], ccw: i < 2 }))
-        }
+        const list = MotorLayout.read(vehicle.px4Firmware, name => _param(controller, name))
         if (list.length === 0) {
             const count = Math.max(3, Math.min(12, vehicle.motorCount > 0 ? vehicle.motorCount : 4))
             for (let i = 0; i < count; i++) {

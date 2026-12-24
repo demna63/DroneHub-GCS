@@ -18,6 +18,8 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.FactControls
 
+import "MotorLayout.js" as MotorLayout
+
 Item {
     id: panel
 
@@ -96,7 +98,7 @@ Item {
 
                 Item {
                     Layout.fillWidth:       true
-                    Layout.preferredHeight: panel._motorMap.length === 4 ? Math.round((panel._plusFrame ? 200 : 164) * panel._k)
+                    Layout.preferredHeight: panel._asQuad ? Math.round((panel._plusFrame ? 200 : 164) * panel._k)
                                             : motorGrid.implicitHeight
                     visible:                panel._motorMap.length > 0
 
@@ -104,7 +106,7 @@ Item {
                     Item {
                         id:             quadView
                         anchors.fill:   parent
-                        visible:        panel._motorMap.length === 4
+                        visible:        panel._asQuad
 
                         readonly property real cx: width / 2
                         readonly property real cy: height / 2
@@ -137,9 +139,9 @@ Item {
                         }
 
                         Repeater {
-                            model: panel._motorMap.length === 4 ? 4 : 0
+                            model: panel._asQuad ? 4 : 0
                             MotorRing {
-                                readonly property point _p: panel._quadPosition(panel._motorMap[index].n, quadView.cx, quadView.cy)
+                                readonly property point _p: panel._place(panel._motorMap[index].n, quadView.cx, quadView.cy)
                                 motorIndex: index
                                 radius:     30 * panel._k
                                 x:          _p.x - width / 2
@@ -153,14 +155,14 @@ Item {
                         id:             motorGrid
                         anchors.left:   parent.left
                         anchors.right:  parent.right
-                        visible:        panel._motorMap.length !== 4
+                        visible:        !panel._asQuad
                         // As many rings as fit side by side
                         columns:        Math.max(1, Math.min(panel._motorMap.length, Math.floor(panel._innerWidth / (60 * panel._k))))
                         columnSpacing:  0
                         rowSpacing:     Math.round(6 * panel._k)
 
                         Repeater {
-                            model: panel._motorMap.length !== 4 ? panel._motorMap.length : 0
+                            model: !panel._asQuad ? panel._motorMap.length : 0
                             Item {
                                 Layout.fillWidth:       true
                                 Layout.preferredHeight: ring.height
@@ -345,7 +347,11 @@ Item {
 
     /// [{ n: motor number, ch: 0-based output, min, max }] in motor order
     property var    _motorMap:      []
-    property bool   _plusFrame:     false
+    /// Place of each motor from the parameters: { number: { x, y } }, at most 1 from the centre. Empty when unknown
+    property var    _motorPlaces:   ({})
+    readonly property bool _plusFrame:  Object.values(_motorPlaces).some(place => Math.abs(place.x) < 0.1)
+    /// Four motors with known places are drawn as the frame, anything else as a row of rings with numbers
+    readonly property bool _asQuad:     _motorMap.length === 4 && _motorMap.every(motor => _motorPlaces[motor.n] !== undefined)
     readonly property bool _paramsReady: !!vehicle && vehicle.parameterManager.parametersReady
     /// Percent per entry of _motorMap (NaN without data), refreshed at 5 Hz
     property var    _motorPercent:  []
@@ -414,7 +420,6 @@ Item {
                     map.push({ n: n, ch: ch - 1, min: lo, max: hi })
                 }
             }
-            _plusFrame = _param(controller, "FRAME_CLASS", 1) === 1 && _param(controller, "FRAME_TYPE", 1) === 0
         } else if (vehicle.px4Firmware) {
             for (let ch = 1; ch <= 16; ch++) {
                 const f = _param(controller, "PWM_MAIN_FUNC" + ch, 0)
@@ -424,9 +429,15 @@ Item {
                                max: _param(controller, "PWM_MAIN_MAX" + ch, 2000) })
                 }
             }
-            _plusFrame = false
         }
         map.sort((a, b) => a.n - b.n)
+        const layout = MotorLayout.read(vehicle.px4Firmware, name => _param(controller, name, NaN))
+        const far = Math.max(...layout.map(motor => Math.max(Math.abs(motor.x), Math.abs(motor.y))), 0)
+        const places = {}
+        if (far > 0) {
+            layout.forEach(motor => { places[motor.n] = { x: motor.x / far, y: motor.y / far } })
+        }
+        _motorPlaces = places
         _motorMap = map
         _refreshMotors()
     }
@@ -463,21 +474,16 @@ Item {
         onTriggered: panel._refreshMotors()
     }
 
-    /// Quad X: M1 front right, M2 rear left, M3 front left, M4 rear right (ArduPilot and PX4).
-    /// ArduPilot quad +: M1 right, M2 left, M3 front, M4 back.
-    function _quadPosition(n, cx, cy) {
-        const dx = 72 * _k, dy = 42 * _k
-        if (_plusFrame) {
-            const px = 88 * _k, py = 64 * _k
-            return [Qt.point(cx + px, cy), Qt.point(cx - px, cy), Qt.point(cx, cy - py), Qt.point(cx, cy + py)][(n - 1) % 4]
-        }
-        return [Qt.point(cx + dx, cy - dy), Qt.point(cx - dx, cy + dy), Qt.point(cx - dx, cy - dy), Qt.point(cx + dx, cy + dy)][(n - 1) % 4]
+    /// The rings need room between them, so a frame is drawn wide, not to scale
+    function _place(n, cx, cy) {
+        const place = _motorPlaces[n]
+        return place ? Qt.point(cx + place.x * (_plusFrame ? 88 : 72) * _k, cy + place.y * (_plusFrame ? 64 : 42) * _k) : Qt.point(cx, cy)
     }
 
     function _armsPath(cx, cy) {
         let d = ""
-        for (let n = 1; n <= 4; n++) {
-            const p = _quadPosition(n, cx, cy)
+        for (const motor of _asQuad ? _motorMap : []) {
+            const p = _place(motor.n, cx, cy)
             const a = Math.atan2(p.y - cy, p.x - cx)
             const r0 = 16 * _k, r1 = Math.hypot(p.x - cx, p.y - cy) - 34 * _k
             d += `M${cx + r0 * Math.cos(a)} ${cy + r0 * Math.sin(a)}L${cx + r1 * Math.cos(a)} ${cy + r1 * Math.sin(a)}`

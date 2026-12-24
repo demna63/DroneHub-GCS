@@ -1,8 +1,8 @@
 diff --git a/src/FactSystem/FactMetaData.cc b/src/FactSystem/FactMetaData.cc
-index 4119bc5..6f9acae 100644
+index fc237ba..662036b 100644
 --- a/src/FactSystem/FactMetaData.cc
 +++ b/src/FactSystem/FactMetaData.cc
-@@ -13,6 +13,24 @@
+@@ -4,6 +4,24 @@
  #include "QGCLoggingCategory.h"
  #include "SettingsManager.h"
  #include "UnitsSettings.h"
@@ -25,9 +25,9 @@ index 4119bc5..6f9acae 100644
 +}
 +} // namespace
  
- #include <QtCore/QtMath>
- 
-@@ -534,14 +552,14 @@ void FactMetaData::setBitmaskInfo(const QStringList &strings, const QVariantList
+ #include <QtCore/QJsonArray>
+ #include <QtCore/QJsonObject>
+@@ -595,14 +613,14 @@ void FactMetaData::setBitmaskInfo(const QStringList &strings, const QVariantList
          return;
      }
  
@@ -44,7 +44,7 @@ index 4119bc5..6f9acae 100644
      _bitmaskValues << value;
  }
  
-@@ -552,14 +570,14 @@ void FactMetaData::setEnumInfo(const QStringList &strings, const QVariantList &v
+@@ -613,14 +631,14 @@ void FactMetaData::setEnumInfo(const QStringList &strings, const QVariantList &v
          return;
      }
  
@@ -61,3 +61,18 @@ index 4119bc5..6f9acae 100644
      _enumValues << value;
  }
  
+@@ -1170,7 +1188,13 @@ int FactMetaData::decimalPlaces() const
+ 
+     // First determine decimal places from increment
+     double increment = _rawTranslator(this->rawIncrement()).toDouble();
+-    if (!qIsNaN(increment)) {
++    if (!qIsNaN(increment) && (increment == this->rawIncrement()) && (increment != 0.0)) {
++        // No unit conversion: as many places as the increment itself has (0.005 has three, not two)
++        incrementDecimalPlaces = 0;
++        for (double scaled = fabs(increment); (incrementDecimalPlaces < 7) && (fabs(scaled - round(scaled)) > (scaled * 1e-5)); scaled *= 10.0) {
++            ++incrementDecimalPlaces;
++        }
++    } else if (!qIsNaN(increment)) {
+         double integralPart;
+ 
+         // Get the fractional part only

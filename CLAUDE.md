@@ -56,6 +56,10 @@ core QGC ფაილს პირდაპირ **არ** ვცვლით 
 PR-ზე (`checks.yml`): HUD tokens, თარგმანი/ტერმინოლოგია, `tools/check-mavlink-actions.py` (action პარამეტრების lint),
 `tools/check-conflict-copies.sh` (iCloud `"name 2.ext"`), `tools/check-patches.sh` (სუფთა QGC-ზე apply + idempotency),
 `custom/test` (QtTest — `ForwarderUtils`; QGC build-ის ნაწილი არ არის).
+პარამეტრების ძრავის ტესტი: `custom/test/qgc` (MockLink; `-DQGC_BUILD_TESTING=ON`, `DroneHubGCS --unittest:StagedParametersTest`);
+ნამდვილ ავტოპილოტზე (SITL): იგივე ტესტი `DRONEHUB_TEST_UDP=<port>`-ით + დამოუკიდებელი შედარება `tools/check-params-sitl.py`.
+⚠️ პარამეტრის მნიშვნელობას `fact.valueString`-ით არ ვაჩვენებთ და არ ვწერთ (ამრგვალებს) — `stagedParameters.numberText(fact, value)`.
+QGC-ის საკუთარი UI ტესტები (`toolbar_qgcLogo`) ჩვენს toolbar-ზე არ გადის — მოსალოდნელია.
 `apply-qgc-patches.sh` CONFLICT-ზე configure-ს აჩერებს → `git -C qgroundcontrol checkout -- src`.
 
 ⚠️ upstream rebase-ის ტვირთი: რაც მეტი QML სრულად vendor-დება, მით მეტი merge-ი — patch უმჯობესია სადაც შესაძლებელია.

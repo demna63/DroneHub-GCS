@@ -63,7 +63,7 @@ ColumnLayout {
         QGCLabel {
             text:           heading
             font.pointSize: _flat ? ScreenTools.defaultFontPointSize * 1.5 : headingPointSize
-            font.family:    _flat ? Theme.fontFamilyUi : ScreenTools.normalFontFamily
+            font.family:    Theme.fontFamilyUi
             font.bold:      true
         }
 

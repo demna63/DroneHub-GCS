@@ -30,6 +30,20 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Flight Modes: the mode of the switch position in use and the switches that are on are marked.
 
 ### Fixed
+- Parameters: a small change could be dropped without a word: one flag of a large bitmask (LOG_BITMASK), one count of a
+  large number, a small step of a small gain. Values are now compared as the vehicle stores them.
+- Parameters: values are shown with all their digits. 0.0036 looked like 0.004, and "Save" in the parameter editor,
+  "Restore From Clipboard" on the PID page or only leaving a number field wrote the rounded value to the vehicle.
+- PID Tuning: a gain outside the range of its slider is shown as it is, not cut to the end of the slider, and a value
+  can be typed with more digits than the slider has.
+- Parameter editor: saving a list of flags no longer clears the bits that have no name in the metadata.
+- Engineer panel and setup map: motors are placed and numbered by the frame type of the vehicle (Betaflight X, DJI X,
+  clockwise X, H, V, reversed types) or by the PX4 rotor geometry. Before, the engineer panel assumed the usual X or +.
+- ArduPilot Power page: a warning that a delay of 0 turns the reaction to the voltage thresholds off.
+- Fly View: the clock and the numbers of the toolbar no longer push their neighbours when a digit changes; the vehicle
+  status window opens beside the tool strip instead of over it; its links are readable.
+- Flight mode list and other hold-to-confirm buttons: the name no longer runs over the arrows.
+- Parameters page: a search field wide enough for a full parameter name, and wider group names.
 - ArduPilot ESC page: the DShot settings no longer show for the PWM range and PWM angle output types.
 - PX4 Flight Behavior: the switches of the horizontal and vertical velocity did nothing.
 - Georgian: the camera list of a survey was empty, and choosing "Manual" there gave a custom camera.

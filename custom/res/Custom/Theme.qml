@@ -26,6 +26,9 @@ Item {
     /// Fly View მარცხენა tool strip — ლოგოზე დაჭერით იკეცება/იშლება (persisted).
     property alias flyToolStripExpanded:     _flyViewUi.flyToolStripExpanded
 
+    /// Right edge of the open tool strip in window coordinates, 0 while it is closed. Set by FlyViewWidgetLayer.
+    property real flyToolStripRight: 0
+
     /// Fly View მარჯვენა კამერის პანელი — ზედა პანელის კამერის ხატულაზე დაჭერით (persisted).
     property alias flyCameraPanelExpanded:   _flyViewUi.flyCameraPanelExpanded
 
