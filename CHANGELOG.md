@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
 ### Added
 - Connection to Claude (Application Settings > Claude, off by default): an extension for the Claude desktop app
   lets Claude read the vehicle's state, parameters, telemetry, messages, mission and list of logs, for example to
@@ -26,7 +28,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Log Viewer: says what to open instead of showing empty panels.
 - Vehicle setup: Flight Modes, ESC, Servo Outputs, Gimbal and the AutoTune switch (ArduPilot), Flight Modes, Flight
   Behavior and Actuators (PX4), the AUX channels of Radio and the switch of Scripting: changes wait in the list until
-  "Write to vehicle" there too. Only calibrations, motor tests, sensor orientation and PID tuning still act at once.
+  "Write to vehicle" there too. Calibrations, motor tests, sensor orientation, PID tuning, the full parameter list and
+  the Airspeed, Follow, Lights, helicopter and submarine pages still act at once.
 - Flight Modes: the mode of the switch position in use and the switches that are on are marked.
 
 ### Fixed
