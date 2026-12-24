@@ -120,6 +120,9 @@ ColumnLayout {
         return category === "Other" ? qsTr("Other") : _tr(category)
     }
 
+    /// Bundled actions that the ring of functions around the HUD lens offers, with its own checks
+    readonly property var _inRing: ["Land", "Return to Launch", "Start Mission"]
+
     function _sortedMavlinkActions() {
         if (!mavlinkActions) {
             return []
@@ -130,6 +133,9 @@ ColumnLayout {
             const action = mavlinkActions.get(i)
             if (action) {
                 if (!isPx4 && action.label && action.label.indexOf("PX4 —") === 0) {
+                    continue
+                }
+                if (_inRing.includes(action.label)) {
                     continue
                 }
                 items.push(action)

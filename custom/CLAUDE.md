@@ -67,3 +67,9 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   1.5 s pause (`canWrite`); a suggestion must not replace what the user staged.
 - Mission drafts: `draft_mission` → `MissionDraft` (checks, .plan items, unit-tested) → `PlanDraft` → `PlanDraftCard.qml`. Only the user's
   click loads it into Plan View; never call `sendToVehicle` here. Fence and rally points come from the open plan.
+
+## Generated setup pages
+Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from `VehicleConfig/*.json` through
+`tools/generators/config_qml` (patch `ConfigGenerator-staged-rows`). Rows are `Param*.qml`; expressions read parameters through
+`stagedFacts.view("NAME")`, never `controller.getParameterFact`, or the page would ignore a change that waits.
+Link loss: `LinkMonitor` (last 5 s), not `vehicle.mavlinkLossPercent` (whole connection).

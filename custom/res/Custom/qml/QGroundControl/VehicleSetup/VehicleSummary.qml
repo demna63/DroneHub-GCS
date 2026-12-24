@@ -136,7 +136,7 @@ Item {
             }
             Text {
                 width:          parent.width
-                text:           _pending.length === 0 ? qsTr("This page is not a preflight check") : _pending.map(entry => entry.comp.name).join(", ")
+                text:           _pending.length === 0 ? qsTr("A check mark: the required step is done. The other pages have none. This is not a preflight check") : _pending.map(entry => entry.comp.name).join(", ")
                 color:          _pending.length === 0 ? Theme.textOnGlassQuiet : Theme.warning
                 elide:          Text.ElideRight
                 font.family:    Theme.fontFamilyUi

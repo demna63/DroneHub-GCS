@@ -1,9 +1,13 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..b169227 100644
+index 257a99c..445ba12 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
-@@ -16,11 +16,20 @@ import QGroundControl.Toolbar
+@@ -14,13 +14,24 @@ import QGroundControl.FlyView
+ import QGroundControl.Geo
+ import QGroundControl.Toolbar
  
++import Custom
++
  Item {
      id: _root
 +    /// DroneHub: the map under the glass panels
@@ -24,7 +28,98 @@ index 257a99c..b169227 100644
  
      property var    _planMasterController: planMasterController
      property var    _missionController: _planMasterController.missionController
-@@ -557,7 +566,8 @@ Item {
+@@ -237,6 +248,9 @@ Item {
+ 
+     PlanViewToolBar {
+         id: planToolBar
++        // DroneHub: it lies on the map; the tools below keep clear of it
++        z: 1
++        brandCenter: toolStrip.x + toolStrip.width / 2
+         planMasterController: _planMasterController
+         showRallyPointsHelp: _editingLayer === _layerRally
+     }
+@@ -245,9 +259,11 @@ Item {
+         id: mainPlanViewArea
+         anchors.left: parent.left
+         anchors.right: parent.right
+-        anchors.top: planToolBar.bottom
++        anchors.top: parent.top
+         anchors.bottom: parent.bottom
+ 
++        readonly property real _toolsTop: planToolBar.height + _toolsMargin
++
+         FlightMap {
+             id: editorMap
+             objectName: "planView_map"
+@@ -261,7 +277,7 @@ Item {
+             center: QGroundControl.flightMapPosition
+ 
+             // This is the center rectangle of the map which is not obscured by tools
+-            property rect centerViewport: Qt.rect(_leftToolWidth + _margin,  _margin, editorMap.width - _leftToolWidth - _rightToolWidth - (_margin * 2), (missionStatus.visible ? missionStatus.y : height - _margin) - _margin)
++            property rect centerViewport: Qt.rect(_leftToolWidth + _margin, mainPlanViewArea._toolsTop + _margin, editorMap.width - _leftToolWidth - _rightToolWidth - (_margin * 2), (missionStatus.visible ? missionStatus.y : height - _margin) - _margin - mainPlanViewArea._toolsTop)
+ 
+             property real _leftToolWidth: toolStrip.x + toolStrip.width
+             property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
+@@ -427,6 +443,7 @@ Item {
+             anchors.margins: _toolsMargin
+             anchors.left: parent.left
+             anchors.top: parent.top
++            anchors.topMargin: mainPlanViewArea._toolsTop
+             z: QGroundControl.zOrderWidgets
+             maxHeight: parent.height - toolStrip.y
+             visible: _editingLayer == _layerMission
+@@ -531,13 +548,45 @@ Item {
+             anchors.margins: _toolsMargin
+             anchors.left: toolStrip.right
+             anchors.top: parent.top
++            anchors.topMargin: mainPlanViewArea._toolsTop
+             mapControl: editorMap
+             autoHide: true
+         }
+ 
++        // DroneHub: why the tools are dimmed, and what to do about it
++        Rectangle {
++            id: firstStepHint
++            readonly property real _left: toolStrip.x + toolStrip.width
++            x: _left + (rightPanel.x - _left - width) / 2
++            y: mainPlanViewArea._toolsTop + _margin
++            z: QGroundControl.zOrderWidgets
++            width: Math.min(hintText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2.4, rightPanel.x - _left - _margin * 4)
++            height: hintText.height + ScreenTools.defaultFontPixelHeight * 1.2
++            radius: ScreenTools.defaultFontPixelHeight * 1.2
++            color: Theme.toastFill
++            border.width: 1
++            border.color: Theme.telemetryAccent
++            visible: _editingLayer === _layerMission && _planMasterController.showCreateFromTemplate && !_narrowPanelCoversMap && width > 0
++
++            Text {
++                id: hintText
++                anchors.centerIn: parent
++                width: Math.min(implicitWidth, parent.width - ScreenTools.defaultFontPixelHeight * 2)
++                text: _missionController.homePositionSet ? qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template"))
++                                                         : qsTr("First click the map where the vehicle takes off")
++                color: Theme.textPrimary
++                horizontalAlignment: Text.AlignHCenter
++                wrapMode: Text.WordWrap
++                font.family: Theme.fontFamilyUi
++                font.pixelSize: Math.round(ScreenTools.defaultFontPixelHeight * 0.95)
++                font.weight: Font.Medium
++            }
++        }
++
+         PlanViewRightPanel {
+             id: rightPanel
+             anchors.top: parent.top
++            anchors.topMargin: planToolBar.height
+             anchors.bottom: parent.bottom
+             anchors.right: parent.right
+             width: _rightPanelWidth
+@@ -553,11 +602,12 @@ Item {
+             anchors.right:          rightPanel.left
+             anchors.rightMargin:    _toolsMargin
+             anchors.top:            parent.top
+-            anchors.topMargin:      _toolsMargin
++            anchors.topMargin:      mainPlanViewArea._toolsTop
              width:                  layerRow.width
              height:                 _layerButtonSize
              z:                      QGroundControl.zOrderWidgets
@@ -34,7 +129,7 @@ index 257a99c..b169227 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +675,7 @@ Item {
+@@ -665,7 +715,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0

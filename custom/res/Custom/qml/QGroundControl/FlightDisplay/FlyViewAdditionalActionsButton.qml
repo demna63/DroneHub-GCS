@@ -12,7 +12,7 @@ import QGroundControl.FlyView
 
 ToolStripAction {
     id:         action
-    text:       qsTr("Actions")
+    text:       qsTr("More commands")
     iconSource: "/qmlimages/HamburgerThin.svg"
     visible:    _guidedController.showChangeLoiterRadius
                 || _mavlinkActions.anyActionAvailable

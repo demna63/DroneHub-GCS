@@ -71,6 +71,9 @@ public:
     Q_INVOKABLE QString set(Fact *fact, const QVariant &cookedValue);
     /// The staged value, or the vehicle's when nothing is staged
     Q_INVOKABLE QVariant value(Fact *fact) const;
+    /// The same two in the units of the vehicle, for conditions and values that a page definition writes in them
+    Q_INVOKABLE QVariant rawValue(Fact *fact) const;
+    Q_INVOKABLE QString setRaw(Fact *fact, const QVariant &rawValue);
     Q_INVOKABLE bool contains(Fact *fact) const;
     Q_INVOKABLE void discard(Fact *fact);
     Q_INVOKABLE void discardAll();

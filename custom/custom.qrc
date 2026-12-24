@@ -52,7 +52,17 @@
         <file alias="ParamRow.qml">res/Custom/ParamRow.qml</file>
         <file alias="ParamNumberInput.qml">res/Custom/ParamNumberInput.qml</file>
         <file alias="ParamNumber.qml">res/Custom/ParamNumber.qml</file>
+        <file alias="LinkMonitor.qml">res/Custom/LinkMonitor.qml</file>
         <file alias="ParamChoice.qml">res/Custom/ParamChoice.qml</file>
+        <file alias="StagedFacts.qml">res/Custom/StagedFacts.qml</file>
+        <file alias="ParamSection.qml">res/Custom/ParamSection.qml</file>
+        <file alias="ParamNote.qml">res/Custom/ParamNote.qml</file>
+        <file alias="ToggleButton.qml">res/Custom/ToggleButton.qml</file>
+        <file alias="ParamSwitch.qml">res/Custom/ParamSwitch.qml</file>
+        <file alias="ParamLimit.qml">res/Custom/ParamLimit.qml</file>
+        <file alias="ParamOptions.qml">res/Custom/ParamOptions.qml</file>
+        <file alias="ParamFlags.qml">res/Custom/ParamFlags.qml</file>
+        <file alias="ParamSlider.qml">res/Custom/ParamSlider.qml</file>
         <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
         <file alias="SearchPalette.qml">res/Custom/SearchPalette.qml</file>
         <file alias="PlanDraftCard.qml">res/Custom/PlanDraftCard.qml</file>

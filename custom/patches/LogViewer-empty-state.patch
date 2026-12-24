@@ -1,0 +1,99 @@
+diff --git a/src/AnalyzeView/AnalyzePage.qml b/src/AnalyzeView/AnalyzePage.qml
+index 92fd248..2f7b34e 100644
+--- a/src/AnalyzeView/AnalyzePage.qml
++++ b/src/AnalyzeView/AnalyzePage.qml
+@@ -41,6 +41,7 @@ Item {
+         visible:                !ScreenTools.isShortScreen && headerLoader.sourceComponent === null
+         QGCLabel {
+             id:                 pageDescriptionLabel
++            font.pointSize:     ScreenTools.defaultFontPointSize * 1.15
+             anchors.left:       parent.left
+             anchors.right:      parent.right
+             wrapMode:           Text.WordWrap
+@@ -64,7 +65,7 @@ Item {
+         id:                     floatIcon
+         anchors.verticalCenter: headerLoader.visible ? headerLoader.verticalCenter : headingColumn.verticalCenter
+         anchors.right:          parent.right
+-        width:                  ScreenTools.defaultFontPixelHeight * 2
++        width:                  Math.round(ScreenTools.defaultFontPixelHeight * 1.4)
+         height:                 width
+         sourceSize.width:       width
+         source:                 "/qmlimages/FloatingWindow.svg"
+diff --git a/src/AnalyzeView/LogViewer/LogViewerPage.qml b/src/AnalyzeView/LogViewer/LogViewerPage.qml
+index 24a4008..8423a1e 100644
+--- a/src/AnalyzeView/LogViewer/LogViewerPage.qml
++++ b/src/AnalyzeView/LogViewer/LogViewerPage.qml
+@@ -9,6 +9,8 @@ import QGroundControl.Controls
+ import QGroundControl.FlightMap
+ import QGroundControl.LogViewer
+ 
++import Custom
++
+ AnalyzePage {
+     id: logViewerPage
+     pageComponent: pageComponent
+@@ -254,16 +256,60 @@ AnalyzePage {
+             QGCTabBar {
+                 id: mainTabBar
+                 Layout.fillWidth: true
++                visible: _showTabs
++
++                QGCTabButton { text: qsTr("Charting"); Layout.preferredWidth: 1 }
++                QGCTabButton { text: qsTr("Map"); Layout.preferredWidth: 1 }
++                QGCTabButton { text: qsTr("Parameters"); Layout.preferredWidth: 1 }
++                QGCTabButton { text: qsTr("Messages"); Layout.preferredWidth: 1 }
++            }
+ 
+-                QGCTabButton { text: qsTr("Charting") }
+-                QGCTabButton { text: qsTr("Map") }
+-                QGCTabButton { text: qsTr("Parameters") }
+-                QGCTabButton { text: qsTr("Messages") }
++            // DroneHub: nothing to chart yet, so say what to do instead of showing empty panels
++            readonly property bool _showTabs: logViewerController.hasLoadedLog || logParser.parsing
++            Item {
++                Layout.fillWidth: true
++                Layout.fillHeight: true
++                visible: !_showTabs
++
++                ColumnLayout {
++                    anchors.centerIn: parent
++                    width: Math.min(parent.width, ScreenTools.defaultFontPixelHeight * 30)
++                    spacing: ScreenTools.defaultFontPixelHeight * 0.8
++
++                    QGCColoredImage {
++                        Layout.alignment: Qt.AlignHCenter
++                        Layout.preferredWidth: ScreenTools.defaultFontPixelHeight * 3
++                        Layout.preferredHeight: Layout.preferredWidth
++                        sourceSize.height: height
++                        source: "/qmlimages/Analyze.svg"
++                        color: Theme.textOnGlassQuiet
++                    }
++                    Text {
++                        Layout.fillWidth: true
++                        horizontalAlignment: Text.AlignHCenter
++                        text: qsTr("Open a log to see its charts, track, parameters and messages")
++                        color: Theme.textPrimary
++                        wrapMode: Text.WordWrap
++                        font.family: Theme.fontFamilyUi
++                        font.pixelSize: Math.round(ScreenTools.defaultFontPixelHeight * 1.15)
++                        font.weight: Font.Medium
++                    }
++                    Text {
++                        Layout.fillWidth: true
++                        horizontalAlignment: Text.AlignHCenter
++                        text: qsTr("Choose the type of the file above: .bin is ArduPilot, .ulg is PX4, .tlog is recorded by this app")
++                        color: Theme.textOnGlass
++                        wrapMode: Text.WordWrap
++                        font.family: Theme.fontFamilyUi
++                        font.pixelSize: Math.round(ScreenTools.defaultFontPixelHeight * 0.9)
++                    }
++                }
+             }
+ 
+             StackLayout {
+                 Layout.fillWidth: true
+                 Layout.fillHeight: true
++                visible: _showTabs
+                 currentIndex: mainTabBar.currentIndex
+ 
+                 // ---- Tab 0: Charting ----

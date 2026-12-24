@@ -26,7 +26,8 @@ ParamRow {
 
     QGCComboBox {
         id:                     combo
-        Layout.preferredWidth:  Math.round(240 * root._k)
+        // Room for the whole name of the choice
+        Layout.preferredWidth:  Math.round(Math.max(240 * root._k, Math.min(440 * root._k, implicitWidth)))
         leftPadding:            Math.round(14 * root._k)
         enabled:                !root.stage.writing
         model:                  root.fact ? root.fact.enumStrings : []
