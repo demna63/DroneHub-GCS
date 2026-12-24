@@ -1490,7 +1490,7 @@
     <message>
       <location line="+7"/>
       <source>Spin when armed</source>
-      <translation>ბრუნვა დაქოქვისას</translation>
+      <translation>ბრუნვა შეიარაღებისას</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -1520,12 +1520,12 @@
     <message>
       <location line="+7"/>
       <source>WARNING: Remove props prior to calibration!</source>
-      <translation>გაფრთხილება: ამოიღეთ პროპელერები დაკალიბრებამდე!</translation>
+      <translation>გაფრთხილება: კალიბრაციამდე მოხსენით პროპელერები!</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Calibrate</source>
-      <translation>კალიბრაცია</translation>
+      <translation>კალიბრაციის დაწყება</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -1535,12 +1535,12 @@
     <message>
       <location line="+0"/>
       <source>Click Calibrate to start, then:</source>
-      <translation>დასაწყებად დააჭირეთ კალიბრაციას, შემდეგ:</translation>
+      <translation>დააჭირეთ ღილაკს, ჩაწერეთ დრონში და შემდეგ:</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>- Disconnect USB and battery so flight controller powers down</source>
-      <translation>- გათიშეთ USB და ბატარეა, რათა ფრენის კონტროლერი გამორთული იყოს</translation>
+      <translation>- გამოაერთეთ USB და ბატარეა, რომ ფრენის კონტროლერი გაითიშოს</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -1550,32 +1550,32 @@
     <message>
       <location line="+1"/>
       <source>- The arming tone will be played (if the vehicle has a buzzer attached)</source>
-      <translation>- დაიკვრება შეიარაღების ტონი (თუ აპარატს დართული აქვს ზუმერი)</translation>
+      <translation>- გაისმება შეიარაღების ხმა (თუ აპარატს ზუმერი აქვს)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>- If using a flight controller with a safety button press it until it displays solid red</source>
-      <translation>- თუ იყენებთ ფრენის კონტროლერს უსაფრთხოების ღილაკით, დააჭირეთ მას მანამ, სანამ არ გამოჩნდება მყარი წითელი</translation>
+      <translation>- თუ კონტროლერს უსაფრთხოების ღილაკი აქვს, დააჭირეთ, სანამ უწყვეტ წითლად არ აინთება</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>- You will hear a musical tone then two beeps</source>
-      <translation>- გესმით მუსიკალური ტონი, შემდეგ ორი სიგნალი</translation>
+      <translation>- გაიგონებთ მელოდიას, შემდეგ ორ სიგნალს</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>- A few seconds later you should hear a number of beeps (one for each battery cell you're using)</source>
-      <translation>- რამდენიმე წამის შემდეგ თქვენ უნდა მოისმინოთ რამდენიმე სიგნალი (თითო ბატარეის თითოეული ელემენტისთვის, რომელსაც იყენებთ)</translation>
+      <translation>- რამდენიმე წამში გაიგონებთ სიგნალებს, თითოს ბატარეის თითო ელემენტზე</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>- And finally a single long beep indicating the end points have been set and the ESC is calibrated</source>
-      <translation>- და ბოლოს ერთი გრძელი სიგნალი, რომელიც მიუთითებს ბოლო წერტილებზე დაყენებულია და ESC დაკალიბრებულია</translation>
+      <translation>- ბოლოს ერთი გრძელი სიგნალი: ზღვრები დაყენებულია და ESC დაკალიბრებულია</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>- Disconnect the battery and power up again normally</source>
-      <translation>- გამორთეთ ბატარეა და ისევ ჩართეთ ნორმალურად</translation>
+      <translation>- გამოაერთეთ ბატარეა და ჩართეთ ჩვეულებრივად</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMESCComponent.h" line="+15"/>
@@ -1875,32 +1875,32 @@
     <message>
       <location line="+16"/>
       <source>Flight Mode </source>
-      <translation>ფრენის რეჟიმი</translation>
+      <translation>ფრენის რეჟიმი </translation>
     </message>
     <message>
       <location line="+22"/>
       <source>Simple</source>
-      <translation>მარტივი</translation>
+      <translation>Simple</translation>
     </message>
     <message>
       <location line="+15"/>
       <source>Super-Simple</source>
-      <translation>სუპერ მარტივი</translation>
+      <translation>Super-Simple</translation>
     </message>
     <message>
       <location line="+26"/>
       <source>Simple Mode</source>
-      <translation>მარტივი რეჟიმი</translation>
+      <translation>Simple რეჟიმი</translation>
     </message>
     <message>
       <location line="+12"/>
       <source>Switch Options</source>
-      <translation>გადართვის ოფციები</translation>
+      <translation>გადამრთველების ფუნქციები</translation>
     </message>
     <message>
       <location line="+16"/>
       <source>Channel option %1 :</source>
-      <translation>არხის ვარიანტი %1:</translation>
+      <translation>არხი %1:</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFlightModesComponent.h" line="+15"/>
@@ -1912,7 +1912,23 @@
       <source>Flight Modes</source>
       <translation>ფრენის რეჟიმები</translation>
     </message>
-  </context>
+      <message>
+        <source>Active now</source>
+        <translation>ახლა ჩართულია</translation>
+    </message>
+    <message>
+        <source>Switch is on</source>
+        <translation>გადამრთველი ჩართულია</translation>
+    </message>
+    <message>
+        <source>The sticks keep the directions of the moment of arming, wherever the nose points</source>
+        <translation>ჯოისტიკი ინარჩუნებს იმ მიმართულებებს, რომლებიც შეიარაღებისას იყო, საითაც არ უნდა იყურებოდეს ცხვირი</translation>
+    </message>
+    <message>
+        <source>The sticks move the vehicle to and from the home position. Needs GPS</source>
+        <translation>ჯოისტიკი აპარატს საწყისი წერტილისკენ ან მისგან ამოძრავებს. საჭიროა GPS</translation>
+    </message>
+</context>
   <context>
     <name>APMFlightModesComponentController</name>
     <message>
@@ -2431,7 +2447,7 @@
     <message>
       <location line="+9"/>
       <source>RC Targetting</source>
-      <translation>RC დამიზნება</translation>
+      <translation>RC-ით მიმართვა</translation>
     </message>
     <message>
       <location line="+60"/>
@@ -2456,7 +2472,7 @@
     <message>
       <location line="+27"/>
       <source>Servo Reversed</source>
-      <translation>სერვო რევერსირებულია</translation>
+      <translation>სერვო შებრუნებულია</translation>
     </message>
     <message>
       <location line="+13"/>
@@ -2483,7 +2499,11 @@
       <source>Gimbal settings will be available after rebooting the vehicle.</source>
       <translation>გიმბალის პარამეტრები ხელმისაწვდომი იქნება აპარატის გადატვირთვის შემდეგ.</translation>
     </message>
-  </context>
+      <message>
+        <source>On: the stick sets the speed of the turn. Off: the stick sets the angle</source>
+        <translation>ჩართული: ჯოისტიკი მობრუნების სიჩქარეს აძლევს. გამორთული: ჯოისტიკი კუთხეს აძლევს</translation>
+    </message>
+</context>
   <context>
     <name>APMHeliComponent</name>
     <message>
@@ -3691,17 +3711,17 @@ Click Ok to start calibration.</source>
     <message>
       <location line="+1"/>
       <source>Min</source>
-      <translation>მინიმალური</translation>
+      <translation>მინ.</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Trim</source>
-      <translation>გათანაბრება</translation>
+      <translation>Trim</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Max</source>
-      <translation>მაქსიმალური</translation>
+      <translation>მაქს.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -3950,37 +3970,37 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location line="+142"/>
       <source>Actuator Testing</source>
-      <translation>აქტივატორის ტესტირება</translation>
+      <translation>აქტუატორების შემოწმება</translation>
     </message>
     <message>
       <location line="+19"/>
       <source>Configure some outputs in order to test them.</source>
-      <translation>დააკონფიგურირეთ რამდენიმე გამოსავალი მათი შესამოწმებლად.</translation>
+      <translation>შესამოწმებლად ჯერ გამოსავლები დააკონფიგურირეთ.</translation>
     </message>
     <message>
       <location line="+37"/>
       <source>Careful: Actuator sliders are enabled</source>
-      <translation>ფრთხილად: აქტივატორის სლაიდერები ჩართულია</translation>
+      <translation>ფრთხილად: სლაიდერები ჩართულია</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Propellers are removed - Enable sliders</source>
-      <translation>პროპელერები ამოღებულია - სლაიდერების ჩართვა</translation>
+      <translation>პროპელერები მოხსნილია, სლაიდერების ჩართვა</translation>
     </message>
     <message>
       <location line="+89"/>
       <source>Actuator Outputs</source>
-      <translation>აქტივატორის გამომავალი</translation>
+      <translation>აქტუატორების გამოსავლები</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>One or more actuator still needs to be assigned to an output.</source>
-      <translation>გამომავალზე ჯერ კიდევ საჭიროა ერთი ან მეტი აქტივატორის მინიჭება.</translation>
+      <translation>ერთ ან მეტ აქტუატორს ჯერ გამოსავალი არ აქვს.</translation>
     </message>
     <message>
       <location line="+42"/>
       <source>Identify &amp; Assign Motors</source>
-      <translation>ძრავების იდენტიფიცირება და მინიჭება</translation>
+      <translation>ძრავების ამოცნობა და მინიჭება</translation>
     </message>
     <message>
       <location line="+16"/>
@@ -4546,7 +4566,7 @@ Click Ok to start the auto-tuning process.
     <message>
       <location filename="../qgroundcontrol/src/QmlControls/AxisMonitor.qml" line="+67"/>
       <source>Not Mapped</source>
-      <translation>არ არის შედგენილი</translation>
+      <translation>არხი არ არის</translation>
     </message>
   </context>
   <context>
@@ -10705,6 +10725,42 @@ Click Ok to start the auto-tuning process.
         <source>Disable heap expansion on allocation failure</source>
         <translation>მეხსიერების გაფართოების აკრძალვა</translation>
     </message>
+    <message>
+        <source>SwitchPos1</source>
+        <translation>რეჟიმი 1</translation>
+    </message>
+    <message>
+        <source>SwitchPos2</source>
+        <translation>რეჟიმი 2</translation>
+    </message>
+    <message>
+        <source>SwitchPos3</source>
+        <translation>რეჟიმი 3</translation>
+    </message>
+    <message>
+        <source>SwitchPos4</source>
+        <translation>რეჟიმი 4</translation>
+    </message>
+    <message>
+        <source>SwitchPos5</source>
+        <translation>რეჟიმი 5</translation>
+    </message>
+    <message>
+        <source>SwitchPos6</source>
+        <translation>რეჟიმი 6</translation>
+    </message>
+    <message>
+        <source>Normal Start-up</source>
+        <translation>ჩვეულებრივი ჩართვა</translation>
+    </message>
+    <message>
+        <source>Start-up and automatically calibrate ESCs</source>
+        <translation>ჩართვისას ESC-ების ავტომატური კალიბრაცია</translation>
+    </message>
+    <message>
+        <source>Reversed</source>
+        <translation>შებრუნებული</translation>
+    </message>
 </context>
   <context>
     <name>FactMetaData</name>
@@ -11752,7 +11808,7 @@ VTOL</translation>
     <message>
       <location line="+29"/>
       <source>Switch Settings</source>
-      <translation>გადართეთ პარამეტრები</translation>
+      <translation>გადამრთველები</translation>
     </message>
   </context>
   <context>
@@ -19858,7 +19914,7 @@ Is this really what you want?</source>
     <message>
       <location line="+1"/>
       <source>A higher value makes the vehicle react faster. Be aware that this affects braking as well, and a combination of slow responsiveness with high maximum velocity will lead to long braking distances.</source>
-      <translation>უფრო მაღალი მნიშვნელობა აიძულებს აპარატს უფრო სწრაფად რეაგირებდეს. გაითვალისწინეთ, რომ ეს გავლენას ახდენს დამუხრუჭებაზეც და ნელი რეაგირების კომბინაცია მაღალ მაქსიმალურ სიჩქარესთან ერთად გამოიწვევს დამუხრუჭების დიდ დისტანციას.</translation>
+      <translation>რაც მეტია, მით სწრაფად რეაგირებს აპარატი. ეს დამუხრუჭებასაც ეხება: ნელი რეაგირება და დიდი მაქსიმალური სიჩქარე გრძელ დამუხრუჭებას ნიშნავს.</translation>
     </message>
     <message>
       <location line="+36"/>
@@ -19898,14 +19954,18 @@ Is this really what you want?</source>
     <message>
       <location line="+35"/>
       <source>Mission Turning Radius</source>
-      <translation>მისიის გარდამტეხი რადიუსი</translation>
+      <translation>მისიაში მობრუნების რადიუსი</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increasing this leads to rounder turns in missions (corner cutting). Use the minimum value for accurate corner tracking.</source>
-      <translation>ამის გაზრდა იწვევს მისიების უფრო მრგვალ მონაცვლეობას (კუთხის ჭრა). გამოიყენეთ მინიმალური მნიშვნელობა კუთხის ზუსტი თვალყურის დევნებისთვის.</translation>
+      <translation>რაც მეტია, მით უფრო მრგვლად უხვევს აპარატი მისიაში და კუთხეს ჭრის. წერტილზე ზუსტად გასავლელად აიღეთ მინიმუმი.</translation>
     </message>
-  </context>
+      <message>
+        <source>Use</source>
+        <translation>გამოყენება</translation>
+    </message>
+</context>
   <context>
     <name>PX4FlightModeIndicator</name>
     <message>
@@ -19954,9 +20014,17 @@ Is this really what you want?</source>
     <message>
       <location line="+32"/>
       <source>Switch Settings</source>
-      <translation>გადართეთ პარამეტრები</translation>
+      <translation>გადამრთველები</translation>
     </message>
-  </context>
+      <message>
+        <source>Active now</source>
+        <translation>ახლა ჩართულია</translation>
+    </message>
+    <message>
+        <source>Switch is on</source>
+        <translation>გადამრთველი ჩართულია</translation>
+    </message>
+</context>
   <context>
     <name>PX4LogControl</name>
     <message>
@@ -23015,7 +23083,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location filename="../qgroundcontrol/src/QmlControls/RCChannelMonitor.qml" line="+69"/>
       <source>Not Mapped</source>
-      <translation>არ არის შედგენილი</translation>
+      <translation>არხი არ არის</translation>
     </message>
     <message>
       <location line="+22"/>
@@ -23211,7 +23279,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location filename="../qgroundcontrol/src/Vehicle/VehicleSetup/RemoteControlCalibration.qml" line="+42"/>
       <source>Attitude Controls</source>
-      <translation>დამოკიდებულების კონტროლი</translation>
+      <translation>მართვის ღერძები</translation>
     </message>
     <message>
       <location line="+4"/>
@@ -23233,7 +23301,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+1"/>
       <source>Throttle</source>
-      <translation>დროსელი</translation>
+      <translation>ბიძგი</translation>
     </message>
     <message>
       <location line="+25"/>
@@ -23298,7 +23366,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+10"/>
       <source>Centered Throttle</source>
-      <translation>ცენტრირებული დროსელი</translation>
+      <translation>ცენტრირებული ბიძგი</translation>
     </message>
     <message>
       <location line="+70"/>
@@ -23344,21 +23412,21 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+5"/>
       <source>Zero Trims</source>
-      <translation>ნულოვანი მორთვა</translation>
+      <translation>ტრიმების განულება</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Before calibrating you should zero all your trims and subtrims. Click Ok to start Calibration.
 
 %1</source>
-      <translation>დაკალიბრებამდე თქვენ უნდა გააუქმოთ ყველა თქვენი მორთვა და სუბტრიმი. დააწკაპუნეთ OK კალიბრაციის დასაწყებად.
+      <translation>კალიბრაციამდე პულტზე ყველა trim და subtrim გაანულეთ. შემდეგ დააჭირეთ OK-ს.
 
 %1</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Please ensure all motor power is disconnected AND all props are removed from the vehicle.</source>
-      <translation>გთხოვთ, დარწმუნდეთ, რომ ძრავის მთელი სიმძლავრე გამორთულია და ყველა პროპელერი ამოღებულია აპარატიდან.</translation>
+      <translation>დარწმუნდით, რომ ძრავების კვება გათიშულია და ყველა პროპელერი მოხსნილია.</translation>
     </message>
   </context>
   <context>
@@ -23572,7 +23640,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location filename="../qgroundcontrol/src/Vehicle/VehicleSetup/RemoteControlChannelValueDisplay.qml" line="+77"/>
       <source>Not Mapped</source>
-      <translation>არ არის შედგენილი</translation>
+      <translation>არხი არ არის</translation>
     </message>
   </context>
   <context>
@@ -28169,6 +28237,17 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
         <source>Off</source>
         <translation>გამორთული</translation>
+    </message>
+</context>
+<context>
+    <name>ParamAssign</name>
+    <message>
+        <source>None</source>
+        <translation>არცერთი</translation>
+    </message>
+    <message>
+        <source>Channel %1</source>
+        <translation>არხი %1</translation>
     </message>
 </context>
 </TS>

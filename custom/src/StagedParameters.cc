@@ -82,7 +82,8 @@ bool StagedParameters::rebootRequired() const
 
 QString StagedParameters::set(Fact *fact, const QVariant &cookedValue)
 {
-    if (!fact || !_vehicle || _writing) {
+    // A Fact without a name is no parameter: the vehicle would never confirm it
+    if (!fact || fact->name().isEmpty() || !_vehicle || _writing) {
         return tr("Not possible right now");
     }
     const QString error = fact->validate(cookedValue.toString(), false /* convertOnly */);

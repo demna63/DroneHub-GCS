@@ -30,6 +30,10 @@ ParamSwitch 1.0 ParamSwitch.qml
 ParamLimit 1.0 ParamLimit.qml
 ParamOptions 1.0 ParamOptions.qml
 ParamFlags 1.0 ParamFlags.qml
+ParamCell 1.0 ParamCell.qml
+ParamAssign 1.0 ParamAssign.qml
+ParamChip 1.0 ParamChip.qml
+StagedSetupPage 1.0 StagedSetupPage.qml
 ParamSlider 1.0 ParamSlider.qml
 ThresholdScale 1.0 ThresholdScale.qml
 SearchPalette 1.0 SearchPalette.qml

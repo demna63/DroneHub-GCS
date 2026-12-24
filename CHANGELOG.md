@@ -24,8 +24,14 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Plan View: a toolbar like the one of the Fly View, with the D mark and the search, and a line on the map that says
   what to do while the tools are dimmed.
 - Log Viewer: says what to open instead of showing empty panels.
+- Vehicle setup: Flight Modes, ESC, Servo Outputs, Gimbal and the AutoTune switch (ArduPilot), Flight Modes, Flight
+  Behavior and Actuators (PX4), the AUX channels of Radio and the switch of Scripting: changes wait in the list until
+  "Write to vehicle" there too. Only calibrations, motor tests, sensor orientation and PID tuning still act at once.
+- Flight Modes: the mode of the switch position in use and the switches that are on are marked.
 
 ### Fixed
+- ArduPilot ESC page: the DShot settings no longer show for the PWM range and PWM angle output types.
+- PX4 Flight Behavior: the switches of the horizontal and vertical velocity did nothing.
 - Georgian: the camera list of a survey was empty, and choosing "Manual" there gave a custom camera.
 - Georgian: latitude and longitude had the same name in the position dialog; many texts of the survey, corridor,
   structure scan and geofence editors were wrong or cut.

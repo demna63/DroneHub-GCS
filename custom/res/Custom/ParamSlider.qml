@@ -14,6 +14,7 @@ ColumnLayout {
     property alias  label:          number.label
     property alias  description:    number.description
     property alias  fact:           number.fact
+    property alias  secondary:      number.secondary
     property real   from:           fact ? fact.min : 0
     property real   to:             fact ? fact.max : 1
     property int    decimals:       fact ? fact.decimalPlaces : 2
