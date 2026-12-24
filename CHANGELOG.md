@@ -21,6 +21,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   you check it and upload it as usual. The geofence and rally points of the open plan stay.
 
 ### Fixed
+- Fly View: the D mark stands above the middle of the tool strip, no longer against the window edge.
 - The D mark on the Application Settings page closes the page, as the button next to it does.
 - Application Settings: a long description under a heading no longer widens the page beyond its panel.
 

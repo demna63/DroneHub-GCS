@@ -32,6 +32,8 @@ Item {
     /// From the HUD layer: height of the collapsed HUD at the bottom, and its width
     property real   hudFootprint:           0
     property real   hudWidth:               0
+    /// Middle of the tool strip, for the brand mark above it; the same when the strip is hidden
+    readonly property real toolStripCenter: x + toolStrip.x + toolStrip.width / 2
 
     property var    _activeVehicle:         QGroundControl.multiVehicleManager.activeVehicle
     property var    _planMasterController:  globals.planMasterControllerFlyView

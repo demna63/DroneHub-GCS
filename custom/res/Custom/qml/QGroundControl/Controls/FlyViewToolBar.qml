@@ -27,6 +27,8 @@ import QGroundControl.Toolbar
 
 Item {
     required property var guidedValueSlider
+    /// Where the middle of the brand mark goes: above the middle of the tool strip
+    property real brandCenter: 0
 
     id:     control
     width:  parent.width
@@ -81,7 +83,8 @@ Item {
                         id:                     currentButton
                         objectName:             "toolbar_dhgLogo"
                         Layout.preferredHeight: leftPanelLayout.height
-                        Layout.preferredWidth:  Math.max(brandLogo.width + ScreenTools.defaultFontPixelWidth * 2, ScreenTools.minTouchPixels)
+                        Layout.preferredWidth:  Math.max(brandLogo.width + ScreenTools.defaultFontPixelWidth * 2, ScreenTools.minTouchPixels,
+                                                         (control.brandCenter - leftPanelLayout.x) * 2)
                         Accessible.role:        Accessible.Button
                         Accessible.name:        Theme.appName
                         Accessible.description: qsTr("Show or hide the tool strip (I)")
