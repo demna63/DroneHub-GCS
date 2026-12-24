@@ -248,6 +248,9 @@ Item {
                     elide:          Text.ElideRight
                     font.family:    Theme.fontFamilyUi
                     font.pixelSize: Math.round(15 * _k)
+                    // A long name gets smaller before it is cut
+                    fontSizeMode:   Text.HorizontalFit
+                    minimumPixelSize: Math.round(12 * _k)
                     font.weight:    Font.DemiBold
                 }
                 Text {

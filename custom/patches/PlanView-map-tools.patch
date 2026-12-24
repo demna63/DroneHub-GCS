@@ -1,0 +1,159 @@
+diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
+index 55c93e0..8e48930 100644
+--- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
++++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
+@@ -647,21 +647,18 @@ Item {
+             availableWidth:                 mapControl.centerViewport.width
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               qsTr("Basic")
+                 visible:            !mapPolygon.traceMode
+                 onClicked:          _resetPolygon()
+             }
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               qsTr("Circular")
+                 visible:            !mapPolygon.traceMode
+                 onClicked:          _resetCircle()
+             }
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               mapPolygon.traceMode ? qsTr("Done Tracing") : qsTr("Trace")
+                 onClicked: {
+                     if (mapPolygon.traceMode) {
+@@ -679,7 +676,6 @@ Item {
+             }
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               qsTr("Load KML/SHP...")
+                 onClicked:          kmlOrSHPLoadDialog.openForLoad()
+                 visible:            !mapPolygon.traceMode
+diff --git a/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml b/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml
+index 7238024..c14db2b 100644
+--- a/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml
++++ b/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml
+@@ -393,14 +393,12 @@ Item {
+             availableWidth:                 mapControl.centerViewport.width
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               qsTr("Basic")
+                 visible:            !mapPolyline.traceMode
+                 onClicked:          _resetPolyline()
+             }
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               mapPolyline.traceMode ? qsTr("Done Tracing") : qsTr("Trace")
+                 onClicked: {
+                     if (mapPolyline.traceMode) {
+@@ -417,7 +415,6 @@ Item {
+             }
+ 
+             QGCButton {
+-                _horizontalPadding: 0
+                 text:               qsTr("Load KML/SHP...")
+                 onClicked:          kmlOrSHPLoadDialog.openForLoad()
+                 visible:            !mapPolyline.traceMode
+diff --git a/src/PlanView/PlanEditToolbar.qml b/src/PlanView/PlanEditToolbar.qml
+index b761afc..66084b9 100644
+--- a/src/PlanView/PlanEditToolbar.qml
++++ b/src/PlanView/PlanEditToolbar.qml
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ /// Toolbar used for things like Polygon editing tools
+ Item {
+     width:  Math.min(toolsRowLayout.width + (_margins * 2), availableWidth)
+@@ -13,8 +15,8 @@ Item {
+ 
+     property real availableWidth
+ 
+-    property real _radius:  ScreenTools.defaultFontPixelWidth / 2
+-    property real _margins: ScreenTools.defaultFontPixelWidth / 2
++    property real _radius:  Math.round(ScreenTools.defaultFontPixelHeight * 0.9)
++    property real _margins: Math.round(ScreenTools.defaultFontPixelHeight * 0.4)
+ 
+     Component.onCompleted: {
+         // Move the child controls from consumer into the layout control
+@@ -32,7 +34,9 @@ Item {
+     Rectangle {
+         anchors.fill:    parent
+         radius:         _radius
+-        color:          QGroundControl.globalPalette.toolbarBackground
++        color:          Theme.glassSheetBottom
++        border.width:   1
++        border.color:   Theme.fieldEdge
+     }
+ 
+     QGCFlickable {
+@@ -58,6 +62,7 @@ Item {
+         QGCLabel {
+             id:             instructionLabel
+             text:           _instructionText
++            rightPadding:   _margins
+         }
+     }
+ }
+diff --git a/src/QmlControls/QGCOptionsComboBox.qml b/src/QmlControls/QGCOptionsComboBox.qml
+index 56a00e5..4f94f72 100644
+--- a/src/QmlControls/QGCOptionsComboBox.qml
++++ b/src/QmlControls/QGCOptionsComboBox.qml
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ ComboBox {
+     id:         control
+     padding:    ScreenTools.comboBoxPadding
+@@ -23,9 +25,10 @@ ComboBox {
+     background: Rectangle {
+         implicitWidth:                  ScreenTools.implicitComboBoxWidth
+         implicitHeight:                 ScreenTools.implicitComboBoxHeight
+-        color:                          _controlQGCPal.window
+-        border.width:                   enabled ? 1 : 0
+-        border.color:                   "#999"
++        radius:                         Math.round(ScreenTools.defaultFontPixelHeight * 0.6)
++        color:                          control.hovered ? Theme.fieldHover : Theme.fieldFill
++        border.width:                   1
++        border.color:                   control.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
+     }
+ 
+     /*! Adding the Combobox list item to the theme.  */
+@@ -72,8 +75,12 @@ ComboBox {
+             }
+ 
+             Text {
+-                text:   modelData.text
+-                color:  _itemQGCPal.buttonText
++                text:               modelData.text
++                color:              _itemQGCPal.buttonText
++                font.family:        ScreenTools.normalFontFamily
++                font.pointSize:     ScreenTools.defaultFontPointSize
++                Layout.fillWidth:   true
++                wrapMode:           Text.WordWrap
+             }
+ 
+         }
+@@ -149,8 +156,10 @@ ComboBox {
+             }
+ 
+             Text {
+-                text:   _flashText
+-                color:  _controlQGCPal.buttonText
++                text:               _flashText
++                color:              _controlQGCPal.buttonText
++                font.family:        ScreenTools.normalFontFamily
++                font.pointSize:     ScreenTools.defaultFontPointSize
+             }
+ 
+         }

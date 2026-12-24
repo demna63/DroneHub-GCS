@@ -5479,12 +5479,12 @@ Click Ok to start the auto-tuning process.
     <message>
       <location line="+72"/>
       <source>Custom Camera</source>
-      <translation>მორგებული კამერა</translation>
+      <translation>სხვა კამერა</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>Manual (no camera specs)</source>
-      <translation>მექანიკური (კამერის სპეციფიკაციების გარეშე)</translation>
+      <translation>ხელით (კამერის მონაცემების გარეშე)</translation>
     </message>
   </context>
   <context>
@@ -5520,12 +5520,12 @@ Click Ok to start the auto-tuning process.
     <message>
       <location filename="../qgroundcontrol/src/PlanView/CameraCalcGrid.qml" line="+43"/>
       <source>Front Lap</source>
-      <translation>წინა წრე</translation>
+      <translation>წინ</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Side Lap</source>
-      <translation>გვერდითი წრე</translation>
+      <translation>გვერდით</translation>
     </message>
     <message>
       <location line="+8"/>
@@ -5540,7 +5540,7 @@ Click Ok to start the auto-tuning process.
     <message>
       <location line="+30"/>
       <source>Grnd Res</source>
-      <translation>გრნდ რეზ</translation>
+      <translation>გარჩევადობა</translation>
     </message>
   </context>
   <context>
@@ -5727,7 +5727,7 @@ Click Ok to start the auto-tuning process.
     <message>
       <location filename="../qgroundcontrol/src/PlanView/CorridorScanEditor.qml" line="+13"/>
       <source>Use the Polyline Tools to create the polyline which defines the corridor.</source>
-      <translation>გამოიყენეთ Polyline Tools პოლილაინის შესაქმნელად, რომელიც განსაზღვრავს დერეფანს.</translation>
+      <translation>ხაზის ღილაკებით მონიშნეთ დერეფანი.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -5742,12 +5742,12 @@ Click Ok to start the auto-tuning process.
     <message>
       <location line="+7"/>
       <source>Turnaround dist</source>
-      <translation>შემობრუნების დისტანცია</translation>
+      <translation>მობრუნების მანძილი</translation>
     </message>
     <message>
       <location line="+11"/>
       <source>Images in turnarounds</source>
-      <translation>სურათები შემობრუნებაში</translation>
+      <translation>გადაღება მობრუნებისას</translation>
     </message>
   </context>
   <context>
@@ -6327,7 +6327,7 @@ Click Ok to start the auto-tuning process.
       <location line="+5"/>
       <location line="+56"/>
       <source>Latitude</source>
-      <translation>გრძედი</translation>
+      <translation>განედი</translation>
     </message>
     <message>
       <location line="-48"/>
@@ -10173,7 +10173,539 @@ Click Ok to start the auto-tuning process.
       <source>yaw fixed</source>
       <translation>yaw ფიქსირებულია</translation>
     </message>
-  </context>
+      <message>
+        <source>Barometer</source>
+        <translation>ბარომეტრი</translation>
+    </message>
+    <message>
+        <source>Logging Available</source>
+        <translation>ლოგირება</translation>
+    </message>
+    <message>
+        <source>Hardware safety switch</source>
+        <translation>უსაფრთხოების ღილაკი</translation>
+    </message>
+    <message>
+        <source>GPS Configuration</source>
+        <translation>GPS-ის კონფიგურაცია</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>სისტემა</translation>
+    </message>
+    <message>
+        <source>Rangefinder</source>
+        <translation>მანძილმზომი</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>კამერა</translation>
+    </message>
+    <message>
+        <source>AuxAuth</source>
+        <translation>დამატებითი ავტორიზაცია</translation>
+    </message>
+    <message>
+        <source>VisualOdometry</source>
+        <translation>ვიზუალური ოდომეტრია</translation>
+    </message>
+    <message>
+        <source>Compass</source>
+        <translation>კომპასი</translation>
+    </message>
+    <message>
+        <source>GPS lock</source>
+        <translation>GPS ფიქსაცია</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>პარამეტრები</translation>
+    </message>
+    <message>
+        <source>RC Channels</source>
+        <translation>RC არხები</translation>
+    </message>
+    <message>
+        <source>Board voltage</source>
+        <translation>დაფის ძაბვა</translation>
+    </message>
+    <message>
+        <source>Battery Level</source>
+        <translation>ბატარეის დონე</translation>
+    </message>
+    <message>
+        <source>Airspeed</source>
+        <translation>საჰაერო სიჩქარე</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>ყველა</translation>
+    </message>
+    <message>
+        <source>Very Crisp</source>
+        <translation>ძალიან მკვეთრი</translation>
+    </message>
+    <message>
+        <source>Crisp</source>
+        <translation>მკვეთრი</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>საშუალო</translation>
+    </message>
+    <message>
+        <source>Soft</source>
+        <translation>რბილი</translation>
+    </message>
+    <message>
+        <source>Very Soft</source>
+        <translation>ძალიან რბილი</translation>
+    </message>
+    <message>
+        <source>Channel5</source>
+        <translation>არხი 5</translation>
+    </message>
+    <message>
+        <source>Channel6</source>
+        <translation>არხი 6</translation>
+    </message>
+    <message>
+        <source>Channel7</source>
+        <translation>არხი 7</translation>
+    </message>
+    <message>
+        <source>Channel8</source>
+        <translation>არხი 8</translation>
+    </message>
+    <message>
+        <source>Channel9</source>
+        <translation>არხი 9</translation>
+    </message>
+    <message>
+        <source>Disabled/NoAction</source>
+        <translation>გამორთული / არაფერი</translation>
+    </message>
+    <message>
+        <source>SmartRTL or RTL</source>
+        <translation>SmartRTL ან RTL</translation>
+    </message>
+    <message>
+        <source>SmartRTL or Land</source>
+        <translation>SmartRTL ან დაშვება</translation>
+    </message>
+    <message>
+        <source>SmartRTL or Hold</source>
+        <translation>SmartRTL ან Hold</translation>
+    </message>
+    <message>
+        <source>Brake or Land</source>
+        <translation>Brake ან დაშვება</translation>
+    </message>
+    <message>
+        <source>RTL or Hold</source>
+        <translation>RTL ან Hold</translation>
+    </message>
+    <message>
+        <source>SmartRTL or RTL or Hold</source>
+        <translation>SmartRTL, RTL ან Hold</translation>
+    </message>
+    <message>
+        <source>RTL or Land</source>
+        <translation>RTL ან დაშვება</translation>
+    </message>
+    <message>
+        <source>SmartRTL or RTL or Land</source>
+        <translation>SmartRTL, RTL ან დაშვება</translation>
+    </message>
+    <message>
+        <source>Always Land</source>
+        <translation>ყოველთვის დაშვება</translation>
+    </message>
+    <message>
+        <source>Report Only</source>
+        <translation>მხოლოდ შეტყობინება</translation>
+    </message>
+    <message>
+        <source>Report only</source>
+        <translation>მხოლოდ შეტყობინება</translation>
+    </message>
+    <message>
+        <source>ReportOnly</source>
+        <translation>მხოლოდ შეტყობინება</translation>
+    </message>
+    <message>
+        <source>Auto DO_LAND_START or RTL</source>
+        <translation>Auto DO_LAND_START ან RTL</translation>
+    </message>
+    <message>
+        <source>Auto DO_LAND_START/DO_RETURN_PATH_START or RTL</source>
+        <translation>Auto DO_LAND_START/DO_RETURN_PATH_START ან RTL</translation>
+    </message>
+    <message>
+        <source>Auto DO_RETURN_PATH_START/DO_LAND_START or RTL</source>
+        <translation>Auto DO_RETURN_PATH_START/DO_LAND_START ან RTL</translation>
+    </message>
+    <message>
+        <source>Auto DO_RETURN_PATH_START/DO_LAND_START or RTL or Land</source>
+        <translation>Auto DO_RETURN_PATH_START/DO_LAND_START, RTL ან დაშვება</translation>
+    </message>
+    <message>
+        <source>Land even in Stabilize</source>
+        <translation>დაშვება, Stabilize-შიც</translation>
+    </message>
+    <message>
+        <source>Switch to Land mode if current mode requires position</source>
+        <translation>დაშვება, თუ რეჟიმს პოზიცია სჭირდება</translation>
+    </message>
+    <message>
+        <source>Switch to AltHold mode if current mode requires position</source>
+        <translation>AltHold, თუ რეჟიმს პოზიცია სჭირდება</translation>
+    </message>
+    <message>
+        <source>Switch to Land mode from all modes</source>
+        <translation>დაშვება ყველა რეჟიმიდან</translation>
+    </message>
+    <message>
+        <source>Strict</source>
+        <translation>მკაცრი</translation>
+    </message>
+    <message>
+        <source>Relaxed</source>
+        <translation>რბილი</translation>
+    </message>
+    <message>
+        <source>RTL or Continue with Mission in Auto Mode (Removed in 4.0+-see FS_OPTIONS)</source>
+        <translation>RTL ან Auto-ში მისიის გაგრძელება (4.0+-ში აღარ არის, იხ. FS_OPTIONS)</translation>
+    </message>
+    <message>
+        <source>Enabled Continue with Mission in Auto</source>
+        <translation>ჩართული, Auto-ში მისია გრძელდება</translation>
+    </message>
+    <message>
+        <source>Enabled Continue with Mission in Auto Mode (Removed in 4.0+)</source>
+        <translation>ჩართული, Auto-ში მისია გრძელდება (4.0+-ში აღარ არის)</translation>
+    </message>
+    <message>
+        <source>Enabled always RTL</source>
+        <translation>ყოველთვის RTL</translation>
+    </message>
+    <message>
+        <source>Enabled always Land</source>
+        <translation>ყოველთვის დაშვება</translation>
+    </message>
+    <message>
+        <source>Enabled always SmartRTL or RTL</source>
+        <translation>ყოველთვის SmartRTL ან RTL</translation>
+    </message>
+    <message>
+        <source>Enabled always SmartRTL or Land</source>
+        <translation>ყოველთვის SmartRTL ან დაშვება</translation>
+    </message>
+    <message>
+        <source>Enabled always Brake or Land</source>
+        <translation>ყოველთვის Brake ან დაშვება</translation>
+    </message>
+    <message>
+        <source>Enabled Auto DO_LAND_START or RTL</source>
+        <translation>Auto DO_LAND_START ან RTL</translation>
+    </message>
+    <message>
+        <source>Enabled Auto DO_LAND_START/DO_RETURN_PATH_START or RTL</source>
+        <translation>Auto DO_LAND_START/DO_RETURN_PATH_START ან RTL</translation>
+    </message>
+    <message>
+        <source>Enabled Auto DO_RETURN_PATH_START/DO_LAND_START or RTL</source>
+        <translation>Auto DO_RETURN_PATH_START/DO_LAND_START ან RTL</translation>
+    </message>
+    <message>
+        <source>EnabledNoFailsafe</source>
+        <translation>ჩართული, failsafe-ის გარეშე</translation>
+    </message>
+    <message>
+        <source>Continue if in Auto on RC failsafe</source>
+        <translation>RC failsafe: Auto-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in Auto on GCS failsafe</source>
+        <translation>GCS failsafe: Auto-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in Guided on RC failsafe</source>
+        <translation>RC failsafe: Guided-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if landing on any failsafe</source>
+        <translation>ნებისმიერი failsafe: დაშვების გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in pilot controlled modes on GCS failsafe</source>
+        <translation>GCS failsafe: პილოტის რეჟიმებში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Release Gripper</source>
+        <translation>გრიპერის გახსნა</translation>
+    </message>
+    <message>
+        <source>Continue if in Guided or Follow on RC failsafe</source>
+        <translation>RC failsafe: Guided-სა და Follow-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Failsafe enabled in Hold mode</source>
+        <translation>Failsafe მუშაობს Hold-შიც</translation>
+    </message>
+    <message>
+        <source>Continue if in Auto on RC failsafe only</source>
+        <translation>მხოლოდ RC failsafe: Auto-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in Auto on GCS failsafe only</source>
+        <translation>მხოლოდ GCS failsafe: Auto-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in Auto on RC and/or GCS failsafe</source>
+        <translation>RC და GCS failsafe: Auto-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in Guided on RC failsafe only</source>
+        <translation>მხოლოდ RC failsafe: Guided-ში გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Continue if in Auto on RC and/or GCS failsafe and continue if in pilot controlled modes on GCS failsafe</source>
+        <translation>RC და GCS failsafe: Auto-ში გაგრძელება; GCS failsafe: პილოტის რეჟიმებშიც</translation>
+    </message>
+    <message>
+        <source>Fast Attitude</source>
+        <translation>დახრა, სწრაფი</translation>
+    </message>
+    <message>
+        <source>Medium Attitude</source>
+        <translation>დახრა, საშუალო</translation>
+    </message>
+    <message>
+        <source>Fullrate Attitude</source>
+        <translation>დახრა, სრული სიხშირე</translation>
+    </message>
+    <message>
+        <source>RC output</source>
+        <translation>RC გამოსავალი</translation>
+    </message>
+    <message>
+        <source>RC input</source>
+        <translation>RC შემოსავალი</translation>
+    </message>
+    <message>
+        <source>RC Input-Output</source>
+        <translation>RC შემოსავალი და გამოსავალი</translation>
+    </message>
+    <message>
+        <source>Optical Flow</source>
+        <translation>Optical flow</translation>
+    </message>
+    <message>
+        <source>Motors</source>
+        <translation>ძრავები</translation>
+    </message>
+    <message>
+        <source>Fast IMU</source>
+        <translation>IMU, სწრაფი</translation>
+    </message>
+    <message>
+        <source>Raw IMU</source>
+        <translation>IMU, ნედლი</translation>
+    </message>
+    <message>
+        <source>Video Stabilization</source>
+        <translation>ვიდეოს სტაბილიზაცია</translation>
+    </message>
+    <message>
+        <source>Fast harmonic notch logging</source>
+        <translation>Harmonic notch, სწრაფი</translation>
+    </message>
+    <message>
+        <source>Fullrate Notch</source>
+        <translation>Notch, სრული სიხშირე</translation>
+    </message>
+    <message>
+        <source>System Performance</source>
+        <translation>სისტემის დატვირთვა</translation>
+    </message>
+    <message>
+        <source>Control Tuning</source>
+        <translation>მართვის დაყენება</translation>
+    </message>
+    <message>
+        <source>Navigation Tuning</source>
+        <translation>ნავიგაციის დაყენება</translation>
+    </message>
+    <message>
+        <source>Mission Commands</source>
+        <translation>მისიის ბრძანებები</translation>
+    </message>
+    <message>
+        <source>Battery Monitor</source>
+        <translation>ბატარეა</translation>
+    </message>
+    <message>
+        <source>Steering</source>
+        <translation>საჭე</translation>
+    </message>
+    <message>
+        <source>Throttle</source>
+        <translation>ბიძგი</translation>
+    </message>
+    <message>
+        <source>Max altitude</source>
+        <translation>მაქს. სიმაღლე</translation>
+    </message>
+    <message>
+        <source>Min altitude</source>
+        <translation>მინ. სიმაღლე</translation>
+    </message>
+    <message>
+        <source>Circle Centered on Home</source>
+        <translation>წრე საწყისი წერტილის გარშემო</translation>
+    </message>
+    <message>
+        <source>Inclusion/Exclusion Circles+Polygons</source>
+        <translation>ნებადართული და აკრძალული ზონები</translation>
+    </message>
+    <message>
+        <source>AutoEnableOff</source>
+        <translation>ავტომატურად არ ირთვება</translation>
+    </message>
+    <message>
+        <source>AutoEnableOnTakeoff</source>
+        <translation>ირთვება აფრენისას</translation>
+    </message>
+    <message>
+        <source>AutoEnableDisableFloorOnLanding</source>
+        <translation>ირთვება აფრენისას, დაშვებისას ქვედა ზღვარი ითიშება</translation>
+    </message>
+    <message>
+        <source>AutoEnableOnlyWhenArmed</source>
+        <translation>ირთვება შეიარაღებისას</translation>
+    </message>
+    <message>
+        <source>Fence Return Point</source>
+        <translation>დაბრუნების წერტილი</translation>
+    </message>
+    <message>
+        <source>Nearest Rally Point</source>
+        <translation>უახლოესი rally წერტილი</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>ფაილი</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>დაფის მეხსიერება</translation>
+    </message>
+    <message>
+        <source>Disabled on USB connection</source>
+        <translation>USB-ზე გამორთული</translation>
+    </message>
+    <message>
+        <source>Discard log on reboot if never armed</source>
+        <translation>ლოგი იშლება, თუ შეიარაღება არ ყოფილა</translation>
+    </message>
+    <message>
+        <source>Retracted</source>
+        <translation>აკეცილი</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>ნეიტრალური</translation>
+    </message>
+    <message>
+        <source>MavLink Targeting</source>
+        <translation>MAVLink-ით მიმართვა</translation>
+    </message>
+    <message>
+        <source>RC Targeting</source>
+        <translation>RC-ით მიმართვა</translation>
+    </message>
+    <message>
+        <source>GPS Point</source>
+        <translation>GPS წერტილი</translation>
+    </message>
+    <message>
+        <source>SysID Target</source>
+        <translation>სხვა აპარატი (SysID)</translation>
+    </message>
+    <message>
+        <source>Home Location</source>
+        <translation>საწყისი წერტილი</translation>
+    </message>
+    <message>
+        <source>RC lock state from previous mode</source>
+        <translation>RC lock წინა რეჟიმიდან</translation>
+    </message>
+    <message>
+        <source>Return to neutral angles on RC failsafe</source>
+        <translation>RC failsafe-ზე ნეიტრალურ კუთხეზე დაბრუნება</translation>
+    </message>
+    <message>
+        <source>Force FPV (bf) lock on roll and pitch</source>
+        <translation>FPV lock დახრებზე (roll, pitch)</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>არაფერი</translation>
+    </message>
+    <message>
+        <source>Do Nothing</source>
+        <translation>არაფერი</translation>
+    </message>
+    <message>
+        <source>HoldAndDisarm</source>
+        <translation>Hold და განიარაღება</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>გაგრძელება</translation>
+    </message>
+    <message>
+        <source>Glide</source>
+        <translation>სრიალი</translation>
+    </message>
+    <message>
+        <source>Deploy Parachute</source>
+        <translation>პარაშუტის გახსნა</translation>
+    </message>
+    <message>
+        <source>Lua Scripts</source>
+        <translation>Lua სკრიპტები</translation>
+    </message>
+    <message>
+        <source>No Scripts to run message if all scripts have stopped</source>
+        <translation>შეტყობინება, როცა ყველა სკრიპტი გაჩერდა</translation>
+    </message>
+    <message>
+        <source>Runtime messages for memory usage and execution time</source>
+        <translation>შეტყობინება მეხსიერებასა და შესრულების დროზე</translation>
+    </message>
+    <message>
+        <source>Suppress logging scripts to dataflash</source>
+        <translation>სკრიპტები ლოგში არ იწერება</translation>
+    </message>
+    <message>
+        <source>log runtime memory usage and execution time</source>
+        <translation>მეხსიერება და შესრულების დრო ლოგში</translation>
+    </message>
+    <message>
+        <source>Disable pre-arm check</source>
+        <translation>შეიარაღების წინ შემოწმების გამორთვა</translation>
+    </message>
+    <message>
+        <source>Save CRC of current scripts to loaded and running checksum parameters enabling pre-arm</source>
+        <translation>მიმდინარე სკრიპტების CRC-ის შენახვა შემოწმებისთვის</translation>
+    </message>
+    <message>
+        <source>Disable heap expansion on allocation failure</source>
+        <translation>მეხსიერების გაფართოების აკრძალვა</translation>
+    </message>
+</context>
   <context>
     <name>FactMetaData</name>
     <message>
@@ -11838,6 +12370,10 @@ VTOL</translation>
         <source>More</source>
         <translation>კიდევ</translation>
     </message>
+    <message>
+        <source>Options</source>
+        <translation>ოფციები</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewTopRightPanel</name>
@@ -12259,7 +12795,7 @@ VTOL</translation>
     <message>
       <location line="+8"/>
       <source>Latitude</source>
-      <translation>გრძედი</translation>
+      <translation>განედი</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -12307,7 +12843,7 @@ VTOL</translation>
     <message>
       <location line="+28"/>
       <source>GeoFencing allows you to set a virtual fence around the area you want to fly in.</source>
-      <translation>GeoFencing საშუალებას გაძლევთ დააყენოთ ვირტუალური ღობე იმ ტერიტორიის გარშემო, სადაც გსურთ ფრენა.</translation>
+      <translation>GeoFence ვირტუალური ღობეა იმ ტერიტორიის გარშემო, სადაც ფრენა გსურთ.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -12317,17 +12853,17 @@ VTOL</translation>
     <message>
       <location line="+50"/>
       <source>Insert GeoFence</source>
-      <translation>ჩადეთ GeoFence</translation>
+      <translation>GeoFence-ის დამატება</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>Polygon Fence</source>
-      <translation>პოლიგონის ღობე</translation>
+      <translation>პოლიგონი</translation>
     </message>
     <message>
       <location line="+12"/>
       <source>Circular Fence</source>
-      <translation>წრიული ღობე</translation>
+      <translation>წრე</translation>
     </message>
     <message>
       <location line="+14"/>
@@ -12344,7 +12880,7 @@ VTOL</translation>
       <location line="-64"/>
       <location line="+76"/>
       <source>Inclusion</source>
-      <translation>ჩართვა</translation>
+      <translation>შიგნით</translation>
     </message>
     <message>
       <location line="-60"/>
@@ -12362,7 +12898,7 @@ VTOL</translation>
       <location line="-83"/>
       <location line="+92"/>
       <source>Del</source>
-      <translation>დელ</translation>
+      <translation>წაშლა</translation>
     </message>
     <message>
       <location line="-81"/>
@@ -12377,17 +12913,17 @@ VTOL</translation>
     <message>
       <location line="+36"/>
       <source>Breach Return Point</source>
-      <translation>დარღვევის დაბრუნების წერტილი</translation>
+      <translation>დარღვევისას დაბრუნების წერტილი</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Add Breach Return Point</source>
-      <translation>დაამატეთ დარღვევის დაბრუნების წერტილი</translation>
+      <translation>დაბრუნების წერტილის დამატება</translation>
     </message>
     <message>
       <location line="+9"/>
       <source>Remove Breach Return Point</source>
-      <translation>ამოიღეთ დარღვევის დაბრუნების წერტილი</translation>
+      <translation>დაბრუნების წერტილის წაშლა</translation>
     </message>
     <message>
       <location line="+15"/>
@@ -21426,7 +21962,7 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     <message>
       <location filename="../qgroundcontrol/src/PlanView/PlanView.qml" line="+477"/>
       <source>Waypoint</source>
-      <translation>საორიენტაციო წერტილი</translation>
+      <translation>წერტილი</translation>
     </message>
     <message>
       <location line="+343"/>
@@ -21441,37 +21977,37 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     <message>
       <location line="+8"/>
       <source>The vehicle associated with the plan in the Plan View is no longer available. What would you like to do with that plan?</source>
-      <translation>გეგმასთან დაკავშირებული აპარატი გეგმის ხედში აღარ არის ხელმისაწვდომი. რის გაკეთებას ისურვებდით ამ გეგმით?</translation>
+      <translation>აპარატი, რომელსაც ეს გეგმა ეკუთვნის, აღარ არის დაკავშირებული. რა ვუყოთ ამ გეგმას?</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>The plan being worked on in the Plan View is not from the current vehicle. What would you like to do with that plan?</source>
-      <translation>გეგმა, რომელზეც მუშავდება გეგმის ხედში, არ არის მიმდინარე აპარატიდან. რის გაკეთებას ისურვებდით ამ გეგმით?</translation>
+      <translation>გეგმა, რომელზეც მუშაობთ, მიმდინარე აპარატიდან არ არის. რა ვუყოთ ამ გეგმას?</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Discard Unsaved Changes</source>
-      <translation>შეუნახავი ცვლილებების გადაუდება</translation>
+      <translation>შეუნახავი ცვლილებების გაუქმება</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Discard Unsaved Changes, Load New Plan From Vehicle</source>
-      <translation>გააუქმეთ შენახული ცვლილებები, ჩატვირთეთ ახალი გეგმა აპარატიდან</translation>
+      <translation>შეუნახავი ცვლილებების გაუქმება და გეგმის ჩატვირთვა აპარატიდან</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Load New Plan From Vehicle</source>
-      <translation>ახალი მისიის ჩატვირთვა აპარატიდან</translation>
+      <translation>გეგმის ჩატვირთვა აპარატიდან</translation>
     </message>
     <message>
       <location line="+11"/>
       <source>Keep Current Plan</source>
-      <translation>მიმდინარე მისიის შენარჩუნება</translation>
+      <translation>მიმდინარე გეგმის დატოვება</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Keep Current Plan, Don't Update From Vehicle</source>
-      <translation>შეინახეთ მიმდინარე გეგმა, არ განაახლოთ აპარატიდან</translation>
+      <translation>მიმდინარე გეგმის დატოვება, აპარატიდან განახლების გარეშე</translation>
     </message>
     <message>
       <location line="-757"/>
@@ -21514,26 +22050,26 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     <message>
       <location line="+2"/>
       <source>Plan Upload</source>
-      <translation>მისიის ატვირთვა</translation>
+      <translation>გეგმის ატვირთვა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>This Plan was created for a different firmware or vehicle type than the firmware/vehicle type of vehicle you are uploading to. This can lead to errors or incorrect behavior. It is recommended to recreate the Plan for the correct firmware/vehicle type.
 
 Click 'Ok' to upload the Plan anyway.</source>
-      <translation>ეს გეგმა შეიქმნა სხვა პროგრამული უზრუნველყოფის ან აპარატის ტიპისთვის, ვიდრე იმ აპარატის firmware/სატრანსპორტო ტიპი, რომელშიც ატვირთავთ. ამან შეიძლება გამოიწვიოს შეცდომები ან არასწორი ქცევა. რეკომენდირებულია გეგმის ხელახლა შექმნა firmware/სატრანსპორტო საშუალების სწორი ტიპისთვის.
+      <translation>ეს გეგმა სხვა firmware-ისთვის ან სხვა ტიპის აპარატისთვის შეიქმნა. ამან შეიძლება შეცდომა ან არასწორი ქცევა გამოიწვიოს. სჯობს, გეგმა სწორი firmware-ისა და აპარატის ტიპისთვის თავიდან შექმნათ.
 
-დააწკაპუნეთ „OK“ გეგმის ატვირთვისთვის მაინც.</translation>
+თუ მაინც გსურთ ატვირთვა, დააჭირეთ „OK“-ს.</translation>
     </message>
     <message>
       <location line="+11"/>
       <source>Select Plan File</source>
-      <translation>აირჩიეთ მისიის ფაილი</translation>
+      <translation>აირჩიეთ გეგმის ფაილი</translation>
     </message>
     <message>
       <location line="+10"/>
       <source>Save Plan</source>
-      <translation>მისიის შენახვა</translation>
+      <translation>გეგმის შენახვა</translation>
     </message>
     <message>
       <location line="+14"/>
@@ -21583,7 +22119,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+3"/>
       <source>Alt Land</source>
-      <translation>ალტ მიწა</translation>
+      <translation>სხვა დაშვება</translation>
     </message>
     <message>
       <location line="+2"/>
@@ -22048,12 +22584,12 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location filename="../qgroundcontrol/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml" line="+39"/>
       <source>Polygon Tools</source>
-      <translation>პოლიგონის ინსტრუმენტები</translation>
+      <translation>პოლიგონი</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Click in the map to add vertices. Click 'Done Tracing' when finished.</source>
-      <translation>დააწკაპუნეთ რუკაზე წვეროების დასამატებლად. დააწკაპუნეთ "შესრულებულია თვალყურის დევნება" დასრულების შემდეგ.</translation>
+      <translation>დააჭირეთ რუკას წვეროების დასამატებლად. დასრულებისას დააჭირეთ „მოხაზვის დასრულებას“.</translation>
     </message>
     <message>
       <location line="+172"/>
@@ -22063,7 +22599,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+27"/>
       <source>Remove vertex</source>
-      <translation>ამოიღეთ წვერო</translation>
+      <translation>წვეროს წაშლა</translation>
     </message>
     <message>
       <location line="+13"/>
@@ -22094,7 +22630,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+22"/>
       <source>Edit Vertex Position</source>
-      <translation>Vertex Position-ის რედაქტირება</translation>
+      <translation>წვეროს პოზიციის რედაქტირება</translation>
     </message>
     <message>
       <location line="+54"/>
@@ -22109,17 +22645,17 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+7"/>
       <source>Done Tracing</source>
-      <translation>შესრულებულია ტრეინგი</translation>
+      <translation>მოხაზვის დასრულება</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Trace</source>
-      <translation>კვალი</translation>
+      <translation>მოხაზვა</translation>
     </message>
     <message>
       <location line="+18"/>
       <source>Load KML/SHP...</source>
-      <translation>KML/SHP ჩატვირთვა...</translation>
+      <translation>KML/SHP...</translation>
     </message>
   </context>
   <context>
@@ -22135,22 +22671,22 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location filename="../qgroundcontrol/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml" line="+31"/>
       <source>Polyline Tools</source>
-      <translation>პოლილაინის ინსტრუმენტები</translation>
+      <translation>ხაზი</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Click in the map to add vertices. Click 'Done Tracing' when finished.</source>
-      <translation>დააწკაპუნეთ რუკაზე წვეროების დასამატებლად. დააწკაპუნეთ "შესრულებულია თვალყურის დევნება" დასრულების შემდეგ.</translation>
+      <translation>დააჭირეთ რუკას წვეროების დასამატებლად. დასრულებისას დააჭირეთ „მოხაზვის დასრულებას“.</translation>
     </message>
     <message>
       <location line="+86"/>
       <source>Select Polyline File</source>
-      <translation>აირჩიეთ Polyline ფაილი</translation>
+      <translation>აირჩიეთ ხაზის ფაილი</translation>
     </message>
     <message>
       <location line="+21"/>
       <source>Remove vertex</source>
-      <translation>ამოიღეთ წვერო</translation>
+      <translation>წვეროს წაშლა</translation>
     </message>
     <message>
       <location line="+5"/>
@@ -22165,17 +22701,17 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+7"/>
       <source>Done Tracing</source>
-      <translation>შესრულებულია ტრეინგი</translation>
+      <translation>მოხაზვის დასრულება</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Trace</source>
-      <translation>კვალი</translation>
+      <translation>მოხაზვა</translation>
     </message>
     <message>
       <location line="+17"/>
       <source>Load KML/SHP...</source>
-      <translation>KML/SHP ჩატვირთვა...</translation>
+      <translation>KML/SHP...</translation>
     </message>
   </context>
   <context>
@@ -24470,7 +25006,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../qgroundcontrol/src/PlanView/StructureScanEditor.qml" line="+58"/>
       <source>Use the Polygon Tools to create the polygon which outlines the structure.</source>
-      <translation>გამოიყენეთ პოლიგონის ხელსაწყოები პოლიგონის შესაქმნელად, რომელიც ასახავს სტრუქტურას.</translation>
+      <translation>პოლიგონის ღილაკებით მონიშნეთ ნაგებობა.</translation>
     </message>
     <message>
       <location line="+15"/>
@@ -24485,12 +25021,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+10"/>
       <source>Note: Polygon respresents structure surface not vehicle flight path.</source>
-      <translation>შენიშვნა: მრავალკუთხედი წარმოადგენს სტრუქტურის ზედაპირს და არა აპარატის ფრენის გზას.</translation>
+      <translation>შენიშვნა: პოლიგონი ნაგებობის ზედაპირია და არა აპარატის მარშრუტი.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>WARNING: Photo interval is below minimum interval (%1 secs) supported by camera.</source>
-      <translation>გაფრთხილება: ფოტო ინტერვალი მინიმალურ ინტერვალზე (%1 წმ) დაბალია, რომელსაც კამერა აქვს მხარდაჭერილი.</translation>
+      <translation>გაფრთხილება: ფოტოებს შორის დრო კამერის მინიმუმზე (%1 წმ) ნაკლებია.</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -24507,7 +25043,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location line="-86"/>
       <location line="+101"/>
       <source>Trigger Distance</source>
-      <translation>ტრიგერის მანძილი</translation>
+      <translation>გადაღების ბიჯი</translation>
     </message>
     <message>
       <location line="-95"/>
@@ -24517,37 +25053,37 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+17"/>
       <source>Start Scan From Bottom</source>
-      <translation>დაიწყეთ სკანირება ქვემოდან</translation>
+      <translation>სკანირება ქვემოდან</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>Start Scan From Top</source>
-      <translation>დაიწყეთ სკანირება ზემოდან</translation>
+      <translation>სკანირება ზემოდან</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Structure Height</source>
-      <translation>სტრუქტურის სიმაღლე</translation>
+      <translation>ნაგებობის სიმაღლე</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Scan Bottom Alt</source>
-      <translation>ქვედა Alt სკანირება</translation>
+      <translation>სკანირების ქვედა სიმაღლე</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Entrance/Exit Alt</source>
-      <translation>შესასვლელი/გასვლა Alt</translation>
+      <translation>შესვლა/გასვლის სიმაღლე</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Gimbal Pitch</source>
-      <translation>გიმბალ მოედანი</translation>
+      <translation>გიმბალის დახრა</translation>
     </message>
     <message>
       <location line="+16"/>
       <source>Rotate entry point</source>
-      <translation>შემოსვლის წერტილის როტაცია</translation>
+      <translation>შესვლის წერტილის შეცვლა</translation>
     </message>
     <message>
       <location line="+8"/>
@@ -24562,12 +25098,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+6"/>
       <source>Top Layer Alt</source>
-      <translation>ზედა ფენის Alt</translation>
+      <translation>ზედა ფენის სიმაღლე</translation>
     </message>
     <message>
       <location line="+3"/>
       <source>Bottom Layer Alt</source>
-      <translation>ქვედა ფენის Alt</translation>
+      <translation>ქვედა ფენის სიმაღლე</translation>
     </message>
     <message>
       <location line="+3"/>
@@ -24577,7 +25113,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+3"/>
       <source>Photo Interval</source>
-      <translation>ფოტო ინტერვალი</translation>
+      <translation>ფოტოებს შორის დრო</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -24689,12 +25225,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../qgroundcontrol/src/PlanView/SurveyItemEditor.qml" line="+13"/>
       <source>Use the Polygon Tools to create the polygon which outlines your survey area.</source>
-      <translation>გამოიყენეთ პოლიგონის ხელსაწყოები პოლიგონის შესაქმნელად, რომელიც ასახავს თქვენს გამოკითხვის არეალს.</translation>
+      <translation>პოლიგონის ღილაკებით მონიშნეთ გადასაღები ტერიტორია.</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Transects</source>
-      <translation>ტრანსექტები</translation>
+      <translation>ზოლები</translation>
     </message>
     <message>
       <location line="+16"/>
@@ -24704,27 +25240,27 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+21"/>
       <source>Turnaround dist</source>
-      <translation>შემობრუნების დისტანცია</translation>
+      <translation>მობრუნების მანძილი</translation>
     </message>
     <message>
       <location line="+16"/>
       <source>Hover and capture image</source>
-      <translation>გადაიტანეთ და გადაიღეთ სურათი</translation>
+      <translation>გაჩერება და გადაღება</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Refly at 90 deg offset</source>
-      <translation>ფრენა 90 გრადუსიანი ოფსეტურით</translation>
+      <translation>მეორედ გადაფრენა 90°-ით</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Images in turnarounds</source>
-      <translation>სურათები შემობრუნებაში</translation>
+      <translation>გადაღება მობრუნებისას</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Fly alternate transects</source>
-      <translation>ფრენა ალტერნატიული ტრანსექტები</translation>
+      <translation>ზოლების გამოტოვებით ფრენა</translation>
     </message>
     <message>
       <location line="+12"/>
@@ -25197,7 +25733,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+56"/>
       <source>WARNING: Photo interval is below minimum interval (%1 secs) supported by camera.</source>
-      <translation>გაფრთხილება: ფოტო ინტერვალი მინიმალურ ინტერვალზე (%1 წმ) დაბალია, რომელსაც კამერა აქვს მხარდაჭერილი.</translation>
+      <translation>გაფრთხილება: ფოტოებს შორის დრო კამერის მინიმუმზე (%1 წმ) ნაკლებია.</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -25207,17 +25743,17 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+1"/>
       <source>Trigger Dist</source>
-      <translation>ტრიგერის დისტანცია</translation>
+      <translation>გადაღების ბიჯი</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Spacing</source>
-      <translation>ინტერვალი</translation>
+      <translation>ზოლებს შორის</translation>
     </message>
     <message>
       <location line="+19"/>
       <source>Rotate Entry Point</source>
-      <translation>შემოსვლის წერტილის როტაცია</translation>
+      <translation>შესვლის წერტილის შეცვლა</translation>
     </message>
     <message>
       <location line="+8"/>
@@ -25228,58 +25764,58 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="-75"/>
       <source>Presets</source>
-      <translation>წინასწარ დაყენებები</translation>
+      <translation>ნაკრებები</translation>
     </message>
     <message>
       <location line="+15"/>
       <source>Apply Preset</source>
-      <translation>გამოიყენეთ წინასწარ დაყენება</translation>
+      <translation>გამოყენება</translation>
     </message>
     <message>
       <location line="+7"/>
       <location line="+14"/>
       <source>Delete Preset</source>
-      <translation>წინასწარ დაყენების წაშლა</translation>
+      <translation>წაშლა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Are you sure you want to delete '%1' preset?</source>
-      <translation>დარწმუნებული ხართ, რომ გსურთ წაშალოთ '%1' წინასწარ დაყენებული?</translation>
+      <translation>წავშალოთ ნაკრები „%1“?</translation>
     </message>
     <message>
       <location line="+16"/>
       <source>Save Settings As New Preset</source>
-      <translation>შეინახეთ პარამეტრები ახალ წინასწარ დაყენებულად</translation>
+      <translation>ახალ ნაკრებად შენახვა</translation>
     </message>
     <message>
       <location line="+43"/>
       <source>Save Preset</source>
-      <translation>წინასწარ დაყენების შენახვა</translation>
+      <translation>ნაკრების შენახვა</translation>
     </message>
     <message>
       <location line="+17"/>
       <source>Save the current settings as a named preset.</source>
-      <translation>შეინახეთ მიმდინარე პარამეტრები, როგორც წინასწარ დასახელებული.</translation>
+      <translation>მიმდინარე პარამეტრები სახელიან ნაკრებად შეინახება.</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>Preset Name</source>
-      <translation>წინასწარ დაყენებული სახელი</translation>
+      <translation>ნაკრების სახელი</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Enter preset name</source>
-      <translation>შეიყვანეთ წინასწარ დაყენებული სახელი</translation>
+      <translation>შეიყვანეთ სახელი</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Preset name cannot be blank.</source>
-      <translation>წინასწარ დაყენებული სახელი არ შეიძლება იყოს ცარიელი.</translation>
+      <translation>სახელი ცარიელი არ უნდა იყოს.</translation>
     </message>
     <message>
       <location line="+3"/>
       <source>Preset name cannot include the "/" character.</source>
-      <translation>წინასწარ დაყენებული სახელი არ შეიძლება შეიცავდეს "/" სიმბოლოს.</translation>
+      <translation>სახელში „/“ არ უნდა იყოს.</translation>
     </message>
   </context>
   <context>
@@ -25287,7 +25823,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../qgroundcontrol/src/PlanView/TransectStyleComplexItemStats.qml" line="+15"/>
       <source>Survey Area</source>
-      <translation>კვლევის არეალი</translation>
+      <translation>ფართობი</translation>
     </message>
     <message>
       <location line="+3"/>
@@ -25297,7 +25833,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+3"/>
       <source>Photo Interval</source>
-      <translation>ფოტო ინტერვალი</translation>
+      <translation>ფოტოებს შორის დრო</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -25307,7 +25843,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+2"/>
       <source>Trigger Distance</source>
-      <translation>ტრიგერის მანძილი</translation>
+      <translation>გადაღების ბიჯი</translation>
     </message>
   </context>
   <context>
@@ -25315,17 +25851,17 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../qgroundcontrol/src/PlanView/TransectStyleComplexItemTerrainFollow.qml" line="+60"/>
       <source>Tolerance</source>
-      <translation>ტოლერანტობა</translation>
+      <translation>დასაშვები გადახრა</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Max Climb Rate</source>
-      <translation>მაქსიმალური ასვლის მაჩვენებელი</translation>
+      <translation>მაქს. აწევა</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Max Descent Rate</source>
-      <translation>დაღმართის მაქსიმალური მაჩვენებელი</translation>
+      <translation>მაქს. დაწევა</translation>
     </message>
   </context>
   <context>
@@ -25385,7 +25921,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+14"/>
       <source>Coordinate System</source>
-      <translation>საკოორდინაციო სისტემა</translation>
+      <translation>კოორდინატთა სისტემა</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -25397,13 +25933,13 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location line="-1"/>
       <location line="+1"/>
       <source>Universal Transverse Mercator</source>
-      <translation>უნივერსალური განივი მერკატორი</translation>
+      <translation>UTM</translation>
     </message>
     <message>
       <location line="-1"/>
       <location line="+1"/>
       <source>Military Grid Reference</source>
-      <translation>სამხედრო ბადის მითითება</translation>
+      <translation>სამხედრო ბადე (MGRS)</translation>
     </message>
     <message>
       <location line="-1"/>
@@ -25413,7 +25949,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+7"/>
       <source>Latitude</source>
-      <translation>გრძედი</translation>
+      <translation>განედი</translation>
     </message>
     <message>
       <location line="+9"/>
@@ -25440,12 +25976,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+9"/>
       <source>Easting</source>
-      <translation>ისტინგი</translation>
+      <translation>აღმოსავლეთით (Easting)</translation>
     </message>
     <message>
       <location line="+9"/>
       <source>Northing</source>
-      <translation>ჩრდილოეთით დგომა</translation>
+      <translation>ჩრდილოეთით (Northing)</translation>
     </message>
     <message>
       <location line="+20"/>

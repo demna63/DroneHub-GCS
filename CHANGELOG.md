@@ -26,6 +26,12 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Log Viewer: says what to open instead of showing empty panels.
 
 ### Fixed
+- Georgian: the camera list of a survey was empty, and choosing "Manual" there gave a custom camera.
+- Georgian: latitude and longitude had the same name in the position dialog; many texts of the survey, corridor,
+  structure scan and geofence editors were wrong or cut.
+- Plan View: a wider editor panel, buttons of the polygon tools with room around their names.
+- ArduPilot: names of the arming checks, log groups, failsafe options and fence types are translated.
+- Setup map: a long page name gets smaller instead of being cut.
 - The toolbar warns about lost messages from the vehicle ("Loss 12%"); it could say OK next to a bad link. The
   percentage is now of the last five seconds, also in the engineer panel, not of the whole connection.
 - Toolbar: larger satellite count and video status; the camera button no longer touches the window edge.

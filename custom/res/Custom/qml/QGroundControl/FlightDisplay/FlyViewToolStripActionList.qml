@@ -68,6 +68,7 @@ ToolStripActionList {
         },
         ToolStripAction {
             property int stripGroup: 2
+            property string stripText: qsTr("Options")
             text:           qsTr("Settings")
             iconSource:     "/qmlimages/CogWheel.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showSettingsTool() })

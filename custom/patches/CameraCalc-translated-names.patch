@@ -1,0 +1,23 @@
+diff --git a/src/MissionManager/CameraCalc.cc b/src/MissionManager/CameraCalc.cc
+index b2931c6..3c17328 100644
+--- a/src/MissionManager/CameraCalc.cc
++++ b/src/MissionManager/CameraCalc.cc
+@@ -326,6 +326,9 @@ void CameraCalc::setCameraBrand(const QString& cameraBrand)
+             }
+             newCameraName = firstCameraMetaData->canonicalName;
+             _cameraModel = firstCameraMetaData->model;
++        } else {
++            // The list holds the translated names; the plan and the checks for these two need the English ones
++            newCameraName = _cameraBrand == xlatManualCameraName() ? canonicalManualCameraName() : canonicalCustomCameraName();
+         }
+         emit cameraBrandChanged();
+         emit cameraModelChanged();
+@@ -368,6 +371,8 @@ void CameraCalc::_setBrandModelFromCanonicalName(const QString& cameraName)
+                 break;
+             }
+         }
++    } else {
++        _cameraBrand = cameraName == canonicalManualCameraName() ? xlatManualCameraName() : xlatCustomCameraName();
+     }
+     emit cameraBrandChanged();
+     emit cameraModelChanged();
