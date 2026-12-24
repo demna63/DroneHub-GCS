@@ -20,6 +20,7 @@ SettingSlider 1.0 SettingSlider.qml
 VehicleTopView 1.0 VehicleTopView.qml
 ParamRow 1.0 ParamRow.qml
 ParamNumberInput 1.0 ParamNumberInput.qml
+NumberCell 1.0 NumberCell.qml
 ParamNumber 1.0 ParamNumber.qml
 ParamChoice 1.0 ParamChoice.qml
 StagedFacts 1.0 StagedFacts.qml

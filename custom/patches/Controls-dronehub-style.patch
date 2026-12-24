@@ -480,10 +480,10 @@ index ac4d18a..2fe423c 100644
      }
  }
 diff --git a/src/QmlControls/QGCLabel.qml b/src/QmlControls/QGCLabel.qml
-index f7bf259..be28136 100644
+index f7bf259..2021708 100644
 --- a/src/QmlControls/QGCLabel.qml
 +++ b/src/QmlControls/QGCLabel.qml
-@@ -4,9 +4,11 @@ import QtQuick.Controls
+@@ -4,10 +4,13 @@ import QtQuick.Controls
  import QGroundControl
  import QGroundControl.Controls
  
@@ -494,8 +494,10 @@ index f7bf259..be28136 100644
 -    font.family:    ScreenTools.normalFontFamily
 +    font.family:    Theme.fontFamilyUi
      color:          qgcPal.text
++    linkColor:      Theme.telemetryAccent
      antialiasing:   true
  
+     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
 diff --git a/src/QmlControls/QGCSlider.qml b/src/QmlControls/QGCSlider.qml
 index 5155138..6ba4627 100644
 --- a/src/QmlControls/QGCSlider.qml

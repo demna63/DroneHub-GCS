@@ -10,6 +10,8 @@ import QGroundControl.Controls
 import QGroundControl.FactControls
 import QGroundControl.Toolbar
 
+import Custom
+
 //-------------------------------------------------------------------------
 //-- Battery Indicator
 Item {
@@ -352,7 +354,8 @@ Item {
                 anchors.bottom:         parent.bottom
                 spacing:                0
 
-                QGCLabel {
+                NumberCell {
+                    widest:                 isNaN(battery.percentRemaining.rawValue) ? "" : "100%"
                     Layout.alignment:       Qt.AlignHCenter
                     verticalAlignment:      Text.AlignVCenter
                     color:                  qgcPal.text
@@ -361,7 +364,7 @@ Item {
                     visible:                _showBoth || _showPercentage
                 }
 
-                QGCLabel {
+                NumberCell {
                     Layout.alignment:       Qt.AlignHCenter
                     font.pointSize:         _showBoth ? ScreenTools.defaultFontPointSize : ScreenTools.mediumFontPointSize
                     color:                  qgcPal.text

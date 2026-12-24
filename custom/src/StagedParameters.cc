@@ -86,16 +86,24 @@ QString StagedParameters::set(Fact *fact, const QVariant &cookedValue)
     if (!fact || fact->name().isEmpty() || !_vehicle || _writing) {
         return tr("Not possible right now");
     }
-    const QString error = fact->validate(cookedValue.toString(), false /* convertOnly */);
+    QString error = fact->validate(cookedValue.toString(), true /* convertOnly */);
     if (!error.isEmpty()) {
-        return error;
+        return error;   // not a number
     }
-
     const qsizetype index = _indexOf(fact);
     const QVariant from = index >= 0 ? _entries.at(index).from : fact->cookedValue();
+    // The way back to the value of the vehicle is always open, even when that one is outside the limits
+    const bool same = _same(fact, from, cookedValue);
+    if (!same) {
+        error = fact->validate(cookedValue.toString(), false /* convertOnly */);
+        if (!error.isEmpty()) {
+            return error;
+        }
+    }
+
     _message.clear();
     _failed = false;
-    if (_same(from, cookedValue)) {
+    if (same) {
         if (index >= 0) {
             _remove(index);
         }
@@ -143,7 +151,7 @@ QString StagedParameters::suggest(Fact *fact, const QVariant &cookedValue)
         return QStringLiteral("the value must be a number");
     }
     const QVariantList choices = fact->enumValues();
-    if (!choices.isEmpty() && std::none_of(choices.cbegin(), choices.cend(), [&](const QVariant &choice) { return _same(choice, cookedValue); })) {
+    if (!choices.isEmpty() && std::none_of(choices.cbegin(), choices.cend(), [&](const QVariant &choice) { return _same(fact, choice, cookedValue); })) {
         return QStringLiteral("not one of the options of this parameter");
     }
     const QVariantList flags = fact->bitmaskValues();
@@ -350,7 +358,7 @@ void StagedParameters::_vehicleValueChanged(Fact *fact)
         return;
     }
     _entries[index].from = fact->cookedValue();
-    if (_same(_entries.at(index).from, _entries.at(index).to)) {
+    if (_same(fact, _entries.at(index).from, _entries.at(index).to)) {
         if (!_entries.at(index).error.isEmpty()) {
             _failed = false;
             _message.clear();
@@ -388,16 +396,52 @@ void StagedParameters::_notify()
     emit changed();
 }
 
-bool StagedParameters::_same(const QVariant &a, const QVariant &b)
+namespace {
+/// The value as the Fact would hold it: converted to the units and the type of the vehicle
+QVariant typedRaw(const Fact *fact, const QVariant &cookedValue)
 {
-    bool aOk = false;
-    bool bOk = false;
-    const double x = a.toDouble(&aOk);
-    const double y = b.toDouble(&bOk);
-    if (aOk && bOk) {
-        return std::abs(x - y) <= 1e-5 * std::max(1.0, std::max(std::abs(x), std::abs(y)));
+    QVariant typed;
+    QString error;
+    const FactMetaData *const metaData = const_cast<Fact*>(fact)->metaData();
+    return metaData && metaData->convertAndValidateRaw(metaData->cookedTranslator()(cookedValue), true /* convertOnly */, typed, error) ? typed : QVariant();
+}
+}
+
+bool StagedParameters::_same(const Fact *fact, const QVariant &a, const QVariant &b)
+{
+    const QVariant x = typedRaw(fact, a);
+    const QVariant y = typedRaw(fact, b);
+    if (!x.isValid() || !y.isValid()) {
+        return a.toString() == b.toString();
     }
-    return a.toString() == b.toString();
+    if (fact->type() == FactMetaData::valueTypeFloat || fact->type() == FactMetaData::valueTypeDouble) {
+        // Unit conversions and the text in a field cost the last bit or two of a float, never more
+        const double difference = std::abs(x.toDouble() - y.toDouble());
+        return difference <= 3e-7 * std::max(std::abs(x.toDouble()), std::abs(y.toDouble()));
+    }
+    return x == y;
+}
+
+QString StagedParameters::numberText(const Fact *fact, const QVariant &cookedValue)
+{
+    bool ok = false;
+    const double number = cookedValue.toDouble(&ok);
+    if (!fact || fact->typeIsString() || !ok || !std::isfinite(number)) {
+        return cookedValue.toString();
+    }
+    if (number == 0) {
+        return QStringLiteral("0");
+    }
+    // The fewest digits that still give the same number: a float holds about 7, a double 15, an integer all
+    const bool isFloat = fact->type() == FactMetaData::valueTypeFloat;
+    const double tolerance = std::abs(number) * (isFloat ? 1.2e-7 : 1e-15);
+    int digits = 1;
+    while (digits < (isFloat ? 9 : 17) && std::abs(QString::number(number, 'g', digits).toDouble() - number) > tolerance) {
+        ++digits;
+    }
+    // Never with an exponent
+    const int exponent = static_cast<int>(std::floor(std::log10(std::abs(QString::number(number, 'g', digits).toDouble()))));
+    return QString::number(number, 'f', std::max(0, digits - 1 - exponent));
 }
 
 QString StagedParameters::_text(const Fact *fact, const QVariant &cookedValue)
@@ -405,21 +449,11 @@ QString StagedParameters::_text(const Fact *fact, const QVariant &cookedValue)
     const QVariantList values = fact->enumValues();
     const QStringList strings = fact->enumStrings();
     for (qsizetype i = 0; i < values.count() && i < strings.count(); ++i) {
-        if (_same(values.at(i), cookedValue)) {
+        if (_same(fact, values.at(i), cookedValue)) {
             return strings.at(i);
         }
     }
-    bool ok = false;
-    const double number = cookedValue.toDouble(&ok);
-    QString text = ok ? QString::number(number, 'f', fact->decimalPlaces()) : cookedValue.toString();
-    if (ok && text.contains(QLatin1Char('.'))) {
-        while (text.endsWith(QLatin1Char('0'))) {
-            text.chop(1);
-        }
-        if (text.endsWith(QLatin1Char('.'))) {
-            text.chop(1);
-        }
-    }
+    const QString text = numberText(fact, cookedValue);
     const QString units = fact->cookedUnits();
     return units.isEmpty() ? text : text + QLatin1Char(' ') + units;
 }

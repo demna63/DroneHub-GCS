@@ -1,0 +1,32 @@
+diff --git a/src/QmlControls/QGCDelayButton.qml b/src/QmlControls/QGCDelayButton.qml
+index 48a4a47..ed615a0 100644
+--- a/src/QmlControls/QGCDelayButton.qml
++++ b/src/QmlControls/QGCDelayButton.qml
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ DelayButton {
+     id:             control
+     hoverEnabled:   !ScreenTools.isMobile
+@@ -13,7 +15,7 @@ DelayButton {
+     leftPadding:    _horizontalPadding
+     rightPadding:   _horizontalPadding
+     focusPolicy:    Qt.ClickFocus
+-    font.family:    ScreenTools.normalFontFamily
++    font.family:    Theme.fontFamilyUi
+     delay:          defaultDelay
+ 
+     property bool   showBorder:     qgcPal.globalTheme === QGCPalette.Light
+@@ -29,7 +31,8 @@ DelayButton {
+     property alias textColor:           text.color
+ 
+     property bool   _showHighlight:     enabled && pressed
+-    property int    _horizontalPadding: ScreenTools.defaultFontPixelWidth * 2
++    // The arrows at the left are as wide as the button is high; the same room at the right keeps the text centred
++    property int    _horizontalPadding: ScreenTools.implicitButtonHeight + ScreenTools.defaultFontPixelWidth / 2
+     property int    _verticalPadding:   Math.round(ScreenTools.defaultFontPixelHeight * heightFactor)
+     property bool   _showHelp:          false
+     property bool   _activated:         false

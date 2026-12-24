@@ -118,7 +118,7 @@ Item {
             opacity:            _state === _stateOff ? 0.55 : 1.0
         }
 
-        QGCLabel {
+        Text {
             anchors.verticalCenter: parent.verticalCenter
             text:                   control._shortLabel()
             color:                  control._statusColor()

@@ -1,0 +1,40 @@
+diff --git a/src/FactSystem/FactControls/FactTextField.qml b/src/FactSystem/FactControls/FactTextField.qml
+index 469237b..4d16e25 100644
+--- a/src/FactSystem/FactControls/FactTextField.qml
++++ b/src/FactSystem/FactControls/FactTextField.qml
+@@ -7,7 +7,7 @@ import QGroundControl.Controls
+ 
+ QGCTextField {
+     id:                 control
+-    text:               fact ? fact.valueString : ""
++    text:               _factText
+     unitsLabel:         fact ? fact.units : ""
+     showUnits:          true
+     showHelp:           false
+@@ -18,16 +18,25 @@ QGCTextField {
+ 
+     property Fact fact: null
+ 
++    // valueString rounds to the decimal places of the metadata: a vehicle parameter shows all its digits instead
++    readonly property string _factText: !fact ? "" : fact.componentId > 0 ? (void(fact.valueString), QGroundControl.corePlugin.stagedParameters.numberText(fact, fact.value)) : fact.valueString
++
+     onEditingFinished: _onEditingFinished()
+ 
+     function _onEditingFinished() {
++        // Also comes when the field only loses the focus. Text that nobody has changed must not write a rounded value
++        if (fact && text === _factText) {
++            clearValidationError()
++            control.updated()
++            return
++        }
+         var errorString = fact.validate(text, false /* convertOnly */)
+         if (errorString === "") {
+             clearValidationError()
+             fact.value = text
+             control.updated()
+         } else {
+-            showValidationError(errorString, fact.valueString)
++            showValidationError(errorString, _factText)
+         }
+     }
+ 

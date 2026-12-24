@@ -27804,6 +27804,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>რამდენ ხანს უნდა იყოს ძაბვა ზღვარს ქვემოთ</translation>
     </message>
     <message>
+      <source>With a delay of 0 the vehicle never reacts to the voltage thresholds. For a quick reaction set 1 s</source>
+      <translation>თუ დაყოვნება 0-ია, აპარატი ძაბვის ზღვრებზე საერთოდ არ რეაგირებს. სწრაფი რეაქციისთვის დააყენე 1 წმ</translation>
+    </message>
+    <message>
       <source>Voltage to compare</source>
       <translation>რომელ ძაბვას ადარებს</translation>
     </message>

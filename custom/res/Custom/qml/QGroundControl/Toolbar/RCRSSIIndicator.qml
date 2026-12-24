@@ -9,6 +9,8 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.Toolbar
 
+import Custom
+
 Item {
     id:             control
     width:          rssiRow.width
@@ -77,8 +79,10 @@ Item {
             percent:                _rcPercent
         }
 
-        QGCLabel {
+        NumberCell {
             anchors.verticalCenter: parent.verticalCenter
+            font.pointSize:         ScreenTools.defaultFontPointSize
+            widest:                 _rcDataValid ? "100%" : ""
             color:                  _rcColor()
             text:                   _rcDataValid ? (_activeVehicle.rcRSSI.rawValue + "%") : "—"
         }

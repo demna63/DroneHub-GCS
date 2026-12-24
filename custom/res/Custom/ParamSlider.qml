@@ -17,7 +17,8 @@ ColumnLayout {
     property alias  secondary:      number.secondary
     property real   from:           fact ? fact.min : 0
     property real   to:             fact ? fact.max : 1
-    property int    decimals:       fact ? fact.decimalPlaces : 2
+    /// At least a hundred steps over the range: the decimal places of the metadata can be too few for a small one
+    property int    decimals:       Math.max(fact ? fact.decimalPlaces : 0, to > from ? Math.ceil(-Math.log10((to - from) / 100)) : 2, 0)
     signal chosen(real value)
 
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16

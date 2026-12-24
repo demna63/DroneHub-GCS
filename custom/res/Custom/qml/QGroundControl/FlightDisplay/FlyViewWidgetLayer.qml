@@ -232,6 +232,11 @@ Item {
         property bool _stripOpen: Theme.flyToolStripExpanded
                 && !QGroundControl.videoManager.fullScreen
         property real topEdgeLeftInset:     _stripOpen ? y + height : 0
+        Binding {
+            target:     Theme
+            property:   "flyToolStripRight"
+            value:      toolStrip._stripOpen ? _root.x + toolStrip.x + toolStrip.width : 0
+        }
         property real leftEdgeTopInset:     _stripOpen ? x + width : 0
         property real leftEdgeCenterInset:  leftEdgeTopInset
     }

@@ -1,6 +1,8 @@
+diff --git a/src/FlightMap/Widgets/QGCArtificialHorizon.qml b/src/FlightMap/Widgets/QGCArtificialHorizon.qml
+index ad71be8..5871486 100644
 --- a/src/FlightMap/Widgets/QGCArtificialHorizon.qml
 +++ b/src/FlightMap/Widgets/QGCArtificialHorizon.qml
-@@ -20,8 +20,8 @@
+@@ -20,8 +20,8 @@ Item {
              smooth: true
              antialiasing: true
              gradient: Gradient {
@@ -11,7 +13,7 @@
              }
          }
          Rectangle {
-@@ -35,8 +35,8 @@
+@@ -35,8 +35,8 @@ Item {
              smooth: true
              antialiasing: true
              gradient: Gradient {
@@ -22,9 +24,11 @@
              }
          }
          transform: [
+diff --git a/src/FlightMap/Widgets/QGCAttitudeWidget.qml b/src/FlightMap/Widgets/QGCAttitudeWidget.qml
+index 70ba421..1fd24c2 100644
 --- a/src/FlightMap/Widgets/QGCAttitudeWidget.qml
 +++ b/src/FlightMap/Widgets/QGCAttitudeWidget.qml
-@@ -108,8 +108,8 @@
+@@ -108,8 +108,8 @@ Item {
          anchors.fill:   parent
          radius:         width / 2
          color:          Qt.rgba(0,0,0,0)
@@ -35,9 +39,11 @@
      }
  
      QGCLabel {
+diff --git a/src/Toolbar/MainStatusIndicator.qml b/src/Toolbar/MainStatusIndicator.qml
+index 86aa1ac..a75bf4f 100644
 --- a/src/Toolbar/MainStatusIndicator.qml
 +++ b/src/Toolbar/MainStatusIndicator.qml
-@@ -102,7 +102,7 @@
+@@ -102,7 +102,7 @@ RowLayout {
                      }
                  }
              } else {
@@ -46,3 +52,12 @@
                  return mainStatusLabel._disconnectedText
              }
          }
+@@ -334,7 +334,7 @@ RowLayout {
+                     QGCLabel {
+                         id:                 description
+                         text:               object.description
+-                        textFormat:         TextEdit.RichText
++                        textFormat:         Text.StyledText     // RichText ignores linkColor: dark blue on the dark plate
+                         clip:               true
+                         visible:            object.expanded
+ 

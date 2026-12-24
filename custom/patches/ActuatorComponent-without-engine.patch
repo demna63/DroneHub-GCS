@@ -1,0 +1,13 @@
+diff --git a/src/AutoPilotPlugins/PX4/ActuatorComponent.cc b/src/AutoPilotPlugins/PX4/ActuatorComponent.cc
+index 6804036..7b94d74 100644
+--- a/src/AutoPilotPlugins/PX4/ActuatorComponent.cc
++++ b/src/AutoPilotPlugins/PX4/ActuatorComponent.cc
+@@ -14,7 +14,7 @@ ActuatorComponent::ActuatorComponent(Vehicle* vehicle, AutoPilotPlugin* autopilo
+     , _name(tr("Actuators"))
+     , _actuators(*vehicle->actuators())
+ {
+-    if (!imageProviderAdded) {
++    if (!imageProviderAdded && qgcApp()->qmlAppEngine()) {   // no engine in the unit tests
+         // TODO: qmlAppEngine should not be accessed inside app
+         qgcApp()->qmlAppEngine()->addImageProvider(QLatin1String("actuators"), GeometryImage::VehicleGeometryImageProvider::instance());
+         imageProviderAdded = true;

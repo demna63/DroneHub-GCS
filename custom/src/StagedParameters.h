@@ -75,6 +75,9 @@ public:
     Q_INVOKABLE QVariant rawValue(Fact *fact) const;
     Q_INVOKABLE QString setRaw(Fact *fact, const QVariant &rawValue);
     Q_INVOKABLE bool contains(Fact *fact) const;
+    /// A cooked value with all the digits that the parameter holds. Fact::cookedValueString rounds to the
+    /// decimal places of the metadata, which hide a part of many values (0.0036 is shown as 0.004).
+    Q_INVOKABLE static QString numberText(const Fact *fact, const QVariant &cookedValue);
     Q_INVOKABLE void discard(Fact *fact);
     Q_INVOKABLE void discardAll();
     Q_INVOKABLE void write();
@@ -106,7 +109,8 @@ private:
     void _stop(const QString &message, const QString &entryError = QString());
     void _notify();
     bool _isCurrent(int componentId, const QString &name) const;
-    static bool _same(const QVariant &a, const QVariant &b);
+    /// Both cooked. True when they are the same value for the vehicle: equal integers, floats equal to the last digits
+    static bool _same(const Fact *fact, const QVariant &a, const QVariant &b);
     static QString _text(const Fact *fact, const QVariant &cookedValue);
 
     QPointer<Vehicle>   _vehicle;

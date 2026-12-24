@@ -813,7 +813,10 @@ ApplicationWindow {
         function calcXPosition() {
             if (indicatorItem) {
                 var xCenter = indicatorItem.mapToItem(mainWindow.contentItem, indicatorItem.width / 2, 0).x
-                return Math.max(_margins, Math.min(xCenter - (contentItem.implicitWidth / 2), mainWindow.contentItem.width - contentItem.implicitWidth - _margins - (indicatorDrawer.padding * 2) - (ScreenTools.defaultFontPixelHeight / 2)))
+                const right = mainWindow.contentItem.width - contentItem.implicitWidth - _margins - (indicatorDrawer.padding * 2) - (ScreenTools.defaultFontPixelHeight / 2)
+                // Beside the open tool strip, not over it, as long as the window has room for that
+                const strip = flyView.visible && Theme.flyToolStripRight > 0 ? Theme.flyToolStripRight + _margins * 2 : 0
+                return Math.max(strip <= right ? strip : 0, _margins, Math.min(xCenter - (contentItem.implicitWidth / 2), right))
             } else {
                 return _margins
             }

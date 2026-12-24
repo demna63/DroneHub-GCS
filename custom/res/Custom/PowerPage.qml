@@ -389,6 +389,12 @@ ColumnLayout {
             label:              qsTr("Delay")
             description:        qsTr("How long the voltage must stay below a threshold")
         }
+        Note {
+            // ArduPilot reads a delay of 0 as "never", not as "at once" (AP_BattMonitor_Backend::update_failsafes)
+            text:   page._number(page.apm ? page._batteryParam("LOW_TIMER") : null) === 0
+                    ? qsTr("With a delay of 0 the vehicle never reacts to the voltage thresholds. For a quick reaction set 1 s") : ""
+            color:  Theme.warning
+        }
         Divider { visible: lowAction.visible }
         ParamChoice {
             Layout.fillWidth:   true

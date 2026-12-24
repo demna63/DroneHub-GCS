@@ -94,8 +94,9 @@ Item {
             visible:                _activeVehicle && !isNaN(_activeVehicle.gps.hdop.value)
             spacing:                0
 
-            QGCLabel {
-                anchors.horizontalCenter:   hdopValue.horizontalCenter
+            NumberCell {
+                anchors.horizontalCenter:   parent.horizontalCenter
+                widest:             "00"
                 color:              _gpsColor()
                 text:               _activeVehicle ? _activeVehicle.gps.count.valueString : ""
                 font.family:        Theme.fontFamilyNumeric
@@ -103,8 +104,9 @@ Item {
                 font.weight:        Font.DemiBold
             }
 
-            QGCLabel {
-                id:     hdopValue
+            NumberCell {
+                anchors.horizontalCenter:   parent.horizontalCenter
+                widest: "0.0"
                 color:  Theme.textSecondary
                 font.family:    Theme.fontFamilyNumeric
                 font.pixelSize: Theme.fontMicro
