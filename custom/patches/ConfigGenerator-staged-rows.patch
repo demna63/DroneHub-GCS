@@ -1,0 +1,247 @@
+diff --git a/tools/generators/config_qml/emit.py b/tools/generators/config_qml/emit.py
+index cd37bf0..1055f1f 100644
+--- a/tools/generators/config_qml/emit.py
++++ b/tools/generators/config_qml/emit.py
+@@ -42,9 +42,109 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.FactControls
+ import QGroundControl.Controls
++
++import Custom
+ """
+ 
+ 
++# DroneHub: controls that stage a change instead of writing it (custom/res/Custom/Param*.qml).
++# Expressions read parameters through stagedFacts.view(), so the page follows the staged values.
++_STAGED_TYPES = frozenset(
++    {"label", "textfield", "combobox", "checkbox", "bitmaskCheckbox", "bitmask", "radiogroup",
++     "toggleCheckbox", "slider", "factslider"}
++)
++
++
++def _staged_control(ctrl: ControlDef, control_type: str, indent: str, *, indexed: bool, tr_context: str) -> str:
++    name = f'_fullParamName("{ctrl.param}")' if indexed else f'"{ctrl.param}"'
++    fact = f"stagedFacts.fact({name})"
++    view = f"stagedFacts.view({name})"
++    text = qml_tr(ctrl.label, tr_context) if ctrl.label else ""
++    props: list[str] = ["Layout.fillWidth: true"]
++    if ctrl.indent:
++        props.append("Layout.leftMargin: ScreenTools.defaultFontPixelWidth * 2")
++    guard = "fact !== null"
++
++    if control_type == "label":
++        kind, guard = "ParamNote", ""
++        props.append(f"text: {text}")
++        if ctrl.warning:
++            props.append("warning: true")
++    elif ctrl.setting:
++        kind, guard = "SettingSwitch", ""
++        if control_type != "checkbox":
++            raise ValueError(f"{ctrl.setting}: only a checkbox can hold an app setting on a config page")
++        props += [f"text: {text}", f"fact: QGroundControl.settingsManager.{ctrl.setting}"]
++    else:
++        props.append(f"label: {text}" if text else 'label: fact ? fact.shortDescription : ""')
++        if ctrl.param:
++            props.append(f"fact: {fact}")
++        else:
++            guard = ""
++        if ctrl.description:
++            props.append(f"description: {qml_tr(ctrl.description, tr_context)}")
++
++        if control_type == "combobox" and not ctrl.enumValues:
++            kind = "ParamChoice"
++        elif control_type in ("combobox", "radiogroup"):
++            kind = "ParamOptions"
++            raw = ctrl.raw or bool(ctrl.enumValues)
++            props.append(f"raw: {'true' if raw else 'false'}")
++            options = (
++                [(label, json.dumps(v), f"{view}.rawValue === {json.dumps(v)}") for v, label in ctrl.enumValues]
++                or [(o.label, o.value, o.checked) for o in ctrl.options]
++            )
++            entries = ", ".join(
++                f"{{ text: {qml_tr(label, tr_context)}, value: {value}, on: fact !== null && !!({on}) }}"
++                for label, value, on in options
++            )
++            props.append(f"options: [{entries}]")
++        elif control_type == "textfield":
++            kind = "ParamNumber"
++        elif control_type == "factslider":
++            kind = "ParamSlider"
++            for key, value in (("from", ctrl.sliderFrom), ("to", ctrl.sliderTo), ("decimals", ctrl.decimalPlaces)):
++                if value != "":
++                    props.append(f"{key}: {value}")
++            if ctrl.linkedParams:
++                body = "; ".join(
++                    f'stagedFacts.view("{lp.param}").rawValue = {lp.expression}' for lp in ctrl.linkedParams
++                )
++                props.append(f"onChosen: (value) => {{ {body} }}")
++        elif control_type == "slider":
++            if ctrl.button:
++                raise ValueError(f"{ctrl.param}: a slider with a button is not supported")
++            kind = "ParamNumber"
++            if ctrl.enableCheckbox:
++                kind = "ParamLimit"
++                handler = ctrl.enableCheckbox.onClicked.replace("enableCheckBoxChecked", "on")
++                props += [f"on: {ctrl.enableCheckbox.checked}", f"onToggled: (on) => {handler}"]
++        elif control_type == "bitmask":
++            kind = "ParamFlags"
++            if ctrl.firstEntryIsAll:
++                props.append("firstEntryIsAll: true")
++        else:
++            kind = "ParamSwitch"
++            if control_type == "bitmaskCheckbox":
++                props.append(f"bitMask: {ctrl.bitMask}")
++            elif control_type == "toggleCheckbox":
++                toggle = ctrl.toggleCheckbox
++                assert toggle is not None
++                props += [
++                    f"checked: !!({toggle.checked})",
++                    "custom: true",
++                    f"onToggled: (checked) => {{ if (checked) {{ {toggle.onChecked} }} else {{ {toggle.onUnchecked} }} }}",
++                ]
++
++    visible = " && ".join(p for p in (guard, f"({ctrl.showWhen})" if ctrl.showWhen else "") if p)
++    # A row without its parameter is hidden by default; a toggle that names none must say otherwise
++    if visible != "fact !== null":
++        props.append(f"visible: {f'!!({visible})' if visible else 'true'}")
++    if ctrl.enableWhen:
++        props.append(f"enabled: !!({ctrl.enableWhen})")
++    return "\n".join([f"{indent}{kind} {{", *(f"{indent}    {p}" for p in props), f"{indent}}}"])
++
++
+ def _detect_control_type(ctrl: ControlDef) -> str:
+     """Detect the best control type for a parameter when not explicitly set."""
+     if ctrl.control:
+@@ -82,6 +182,8 @@ def _qml_control(
+     """Generate QML for a single control inside a ConfigSection ColumnLayout."""
+     fact_ref = _fact_ref(ctrl, indexed=indexed)
+     control_type = _detect_control_type(ctrl)
++    if control_type in _STAGED_TYPES:
++        return _staged_control(ctrl, control_type, indent, indexed=indexed, tr_context=tr_context)
+ 
+     def _apply_indent(qml: str) -> str:
+         """Wrap output with Layout.leftMargin when ctrl.indent is set."""
+@@ -447,7 +549,7 @@ def _qml_repeat_section(sec: SectionDef, sec_idx: int, tr_context: str = "") ->
+     if rep.enableParam:
+         dv = rep.disabledParamValue
+         enable_expr = (
+-            f'controller.getParameterFact(-1, _fullParamName("{rep.enableParam}")).value !== {dv}'
++            f'stagedFacts.view(_fullParamName("{rep.enableParam}")).value !== {dv}'
+         )
+         visible = f"{show_vis} && {enable_expr}"
+     else:
+@@ -564,9 +666,7 @@ def _qml_disabled_companion_section(sec: SectionDef, tr_context: str = "") -> st
+ def _param_line(name: str, p) -> str:
+     if p.existsOnly:
+         return f'property var {name}: controller.parameterExists(-1, "{p.name}")'
+-    if p.required:
+-        return f'property var {name}: controller.getParameterFact(-1, "{p.name}")'
+-    return f'property var {name}: controller.getParameterFact(-1, "{p.name}", false)'
++    return f'property var {name}: stagedFacts.view("{p.name}")'
+ 
+ 
+ def _terms_entries(terms_map: dict) -> list[dict]:
+diff --git a/tools/generators/config_qml/templates/disabled_companion.qml.j2 b/tools/generators/config_qml/templates/disabled_companion.qml.j2
+index 348b5ba..bf7062c 100644
+--- a/tools/generators/config_qml/templates/disabled_companion.qml.j2
++++ b/tools/generators/config_qml/templates/disabled_companion.qml.j2
+@@ -1,4 +1,4 @@
+-{{ ind }}ConfigSection {
++{{ ind }}ParamSection {
+ {{ ind }}    Layout.fillWidth: true
+ {{ ind }}    visible: sectionMatchesFilter("{{ disabled_heading }}") && _hasDisabled{{ camel }}
+ {{ ind }}    property bool _hasDisabled{{ camel }}: {
+diff --git a/tools/generators/config_qml/templates/generated_section.qml.j2 b/tools/generators/config_qml/templates/generated_section.qml.j2
+index d233c6c..6193bec 100644
+--- a/tools/generators/config_qml/templates/generated_section.qml.j2
++++ b/tools/generators/config_qml/templates/generated_section.qml.j2
+@@ -1,10 +1,7 @@
+-{{ ind }}ConfigSection {
++{{ ind }}ParamSection {
+ {{ ind }}    Layout.fillWidth: true
+ {{ ind }}    visible: {{ visible }}
+ {{ ind }}    heading: {{ title_qtr }}
+-{% if image %}
+-{{ ind }}    iconSource: "{{ image }}"
+-{% endif %}
+ {% for ctrl_qml in controls %}
+ 
+ {{ ctrl_qml }}
+diff --git a/tools/generators/config_qml/templates/page.qml.j2 b/tools/generators/config_qml/templates/page.qml.j2
+index 8511076..4e30a0c 100644
+--- a/tools/generators/config_qml/templates/page.qml.j2
++++ b/tools/generators/config_qml/templates/page.qml.j2
+@@ -10,16 +10,23 @@ SetupPage {
+     id: configPage
+     pageComponent: pageComponent
+ 
++    /// Theme.inSettingsPage(): controls take the size of the settings pages
++    readonly property bool flatSettingsGroups: true
++
+     Component {
+         id: pageComponent
+ 
+         Item {
+-            width: Math.max(availableWidth, outerColumn.width)
+-            height: outerColumn.height
++            width: availableWidth
++            height: outerColumn.implicitHeight + stagedBar.height + ScreenTools.defaultFontPixelHeight * 3
+ 
+             {{ controller_type }} {
+                 id: controller
+             }
++            StagedFacts {
++                id: stagedFacts
++                panel: controller
++            }
+ 
+             property real _margins: ScreenTools.defaultFontPixelHeight
+ 
+@@ -102,13 +109,10 @@ SetupPage {
+                 }
+             }
+ 
+-            property real _maxLeftMargin: ScreenTools.defaultFontPixelWidth * 20
+-
+             ColumnLayout {
+                 id: outerColumn
+-                spacing: _margins * 1.25
+-                anchors.left: parent.left
+-                anchors.leftMargin: Math.min((parent.width - width) / 2, _maxLeftMargin)
++                spacing: 0
++                width: Math.min(parent.width - ScreenTools.defaultFontPixelWidth, ScreenTools.defaultFontPixelHeight * 58)
+ {% for sec_qml in sections %}
+ 
+ {{ sec_qml }}
+@@ -116,4 +120,12 @@ SetupPage {
+             }
+         }
+     }
++
++    StagedBar {
++        id: stagedBar
++        z: 1
++        anchors.left: parent.left
++        anchors.right: parent.right
++        anchors.bottom: parent.bottom
++    }
+ }
+diff --git a/tools/generators/config_qml/templates/repeat_section.qml.j2 b/tools/generators/config_qml/templates/repeat_section.qml.j2
+index 2056496..3cb6677 100644
+--- a/tools/generators/config_qml/templates/repeat_section.qml.j2
++++ b/tools/generators/config_qml/templates/repeat_section.qml.j2
+@@ -1,13 +1,10 @@
+ {{ ind }}Repeater {
+ {{ ind }}    model: _{{ safe }}Count
+ 
+-{{ ind }}    ConfigSection {
++{{ ind }}    ParamSection {
+ {{ ind }}        Layout.fillWidth: true
+ {{ ind }}        visible: {{ visible }}
+ {{ ind }}        heading: {{ heading_expr }}
+-{% if image %}
+-{{ ind }}        iconSource: "{{ image }}"
+-{% endif %}
+ 
+ {% if apm_battery %}
+ {{ ind }}        property int _rawIndex: index

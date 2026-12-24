@@ -7,6 +7,9 @@ import QGroundControl.Controls
 ParamRow {
     id: root
 
+    /// The user typed a number and it was accepted
+    signal accepted(real value)
+
     function focusInput() { input.forceActiveFocus() }
 
     function _refresh() {
@@ -33,6 +36,9 @@ ParamRow {
             const refused = root.stage.set(root.fact, text)
             root._refresh()
             root.error = refused
+            if (refused === "") {
+                root.accepted(Number(text))
+            }
             return refused === ""
         }
         Component.onCompleted:  root._refresh()

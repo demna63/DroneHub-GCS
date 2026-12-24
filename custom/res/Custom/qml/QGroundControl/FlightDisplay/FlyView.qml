@@ -286,6 +286,7 @@ Item {
     FlyViewToolBar {
         id:                 toolbar
         guidedValueSlider:  _guidedValueSlider
+        brandCenter:        widgetLayer.toolStripCenter
         visible:            !QGroundControl.videoManager.fullScreen && !_root.settingsOpen
     }
 }

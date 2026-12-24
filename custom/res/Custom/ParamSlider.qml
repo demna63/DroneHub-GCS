@@ -1,0 +1,48 @@
+import QtQuick
+import QtQuick.Layouts
+
+import QGroundControl
+import QGroundControl.Controls
+
+/// Staged number with a slider under it. chosen() follows only what the user picks, so parameters that
+/// depend on it are staged with it and never on their own.
+ColumnLayout {
+    id:         root
+    spacing:    0
+    visible:    !!fact
+
+    property alias  label:          number.label
+    property alias  description:    number.description
+    property alias  fact:           number.fact
+    property real   from:           fact ? fact.min : 0
+    property real   to:             fact ? fact.max : 1
+    property int    decimals:       fact ? fact.decimalPlaces : 2
+    signal chosen(real value)
+
+    readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
+    readonly property real _now:    number.value === undefined ? from : Math.max(from, Math.min(to, Number(number.value)))
+
+    ParamNumber {
+        id:                 number
+        Layout.fillWidth:   true
+        onAccepted:         (value) => root.chosen(value)
+    }
+    QGCSlider {
+        id:                     slider
+        Layout.fillWidth:       true
+        Layout.bottomMargin:    Math.round(8 * root._k)
+        enabled:                !number.stage.writing
+        from:                   root.from
+        to:                     root.to
+        value:                  root._now
+        onMoved: {
+            const picked = Number(value.toFixed(root.decimals))
+            number.error = number.stage.set(root.fact, picked)
+            if (number.error === "") {
+                root.chosen(picked)
+            }
+            value = Qt.binding(() => root._now)
+        }
+        Accessible.name:        root.label
+    }
+}

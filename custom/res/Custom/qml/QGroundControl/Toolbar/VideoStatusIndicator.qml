@@ -9,6 +9,8 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.Toolbar
 
+import Custom
+
 Item {
     id:             control
     width:          statusRow.width
@@ -120,6 +122,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text:                   control._shortLabel()
             color:                  control._statusColor()
+            font.family:            Theme.fontFamilyUi
+            font.pixelSize:         Theme.fontCaption + 2
+            font.weight:            Font.Medium
         }
     }
 

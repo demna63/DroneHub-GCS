@@ -27,6 +27,8 @@ import QGroundControl.Toolbar
 
 Item {
     required property var guidedValueSlider
+    /// Where the middle of the brand mark goes: above the middle of the tool strip
+    property real brandCenter: 0
 
     id:     control
     width:  parent.width
@@ -81,7 +83,8 @@ Item {
                         id:                     currentButton
                         objectName:             "toolbar_dhgLogo"
                         Layout.preferredHeight: leftPanelLayout.height
-                        Layout.preferredWidth:  Math.max(brandLogo.width + ScreenTools.defaultFontPixelWidth * 2, ScreenTools.minTouchPixels)
+                        Layout.preferredWidth:  Math.max(brandLogo.width + ScreenTools.defaultFontPixelWidth * 2, ScreenTools.minTouchPixels,
+                                                         (control.brandCenter - leftPanelLayout.x) * 2)
                         Accessible.role:        Accessible.Button
                         Accessible.name:        Theme.appName
                         Accessible.description: qsTr("Show or hide the tool strip (I)")
@@ -325,7 +328,9 @@ Item {
                     Item {
                         id:                     cameraToggleButton
                         Layout.fillHeight:      true
-                        Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 5.5
+                        Layout.preferredWidth:  cameraPill.width
+                        Layout.leftMargin:      Theme.spacingUnit * 0.5
+                        Layout.rightMargin:     Theme.spacingUnit * 1.5
                         Accessible.role:        Accessible.Button
                         Accessible.name:        qsTr("Camera panel")
                         Accessible.checkable:   true
@@ -335,11 +340,24 @@ Item {
                         ToolTip.delay:          400
                         ToolTip.text:           Theme.flyCameraPanelExpanded ? qsTr("Hide camera panel (C)") : qsTr("Show camera panel (C)")
 
-                        Image {
-                            source:             "/qmlimages/camera_video.svg"
-                            anchors.fill:       parent
-                            anchors.margins:    Math.max(4, cameraToggleButton.height * 0.18)
-                            fillMode:           Image.PreserveAspectFit
+                        Rectangle {
+                            id:                     cameraPill
+                            anchors.centerIn:       parent
+                            height:                 Math.round(parent.height * 0.72)
+                            width:                  height
+                            radius:                 height / 2
+                            color:                  cameraMouse.containsMouse ? Qt.lighter(Theme.glassPill, 1.6) : Theme.glassPill
+                            border.width:           1
+                            border.color:           Theme.flyCameraPanelExpanded ? Theme.hudControlBorder : Theme.glassEdge
+
+                            QGCColoredImage {
+                                anchors.centerIn:   parent
+                                width:              Math.round(parent.width * 0.56)
+                                height:             width
+                                sourceSize.height:  height
+                                source:             "/qmlimages/camera_video.svg"
+                                color:              Theme.flyCameraPanelExpanded ? Theme.telemetryAccent : Theme.textPrimary
+                            }
                         }
 
                         MouseArea {

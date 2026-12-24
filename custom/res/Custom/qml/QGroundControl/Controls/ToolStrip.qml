@@ -12,7 +12,7 @@ import Custom
 
 Item {
     id:         _root
-    width:      Math.round((showLabels ? 92 : 58) * _k)
+    width:      Math.round(showLabels ? Math.max(58 * _k, Math.min(92 * _k, _widestLabel + 24 * _k)) : 58 * _k)
     height:     Math.min(maxHeight, toolStripColumn.height + (flickable.anchors.margins * 2))
 
     readonly property real _k:          ScreenTools.defaultFontPixelHeight / 16
@@ -25,6 +25,14 @@ Item {
             }
         }
         return count
+    }
+    /// Hidden buttons count too, so the strip keeps its width when a vehicle connects
+    readonly property real _widestLabel: {
+        let widest = 0
+        for (const button of toolStripColumn.children) {
+            widest = Math.max(widest, button.labelWidth ?? 0)
+        }
+        return widest
     }
     readonly property bool showLabels:  !ScreenTools.isMobile && !ScreenTools.isFakeMobile
                                         && maxHeight >= _shown * Math.round(59 * _k) + Math.round(16 * _k)

@@ -19,8 +19,21 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   moment after the list has changed.
 - Claude can draft a multirotor mission: takeoff, waypoints, end. The draft waits until you open it in Plan View, where
   you check it and upload it as usual. The geofence and rally points of the open plan stay.
+- Safety, Failsafes, Logging and Tuning pages of the vehicle setup (PX4 and ArduPilot): the rows of the Power page,
+  full names of the choices, and one way to change a value: it waits in the list until "Write to vehicle".
+- Plan View: a toolbar like the one of the Fly View, with the D mark and the search, and a line on the map that says
+  what to do while the tools are dimmed.
+- Log Viewer: says what to open instead of showing empty panels.
 
 ### Fixed
+- The toolbar warns about lost messages from the vehicle ("Loss 12%"); it could say OK next to a bad link. The
+  percentage is now of the last five seconds, also in the engineer panel, not of the whole connection.
+- Toolbar: larger satellite count and video status; the camera button no longer touches the window edge.
+- "Action" in the tool strip is now "More": Land, Return and Start Mission are only in the functions around the lens.
+- Setup map: says what the check marks mean. Small text is larger everywhere, hints in fields and dimmed buttons
+  are easier to read.
+- Tool strip: its width follows the longest name, so short names no longer leave wide empty sides.
+- Fly View: the D mark stands above the middle of the tool strip, no longer against the window edge.
 - The D mark on the Application Settings page closes the page, as the button next to it does.
 - Application Settings: a long description under a heading no longer widens the page beyond its panel.
 

@@ -1,3 +1,17 @@
+diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
+index f315bca..53b8c4e 100644
+--- a/src/PlanView/PlanInfoEditor.qml
++++ b/src/PlanView/PlanInfoEditor.qml
+@@ -183,8 +183,7 @@ Rectangle {
+             Layout.fillWidth: true
+             spacing: ScreenTools.defaultFontPixelHeight / 2
+             visible: planTemplateSectionHeader.visible && planTemplateSectionHeader.checked
+-            enabled: _root.missionController.homePositionSet
+-            opacity: enabled ? 1.0 : 0.5
++            enabled: _root.missionController.homePositionSet   // the buttons dim by themselves
+ 
+             Repeater {
+                 model: _root.planMasterController.planCreators
 diff --git a/src/PlanView/PlanViewRightPanel.qml b/src/PlanView/PlanViewRightPanel.qml
 index 5136776..c109a5d 100644
 --- a/src/PlanView/PlanViewRightPanel.qml

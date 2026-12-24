@@ -9,6 +9,8 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.Toolbar
 
+import Custom
+
 Item {
     id:             control
     width:          statusRow.width
@@ -46,6 +48,10 @@ Item {
     readonly property int _levelCrit:   2
     readonly property int _levelIdle:   3
 
+    readonly property int _linkLevel: LinkMonitor.bad ? _levelCrit : LinkMonitor.poor ? _levelWarn : _levelOk
+    /// The loss is the worst news: say it instead of a bare "Warn"
+    readonly property bool _showLoss: !_linkLost && _linkLevel !== _levelOk && _linkLevel === _worstLevel
+
     property int _worstLevel: {
         if (!_activeVehicle) {
             return _levelIdle
@@ -53,7 +59,7 @@ Item {
         if (_linkLost) {
             return _levelCrit
         }
-        var level = _levelOk
+        var level = _linkLevel
         if (_batteryNoVoltage) {
             level = Math.max(level, _levelWarn)
         } else if (_batteryPct >= 0) {
@@ -79,6 +85,9 @@ Item {
     }
 
     function _shortLabel() {
+        if (_showLoss) {
+            return qsTr("Loss %1%").arg(Math.round(LinkMonitor.lossPercent))
+        }
         switch (_worstLevel) {
         case _levelOk:   return qsTr("OK")
         case _levelWarn: return qsTr("Warn")
@@ -114,7 +123,7 @@ Item {
         if (!_activeVehicle) {
             return qsTr("No vehicle")
         }
-        return _linkLost ? qsTr("Link lost") : qsTr("Link OK")
+        return _linkLost ? qsTr("Link lost") : LinkMonitor.poor ? qsTr("Loss %1%").arg(Math.round(LinkMonitor.lossPercent)) : qsTr("Link OK")
     }
 
     function _rcSummary() {
@@ -213,6 +222,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text:                   control._shortLabel()
             color:                  control._statusColor()
+            font.family:            Theme.fontFamilyUi
+            font.pixelSize:         Theme.fontCaption + 2
+            font.weight:            Font.Medium
         }
     }
 

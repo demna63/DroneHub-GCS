@@ -1,5 +1,5 @@
 /****************************************************************************
- * DroneHub GCS — Plan View toolbar (frosted chrome + back button; 5.1 layout kept).
+ * DroneHub GCS — Plan View toolbar: like the one of the Fly View it lies on the map (5.1 layout kept).
  ****************************************************************************/
 
 import QtQuick
@@ -18,9 +18,11 @@ Rectangle {
     id: _root
     width: parent.width
     height: ScreenTools.toolbarHeight
-    color: Theme.chromeGlass
+    color: "transparent"
 
     property var planMasterController
+    /// Where the middle of the brand mark goes: above the middle of the tool strip
+    property real brandCenter: 0
     property bool showRallyPointsHelp: false
 
     signal toolbarButtonClicked()
@@ -30,19 +32,49 @@ Rectangle {
 
     QGCPalette { id: qgcPal }
 
-    /// Bottom divider (matches Fly View toolbar).
+    // The map darkens towards the top edge, as on the Fly View
     Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 1
-        color: Theme.divider
+        width:  parent.width
+        height: parent.height * 2.1
+        gradient: Gradient {
+            GradientStop { position: 0.0;  color: Theme.toolbarScrimTop }
+            GradientStop { position: 0.48; color: Theme.toolbarScrimMid }
+            GradientStop { position: 1.0;  color: "transparent" }
+        }
+    }
+    DeadMouseArea { anchors.fill: parent }
+
+    Image {
+        id:                     brandMark
+        x:                      Math.max(ScreenTools.defaultFontPixelWidth, _root.brandCenter - width / 2)
+        anchors.verticalCenter: parent.verticalCenter
+        height:                 Math.round(parent.height * 0.64)
+        width:                  Math.round(height * Theme.logoAspectRatio)
+        source:                 Theme.logoSource
+        sourceSize:             Qt.size(width, height)
+        fillMode:               Image.PreserveAspectFit
+        visible:                !ScreenTools.isMobile && !ScreenTools.isFakeMobile
+        opacity:                markMouse.containsMouse ? 1.0 : 0.94
+
+        Accessible.role:            Accessible.Button
+        Accessible.name:            qsTr("Fly")
+        Accessible.onPressAction:   mainWindow.showFlyView()
+
+        QGCMouseArea {
+            id:                 markMouse
+            anchors.fill:       parent
+            anchors.margins:    -ScreenTools.defaultFontPixelWidth
+            hoverEnabled:       true
+            cursorShape:        Qt.PointingHandCursor
+            onClicked:          mainWindow.showFlyView()
+        }
     }
 
     // Replaces the stock QGC logo button: DroneHub plan view leaves via an explicit back button.
     Item {
         id:         qgcButton
         objectName: "toolbar_exitPlan"
+        x:          brandMark.visible ? Math.max(brandMark.x + brandMark.width, _root.brandCenter * 2) : 0
         height:     parent.height
         width:      exitPlanPill.width + ScreenTools.defaultFontPixelWidth * 2
 
@@ -54,7 +86,7 @@ Rectangle {
             height:                 Math.round(parent.height * 0.8)
             width:                  viewButtonRow.width + ScreenTools.defaultFontPixelHeight * 2.2
             radius:                 height / 2
-            color:                  planExitMouse.containsMouse ? Theme.fieldHover : Theme.fieldFill
+            color:                  planExitMouse.containsMouse ? Theme.bgElevated : Theme.glassPill
             border.width:           1
             border.color:           Theme.glassEdge
             Behavior on color        { ColorAnimation { duration: 150 } }
@@ -99,7 +131,8 @@ Rectangle {
         anchors.left: qgcButton.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.right: parent.right
+        anchors.right: searchButton.left
+        anchors.rightMargin: ScreenTools.defaultFontPixelWidth
         contentWidth: toolIndicators.width
         flickableDirection: Flickable.HorizontalFlick
 
@@ -111,6 +144,17 @@ Rectangle {
             showRallyPointsHelp: _root.showRallyPointsHelp
             onToolbarButtonClicked: _root.toolbarButtonClicked()
         }
+    }
+
+    SearchButton {
+        id:                     searchButton
+        anchors.right:          parent.right
+        anchors.rightMargin:    Theme.spacingUnit * 1.5
+        anchors.verticalCenter: parent.verticalCenter
+        height:                 Math.round(parent.height * 0.72)
+        visible:                !ScreenTools.isMobile
+        width:                  visible ? implicitWidth : 0
+        showLabel:              parent.width > ScreenTools.defaultFontPixelHeight * 60
     }
 
     // Small mission download progress bar

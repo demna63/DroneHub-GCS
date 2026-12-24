@@ -207,6 +207,17 @@ QVariant StagedParameters::value(Fact *fact) const
     return index >= 0 ? _entries.at(index).to : fact->cookedValue();
 }
 
+QVariant StagedParameters::rawValue(Fact *fact) const
+{
+    // The translator that QGC calls "cooked" turns a cooked value into a raw one
+    return fact && fact->metaData() ? fact->metaData()->cookedTranslator()(value(fact)) : value(fact);
+}
+
+QString StagedParameters::setRaw(Fact *fact, const QVariant &rawValue)
+{
+    return set(fact, fact && fact->metaData() ? fact->metaData()->rawTranslator()(rawValue) : rawValue);
+}
+
 bool StagedParameters::contains(Fact *fact) const
 {
     return _indexOf(fact) >= 0;

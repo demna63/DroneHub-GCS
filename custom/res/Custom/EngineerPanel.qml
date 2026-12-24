@@ -301,6 +301,7 @@ Item {
                 title: qsTr("Link")
 
                 Shape {
+                    visible:                panel._rssiPath !== ""   // no RC signal value: no empty gap
                     Layout.fillWidth:       true
                     Layout.preferredHeight: Math.round(30 * panel._k)
                     Layout.bottomMargin:    Math.round(7 * panel._k)
@@ -329,9 +330,9 @@ Item {
                     }
                     Item { Layout.fillWidth: true; visible: panel._radioValid }
                     LinkValue {
-                        text:   panel.vehicle ? qsTr("Loss %1 %").arg(panel.vehicle.mavlinkLossPercent.toFixed(1)) : Theme.emptyValue
-                        valid:  !!panel.vehicle
-                        warn:   !!panel.vehicle && panel.vehicle.mavlinkLossPercent >= 5
+                        text:   isNaN(LinkMonitor.lossPercent) ? Theme.emptyValue : qsTr("Loss %1 %").arg(LinkMonitor.lossPercent.toFixed(1))
+                        valid:  !isNaN(LinkMonitor.lossPercent)
+                        warn:   LinkMonitor.poor
                     }
                 }
             }

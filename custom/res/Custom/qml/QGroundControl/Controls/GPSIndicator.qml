@@ -9,6 +9,8 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.Toolbar
 
+import Custom
+
 Item {
     id:             control
     width:          gpsIndicatorRow.width
@@ -96,11 +98,16 @@ Item {
                 anchors.horizontalCenter:   hdopValue.horizontalCenter
                 color:              _gpsColor()
                 text:               _activeVehicle ? _activeVehicle.gps.count.valueString : ""
+                font.family:        Theme.fontFamilyNumeric
+                font.pixelSize:     Theme.fontCaption + 2
+                font.weight:        Font.DemiBold
             }
 
             QGCLabel {
                 id:     hdopValue
-                color:  _gpsColor()
+                color:  Theme.textSecondary
+                font.family:    Theme.fontFamilyNumeric
+                font.pixelSize: Theme.fontMicro
                 text:   _activeVehicle ? _activeVehicle.gps.hdop.value.toFixed(1) : ""
             }
         }

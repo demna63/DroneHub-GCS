@@ -49,7 +49,8 @@ ToolStripActionList {
         },
         FlyViewAdditionalActionsButton {
             property int stripGroup: 1
-            property string stripText: qsTr("Action")
+            // The commands of flight are in the ring of functions around the lens
+            property string stripText: qsTr("More")
         },
         FlyViewGripperButton { property int stripGroup: 1 },
         ToolStripAction {

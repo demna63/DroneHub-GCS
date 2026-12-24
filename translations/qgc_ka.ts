@@ -11249,7 +11249,11 @@ VTOL</translation>
       <source>Actions</source>
       <translation>მოქმედებები</translation>
     </message>
-  </context>
+      <message>
+        <source>More commands</source>
+        <translation>სხვა ბრძანებები</translation>
+    </message>
+</context>
   <context>
     <name>FlyViewAdditionalActionsPanel</name>
     <message>
@@ -11830,7 +11834,11 @@ VTOL</translation>
       <source>Search</source>
       <translation>ძებნა</translation>
     </message>
-  </context>
+      <message>
+        <source>More</source>
+        <translation>კიდევ</translation>
+    </message>
+</context>
   <context>
     <name>FlyViewTopRightPanel</name>
     <message>
@@ -15491,7 +15499,15 @@ VTOL</translation>
       <source>Failed to start telemetry replay for the selected .tlog file.</source>
       <translation>არჩეული .tlog ფაილის ტელემეტრიის გადახვევა ვერ დაიწყო.</translation>
     </message>
-  </context>
+      <message>
+        <source>Open a log to see its charts, track, parameters and messages</source>
+        <translation>გახსენით ლოგი გრაფიკების, მარშრუტის, პარამეტრებისა და შეტყობინებების სანახავად</translation>
+    </message>
+    <message>
+        <source>Choose the type of the file above: .bin is ArduPilot, .ulg is PX4, .tlog is recorded by this app</source>
+        <translation>ფაილის ტიპი ზემოთ აირჩიეთ: .bin არის ArduPilot, .ulg არის PX4, .tlog კი ამ აპის ჩანაწერია</translation>
+    </message>
+</context>
   <context>
     <name>LogViewerParametersTab</name>
     <message>
@@ -21579,7 +21595,15 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Create complex pattern:</source>
       <translation>შექმენით რთული ნიმუში:</translation>
     </message>
-  </context>
+      <message>
+        <source>First click the map where the vehicle takes off</source>
+        <translation>ჯერ რუკაზე დააჭირეთ ადგილს, საიდანაც დრონი აფრინდება</translation>
+    </message>
+    <message>
+        <source>Now choose a template on the right. &quot;%1&quot; starts empty</source>
+        <translation>ახლა მარჯვნივ აირჩიეთ შაბლონი. „%1“ ცარიელ გეგმას იწყებს</translation>
+    </message>
+</context>
   <context>
     <name>PlanViewToolBar</name>
     <message>
@@ -26304,7 +26328,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Video</source>
       <translation>ვიდეო</translation>
     </message>
-  </context>
+      <message>
+        <source>Loss %1%</source>
+        <translation>დანაკარგი %1%</translation>
+    </message>
+</context>
   <context>
     <name>VehicleLinkManager</name>
     <message>
@@ -26459,7 +26487,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Motors: %1</source>
       <translation>ძრავები: %1</translation>
     </message>
-  </context>
+      <message>
+        <source>A check mark: the required step is done. The other pages have none. This is not a preflight check</source>
+        <translation>ნიშანი: სავალდებულო ნაბიჯი შესრულებულია. დანარჩენ გვერდებს ასეთი ნაბიჯი არ აქვს. ეს ფრენისწინა შემოწმება არ არის</translation>
+    </message>
+</context>
   <context>
     <name>VehicleWarnings</name>
     <message>
@@ -27594,6 +27626,13 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
         <source>Open in Plan View</source>
         <translation>გეგმის გვერდზე გახსნა</translation>
+    </message>
+</context>
+<context>
+    <name>ParamLimit</name>
+    <message>
+        <source>Off</source>
+        <translation>გამორთული</translation>
     </message>
 </context>
 </TS>
