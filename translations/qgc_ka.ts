@@ -27170,44 +27170,30 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>გაანალიზეთ თქვენს აპარატთან დაკავშირებული ვიბრაცია.</translation>
     </message>
     <message>
-      <location line="+72"/>
-      <source>X (%1)</source>
-      <translation>X (%1)</translation>
-    </message>
-    <message>
-      <location line="+45"/>
-      <source>Y (%1)</source>
-      <translation>Y (%1)</translation>
-    </message>
-    <message>
-      <location line="+45"/>
-      <source>Z (%1)</source>
-      <translation>Z (%1)</translation>
-    </message>
-    <message>
       <location line="+10"/>
       <source>Clip count</source>
       <translation>კლიპების რაოდენობა</translation>
     </message>
     <message>
-      <location line="+4"/>
-      <source>Accel 1: %1</source>
-      <translation>Accel 1: %1</translation>
-    </message>
-    <message>
-      <location line="+4"/>
-      <source>Accel 2: %1</source>
-      <translation>Accel 2: %1</translation>
-    </message>
-    <message>
-      <location line="+4"/>
-      <source>Accel 3: %1</source>
-      <translation>Accel 3: %1</translation>
-    </message>
-    <message>
       <location line="+14"/>
       <source>Not Available</source>
       <translation>მიუწვდომელია</translation>
+    </message>
+    <message>
+      <source>Accel %1: %2</source>
+      <translation>აქსელერომეტრი %1: %2</translation>
+    </message>
+    <message>
+      <source>%1 high</source>
+      <translation>%1 მაღალი</translation>
+    </message>
+    <message>
+      <source>%1 too high</source>
+      <translation>%1 ზედმეტად მაღალი</translation>
+    </message>
+    <message>
+      <source>How often an accelerometer reached its limit. Any growth in flight is a reason to land and look for the cause.</source>
+      <translation>რამდენჯერ მიაღწია აქსელერომეტრმა თავის ზღვარს. თუ ფრენისას იზრდება, დასვით დრონი და მიზეზი მოძებნეთ.</translation>
     </message>
   </context>
   <context>

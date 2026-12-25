@@ -10,6 +10,327 @@ index b11b228..7607bfa 100644
          visible:            _currentPage && _currentPage.requiresVehicle && !_activeVehicle
      }
  }
+diff --git a/src/AnalyzeView/Vibration/VibrationPage.qml b/src/AnalyzeView/Vibration/VibrationPage.qml
+index 5ca6e55..368187a 100644
+--- a/src/AnalyzeView/Vibration/VibrationPage.qml
++++ b/src/AnalyzeView/Vibration/VibrationPage.qml
+@@ -1,214 +1,148 @@
+ import QtQuick
+-import QtQuick.Controls
+-import QtQuick.Dialogs
+ import QtQuick.Layouts
+ 
+ import QGroundControl
+-import QGroundControl.FactControls
+ import QGroundControl.Controls
+ 
++import Custom
++
++/// DroneHub: one wide scale per axis with its numbers and limits, and the clip counts beside them
+ AnalyzePage {
+     id:                 vibrationPage
+     pageComponent:      pageComponent
+     pageDescription:    qsTr("Analyze vibration associated with your vehicle.")
+     allowPopout:        true
+ 
+-    property var    _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle ? QGroundControl.multiVehicleManager.activeVehicle : QGroundControl.multiVehicleManager.offlineEditingVehicle
+-    property bool   _available:     !isNaN(_activeVehicle.vibration.xAxis.rawValue)
+-    property real   _margins:       ScreenTools.defaultFontPixelWidth / 2
+-    property real   _barWidth:      ScreenTools.defaultFontPixelWidth * 7
+-    property real   _barHeight:     ScreenTools.defaultFontPixelHeight * 10
+-    property real   _xValue:        _activeVehicle.vibration.xAxis.rawValue
+-    property real   _yValue:        _activeVehicle.vibration.yAxis.rawValue
+-    property real   _zValue:        _activeVehicle.vibration.zAxis.rawValue
++    readonly property var  _activeVehicle:  QGroundControl.multiVehicleManager.activeVehicle ? QGroundControl.multiVehicleManager.activeVehicle : QGroundControl.multiVehicleManager.offlineEditingVehicle
++    readonly property var  _vibration:      _activeVehicle.vibration
++    readonly property bool _available:      !isNaN(_vibration.xAxis.rawValue)
++    readonly property real _k:              ScreenTools.defaultFontPixelHeight / 16
+ 
+-    readonly property real _barMinimum:     0.0
+-    readonly property real _barMaximum:     90.0
+-    readonly property real _barBadValue:    60.0
+-    readonly property real _barMidValue:    30.0
++    readonly property real _maximum:        90
++    readonly property real _badValue:       60
++    readonly property real _midValue:       30
+ 
+-    QGCPalette { id:qgcPal; colorGroupEnabled: true }
++    function _color(value) {
++        return value >= _badValue ? Theme.danger : value >= _midValue ? Theme.warning : Theme.telemetryAccent
++    }
+ 
+     Component {
+         id: pageComponent
+ 
+-        Item {
+-            width:  childrenRect.width
+-            height: childrenRect.height
+-
+-            RowLayout {
+-                id:         barRow
+-                spacing:    ScreenTools.defaultFontPixelWidth * 2
+-
+-                ColumnLayout {
+-                    Rectangle {
+-                        id:                 xBar
+-                        height:             _barHeight
+-                        width:              _barWidth
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        color:              "transparent"
+-                        border.width:       1
+-                        border.color:       qgcPal.text
+-
+-                        Rectangle {
+-                            anchors.bottom: parent.bottom
+-                            width:          parent.width
+-                            height:         parent.height * (Math.min(_barMaximum, _xValue) / (_barMaximum - _barMinimum))
+-                            color:          qgcPal.text
+-                        }
+-
+-                        // Max vibe indication line at 60
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barBadValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-
+-                        // Mid vibe indication line at 30
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barMidValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-                    }
++        ColumnLayout {
++            width:      Math.min(vibrationPage.availableWidth, Math.round(900 * _k))
++            spacing:    Math.round(22 * _k)
+ 
+-                    QGCLabel {
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        text:               qsTr("X (%1)").arg(_xValue.toFixed(0))
+-                    }
+-                }
++            QGCLabel {
++                visible:    !_available
++                text:       qsTr("Not Available")
++                color:      Theme.warning
++            }
+ 
+-                ColumnLayout {
+-                    Rectangle {
+-                        height:             _barHeight
+-                        width:              _barWidth
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        color:              "transparent"
+-                        border.width:       1
+-                        border.color:       qgcPal.text
++            Repeater {
++                model: [
++                    { name: "X", fact: _vibration.xAxis },
++                    { name: "Y", fact: _vibration.yAxis },
++                    { name: "Z", fact: _vibration.zAxis }
++                ]
+ 
+-                        Rectangle {
+-                            anchors.bottom: parent.bottom
+-                            width:          parent.width
+-                            height:         parent.height * (Math.min(_barMaximum, _yValue) / (_barMaximum - _barMinimum))
+-                            color:          qgcPal.text
+-                        }
+-
+-                        // Max vibe indication line at 60
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barBadValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
++                RowLayout {
++                    id: axisRow
++                    required property var modelData
++                    readonly property real value: _available ? modelData.fact.rawValue : 0
+ 
+-                        // Mid vibe indication line at 30
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barMidValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-                    }
++                    Layout.fillWidth:   true
++                    spacing:            Math.round(16 * _k)
++                    opacity:            _available ? 1 : 0.4
+ 
+                     QGCLabel {
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        text:               qsTr("Y (%1)").arg(_yValue.toFixed(0))
++                        Layout.alignment:       Qt.AlignTop
++                        Layout.preferredWidth:  Math.round(24 * _k)
++                        text:                   axisRow.modelData.name
++                        font.pointSize:         ScreenTools.mediumFontPointSize
+                     }
+-                }
+ 
+-                ColumnLayout {
+-                    Rectangle {
+-                        height:             _barHeight
+-                        width:              _barWidth
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        color:              "transparent"
+-                        border.width:       1
+-                        border.color:       qgcPal.text
++                    Item {
++                        id:                     scale
++                        Layout.fillWidth:       true
++                        Layout.preferredHeight: Math.round(42 * _k)
+ 
+                         Rectangle {
+-                            anchors.bottom: parent.bottom
+-                            width:          parent.width
+-                            height:         parent.height * (Math.min(_barMaximum, _zValue) / (_barMaximum - _barMinimum))
+-                            color:          qgcPal.text
++                            id:     track
++                            width:  parent.width
++                            height: Math.round(14 * _k)
++                            radius: height / 2
++                            color:  Theme.fieldFill
++
++                            Rectangle {
++                                width:  Math.max(axisRow.value > 0 ? height : 0, parent.width * Math.min(1, axisRow.value / _maximum))
++                                height: parent.height
++                                radius: height / 2
++                                color:  _color(axisRow.value)
++                            }
+                         }
+-
+-                        // Max vibe indication line at 60
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barBadValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-
+-                        // Mid vibe indication line at 30
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barMidValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
++                        Repeater {
++                            model: [0, _midValue, _badValue, _maximum]
++
++                            Item {
++                                id: mark
++                                required property real modelData
++                                readonly property bool limit: modelData === _midValue || modelData === _badValue
++                                x: scale.width * modelData / _maximum
++
++                                Rectangle {
++                                    visible:    mark.limit
++                                    x:          -width / 2
++                                    y:          -Math.round(3 * _k)
++                                    width:      Math.max(2, Math.round(2 * _k))
++                                    height:     track.height + Math.round(6 * _k)
++                                    color:      mark.modelData === _badValue ? Theme.danger : Theme.warning
++                                }
++                                QGCLabel {
++                                    x:          mark.modelData === 0 ? 0 : mark.modelData === _maximum ? -width : -width / 2
++                                    y:          track.height + Math.round(6 * _k)
++                                    text:       mark.modelData === _midValue ? qsTr("%1 high").arg(_midValue)
++                                                    : mark.modelData === _badValue ? qsTr("%1 too high").arg(_badValue) : mark.modelData
++                                    color:      mark.modelData === _badValue ? Theme.danger : mark.limit ? Theme.warning : Theme.textOnGlassQuiet
++                                }
++                            }
+                         }
+                     }
+ 
+                     QGCLabel {
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        text:               qsTr("Z (%1)").arg(_zValue.toFixed(0))
++                        Layout.alignment:       Qt.AlignTop
++                        Layout.preferredWidth:  Math.round(90 * _k)
++                        horizontalAlignment:    Text.AlignRight
++                        text:                   _available ? axisRow.value.toFixed(1) + " m/s²" : "–"
++                        color:                  _color(axisRow.value)
++                        font.pointSize:         ScreenTools.mediumFontPointSize
+                     }
+                 }
+             }
+ 
+-            Column {
+-                anchors.margins:    ScreenTools.defaultFontPixelWidth
+-                anchors.left:       barRow.right
+-
+-                QGCLabel {
+-                    text: qsTr("Clip count")
+-                }
++            ColumnLayout {
++                spacing: Math.round(4 * _k)
++                opacity: _available ? 1 : 0.4
+ 
+                 QGCLabel {
+-                    text: qsTr("Accel 1: %1").arg(_activeVehicle.vibration.clipCount1.rawValue)
++                    text:           qsTr("Clip count")
++                    font.pointSize: ScreenTools.mediumFontPointSize
+                 }
+-
+                 QGCLabel {
+-                    text: qsTr("Accel 2: %1").arg(_activeVehicle.vibration.clipCount2.rawValue)
++                    Layout.maximumWidth:    Math.round(860 * _k)
++                    text:                   qsTr("How often an accelerometer reached its limit. Any growth in flight is a reason to land and look for the cause.")
++                    color:                  Theme.textOnGlassQuiet
++                    wrapMode:               Text.WordWrap
+                 }
++                Repeater {
++                    model: [_vibration.clipCount1, _vibration.clipCount2, _vibration.clipCount3]
+ 
+-                QGCLabel {
+-                    text: qsTr("Accel 3: %1").arg(_activeVehicle.vibration.clipCount3.rawValue)
+-                }
+-            }
+-
+-            Rectangle {
+-                anchors.fill:   parent
+-                color:          qgcPal.window
+-                opacity:        0.75
+-                visible:        !_available
+-
+-                QGCLabel {
+-                    anchors.fill:           parent
+-                    horizontalAlignment:    Text.AlignHCenter
+-                    verticalAlignment:      Text.AlignVCenter
+-                    text:                   qsTr("Not Available")
++                    QGCLabel {
++                        required property var modelData
++                        required property int index
++                        text:   qsTr("Accel %1: %2").arg(index + 1).arg(_available ? modelData.rawValue : "–")
++                        color:  _available && modelData.rawValue > 0 ? Theme.warning : Theme.textPrimary
++                    }
+                 }
+             }
+         }
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
 index cd3b03b..2164fde 100644
 --- a/src/FlyView/GuidedActionsController.qml
@@ -206,7 +527,7 @@ index 654a89d..2b0727f 100644
 +    bool _missionComplete = false;
  };
 diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
-index 78b15fd..485d5bc 100644
+index 78b15fd..52f6816 100644
 --- a/src/MissionManager/PlanMasterController.cc
 +++ b/src/MissionManager/PlanMasterController.cc
 @@ -112,7 +112,11 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
@@ -222,7 +543,19 @@ index 78b15fd..485d5bc 100644
      }
  
      bool newOffline = false;
-@@ -273,11 +277,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
+@@ -169,8 +173,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+                 // Plan is not dirty
+                 if (newOffline) {
+                     // The active vehicle went away with no new active vehicle
+-                    qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, no new active vehicle, clear stale plan";
+-                    removeAll();
++                    // DroneHub: keep the plan. When it is in no file either, it counts as unsaved: a new vehicle then asks before replacing it.
++                    qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, no new active vehicle, keeping it";
++                    _setDirtyStates(_currentPlanFile.isEmpty(), true /* dirtyForUpload */);
+                 } else {
+                     // We are transitioning from one active vehicle to another. Show the plan from the new vehicle.
+                     qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, new active vehicle, loading from new manager vehicle";
+@@ -273,11 +278,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
      _setDirtyStates(false /* dirtyForSave */, false /* dirtyForUpload */);
  }
  
@@ -236,7 +569,7 @@ index 78b15fd..485d5bc 100644
      _sendSequence = SyncSequence::GeoFence;
      if (_geoFenceController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start GeoFence sendToVehicle";
-@@ -288,11 +293,12 @@ void PlanMasterController::_sendMissionComplete(void)
+@@ -288,11 +294,12 @@ void PlanMasterController::_sendMissionComplete(void)
      }
  }
  
@@ -250,7 +583,7 @@ index 78b15fd..485d5bc 100644
      _sendSequence = SyncSequence::RallyPoints;
      if (_rallyPointController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start rally sendToVehicle";
-@@ -303,14 +309,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
+@@ -303,14 +310,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
      }
  }
  
@@ -270,7 +603,7 @@ index 78b15fd..485d5bc 100644
      if (_deleteWhenSendCompleted) {
          this->deleteLater();
      }
-@@ -336,6 +345,8 @@ void PlanMasterController::sendToVehicle(void)
+@@ -336,6 +346,8 @@ void PlanMasterController::sendToVehicle(void)
      } else {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start mission sendToVehicle";
          _sendSequence = SyncSequence::Mission;

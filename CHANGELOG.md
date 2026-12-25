@@ -26,6 +26,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   its takeoff. A plan that the vehicle refused stays marked for upload.
 - Plan: an empty plan starts at the home position of the connected vehicle, and its flight time uses the vehicle's own
   mission speed (ArduCopter WP_SPD / WPNAV_SPEED, PX4 MPC_XY_CRUISE).
+- Vibration page: wide scales with numbers, the limits 30 and 60 m/s² named, and what the clip count means.
 - Vehicle health names what the warning is about.
 - Functions around the HUD: Arm and Disarm, with the same slide to confirm. "Armed" in the toolbar is orange.
 - Terrain heights where QGroundControl's server has none: Tbilisi, Rustavi, Armenia, Azerbaijan. The app then takes the
@@ -40,6 +41,9 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - The arc of functions folds away after takeoff and landing. Arm and Disarm are there, only the possible one, and no
   longer in the More panel.
 - 3D View: the waypoints and the path of a mission were missing when it was loaded before the view was opened.
+- Plan: a plan that is in no file is no longer dropped when the vehicle disconnects. It stays, counts as unsaved, and the
+  app asks before another vehicle's plan replaces it.
+- Search: BATT_MONITOR comes before BATT2_MONITOR and the other settings of the group.
 - Plan: the template buttons no longer move when the home position is set.
 - Flight Modes: "Active now" was the position of the switch, not the mode of the vehicle. It says "Switch position".
 - Vehicle summary: Radio says that its signal is unknown when no signal strength comes; Flight Modes no longer shows the

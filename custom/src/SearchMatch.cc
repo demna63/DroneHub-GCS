@@ -106,6 +106,23 @@ int wordScore(const QString &word, const QString &name, const QString &text)
     return atWordStart(text, word) ? 25 : 0;
 }
 
+/// Small corrections among equals: the main switch of a function first (BATT_MONITOR), the second and later copies
+/// of it last (BATT2_MONITOR)
+int rank(const QString &name)
+{
+    int value = 0;
+    for (const QStringView ending : { u"_monitor", u"_type", u"_enable" }) {
+        if (name.endsWith(ending)) {
+            value += 3;
+        }
+    }
+    const qsizetype group = name.indexOf(u'_');
+    if ((group > 1) && (name.at(group - 1) >= u'2') && (name.at(group - 1) <= u'9')) {
+        value -= 3;
+    }
+    return value;
+}
+
 /// The words joined with single spaces, for comparing a phrase whatever its separators are
 QString flatten(const QString &text)
 {
@@ -186,7 +203,7 @@ int score(const QList<Term> &terms, const QString &name, const QString &text)
         phrase = atWordStart(flatten(lowerName), words.join(u' ')) ? 300 : 0;
     }
     // 10 × average, then the shorter of two equal names first
-    return phrase + sum * 10 / static_cast<int>(terms.size()) + std::max(0, 9 - static_cast<int>(name.size()) / 5);
+    return phrase + sum * 10 / static_cast<int>(terms.size()) + std::max(0, 9 - static_cast<int>(name.size()) / 5) + rank(lowerName);
 }
 
 } // namespace DroneHub::SearchMatch
