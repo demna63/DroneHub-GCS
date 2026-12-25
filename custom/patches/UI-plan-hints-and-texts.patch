@@ -348,25 +348,46 @@ index df79a72..0fee93f 100644
                  }
              }
 diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-index 8e48930..71128c4 100644
+index 8e48930..5a589eb 100644
 --- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
 +++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-@@ -81,12 +81,13 @@ Item {
+@@ -80,13 +80,34 @@ Item {
+     }
  
      /// Calculate the default/initial 4 sided polygon
++    /// Home of the plan, set by the owner; the vehicle is added here
++    property var keepClearCoordinate
++
++    function _keepClearPoints() {
++        const vehicle = QGroundControl.multiVehicleManager.activeVehicle
++        return [keepClearCoordinate, vehicle ? vehicle.homePosition : undefined, vehicle ? vehicle.coordinate : undefined]
++            .filter(c => c && c.isValid)
++            .map(c => mapControl.fromCoordinate(c, false /* clipToViewPort */))
++    }
++
      function defaultPolygonVertices() {
 -        // Initial polygon is inset to take 2/3rds space
-+        // DroneHub: a small area in the middle, easy to see and to drag, clear of the home position at the edges
++        // DroneHub: a small area, easy to see and to drag, that does not lie over the vehicle or the home position
 +        const part = 0.35
          var rect = Qt.rect(mapControl.centerViewport.x, mapControl.centerViewport.y, mapControl.centerViewport.width, mapControl.centerViewport.height)
 -        rect.x += (rect.width * 0.25) / 2
 -        rect.y += (rect.height * 0.25) / 2
 -        rect.width *= 0.75
 -        rect.height *= 0.75
-+        rect.x += (rect.width * (1 - part)) / 2
-+        rect.y += (rect.height * (1 - part)) / 2
++        const view = Qt.rect(rect.x, rect.y, rect.width, rect.height)
 +        rect.width *= part
 +        rect.height *= part
++        const margin = view.width * 0.04
++        const keepClear = _keepClearPoints()
++        // Middle first, then beside it, then the corners; the middle again when every place is taken
++        for (const place of [[0.5, 0.5], [0.85, 0.5], [0.15, 0.5], [0.5, 0.15], [0.5, 0.85], [0.95, 0.05], [0.95, 0.95], [0.05, 0.05], [0.05, 0.95], [0.5, 0.5]]) {
++            rect.x = view.x + (view.width - rect.width) * place[0]
++            rect.y = view.y + (view.height - rect.height) * place[1]
++            if (!keepClear.some(p => p.x > rect.x - margin && p.x < rect.x + rect.width + margin
++                                  && p.y > rect.y - margin && p.y < rect.y + rect.height + margin)) {
++                break
++            }
++        }
  
          var centerCoord =       mapControl.toCoordinate(Qt.point(rect.x + (rect.width / 2), rect.y + (rect.height / 2)),   false /* clipToViewPort */)
          var topLeftCoord =      mapControl.toCoordinate(Qt.point(rect.x, rect.y),                                          false /* clipToViewPort */)
@@ -922,6 +943,18 @@ index 53b8c4e..6902f13 100644
          }
  
          // ── Plan Templates ──
+diff --git a/src/PlanView/StructureScanMapVisual.qml b/src/PlanView/StructureScanMapVisual.qml
+index a38300e..47f0abb 100644
+--- a/src/PlanView/StructureScanMapVisual.qml
++++ b/src/PlanView/StructureScanMapVisual.qml
+@@ -35,6 +35,7 @@ Item {
+         mapControl:         map
+         mapPolygon:         _structurePolygon
+         interactive:        _missionItem.isCurrentItem && _root.interactive
++        keepClearCoordinate: _missionItem.masterController.missionController.plannedHomePosition
+         borderWidth:        1
+         borderColor:        "black"
+         interiorColor:      "green"
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
 index 29454ef..e382119 100644
 --- a/src/PlanView/TerrainStatus.qml
@@ -1090,6 +1123,18 @@ index c1cb4c8..a4f87a2 100644
  
      QGCLabel { text: qsTr("Photo Count") }
      QGCLabel { text: missionItem.cameraShots }
+diff --git a/src/PlanView/TransectStyleMapVisuals.qml b/src/PlanView/TransectStyleMapVisuals.qml
+index ce6ddf1..ab891b2 100644
+--- a/src/PlanView/TransectStyleMapVisuals.qml
++++ b/src/PlanView/TransectStyleMapVisuals.qml
+@@ -70,6 +70,7 @@ Item {
+         altColor:           QGroundControl.globalPalette.surveyPolygonTerrainCollision
+         interiorOpacity:    0.5 * _root.opacity
+         visible:            !hideMapPolygon
++        keepClearCoordinate: _missionItem.masterController.missionController.plannedHomePosition
+     }
+ 
+     // Full set of transects lines. Shown when item is selected.
 diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
 index 4527b4a..697efed 100644
 --- a/src/QmlControls/QGCSimpleMessageDialog.qml
@@ -1269,6 +1314,19 @@ index 4a41573..206897e 100644
      void    _updateSegmentCounts            (FlightPathSegment* segment, int& cFlightProfileSegments, int& cTerrainPoints, int& cMissingTerrainSegments, int& cTerrainCollisionSegments, double& minTerrainHeight, double& maxTerrainHeight);
      void    _addTerrainPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
      void    _addFlightPoints                (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
+diff --git a/src/Settings/App.SettingsGroup.json b/src/Settings/App.SettingsGroup.json
+index 7497b8c..dc69599 100644
+--- a/src/Settings/App.SettingsGroup.json
++++ b/src/Settings/App.SettingsGroup.json
+@@ -115,7 +115,7 @@
+             "units": "vertical m",
+             "decimalPlaces": 1,
+             "userMin": 0.0,
+-            "userMax": 121.92,
++            "userMax": 120,
+             "label": "Default Mission Altitude",
+             "keywords": "mission altitude,default altitude"
+         },
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
 index a75d90a..0ecdab3 100644
 --- a/src/Settings/FlyView.SettingsGroup.json
