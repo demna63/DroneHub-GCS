@@ -13575,6 +13575,10 @@ VTOL</translation>
       <source>Cancel</source>
       <translation>გაუქმება</translation>
     </message>
+    <message>
+      <source>Blocked</source>
+      <translation>დაბლოკილია</translation>
+    </message>
   </context>
   <context>
     <name>GuidedActionsController</name>
@@ -13892,6 +13896,14 @@ VTOL</translation>
       <location line="+218"/>
       <source>Internal error: unknown actionCode</source>
       <translation>შიდა შეცდომა: უცნობი actionCode</translation>
+    </message>
+    <message>
+      <source>%1. Takeoff is blocked at 5 % and less. If the battery is full, allow Force Arm in the status menu.</source>
+      <translation>%1. 5 %-ზე და ქვემოთ აფრენა დაბლოკილია. თუ ბატარეა სავსეა, სტატუსის მენიუში დართე Force Arm.</translation>
+    </message>
+    <message>
+      <source>Battery</source>
+      <translation>ბატარეა</translation>
     </message>
   </context>
   <context>

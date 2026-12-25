@@ -38,8 +38,24 @@ Item {
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
     property bool _emergencyAction: action === guidedController.actionEmergencyStop
 
+    /// Why this must not start now; the slide stays locked
+    readonly property string _blocked: guidedController.startsFlight(action) ? guidedController.batteryBlockText : ""
+    /// The battery is low, but the pilot may go on
+    readonly property string _batteryWarning: {
+        const watch = QGroundControl.corePlugin.batteryWatch
+        return watch.stage > 0 && (guidedController.startsFlight(action) || action === guidedController.actionContinueMission
+                                   || action === guidedController.actionForceArm) ? watch.title : ""
+    }
+    readonly property bool _alarm: _emergencyAction || _blocked !== "" || _batteryWarning !== ""
+
     /// Return also says how far it is. No time: QGC works it out from the momentary speed.
     readonly property string _detail: {
+        if (_blocked !== "") {
+            return _blocked
+        }
+        if (_batteryWarning !== "") {
+            return _batteryWarning
+        }
         const distance = guidedController._activeVehicle ? guidedController._activeVehicle.distanceToHome : null
         return action === guidedController.actionRTL && distance && !isNaN(distance.rawValue)
                 ? distance.valueString + " " + distance.units + " · " + message : message
@@ -101,6 +117,9 @@ Item {
     }
 
     function _executeConfirmedAction() {
+        if (_blocked !== "") {
+            return
+        }
         control.visible = false
         var sliderOutputValue = 0
         if (guidedValueSlider.visible) {
@@ -148,7 +167,7 @@ Item {
 
         // Plain items with a fixed width: wrapped text inside nested layouts ends in a polish loop
         Item {
-            Layout.preferredWidth:  (control._emergencyAction ? 260 : control.compact ? 104 : 220) * control._k
+            Layout.preferredWidth:  (control._alarm ? 260 : control.compact ? 104 : 220) * control._k
             Layout.fillHeight:      true
 
             Column {
@@ -171,13 +190,13 @@ Item {
                 Text {
                     width:              parent.width
                     // The warning of the emergency stop is never cut off or left out
-                    visible:            text !== "" && (!control.compact || control._emergencyAction)
+                    visible:            text !== "" && (!control.compact || control._alarm)
                     text:               control._detail
-                    color:              Theme.textSecondary
+                    color:              control._blocked !== "" || control._batteryWarning !== "" ? Theme.danger : Theme.textSecondary
                     font.family:        Theme.fontFamilyUi
                     font.pixelSize:     13 * control._k
                     wrapMode:           Text.WordWrap
-                    maximumLineCount:   control._emergencyAction ? 8 : 2
+                    maximumLineCount:   control._alarm ? 8 : 2
                     elide:              Text.ElideRight
                 }
             }
@@ -190,7 +209,9 @@ Item {
             Layout.preferredHeight: trackHeight
             trackHeight:            (control.compact ? 42 : 50) * control._k
             danger:                 control._emergencyAction
-            trackText:              control._slideHint
+            enabled:                control._blocked === ""
+            opacity:                enabled ? 1 : 0.4
+            trackText:              control._blocked !== "" ? qsTr("Blocked") : control._slideHint
             onAccept:               control._executeConfirmedAction()
         }
 

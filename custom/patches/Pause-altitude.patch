@@ -1,0 +1,23 @@
+diff --git a/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc b/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
+index 1693106..9fda1cb 100644
+--- a/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
++++ b/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
+@@ -850,11 +850,18 @@ void APMFirmwarePlugin::guidedModeChangeAltitude(Vehicle *vehicle, double altitu
+         return;
+     }
+ 
++    const double targetAltitude = vehicle->altitudeRelative()->rawValue().toDouble() + altitudeChange;
++
+     if (pauseVehicle && !_setFlightModeAndValidate(vehicle, pauseFlightMode())) {
+         QGC::showAppMessage(tr("Unable to pause vehicle."));
+         return;
+     }
+ 
++    if (pauseVehicle && (abs(altitudeChange) >= 0.01)) {
++        // The mode change takes up to seconds and a climbing vehicle goes on meanwhile: the change is relative to now
++        altitudeChange = targetAltitude - vehicle->altitudeRelative()->rawValue().toDouble();
++    }
++
+     if (abs(altitudeChange) < 0.01) {
+         // This prevents unecessary changes to Guided mode when the users selects pause and doesn't really touch the altitude slider
+         return;

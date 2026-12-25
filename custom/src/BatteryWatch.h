@@ -25,6 +25,7 @@ class BatteryWatch : public QObject
     Q_PROPERTY(bool    alert        READ alert          NOTIFY changed)     ///< armed, low and not acknowledged at this stage
     Q_PROPERTY(QString title        READ title          NOTIFY changed)
     Q_PROPERTY(QString mismatchText READ mismatchText   NOTIFY changed)     ///< empty when percentage and voltage agree
+    Q_PROPERTY(bool    startBlocked READ startBlocked   NOTIFY changed)     ///< on the ground with an almost empty battery
     Q_PROPERTY(bool    failsafeOff  READ failsafeOff    NOTIFY changed)     ///< known to do nothing about a low battery
 
 public:
@@ -38,6 +39,10 @@ public:
     QString title() const { return _shown.title; }
     QString mismatchText() const { return _shown.mismatchText; }
     bool    failsafeOff() const { return _shown.failsafeOff; }
+    bool    startBlocked() const { return _shown.startBlocked; }
+
+    /// The same for any vehicle
+    Q_INVOKABLE bool blocksStart(int vehicleId) const { return _vehicles.value(vehicleId).startBlocked; }
 
     /// Hides the card until the battery gets worse
     Q_INVOKABLE void acknowledge();
@@ -51,11 +56,13 @@ private:
         int acknowledged = 0;
         int spoken = 0;
         qint64 spokenAt = 0;
+        bool startBlocked = false;
     };
     struct Shown {
         int stage = 0;
         bool alert = false;
         bool failsafeOff = false;
+        bool startBlocked = false;
         QString title;
         QString mismatchText;
         bool operator==(const Shown &other) const = default;

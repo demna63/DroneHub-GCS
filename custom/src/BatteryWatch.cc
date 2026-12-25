@@ -180,6 +180,10 @@ BatteryWatch::Shown BatteryWatch::_checkVehicle(Vehicle *vehicle, double seconds
         }
     }
 
+    // Force Arm is the way out when the percentage is wrong: once armed nothing is blocked
+    watched.startBlocked = !vehicle->armed() && shown.stage >= BatteryState::Dangerous;
+    shown.startBlocked = watched.startBlocked;
+
     if (!vehicle->armed()) {
         // The next flight starts with a warning of its own
         watched.acknowledged = 0;

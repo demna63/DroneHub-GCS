@@ -392,10 +392,37 @@ index 8e48930..5a589eb 100644
          var centerCoord =       mapControl.toCoordinate(Qt.point(rect.x + (rect.width / 2), rect.y + (rect.height / 2)),   false /* clipToViewPort */)
          var topLeftCoord =      mapControl.toCoordinate(Qt.point(rect.x, rect.y),                                          false /* clipToViewPort */)
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
-index cd3b03b..2164fde 100644
+index cd3b03b..38eee36 100644
 --- a/src/FlyView/GuidedActionsController.qml
 +++ b/src/FlyView/GuidedActionsController.qml
-@@ -270,10 +270,7 @@ Item {
+@@ -151,6 +151,26 @@ Item {
+ 
+     property bool guidedUIVisible:          confirmDialog.visible
+ 
++    // DroneHub: an almost empty battery keeps the vehicle on the ground (BatteryWatch), its own checks may not.
++    // "Force Arm" in the status menu stays, for a percentage that is wrong.
++    readonly property var    _batteryWatch: QGroundControl.corePlugin.batteryWatch
++    readonly property string batteryBlockText: _batteryWatch.startBlocked
++                                                    ? qsTr("%1. Takeoff is blocked at 5 % and less. If the battery is full, allow Force Arm in the status menu.").arg(_batteryWatch.title) : ""
++
++    function startsFlight(actionCode) {
++        return actionCode === actionArm || actionCode === actionTakeoff || actionCode === actionStartMission
++    }
++
++    // DroneHub: until the pilot moves it, the slider shows where the vehicle is. An altitude from the moment
++    // when the slide opened would send a climbing vehicle back down.
++    readonly property bool _altitudeFollows: !!confirmDialog && !!guidedValueSlider && confirmDialog.visible && guidedValueSlider.visible && !guidedValueSlider.touched
++                                             && (confirmDialog.action === actionPause || confirmDialog.action === actionChangeAlt || confirmDialog.action === actionOrbit)
++    Connections {
++        target:     _activeVehicle ? _activeVehicle.altitudeRelative : null
++        enabled:    _altitudeFollows
++        function onRawValueChanged() { guidedValueSlider.setCurrentValue(_activeVehicle.altitudeRelative.value, false) }
++    }
++
+     property var    _corePlugin:            QGroundControl.corePlugin
+     property var    _corePluginOptions:     QGroundControl.corePlugin.options
+     property bool   _guidedActionsEnabled:  (!ScreenTools.isDebug && _corePluginOptions.guidedActionsRequireRCRSSI && _activeVehicle) ? _rcRSSIAvailable : _activeVehicle
+@@ -270,10 +290,7 @@ Item {
              console.log("showStartMission", showStartMission)
          }
          _outputState()
@@ -407,8 +434,51 @@ index cd3b03b..2164fde 100644
      }
      onShowContinueMissionChanged: {
          if (_isGuidedActionsControllerLogEnabled()) {
+@@ -551,6 +568,10 @@ Item {
+     function executeAction(actionCode, actionData, sliderOutputValue, optionChecked) {
+         var i;
+         var selectedVehicles;
++        if (startsFlight(actionCode) && batteryBlockText !== "") {
++            QGroundControl.showMessageDialog(mainWindow, qsTr("Battery"), batteryBlockText)
++            return false
++        }
+         switch (actionCode) {
+         case actionRTL:
+             _activeVehicle.guidedModeRTL(optionChecked)
+@@ -589,7 +610,9 @@ Item {
+         case actionMVArm:
+             selectedVehicles = QGroundControl.multiVehicleManager.selectedVehicles
+             for (i = 0; i < selectedVehicles.count; i++) {
+-                selectedVehicles.get(i).armed = true
++                if (!_batteryWatch.blocksStart(selectedVehicles.get(i).id)) {
++                    selectedVehicles.get(i).armed = true
++                }
+             }
+             break
+         case actionForceArm:
+@@ -608,6 +631,9 @@ Item {
+             _activeVehicle.emergencyStop()
+             break
+         case actionChangeAlt:
++            if (!guidedValueSlider.touched) {
++                break   // DroneHub: no new altitude was chosen
++            }
+             var valueInMeters = _unitsConversion.appSettingsVerticalDistanceUnitsToMeters(sliderOutputValue)
+             var altitudeChangeInMeters = valueInMeters - _activeVehicle.altitudeRelative.rawValue
+             _activeVehicle.guidedModeChangeAltitude(altitudeChangeInMeters, false /* pauseVehicle */)
+@@ -642,6 +668,10 @@ Item {
+             _activeVehicle.abortLanding(50)     // hardcoded value for climbOutAltitude that is currently ignored
+             break
+         case actionPause:
++            if (!guidedValueSlider.touched) {
++                _activeVehicle.pauseVehicle()   // DroneHub: stay where it stops, no altitude is sent
++                break
++            }
+             var valueInMeters = _unitsConversion.appSettingsVerticalDistanceUnitsToMeters(sliderOutputValue)
+             var altitudeChangeInMeters = valueInMeters - _activeVehicle.altitudeRelative.rawValue
+             _activeVehicle.guidedModeChangeAltitude(altitudeChangeInMeters, true /* pauseVehicle */)
 diff --git a/src/FlyView/GuidedValueSlider.qml b/src/FlyView/GuidedValueSlider.qml
-index 4630d38..3dd58b1 100644
+index 4630d38..6282389 100644
 --- a/src/FlyView/GuidedValueSlider.qml
 +++ b/src/FlyView/GuidedValueSlider.qml
 @@ -4,10 +4,12 @@ import QtQuick.Layouts
@@ -425,7 +495,17 @@ index 4630d38..3dd58b1 100644
      clip:   true
  
      enum SliderType {
-@@ -32,7 +34,7 @@ Item {
+@@ -16,6 +18,9 @@ Item {
+         Speed
+     }
+ 
++    /// DroneHub: the pilot moved the slider or typed a value since setupSlider()
++    property bool   touched:                false
++
+     property real   _sliderMaxVal:          0
+     property real   _sliderMinVal:          0
+     property int    _sliderType:            GuidedValueSlider.SliderType.Altitude
+@@ -32,7 +37,7 @@ Item {
  
      property real   _majorTickWidth:        ScreenTools.largeFontPixelWidth * 2
      property real   _majorTickPixelHeight:  ScreenTools.largeFontPixelHeight * 2
@@ -434,7 +514,15 @@ index 4630d38..3dd58b1 100644
      property real   _minorTickWidth:        _majorTickWidth / 2
      property real   _sliderValuePerPixel:   _majorTickValueStep / _majorTickPixelHeight
  
-@@ -104,8 +106,10 @@ Item {
+@@ -83,6 +88,7 @@ Item {
+         _sliderMinVal = minValue
+         _sliderMaxVal = maxValue
+         _displayText = displayText
++        touched = false
+         setCurrentValue(currentValue, false)
+     }
+ 
+@@ -104,8 +110,10 @@ Item {
  
      Rectangle {
          anchors.fill:   parent
@@ -447,7 +535,7 @@ index 4630d38..3dd58b1 100644
      }
  
      ColumnLayout {
-@@ -114,8 +118,9 @@ Item {
+@@ -114,8 +122,9 @@ Item {
  
          QGCLabel {
              Layout.fillWidth:   true
@@ -458,7 +546,15 @@ index 4630d38..3dd58b1 100644
              text:               _displayText
          }
  
-@@ -200,7 +205,7 @@ Item {
+@@ -126,6 +135,7 @@ Item {
+             contentWidth:       sliderContainer.width
+             contentHeight:      sliderContainer.height
+             flickableDirection: Flickable.VerticalFlick
++            onMovementStarted:  control.touched = true
+ 
+             // The default deceleration is too fast for the slider. We need to slow it down a bit. This allows for large movements of the slider
+             // to set large altitudes.
+@@ -200,7 +210,7 @@ Item {
      Canvas {
          id:     indicatorCanvas
          y:      sliderFlickable.y + _indicatorCenterPos - height / 2
@@ -467,7 +563,7 @@ index 4630d38..3dd58b1 100644
          height: indicatorHeight
          clip:   false
  
-@@ -211,7 +216,9 @@ Item {
+@@ -211,7 +221,9 @@ Item {
              visible:        false
          }
  
@@ -478,7 +574,7 @@ index 4630d38..3dd58b1 100644
          property real indicatorHeight:          valueLabel.contentHeight
          property real pointerWidth:             ScreenTools.defaultFontPixelWidth
          property real minIndicatorWidth:        pointerWidth + (indicatorValueMargins * 2) + valueLabel.contentWidth
-@@ -221,7 +228,7 @@ Item {
+@@ -221,7 +233,7 @@ Item {
  
          onPaint: {
              var ctx = getContext("2d")
@@ -487,6 +583,21 @@ index 4630d38..3dd58b1 100644
              ctx.fillStyle = _qgcPal.window
              ctx.lineWidth = 1
              ctx.beginPath()
+@@ -281,12 +293,13 @@ Item {
+             onEditingFinished: {
+                 visible = false
+                 focus = false
++                control.touched = true
+                 setCurrentValue(parseFloat(_clampedSliderValueString(parseFloat(text))))
+             }
+ 
+             Connections {
+                 target: control
+-                function on_SliderValueChanged() { sliderValueTextField.visible = false }
++                function on_SliderValueChanged() { if (control.touched) { sliderValueTextField.visible = false } }
+             }
+         }
+     }
 diff --git a/src/MissionManager/CorridorScanPlanCreator.cc b/src/MissionManager/CorridorScanPlanCreator.cc
 index cad22c0..0b9e621 100644
 --- a/src/MissionManager/CorridorScanPlanCreator.cc
@@ -1582,7 +1693,7 @@ index c401abf..de38e37 100644
                          Layout.maximumWidth: ScreenTools.defaultFontPixelWidth * 20
                      }
 diff --git a/src/Toolbar/MainStatusIndicator.qml b/src/Toolbar/MainStatusIndicator.qml
-index a75bf4f..d9a36a5 100644
+index a75bf4f..fe88735 100644
 --- a/src/Toolbar/MainStatusIndicator.qml
 +++ b/src/Toolbar/MainStatusIndicator.qml
 @@ -4,6 +4,8 @@ import QtQuick.Layouts
@@ -1604,6 +1715,29 @@ index a75bf4f..d9a36a5 100644
          font.pointSize:     ScreenTools.largeFontPointSize
  
          property string _commLostText:      qsTr("Comms Lost")
+@@ -190,12 +193,21 @@ RowLayout {
+ 
+             property bool parametersReady: QGroundControl.multiVehicleManager.parameterReadyVehicleAvailable
+ 
++            QGCLabel {
++                Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 45
++                visible:                text !== "" && !control._allowForceArm
++                text:                   globals.guidedControllerFlyView.batteryBlockText
++                color:                  qgcPal.colorRed
++                wrapMode:               Text.WordWrap
++            }
++
+             RowLayout {
+                 spacing: ScreenTools.defaultFontPixelWidth
+                 visible: parametersReady
+ 
+                 QGCDelayButton {
+-                    enabled:    _armed || !_healthAndArmingChecksSupported || _activeVehicle.healthAndArmingCheckReport.canArm
++                    readonly property string _batteryBlock: globals.guidedControllerFlyView.batteryBlockText
++                    enabled:    _armed || ((_batteryBlock === "" || control._allowForceArm) && (!_healthAndArmingChecksSupported || _activeVehicle.healthAndArmingCheckReport.canArm))
+                     text:       _armed ? qsTr("Disarm") : (control._allowForceArm ? qsTr("Force Arm") : qsTr("Arm"))
+ 
+                     onActivated: {
 diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag b/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag
 index c47ea11..c13b3d5 100644
 --- a/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag

@@ -145,8 +145,8 @@ Item {
         readonly property real unit:        full ? 14 : 12
         readonly property real detail:      14
         // Ring of flight functions
-        readonly property real fanOuter:    full ? 272 : 224
-        readonly property real fanRing:     full ? 208 : 174    // circle through the buttons
+        readonly property real fanOuter:    full ? 306 : 248
+        readonly property real fanRing:     full ? 242 : 198    // circle through the buttons
         readonly property real fanButton:   full ? 48 : 44
         readonly property real fanCell:     full ? 78 : 62
         // Baselines and bar position, measured from the slab's top
@@ -446,19 +446,18 @@ Item {
     property real _functionsProgress:   _functionsOpen ? 1 : 0
     Behavior on _functionsProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
 
-    // The places never move while flying: what is not possible right now is dimmed, not removed
-    readonly property var _airFunctions:    ["return", "land", "pause", "mission", "goto", "orbit", "altitude", "speed"]
-    readonly property var _groundFunctions: {
-        // Arm and Disarm share one place: only one of them is possible at a time
-        const keys = [_guided && _guided._vehicleArmed ? "disarm" : "arm", "takeoff", "mission"]
-        if (_guided && _guided._vehicleArmed) {
-            keys.push("land")   // a vehicle that climbs before it reports "in air" must stay landable
-        }
+    // Every function has one place, on the ground and in the air: what is not possible right now is dimmed, not
+    // removed. Arm and Disarm share theirs, only one of them is possible at a time.
+    readonly property var _functionKeys: {
+        const keys = [_guided && _guided._vehicleArmed ? "disarm" : "arm", "takeoff", "mission", "pause", "return", "land", "goto", "orbit", "altitude", "speed"]
         if (_guided && _guided._useChecklist) {
             keys.push("checklist")
         }
         return keys
     }
+    readonly property real _functionStep:   Math.min(30, 158 / (_functionKeys.length - 1)) * Math.PI / 180
+    /// Neighbours touch, they never overlap: a tap has one meaning
+    readonly property real _functionCell:   Math.min(_c.fanCell, 2 * _c.fanRing * Math.sin(_functionStep / 2))
 
     // 24 x 24 line icons
     readonly property var _functionIcons: ({
@@ -546,10 +545,6 @@ Item {
     on_PickValidChanged:            if (!_pickValid) { globals.mapPickAction = 0 }
     // A point or a command chosen for one vehicle must not reach another one
     on_ActiveVehicleChanged:        { globals.mapPickAction = 0; _setFunctionsOpen(false) }
-
-    // Other commands belong to the ground and to the air: the arc folds away and frees the map
-    readonly property bool _vehicleInAir: !!_guided && _guided._vehicleFlying
-    on_VehicleInAirChanged: _setFunctionsOpen(false)
 
     // Missions show their confirmation a second later (GuidedActionConfirm.show)
     Timer { id: requestedTimer; interval: 1500; onTriggered: _root._confirmationGone() }
@@ -1306,7 +1301,7 @@ Item {
         readonly property var  _state:      _root._functionState(functionKey)
         readonly property bool _selected:   _state.action !== -1 && _root._requestedAction === _state.action
 
-        width:              _c.fanCell
+        width:              _root._functionCell
         height:             _c.fanButton + 4 + fbLabel.height
         opacity:            _state.enabled ? 1 : 0.38
         activeFocusOnTab:   _state.enabled
@@ -1990,13 +1985,12 @@ Item {
 
             Repeater {
                 id:     functionRepeater
-                model:  _root._guided && _root._guided._vehicleFlying ? _root._airFunctions : _root._groundFunctions
+                model:  _root._functionKeys.length  // the buttons stay when Arm becomes Disarm
                 delegate: FunctionButton {
-                    readonly property real _step:   Math.min(30, 154 / Math.max(1, functionRepeater.count - 1))
-                    readonly property real _angle:  (index - (functionRepeater.count - 1) / 2) * _step * Math.PI / 180
+                    readonly property real _angle:  (index - (functionRepeater.count - 1) / 2) * _root._functionStep
                     // They slide out from the lens with the ring
                     readonly property real _radius: _root._lerp(functionFan.inner, _c.fanRing, _root._functionsProgress)
-                    functionKey:    modelData
+                    functionKey:    _root._functionKeys[index] ?? ""
                     x:              functionFan.outer + Math.sin(_angle) * _radius - width / 2
                     y:              functionFan.outer - Math.cos(_angle) * _radius - height / 2
                 }
