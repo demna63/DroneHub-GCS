@@ -19153,6 +19153,14 @@ Do you wish to proceed?</source>
       <source>NMEA stream UDP port</source>
       <translation>NMEA ნაკადის UDP პორტი</translation>
     </message>
+    <message>
+      <source>%1 looks like a baud rate, not a network port. Keep it only if your GPS app really sends to this port.</source>
+      <translation>%1 baud rate-ს ჰგავს და არა ქსელის პორტს. დატოვე მხოლოდ მაშინ, თუ შენი GPS აპი მართლა ამ პორტზე აგზავნის.</translation>
+    </message>
+    <message>
+      <source>Use %1</source>
+      <translation>ჩასვი %1</translation>
+    </message>
   </context>
   <context>
     <name>NtripConnectionSettings</name>
@@ -25843,6 +25851,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Above sea level (%1)</source>
       <translation>ზღვის დონიდან (%1)</translation>
+    </message>
+    <message>
+      <source>Takeoff</source>
+      <translation>აფრენა</translation>
     </message>
   </context>
   <context>

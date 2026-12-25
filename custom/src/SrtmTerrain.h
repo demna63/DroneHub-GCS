@@ -23,9 +23,6 @@ public:
     explicit SrtmTerrain(QObject *parent = nullptr);
     ~SrtmTerrain() override;
 
-    /// The own server failed in this square before and the file is here: no need to ask it for every tile again
-    bool replaces(int tileX, int tileY) const;
-
     /// Tile in the format of TerrainTile, empty when its file is not on disk or has no heights there
     QByteArray tile(int tileX, int tileY);
 
@@ -45,7 +42,6 @@ private:
     QNetworkAccessManager  *_network = nullptr;
     QNetworkReply          *_reply = nullptr;
     bool                    _busy = false;
-    QSet<QString>           _replaced;      ///< squares served from here in this session
     QSet<QString>           _missing;       ///< squares the server does not have (sea)
     QHash<QString, qint64>  _failedAt;      ///< ms since epoch
 };

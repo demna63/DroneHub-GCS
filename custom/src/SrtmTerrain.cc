@@ -70,20 +70,13 @@ QString SrtmTerrain::_path(const QString &square)
         + QStringLiteral("/DroneHubGCS/terrain/") + square + QStringLiteral(".hgt");
 }
 
-bool SrtmTerrain::replaces(int tileX, int tileY) const
-{
-    return _replaced.contains(SrtmTile::squareName(tileX, tileY));
-}
-
 QByteArray SrtmTerrain::tile(int tileX, int tileY)
 {
     const QString square = SrtmTile::squareName(tileX, tileY);
     QFile file(_path(square));
     if (square.isEmpty() || !file.open(QIODevice::ReadOnly)) {
-        (void) _replaced.remove(square);
         return QByteArray();
     }
-    (void) _replaced.insert(square);
     return SrtmTile::cut(file, tileX, tileY);
 }
 
@@ -100,6 +93,8 @@ bool SrtmTerrain::fetch(int tileX, int tileY)
 
     QNetworkRequest request(QUrl(QStringLiteral("https://terrain.ardupilot.org/SRTM1/%1.hgt.zip").arg(square)));
     request.setTransferTimeout(kStalledMs);
+    // Qt 6.11.1 logs a warning when a server closes an idle HTTP/2 connection
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     request.setHeader(QNetworkRequest::UserAgentHeader, QGCNetworkHelper::defaultUserAgent());
     _busy = true;
     _reply = _network->get(request);

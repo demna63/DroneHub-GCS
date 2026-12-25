@@ -78,6 +78,7 @@
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>
         <file alias="PowerPage.qml">res/Custom/PowerPage.qml</file>
         <file alias="VehicleTopView.qml">res/Custom/VehicleTopView.qml</file>
+        <file alias="FrameSketch.qml">res/Custom/FrameSketch.qml</file>
         <file alias="MotorLayout.js">res/Custom/MotorLayout.js</file>
         <file alias="EngineerPanel.qml">res/Custom/EngineerPanel.qml</file>
         <file alias="SettingRow.qml">res/Custom/SettingRow.qml</file>

@@ -467,7 +467,7 @@ index 4630d38..3dd58b1 100644
              ctx.lineWidth = 1
              ctx.beginPath()
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
-index 57af9b5..e452698 100644
+index 57af9b5..f9d83be 100644
 --- a/src/MissionManager/MissionController.cc
 +++ b/src/MissionManager/MissionController.cc
 @@ -989,7 +989,6 @@ void MissionController::_recalcFlightPathSegments(void)
@@ -494,7 +494,44 @@ index 57af9b5..e452698 100644
              } else {
                  if (lastFlyThroughVI != _settingsItem || (homePositionValid && linkStartToHome)) {
                      bool addDirectionArrow = false;
-@@ -1627,6 +1621,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
+@@ -1421,6 +1415,12 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
+         return;
+     }
+ 
++    // DroneHub: a vehicle that knows its home needs no guess
++    if (!_masterController->offline() && _managerVehicle && _managerVehicle->homePosition().isValid()) {
++        _settingsItem->setCoordinate(_managerVehicle->homePosition());
++        return;
++    }
++
+     // Set the planned home position to be a delta from first coordinate
+     for (int i=1; i<_visualItems->count(); i++) {
+         VisualMissionItem* item = _visualItems->value<VisualMissionItem*>(i);
+@@ -1440,10 +1440,23 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
+     if (firstCoordinate.isValid()) {
+         QGeoCoordinate plannedHomeCoord = firstCoordinate.atDistanceAndAzimuth(30, 0);
+         plannedHomeCoord.setAltitude(0);
++        _guessedHome = plannedHomeCoord;
+         _settingsItem->setCoordinate(plannedHomeCoord);
+     }
+ }
+ 
++/// A mission read before the vehicle had GPS got a made-up home next to its first waypoint.
++/// The real one takes its place, unless somebody has moved it since.
++void MissionController::_vehicleHomeForGuessedHome(void)
++{
++    if (_guessedHome.isValid() && _settingsItem && _managerVehicle->homePosition().isValid() && !_masterController->offline()) {
++        if (_settingsItem->coordinate().isValid() && _settingsItem->coordinate().distanceTo(_guessedHome) < 0.1) {
++            _settingsItem->setCoordinate(_managerVehicle->homePosition());
++        }
++        _guessedHome = QGeoCoordinate();
++    }
++}
++
+ void MissionController::_recalcAllWithCoordinate(const QGeoCoordinate& coordinate)
+ {
+     if (!_flyView) {
+@@ -1627,12 +1640,14 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
      connect(_missionManager, &MissionManager::inProgressChanged,        this, &MissionController::_inProgressChanged);
      connect(_missionManager, &MissionManager::progressPctChanged,       this, &MissionController::_progressPctChanged);
      connect(_missionManager, &MissionManager::currentIndexChanged,      this, &MissionController::_currentMissionIndexChanged);
@@ -502,7 +539,14 @@ index 57af9b5..e452698 100644
      connect(_missionManager, &MissionManager::lastCurrentIndexChanged,  this, &MissionController::resumeMissionIndexChanged);
      connect(_missionManager, &MissionManager::resumeMissionReady,       this, &MissionController::resumeMissionReady);
      connect(_missionManager, &MissionManager::resumeMissionUploadFail,  this, &MissionController::resumeMissionUploadFail);
-@@ -1736,6 +1731,11 @@ int MissionController::currentMissionIndex(void) const
+     connect(_managerVehicle, &Vehicle::defaultCruiseSpeedChanged,       this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
+     connect(_managerVehicle, &Vehicle::defaultHoverSpeedChanged,        this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
+     connect(_managerVehicle, &Vehicle::vehicleTypeChanged,              this, &MissionController::complexMissionItemsChanged);
++    connect(_managerVehicle, &Vehicle::homePositionChanged,             this, &MissionController::_vehicleHomeForGuessedHome);
+ 
+     emit complexMissionItemsChanged();
+     emit resumeMissionIndexChanged();
+@@ -1736,6 +1751,11 @@ int MissionController::currentMissionIndex(void) const
      }
  }
  
@@ -514,11 +558,66 @@ index 57af9b5..e452698 100644
  void MissionController::_currentMissionIndexChanged(int sequenceNumber)
  {
      if (_flyView) {
+@@ -1941,6 +1961,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+         bool    onlyInsertTakeoffValid = false;
+         int     takeoffSeqNum =         -1;
+         int     landSeqNum =            -1;
++        int     landVIIndex =           -1;
+         int     lastFlyThroughSeqNum =  -1;
+ 
+         _splitSegment =                 nullptr;
+@@ -1986,6 +2007,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+                     case MAV_CMD_NAV_RETURN_TO_LAUNCH:
+                         foundLand = true;
+                         landSeqNum = currentSeqNumber;
++                        landVIIndex = viIndex;
+                         break;
+                     default:
+                         break;
+@@ -1995,6 +2017,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+                     if (fwLanding) {
+                         foundLand = true;
+                         landSeqNum = currentSeqNumber;
++                        landVIIndex = viIndex;
+                     }
+                 }
+             }
+@@ -2065,7 +2088,12 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+             }
+         }
+ 
+-        if (takeoffSeqNum != -1) {
++        // DroneHub: a plan just read from the vehicle or a file has its start selected. New items then go to the end of the
++        // flight, before a landing or return, instead of every tool being disabled.
++        const bool appendToFlight = (sequenceNumber == 0) && (takeoffSeqNum != -1);
++        _planViewInsertIndex = appendToFlight ? ((landVIIndex != -1) ? landVIIndex : _visualItems->count()) : (_currentPlanViewVIIndex + 1);
++
++        if ((takeoffSeqNum != -1) && !appendToFlight) {
+             // Takeoff item was found which means mission starts from ground
+             if (sequenceNumber < takeoffSeqNum) {
+                 // Land is only valid after the takeoff item.
+@@ -2075,14 +2103,14 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+             }
+         }
+ 
+-        if (lastFlyThroughSeqNum != -1) {
++        if ((lastFlyThroughSeqNum != -1) && !appendToFlight) {
+             // Land item must be after any fly through coordinates
+             if (sequenceNumber < lastFlyThroughSeqNum) {
+                 _isInsertLandValid = false;
+             }
+         }
+ 
+-        if (foundLand && !multipleLandPatternsAllowed()) {
++        if (foundLand && (appendToFlight || !multipleLandPatternsAllowed())) {
+             _isInsertLandValid = false;
+             if (sequenceNumber >= landSeqNum) {
+                 // Can't have fly through commands after a land item
 diff --git a/src/MissionManager/MissionController.h b/src/MissionManager/MissionController.h
-index 61ad9a6..a764a4a 100644
+index 61ad9a6..416dd36 100644
 --- a/src/MissionManager/MissionController.h
 +++ b/src/MissionManager/MissionController.h
-@@ -65,6 +65,7 @@ class MissionController : public PlanElementController
+@@ -65,9 +65,12 @@ class MissionController : public PlanElementController
      Q_PROPERTY(QGeoCoordinate       previousCoordinate              MEMBER _previousCoordinate          NOTIFY planViewStateChanged)
      Q_PROPERTY(FlightPathSegment*   splitSegment                    MEMBER _splitSegment                NOTIFY splitSegmentChanged)             ///< Segment which show show + split ui element
      Q_PROPERTY(double               progressPct                     READ progressPct                    NOTIFY progressPctChanged)
@@ -526,7 +625,12 @@ index 61ad9a6..a764a4a 100644
      Q_PROPERTY(int                  currentMissionIndex             READ currentMissionIndex            NOTIFY currentMissionIndexChanged)
      Q_PROPERTY(int                  resumeMissionIndex              READ resumeMissionIndex             NOTIFY resumeMissionIndexChanged)       ///< Returns the item index two which a mission should be resumed. -1 indicates resume mission not available.
      Q_PROPERTY(int                  currentPlanViewSeqNum           READ currentPlanViewSeqNum          NOTIFY planViewStateChanged)
-@@ -271,6 +272,7 @@ class MissionController : public PlanElementController
++    /// DroneHub: where a new item goes. After the current one; with nothing but the start selected, at the end of the flight.
++    Q_PROPERTY(int                  planViewInsertIndex             READ planViewInsertIndex            NOTIFY planViewStateChanged)
+     Q_PROPERTY(int                  currentPlanViewVIIndex          READ currentPlanViewVIIndex         NOTIFY planViewStateChanged)
+     Q_PROPERTY(VisualMissionItem*   currentPlanViewItem             READ currentPlanViewItem            NOTIFY planViewStateChanged)
+     Q_PROPERTY(TakeoffMissionItem*  takeoffMissionItem              READ takeoffMissionItem             NOTIFY takeoffMissionItemChanged)
+@@ -271,9 +274,11 @@ class MissionController : public PlanElementController
      double              maxAMSLAltitude             (void) const { return _maxAMSLAltitude; }
  
      int currentMissionIndex         (void) const;
@@ -534,7 +638,11 @@ index 61ad9a6..a764a4a 100644
      int resumeMissionIndex          (void) const;
      int currentPlanViewSeqNum       (void) const { return _currentPlanViewSeqNum; }
      int currentPlanViewVIIndex      (void) const { return _currentPlanViewVIIndex; }
-@@ -325,6 +327,7 @@ class MissionController : public PlanElementController
++    int planViewInsertIndex         (void) const { return _planViewInsertIndex; }
+ 
+     double  missionTotalDistance    (void) const { return _missionFlightStatus.totalDistance; }
+     double  missionPlannedDistance  (void) const { return _missionFlightStatus.plannedDistance; }
+@@ -325,6 +330,7 @@ class MissionController : public PlanElementController
      void homePositionSetChanged              (void);
      void progressPctChanged                 (double progressPct);
      void currentMissionIndexChanged         (int currentMissionIndex);
@@ -542,6 +650,30 @@ index 61ad9a6..a764a4a 100644
      void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
      void takeoffMissionItemChanged          (void);
      void missionBoundingCubeChanged         (void);
+@@ -381,6 +387,7 @@ private slots:
+     int                     _nextSequenceNumber                 (void);
+     void                    _scanForAdditionalSettings          (QmlObjectListModel* visualItems, PlanMasterController* masterController);
+     void                    _setPlannedHomePositionFromFirstCoordinate(const QGeoCoordinate& clickCoordinate);
++    void                    _vehicleHomeForGuessedHome  (void);
+     void                    _resetMissionFlightStatus           (void);
+     void                    _initLoadedVisualItems              (QmlObjectListModel* loadedVisualItems);
+     FlightPathSegment*      _addFlightPathSegment               (FlightPathSegmentHashTable& prevItemPairHashTable, VisualItemPair& pair, bool mavlinkTerrainFrame);
+@@ -420,6 +427,7 @@ private slots:
+     QObject                     _transformEditorMarker;          ///< Marker child for TransformEditor delegate
+     QmlObjectTreeModel          _visualItemsTree;               // Must be declared after group nodes so it's destroyed first
+     MissionSettingsItem*        _settingsItem =                 nullptr;
++    QGeoCoordinate              _guessedHome;                           ///< DroneHub: home that no one gave, see _vehicleHomeForGuessedHome
+     PlanViewSettings*           _planViewSettings =             nullptr;
+     QmlObjectListModel          _simpleFlightPathSegments;
+     QmlObjectListModel          _directionArrows;
+@@ -433,6 +441,7 @@ private slots:
+     double                      _progressPct =                  0;
+     int                         _currentPlanViewSeqNum =        -1;
+     int                         _currentPlanViewVIIndex =       -1;
++    int                         _planViewInsertIndex =          0;
+     VisualMissionItem*          _currentPlanViewItem =          nullptr;
+     TakeoffMissionItem*         _takeoffMissionItem =           nullptr;
+     QTimer                      _updateTimer;
 diff --git a/src/MissionManager/MissionFlightStatusCalculator.cc b/src/MissionManager/MissionFlightStatusCalculator.cc
 index 99ebeda..4e2feb2 100644
 --- a/src/MissionManager/MissionFlightStatusCalculator.cc
@@ -791,10 +923,16 @@ index 53b8c4e..6902f13 100644
  
          // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..8055b3a 100644
+index 29454ef..e382119 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
-@@ -31,7 +31,7 @@ Rectangle {
+@@ -1,4 +1,5 @@
+ import QtQuick
++import QtQuick.Shapes
+ import QtGraphs
+ 
+ import QGroundControl
+@@ -31,7 +32,7 @@ Rectangle {
          anchors.top:            parent.bottom
          width:                  parent.height
          font.pointSize:         ScreenTools.smallFontPointSize
@@ -803,7 +941,7 @@ index 29454ef..8055b3a 100644
          horizontalAlignment:    Text.AlignHCenter
          rotation:               -90
          transformOrigin:        Item.TopLeft
-@@ -54,7 +54,7 @@ Rectangle {
+@@ -54,7 +55,7 @@ Rectangle {
                  id:                 chart
                  anchors.fill:       parent
                  marginTop:          ScreenTools.defaultFontPixelHeight / 2  // Fixes top clipping problem
@@ -812,7 +950,7 @@ index 29454ef..8055b3a 100644
                  marginBottom:       -ScreenTools.defaultFontPixelHeight / 2 // For some reason you can't get rid of bottom margin by setting to 0
                  marginLeft:         0
  
-@@ -79,8 +79,9 @@ Rectangle {
+@@ -79,8 +80,9 @@ Rectangle {
                      min:                        0
                      max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
                      lineVisible:                true
@@ -823,7 +961,7 @@ index 29454ef..8055b3a 100644
                  }
  
                  axisY: ValueAxis {
-@@ -89,7 +90,7 @@ Rectangle {
+@@ -89,36 +91,11 @@ Rectangle {
                      max:                        _unitsConversion.metersToAppSettingsVerticalDistanceUnits(_maxAMSLAltitude)
                      lineVisible:                true
                      tickInterval:               (max - min) > 0 ? (max - min) / 3 : 1
@@ -831,8 +969,98 @@ index 29454ef..8055b3a 100644
 +                    labelDecimals:              (max - min) < 10 ? 1 : 0
                  }
  
-                 // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
-@@ -139,7 +140,7 @@ Rectangle {
+-                // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
+-                // terrain and flight first you end up with cases where flight doesn't display no matter what other sorts of workarounds you try.
+-                // Putting missing and collision first seems to prevent the problem.
+-
+-                LineSeries {
+-                    id:         missingSeries
+-                    color:      "yellow"
+-                    width:      2
+-                }
+-
+-                LineSeries {
+-                    id:         collisionSeries
+-                    color:      "red"
+-                    width:      flightSeries.width * 3
+-                }
+-
+-                LineSeries {
+-                    id:         terrainSeries
+-                    color:      "green"
+-                    width:      2
+-                }
+-
+-                LineSeries {
+-                    id:         flightSeries
+-                    color:      "orange"
+-                    width:      2
+-                }
++                // Only the axes and the grid come from here, see TerrainProfile::lines()
++                LineSeries { }
+             }
+ 
+             TerrainProfile {
+@@ -131,7 +108,57 @@ Rectangle {
+                 horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1)
+                 verticalScale:      _unitsConversion.metersToAppSettingsVerticalDistanceUnits(1)
+ 
+-                onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
++                onProfileChanged:   _lines = lines()
++                onHeightChanged:    _lines = lines()
++
++                property var            _lines:         ({})
++                readonly property color _flightColor:   "orange"
++
++                component Polylines: ShapePath {
++                    property alias lines: multiline.paths
++                    strokeWidth:    2
++                    fillColor:      "transparent"
++                    joinStyle:      ShapePath.RoundJoin
++                    capStyle:       ShapePath.FlatCap
++                    PathMultiline { id: multiline }
++                }
++
++                Shape {
++                    anchors.fill:           parent
++                    preferredRendererType:  Shape.CurveRenderer
++
++                    Polylines { strokeColor: "yellow";  lines: terrainProfile._lines.missing ?? [] }
++                    Polylines { strokeColor: "red";     lines: terrainProfile._lines.collision ?? []; strokeWidth: 6 }
++                    Polylines { strokeColor: "green";   lines: terrainProfile._lines.terrain ?? [] }
++                    Polylines { strokeColor: terrainProfile._flightColor; lines: terrainProfile._lines.flight ?? [] }
++                }
++
++                // The climb itself lies on the axis, under the mark of the home position
++                Item {
++                    readonly property real _range: terrainProfile.maxAMSLAlt - terrainProfile.minAMSLAlt
++
++                    visible:    !isNaN(terrainProfile.takeoffAMSLAlt) && _range > 0 && root.missionController.missionTotalDistance > 0
++                    y:          visible ? terrainProfile.height * (1 - (terrainProfile.takeoffAMSLAlt - terrainProfile.minAMSLAlt) / _range) : 0
++
++                    Rectangle {
++                        id:             takeoffMark
++                        x:              -width / 2
++                        y:              -height / 2
++                        width:          Math.round(ScreenTools.defaultFontPixelHeight * 0.5)
++                        height:         width
++                        radius:         width / 2
++                        color:          terrainProfile._flightColor
++                    }
++                    QGCLabel {
++                        x:              takeoffMark.width
++                        y:              parent.y > implicitHeight * 1.2 ? -implicitHeight : takeoffMark.height / 2
++                        font.pointSize: ScreenTools.smallFontPointSize
++                        color:          terrainProfile._flightColor
++                        text:           parent.visible ? qsTr("Takeoff") + " " + _unitsConversion.metersToAppSettingsVerticalDistanceUnits(
++                                                             terrainProfile.takeoffAMSLAlt - root.missionController.plannedHomePosition.altitude).toFixed(0)
++                                                         + " " + _unitsConversion.appSettingsVerticalDistanceUnitsString : ""
++                    }
++                }
+ 
+                 Repeater {
+                     model: missionController.visualItems
+@@ -139,7 +166,7 @@ Rectangle {
                      Item {
                          id:             topLevelItem
                          anchors.fill:   parent
@@ -875,10 +1103,29 @@ index 4527b4a..697efed 100644
      }
  }
 diff --git a/src/QmlControls/TerrainProfile.cc b/src/QmlControls/TerrainProfile.cc
-index d84692b..228990e 100644
+index d84692b..54c80e7 100644
 --- a/src/QmlControls/TerrainProfile.cc
 +++ b/src/QmlControls/TerrainProfile.cc
-@@ -180,7 +180,15 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
+@@ -142,17 +142,8 @@ void TerrainProfile::_updateProfile(void)
+     emit profileChanged();
+ }
+ 
+-void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSeries, QXYSeries* missingSeries, QXYSeries* collisionSeries)
++void TerrainProfile::_buildPoints(QList<QPointF>& terrainPoints, QList<QPointF>& flightPoints, QList<QPointF>& missingPoints, QList<QPointF>& collisionPoints)
+ {
+-    if (!_missionController || !_visualItems) {
+-        return;
+-    }
+-
+-    QList<QPointF> terrainPoints;
+-    QList<QPointF> flightPoints;
+-    QList<QPointF> missingPoints;
+-    QList<QPointF> collisionPoints;
+-
+     double currentDistance = 0;
+ 
+     for (int viIndex=0; viIndex<_visualItems->count(); viIndex++) {
+@@ -180,34 +171,80 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
              FlightPathSegment* segment = visualItem->simpleFlightPathSegment();
  
              _addTerrainPoints   (segment, currentDistance, terrainPoints);
@@ -886,7 +1133,7 @@ index d84692b..228990e 100644
              _addFlightPoints    (segment, currentDistance, flightPoints);
 +            // The way from home goes straight up to the takeoff altitude first
 +            if (viIndex == 0 && flightPoints.count() > firstPoint) {
-+                const double takeoffAlt = _takeoffAMSLAlt();
++                const double takeoffAlt = takeoffAMSLAlt();
 +                if (!qIsNaN(takeoffAlt)) {
 +                    flightPoints.insert(firstPoint + 1, QPointF(flightPoints[firstPoint].x(), takeoffAlt * _verticalScale));
 +                }
@@ -894,12 +1141,72 @@ index d84692b..228990e 100644
              _addMissingPoints   (segment, currentDistance, missingPoints);
              _addCollisionPoints (segment, currentDistance, collisionPoints);
  
-@@ -210,6 +218,20 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
-         .arg(terrainPoints.count()).arg(flightPoints.count()).arg(missingPoints.count()).arg(collisionPoints.count());
- }
+             currentDistance += segment->totalDistance();
+         }
+     }
++}
  
-+double TerrainProfile::_takeoffAMSLAlt(void) const
+-    // Using clear/append instead of replace works around bugs in QtGraphs where you end up with parts of old series data showing.
+-    if (terrainSeries) {
+-        terrainSeries->clear();
+-        terrainSeries->append(terrainPoints);
+-    }
+-    if (flightSeries) {
+-        flightSeries->clear();
+-        flightSeries->append(flightPoints);
++QVariantMap TerrainProfile::lines(void)
 +{
++    const double range = _maxAMSLAlt - _minAMSLAlt;
++    if (!_missionController || !_visualItems || !(range > 0) || !(_pixelsPerMeter > 0)) {
++        return {};
+     }
+-    if (missingSeries) {
+-        missingSeries->clear();
+-        missingSeries->append(missingPoints);
++
++    QList<QPointF> terrainPoints;
++    QList<QPointF> flightPoints;
++    QList<QPointF> missingPoints;
++    QList<QPointF> collisionPoints;
++    _buildPoints(terrainPoints, flightPoints, missingPoints, collisionPoints);
++
++    // A NaN is a gap: the line goes on as the next one
++    const auto toPixels = [this, range](const QList<QPointF>& points) {
++        QList<QPolygonF> polylines;
++        QPolygonF polyline;
++        for (const QPointF& point : points) {
++            if (qIsNaN(point.x()) || qIsNaN(point.y())) {
++                if (polyline.count() > 1) {
++                    polylines.append(polyline);
++                }
++                polyline.clear();
++            } else {
++                polyline.append(QPointF(point.x() / _horizontalScale * _pixelsPerMeter,
++                                        height() * (1.0 - ((point.y() / _verticalScale) - _minAMSLAlt) / range)));
++            }
++        }
++        if (polyline.count() > 1) {
++            polylines.append(polyline);
++        }
++        return QVariant::fromValue(polylines);
++    };
++
++    return {
++        { QStringLiteral("terrain"),    toPixels(terrainPoints) },
++        { QStringLiteral("flight"),     toPixels(flightPoints) },
++        { QStringLiteral("missing"),    toPixels(missingPoints) },
++        { QStringLiteral("collision"),  toPixels(collisionPoints) },
++    };
++}
++
++double TerrainProfile::takeoffAMSLAlt(void) const
++{
++    if (!_visualItems) {
++        return qQNaN();
+     }
+-    if (collisionSeries) {
+-        collisionSeries->clear();
+-        collisionSeries->append(collisionPoints);
 +    for (int i=1; i<_visualItems->count(); i++) {
 +        const VisualMissionItem* const item = _visualItems->value<VisualMissionItem*>(i);
 +        if (item->specifiesCoordinate() && !item->isStandaloneCoordinate()) {
@@ -908,26 +1215,60 @@ index d84692b..228990e 100644
 +        if (item->isTakeoffItem()) {
 +            return item->amslEntryAlt();
 +        }
-+    }
+     }
+-
+-    qCDebug(TerrainProfileLog).noquote() << QStringLiteral("updateSeries terrainPoints:%1 flightPoints:%2 missingPoints:%3 collisionPoints:%4")
+-        .arg(terrainPoints.count()).arg(flightPoints.count()).arg(missingPoints.count()).arg(collisionPoints.count());
 +    return qQNaN();
-+}
-+
+ }
+ 
  void TerrainProfile::_addTerrainPoints(FlightPathSegment* segment, double currentDistance, QList<QPointF>& points)
- {
-     if (_shouldAddMissingTerrainSegment(segment)) {
 diff --git a/src/QmlControls/TerrainProfile.h b/src/QmlControls/TerrainProfile.h
-index 4a41573..8fa25cd 100644
+index 4a41573..206897e 100644
 --- a/src/QmlControls/TerrainProfile.h
 +++ b/src/QmlControls/TerrainProfile.h
-@@ -57,6 +57,8 @@ private slots:
+@@ -2,7 +2,7 @@
+ 
+ #include <QtQuick/QQuickItem>
+ #include <QtQmlIntegration/QtQmlIntegration>
+-#include <QtGraphs/QXYSeries>
++#include <QtGui/QPolygonF>
+ 
+ class MissionController;
+ class QmlObjectListModel;
+@@ -23,18 +23,21 @@ class TerrainProfile : public QQuickItem
+     Q_PROPERTY(double               pixelsPerMeter      MEMBER _pixelsPerMeter                              NOTIFY pixelsPerMeterChanged)
+     Q_PROPERTY(double               minAMSLAlt          MEMBER _minAMSLAlt                                  NOTIFY minAMSLAltChanged)
+     Q_PROPERTY(double               maxAMSLAlt          MEMBER _maxAMSLAlt                                  NOTIFY maxAMSLAltChanged)
++    /// DroneHub: end of a takeoff that has no place of its own (ArduCopter), NaN without one
++    Q_PROPERTY(double               takeoffAMSLAlt      READ takeoffAMSLAlt                                 NOTIFY profileChanged)
+     Q_PROPERTY(double               horizontalScale     MEMBER _horizontalScale)
+     Q_PROPERTY(double               verticalScale       MEMBER _verticalScale)
+ 
+     MissionController*  missionController(void) { return _missionController; }
+     double              visibleWidth(void) const { return _visibleWidth; }
++    double              takeoffAMSLAlt(void) const;
+ 
+     void setMissionController(MissionController* missionController);
+     void setVisibleWidth(double visibleWidth);
+ 
+-    /// Populates the given series with terrain/flight profile data.
+-    /// Call this from QML when profileChanged is emitted.
+-    Q_INVOKABLE void updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSeries, QXYSeries* missingSeries, QXYSeries* collisionSeries);
++    /// DroneHub: the lines in pixels of this item, a list of polylines for each of terrain, flight, missing and collision.
++    /// Drawn with Shape: the line series of QtGraphs kept drawing the line of an earlier altitude range.
++    Q_INVOKABLE QVariantMap lines(void);
+ 
+     // Override from QQmlParserStatus
+     void componentComplete(void) final;
+@@ -53,6 +56,7 @@ private slots:
+     void _updateProfile             (void);
+ 
+ private:
++    void    _buildPoints                    (QList<QPointF>& terrainPoints, QList<QPointF>& flightPoints, QList<QPointF>& missingPoints, QList<QPointF>& collisionPoints);
+     void    _updateSegmentCounts            (FlightPathSegment* segment, int& cFlightProfileSegments, int& cTerrainPoints, int& cMissingTerrainSegments, int& cTerrainCollisionSegments, double& minTerrainHeight, double& maxTerrainHeight);
      void    _addTerrainPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
      void    _addFlightPoints                (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-     void    _addMissingPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-+    /// DroneHub: where a takeoff without a place of its own (ArduCopter) ends; NaN without one
-+    double  _takeoffAMSLAlt                 (void) const;
-     void    _addCollisionPoints             (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-     bool    _shouldAddFlightProfileSegment  (FlightPathSegment* segment);
-     bool    _shouldAddMissingTerrainSegment (FlightPathSegment* segment);
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
 index a75d90a..0ecdab3 100644
 --- a/src/Settings/FlyView.SettingsGroup.json

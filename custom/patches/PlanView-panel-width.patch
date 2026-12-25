@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..ebc8b49 100644
+index 257a99c..d420849 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -63,6 +63,45 @@ index 257a99c..ebc8b49 100644
      Connections {
          target: planToolBar
          function onToolbarButtonClicked() {
+@@ -170,32 +209,32 @@ Item {
+     }
+ 
+     function insertSimpleItemAfterCurrent(coordinate) {
+-        var nextIndex = _missionController.currentPlanViewVIIndex + 1
++        var nextIndex = _missionController.planViewInsertIndex
+         _missionController.insertSimpleMissionItem(coordinate, nextIndex, true /* makeCurrentItem */)
+     }
+ 
+     function insertROIAfterCurrent(coordinate) {
+-        var nextIndex = _missionController.currentPlanViewVIIndex + 1
++        var nextIndex = _missionController.planViewInsertIndex
+         _missionController.insertROIMissionItem(coordinate, nextIndex, true /* makeCurrentItem */)
+     }
+ 
+     function insertCancelROIAfterCurrent() {
+-        var nextIndex = _missionController.currentPlanViewVIIndex + 1
++        var nextIndex = _missionController.planViewInsertIndex
+         _missionController.insertCancelROIMissionItem(nextIndex, true /* makeCurrentItem */)
+     }
+ 
+     function insertComplexItemAfterCurrent(complexItemName) {
+-        var nextIndex = _missionController.currentPlanViewVIIndex + 1
++        var nextIndex = _missionController.planViewInsertIndex
+         _missionController.insertComplexMissionItem(complexItemName, mapCenter(), nextIndex, true /* makeCurrentItem */)
+     }
+ 
+     function insertTakeoffItemAfterCurrent() {
+-        var nextIndex = _missionController.currentPlanViewVIIndex + 1
++        var nextIndex = _missionController.planViewInsertIndex
+         _missionController.insertTakeoffItem(mapCenter(), nextIndex, true /* makeCurrentItem */)
+     }
+ 
+     function insertLandItemAfterCurrent() {
+-        var nextIndex = _missionController.currentPlanViewVIIndex + 1
++        var nextIndex = _missionController.planViewInsertIndex
+         _missionController.insertLandItem(mapCenter(), nextIndex, true /* makeCurrentItem */)
+     }
+ 
 @@ -237,6 +276,9 @@ Item {
  
      PlanViewToolBar {

@@ -1,5 +1,5 @@
 diff --git a/src/Terrain/TerrainTileManager.cc b/src/Terrain/TerrainTileManager.cc
-index 99d6e8c..28d9bc4 100644
+index 99d6e8c..6758896 100644
 --- a/src/Terrain/TerrainTileManager.cc
 +++ b/src/Terrain/TerrainTileManager.cc
 @@ -1,4 +1,5 @@
@@ -29,7 +29,7 @@ index 99d6e8c..28d9bc4 100644
  }
  
  TerrainTileManager::~TerrainTileManager()
-@@ -55,15 +66,15 @@ bool TerrainTileManager::getAltitudesForCoordinates(const QList<QGeoCoordinate>
+@@ -55,15 +66,16 @@ bool TerrainTileManager::getAltitudesForCoordinates(const QList<QGeoCoordinate>
      const QString elevationProviderName = SettingsManager::instance()->flightMapSettings()->elevationMapProvider()->rawValue().toString();
      const SharedMapProvider provider = UrlFactory::getMapProviderFromProviderType(elevationProviderName);
      for (const QGeoCoordinate &coordinate: coordinates) {
@@ -46,13 +46,14 @@ index 99d6e8c..28d9bc4 100644
  
 -        TerrainTile* const tile = _getCachedTile(tileHash);
 +        TerrainTile* tile = _getCachedTile(tileHash);
-+        if (!tile && _srtm->replaces(tileX, tileY)) {
++        if (!tile) {
++            // DroneHub: a file on disk means that the server had nothing for this square before; it is not asked again
 +            tile = _tileFromSrtm(tileX, tileY, tileHash);
 +        }
          if (tile) {
              const double elevation = tile->elevation(coordinate);
              if (qIsNaN(elevation)) {
-@@ -80,8 +91,8 @@ bool TerrainTileManager::getAltitudesForCoordinates(const QList<QGeoCoordinate>
+@@ -80,8 +92,8 @@ bool TerrainTileManager::getAltitudesForCoordinates(const QList<QGeoCoordinate>
              altitudes.push_back(qQNaN());
          } else if (_state != TerrainQuery::State::Downloading) {
              QGeoTileSpec spec;
@@ -63,7 +64,7 @@ index 99d6e8c..28d9bc4 100644
              spec.setZoom(1);
              spec.setMapId(provider->getMapId());
              const QNetworkRequest request = QGeoTileFetcherQGC::getNetworkRequest(spec.mapId(), spec.x(), spec.y(), spec.zoom());
-@@ -310,7 +321,15 @@ void TerrainTileManager::_terrainDone()
+@@ -310,7 +322,15 @@ void TerrainTileManager::_terrainDone()
          } else {
              qCDebug(TerrainTileManagerLog) << "Elevation tile fetching returned error (suppressed):" << reply->errorString();
          }
@@ -80,7 +81,7 @@ index 99d6e8c..28d9bc4 100644
          return;
      }
  
-@@ -330,7 +349,21 @@ void TerrainTileManager::_terrainDone()
+@@ -330,7 +350,21 @@ void TerrainTileManager::_terrainDone()
      qCDebug(TerrainTileManagerLog) << "Received some bytes of terrain data:" << responseBytes.size();
  
      _cacheTile(responseBytes, hash);
