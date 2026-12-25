@@ -334,11 +334,13 @@ void CotForwarder::_sendCotMulticast(const QList<QByteArray>& xmls)
     if (xmls.isEmpty() || _udp.state() != QAbstractSocket::BoundState) {
         return;
     }
+    int sent = 0;
     const QList<QNetworkInterface> ifaces = _multicastInterfaces();
     for (const QNetworkInterface& iface : ifaces) {
         _udp.setMulticastInterface(iface);
         for (const QByteArray& xml : xmls) {
             if (_udp.writeDatagram(xml, _cotAddr, _cotPort) > 0) {
+                ++sent;
             }
         }
     }

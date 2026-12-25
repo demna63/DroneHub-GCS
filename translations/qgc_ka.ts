@@ -18747,10 +18747,6 @@ Do you wish to proceed?</source>
       <translation>Motors Setup გამოიყენება ძრავის კონტროლისა და მიმართულების ხელით შესამოწმებლად.</translation>
     </message>
     <message>
-      <source>Throttle</source>
-      <translation>გაზი</translation>
-    </message>
-    <message>
       <source>The letters are the order of the test: A is the first motor clockwise from the nose. M1, M2 are the outputs. If another motor turns than the picture says, the wiring or the frame type is wrong.</source>
       <translation>ასოები შემოწმების რიგია: A არის პირველი ძრავა ცხვირიდან საათის ისრის მიმართულებით. M1, M2 გამოსასვლელებია. თუ სხვა ძრავა დატრიალდა, ვიდრე სურათზეა, შეერთება ან ჩარჩოს ტიპი არასწორია.</translation>
     </message>
