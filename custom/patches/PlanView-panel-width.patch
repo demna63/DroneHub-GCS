@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..fb69532 100644
+index 257a99c..3b2de24 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -28,7 +28,39 @@ index 257a99c..fb69532 100644
  
      property var    _planMasterController: planMasterController
      property var    _missionController: _planMasterController.missionController
-@@ -237,6 +248,9 @@ Item {
+@@ -46,6 +57,31 @@ Item {
+         }
+     }
+ 
++    // DroneHub: how the last upload ended, shown for a moment
++    property string _uploadResult: ""
++    Timer {
++        id: uploadResultTimer
++        interval: 5000
++        onTriggered: _uploadResult = ""
++    }
++    Connections {
++        target: planMasterController
++        function onUploadFinished(success) {
++            _uploadResult = success ? qsTr("The plan is in the vehicle") : qsTr("The vehicle did not take the plan")
++            uploadResultTimer.restart()
++        }
++    }
++
++    // DroneHub: an empty plan starts where the connected vehicle has its home
++    property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
++    readonly property bool _takeVehicleHome: visible && _activeVehicle && _activeVehicle.homePosition.isValid
++                                             && _planMasterController.showCreateFromTemplate && !_missionController.homePositionSet
++    on_TakeVehicleHomeChanged: {
++        if (_takeVehicleHome) {
++            _missionController.setHomePosition(_activeVehicle.homePosition)
++        }
++    }
++
+     Connections {
+         target: planToolBar
+         function onToolbarButtonClicked() {
+@@ -237,6 +273,9 @@ Item {
  
      PlanViewToolBar {
          id: planToolBar
@@ -38,7 +70,7 @@ index 257a99c..fb69532 100644
          planMasterController: _planMasterController
          showRallyPointsHelp: _editingLayer === _layerRally
      }
-@@ -245,9 +259,11 @@ Item {
+@@ -245,9 +284,11 @@ Item {
          id: mainPlanViewArea
          anchors.left: parent.left
          anchors.right: parent.right
@@ -51,7 +83,7 @@ index 257a99c..fb69532 100644
          FlightMap {
              id: editorMap
              objectName: "planView_map"
-@@ -261,7 +277,7 @@ Item {
+@@ -261,7 +302,7 @@ Item {
              center: QGroundControl.flightMapPosition
  
              // This is the center rectangle of the map which is not obscured by tools
@@ -60,7 +92,7 @@ index 257a99c..fb69532 100644
  
              property real _leftToolWidth: toolStrip.x + toolStrip.width
              property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
-@@ -427,6 +443,7 @@ Item {
+@@ -427,6 +468,7 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: parent.left
              anchors.top: parent.top
@@ -68,7 +100,7 @@ index 257a99c..fb69532 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +548,45 @@ Item {
+@@ -531,13 +573,66 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -90,14 +122,35 @@ index 257a99c..fb69532 100644
 +            color: Theme.toastFill
 +            border.width: 1
 +            border.color: Theme.telemetryAccent
-+            visible: _editingLayer === _layerMission && _planMasterController.showCreateFromTemplate && !_narrowPanelCoversMap && width > 0
++            visible: text !== "" && !_narrowPanelCoversMap && width > 0
++
++            readonly property bool _onMissionLayer: _editingLayer === _layerMission
++            readonly property string text: {
++                if (_planMasterController.uploading) {
++                    return qsTr("Uploading to the vehicle: %1%").arg(Math.round(_missionController.progressPct * 100))
++                }
++                if (_uploadResult !== "") {
++                    return _uploadResult
++                }
++                if (!_onMissionLayer) {
++                    return ""
++                }
++                const takeoff = _missionController.isInsertTakeoffValid
++                if (_planMasterController.showCreateFromTemplate) {
++                    return !_missionController.homePositionSet ? qsTr("First click the map where the vehicle takes off")
++                            : takeoff ? qsTr("Start with \"%1\" on the left, or choose a template on the right").arg(qsTr("Takeoff"))
++                                      : qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template"))
++                }
++                // An empty plan without a template: waypoints come only after the takeoff
++                return !_planMasterController.containsItems && takeoff && !_missionController.flyThroughCommandsAllowed
++                        ? qsTr("Add \"%1\" on the left first, then waypoints").arg(qsTr("Takeoff")) : ""
++            }
 +
 +            Text {
 +                id: hintText
 +                anchors.centerIn: parent
 +                width: Math.min(implicitWidth, parent.width - ScreenTools.defaultFontPixelHeight * 2)
-+                text: _missionController.homePositionSet ? qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template"))
-+                                                         : qsTr("First click the map where the vehicle takes off")
++                text: firstStepHint.text
 +                color: Theme.textPrimary
 +                horizontalAlignment: Text.AlignHCenter
 +                wrapMode: Text.WordWrap
@@ -114,7 +167,7 @@ index 257a99c..fb69532 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +602,12 @@ Item {
+@@ -553,11 +648,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -129,7 +182,7 @@ index 257a99c..fb69532 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +715,7 @@ Item {
+@@ -665,7 +761,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0

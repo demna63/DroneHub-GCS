@@ -121,7 +121,7 @@ ColumnLayout {
     }
 
     /// Bundled actions that the ring of functions around the HUD lens offers, with its own checks
-    readonly property var _inRing: ["Land", "Return to Launch", "Start Mission"]
+    readonly property var _inRing: ["Arm", "Disarm", "Land", "Return to Launch", "Start Mission"]
 
     function _sortedMavlinkActions() {
         if (!mavlinkActions) {

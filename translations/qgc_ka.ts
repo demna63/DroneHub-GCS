@@ -1913,10 +1913,6 @@
       <translation>ფრენის რეჟიმები</translation>
     </message>
       <message>
-        <source>Active now</source>
-        <translation>ახლა ჩართულია</translation>
-    </message>
-    <message>
         <source>Switch is on</source>
         <translation>გადამრთველი ჩართულია</translation>
     </message>
@@ -1927,6 +1923,10 @@
     <message>
         <source>The sticks move the vehicle to and from the home position. Needs GPS</source>
         <translation>ჯოისტიკი აპარატს საწყისი წერტილისკენ ან მისგან ამოძრავებს. საჭიროა GPS</translation>
+    </message>
+    <message>
+      <source>Switch position</source>
+      <translation>გადამრთველის პოზიცია</translation>
     </message>
 </context>
   <context>
@@ -12089,6 +12089,14 @@ VTOL</translation>
         <source>Tap the point on the map</source>
         <translation>აირჩიე წერტილი რუკაზე</translation>
     </message>
+    <message>
+      <source>Arm</source>
+      <translation>დაქოქვა</translation>
+    </message>
+    <message>
+      <source>Disarm</source>
+      <translation>გათიშვა</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -12378,6 +12386,10 @@ VTOL</translation>
     <message>
       <source>Engineer</source>
       <translation>ინჟინერი</translation>
+    </message>
+    <message>
+      <source>Mission complete</source>
+      <translation>მისია დასრულდა</translation>
     </message>
   </context>
   <context>
@@ -20014,12 +20026,12 @@ Is this really what you want?</source>
       <translation>გადამრთველები</translation>
     </message>
       <message>
-        <source>Active now</source>
-        <translation>ახლა ჩართულია</translation>
-    </message>
-    <message>
         <source>Switch is on</source>
         <translation>გადამრთველი ჩართულია</translation>
+    </message>
+    <message>
+      <source>Switch position</source>
+      <translation>გადამრთველის პოზიცია</translation>
     </message>
 </context>
   <context>
@@ -21714,6 +21726,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <source>Plan Templates</source>
       <translation>გეგმის შაბლონები</translation>
     </message>
+    <message>
+      <source>The ground height here is unknown. Enter it by hand.</source>
+      <translation>ადგილის სიმაღლე ზღვის დონიდან უცნობია. ხელით ჩაწერეთ.</translation>
+    </message>
   </context>
   <context>
     <name>PlanManager</name>
@@ -22219,6 +22235,26 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
         <source>Now choose a template on the right. &quot;%1&quot; starts empty</source>
         <translation>ახლა მარჯვნივ აირჩიეთ შაბლონი. „%1“ ცარიელ გეგმას იწყებს</translation>
+    </message>
+    <message>
+      <source>Start with "%1" on the left, or choose a template on the right</source>
+      <translation>დაიწყეთ მარცხნივ ღილაკით „%1“ ან აირჩიეთ შაბლონი მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>Uploading to the vehicle: %1%</source>
+      <translation>იტვირთება დრონში: %1%</translation>
+    </message>
+    <message>
+      <source>Add "%1" on the left first, then waypoints</source>
+      <translation>ჯერ დაამატეთ „%1“ მარცხნიდან, შემდეგ წერტილები</translation>
+    </message>
+    <message>
+      <source>The plan is in the vehicle</source>
+      <translation>გეგმა დრონშია</translation>
+    </message>
+    <message>
+      <source>The vehicle did not take the plan</source>
+      <translation>დრონმა გეგმა არ მიიღო</translation>
     </message>
 </context>
   <context>
@@ -27108,6 +27144,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>A check mark: the required step is done. The other pages have none. This is not a preflight check</source>
         <translation>ნიშანი: სავალდებულო ნაბიჯი შესრულებულია. დანარჩენ გვერდებს ასეთი ნაბიჯი არ აქვს. ეს ფრენისწინა შემოწმება არ არის</translation>
     </message>
+    <message>
+      <source>Calibrated, signal unknown</source>
+      <translation>დაკალიბრებულია, სიგნალი უცნობია</translation>
+    </message>
 </context>
   <context>
     <name>VehicleWarnings</name>
@@ -27130,44 +27170,30 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>გაანალიზეთ თქვენს აპარატთან დაკავშირებული ვიბრაცია.</translation>
     </message>
     <message>
-      <location line="+72"/>
-      <source>X (%1)</source>
-      <translation>X (%1)</translation>
-    </message>
-    <message>
-      <location line="+45"/>
-      <source>Y (%1)</source>
-      <translation>Y (%1)</translation>
-    </message>
-    <message>
-      <location line="+45"/>
-      <source>Z (%1)</source>
-      <translation>Z (%1)</translation>
-    </message>
-    <message>
       <location line="+10"/>
       <source>Clip count</source>
       <translation>კლიპების რაოდენობა</translation>
     </message>
     <message>
-      <location line="+4"/>
-      <source>Accel 1: %1</source>
-      <translation>Accel 1: %1</translation>
-    </message>
-    <message>
-      <location line="+4"/>
-      <source>Accel 2: %1</source>
-      <translation>Accel 2: %1</translation>
-    </message>
-    <message>
-      <location line="+4"/>
-      <source>Accel 3: %1</source>
-      <translation>Accel 3: %1</translation>
-    </message>
-    <message>
       <location line="+14"/>
       <source>Not Available</source>
       <translation>მიუწვდომელია</translation>
+    </message>
+    <message>
+      <source>Accel %1: %2</source>
+      <translation>აქსელერომეტრი %1: %2</translation>
+    </message>
+    <message>
+      <source>%1 high</source>
+      <translation>%1 მაღალი</translation>
+    </message>
+    <message>
+      <source>%1 too high</source>
+      <translation>%1 ზედმეტად მაღალი</translation>
+    </message>
+    <message>
+      <source>How often an accelerometer reached its limit. Any growth in flight is a reason to land and look for the cause.</source>
+      <translation>რამდენჯერ მიაღწია აქსელერომეტრმა თავის ზღვარს. თუ ფრენისას იზრდება, დასვით დრონი და მიზეზი მოძებნეთ.</translation>
     </message>
   </context>
   <context>
@@ -27594,6 +27620,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Reset to default</source>
       <translation>ნაგულისხმევზე დაბრუნება</translation>
+    </message>
+    <message>
+      <source>Default: %1</source>
+      <translation>ნაგულისხმევი: %1</translation>
     </message>
   </context>
   <context>

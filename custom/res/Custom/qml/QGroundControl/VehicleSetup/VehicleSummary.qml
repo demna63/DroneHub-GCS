@@ -94,7 +94,7 @@ Item {
         }
         if (entry.part === "radio") {
             const rssi = _vehicle.rcRSSI.rawValue
-            return rssi > 0 && rssi <= 100 ? "RSSI " + Math.round(rssi) + " %" : ""
+            return rssi > 0 && rssi <= 100 ? "RSSI " + Math.round(rssi) + " %" : entry.comp.setupComplete ? qsTr("Calibrated, signal unknown") : ""
         }
         if (entry.part === "airframe") {
             // The reported type can disagree with the configured rotors (PX4 without MAV_TYPE set)
@@ -104,9 +104,6 @@ Item {
         if (/Sensor/.test(file)) {
             const count = _vehicle.gps.count.rawValue
             return count > 0 && count < 255 ? "GPS " + count : ""
-        }
-        if (/FlightModes/.test(file)) {
-            return qsTranslate("FlightModeName", _vehicle.flightMode)
         }
         return ""
     }

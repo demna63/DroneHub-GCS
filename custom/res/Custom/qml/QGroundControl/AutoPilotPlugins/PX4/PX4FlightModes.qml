@@ -59,7 +59,7 @@ StagedSetupPage {
                             required property int index
                             Layout.fillWidth:   true
                             label:              qsTr("Flight Mode %1").arg(index + 1)
-                            badge:              controller.activeFlightMode === index + 1 ? qsTr("Active now") : ""
+                            badge:              controller.activeFlightMode === index + 1 ? qsTr("Switch position") : ""
                             fact:               stagedFacts.fact("COM_FLTMODE" + (index + 1))
                         }
                     }

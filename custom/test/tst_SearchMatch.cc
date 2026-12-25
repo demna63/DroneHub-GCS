@@ -68,6 +68,8 @@ void tst_SearchMatch::order_data()
     QTest::newRow("prefix before middle")   << "batt"   << "BATT_CAPACITY"  << "SIM_BATT_VOLTAGE";
     QTest::newRow("word before inside")     << "arm"    << "BATT_ARM_VOLT"  << "ALARM_LEVEL";
     QTest::newRow("phrase before spread")   << "com_low" << "COM_LOW_BAT_ACT" << "COM_FLTT_LOW_ACT";
+    QTest::newRow("first copy first")       << "battery" << "BATT_MONITOR"  << "BATT2_MONITOR";
+    QTest::newRow("main switch first")      << "battery" << "BATT_MONITOR"  << "BATT_ARM_MAH";
     QTest::newRow("shorter first")          << "gyro"   << "GYRO_RATE"      << "GYRO_CALIBRATION_ENABLED";
 }
 

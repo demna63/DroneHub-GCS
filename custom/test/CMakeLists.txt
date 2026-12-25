@@ -97,3 +97,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_MissionDraft COMMAND tst_MissionDraft)
+
+qt_add_executable(tst_SrtmTile
+    tst_SrtmTile.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/SrtmTile.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/SrtmTile.h
+)
+target_include_directories(tst_SrtmTile PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_SrtmTile PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_SrtmTile PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_SrtmTile COMMAND tst_SrtmTile)

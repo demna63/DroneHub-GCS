@@ -6573,13 +6573,13 @@
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[enableAutomaticMissionPopups].shortDesc</extracomment>
-            <source>Automatically show mission start and resume confirmation dialogs.</source>
-            <translation>მისიის დაწყების და გაგრძელების დადასტურების ფანჯრების ავტომატური ჩვენება.</translation>
+            <source>Automatically show the confirmation to continue a mission after a pause.</source>
+            <translation>პაუზის შემდეგ მისიის გაგრძელების დადასტურება თავისით გამოჩნდება.</translation>
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[enableAutomaticMissionPopups].label</extracomment>
-            <source>Enable automatic mission start/resume popups</source>
-            <translation>მისიის დაწყების/გაგრძელების ავტომატური ფანჯრები</translation>
+            <source>Offer to continue the mission</source>
+            <translation>მისიის გაგრძელების შეთავაზება</translation>
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[enableAutomaticMissionPopups].keywords</extracomment>

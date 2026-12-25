@@ -257,7 +257,9 @@ Item {
             anchors.right:      parent.right
             anchors.top:        parent.top
             anchors.bottom:     parent.bottom
-            anchors.topMargin:  toolbar.height
+            anchors.topMargin:  toolbar.height + _widgetMargin
+            anchors.rightMargin: _widgetMargin * 2
+            anchors.bottomMargin: _widgetMargin * 2
             z:                  QGroundControl.zOrderTopMost
             visible:            false
         }

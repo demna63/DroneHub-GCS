@@ -78,6 +78,32 @@ QGCCorePlugin* CustomPlugin::instance()
     return _customPluginInstance();
 }
 
+/// The plan counts its flight time with the speed that the connected multirotor really flies in a mission
+static void _takeMissionSpeed(Vehicle* vehicle)
+{
+    if (!vehicle || !vehicle->multiRotor()) {
+        return;
+    }
+    // "noremap.": the old and the new name of ArduPilot's parameter have different units
+    static constexpr struct { const char* name; double toMetersPerSecond; } kSpeeds[] = {
+        { "noremap.WP_SPD",         1.0 },      // ArduCopter 4.7 and later
+        { "noremap.WPNAV_SPEED",    0.01 },     // earlier, cm/s
+        { "MPC_XY_CRUISE",          1.0 },      // PX4
+    };
+    ParameterManager* const parameters = vehicle->parameterManager();
+    for (const auto& speed : kSpeeds) {
+        const QString name = QString::fromLatin1(speed.name);
+        if (!parameters->parameterExists(ParameterManager::defaultComponentId, name)) {
+            continue;
+        }
+        const double value = parameters->getParameter(ParameterManager::defaultComponentId, name)->rawValue().toDouble() * speed.toMetersPerSecond;
+        if (value > 0.0) {
+            SettingsManager::instance()->appSettings()->offlineEditingHoverSpeed()->setRawValue(value);
+        }
+        return;
+    }
+}
+
 void CustomPlugin::init()
 {
     _dhgmSettings = new DhgmSettings(this);
@@ -99,6 +125,12 @@ void CustomPlugin::init()
     _installDefaultMavlinkActions();
     _wireDhgmForwarding();
     _sanitizeMavlinkForwardHost();
+
+    (void) connect(MultiVehicleManager::instance(), &MultiVehicleManager::parameterReadyVehicleAvailableChanged, this, [](bool ready) {
+        if (ready) {
+            _takeMissionSpeed(MultiVehicleManager::instance()->activeVehicle());
+        }
+    });
 
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
@@ -211,11 +243,16 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
 
     if (settingsGroup == AppSettings::settingsGroup) {
         if (metaData.name() == AppSettings::offlineEditingFirmwareClassName) {
-            metaData.setRawDefaultValue(QGCMAVLink::FirmwareClassPX4);
+            // A hidden setting always starts from its default, so that has to follow the user's preference
+            const uint preferred = QSettings().value(AppSettings::preferredFirmwareClassName, 0).toUInt();
+            metaData.setRawDefaultValue((preferred != 0) && metaData.enumValues().contains(preferred)
+                                            ? preferred : uint(QGCMAVLink::FirmwareClassPX4));
             userVisible = false;
             return;
         } else if (metaData.name() == AppSettings::offlineEditingVehicleClassName) {
-            metaData.setRawDefaultValue(QGCMAVLink::VehicleClassMultiRotor);
+            const uint preferred = QSettings().value(AppSettings::preferredVehicleClassName, 0).toUInt();
+            metaData.setRawDefaultValue((preferred != 0) && metaData.enumValues().contains(preferred)
+                                            ? preferred : uint(QGCMAVLink::VehicleClassMultiRotor));
             userVisible = false;
             return;
         } else if (metaData.name() == AppSettings::indoorPaletteName) {

@@ -1,0 +1,789 @@
+diff --git a/src/AnalyzeView/AnalyzeView.qml b/src/AnalyzeView/AnalyzeView.qml
+index b11b228..7607bfa 100644
+--- a/src/AnalyzeView/AnalyzeView.qml
++++ b/src/AnalyzeView/AnalyzeView.qml
+@@ -216,6 +216,7 @@ Rectangle {
+     QGCLabel {
+         anchors.centerIn:   panelContainer
+         text:               qsTr("Requires a connected vehicle")
++        font.pointSize:     ScreenTools.largeFontPointSize
+         visible:            _currentPage && _currentPage.requiresVehicle && !_activeVehicle
+     }
+ }
+diff --git a/src/AnalyzeView/Vibration/VibrationPage.qml b/src/AnalyzeView/Vibration/VibrationPage.qml
+index 5ca6e55..4fe1ac8 100644
+--- a/src/AnalyzeView/Vibration/VibrationPage.qml
++++ b/src/AnalyzeView/Vibration/VibrationPage.qml
+@@ -1,214 +1,148 @@
+ import QtQuick
+-import QtQuick.Controls
+-import QtQuick.Dialogs
+ import QtQuick.Layouts
+ 
+ import QGroundControl
+-import QGroundControl.FactControls
+ import QGroundControl.Controls
+ 
++import Custom
++
++/// DroneHub: one wide scale per axis with its numbers and limits, and the clip counts beside them
+ AnalyzePage {
+     id:                 vibrationPage
+     pageComponent:      pageComponent
+     pageDescription:    qsTr("Analyze vibration associated with your vehicle.")
+     allowPopout:        true
+ 
+-    property var    _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle ? QGroundControl.multiVehicleManager.activeVehicle : QGroundControl.multiVehicleManager.offlineEditingVehicle
+-    property bool   _available:     !isNaN(_activeVehicle.vibration.xAxis.rawValue)
+-    property real   _margins:       ScreenTools.defaultFontPixelWidth / 2
+-    property real   _barWidth:      ScreenTools.defaultFontPixelWidth * 7
+-    property real   _barHeight:     ScreenTools.defaultFontPixelHeight * 10
+-    property real   _xValue:        _activeVehicle.vibration.xAxis.rawValue
+-    property real   _yValue:        _activeVehicle.vibration.yAxis.rawValue
+-    property real   _zValue:        _activeVehicle.vibration.zAxis.rawValue
++    readonly property var  _activeVehicle:  QGroundControl.multiVehicleManager.activeVehicle ? QGroundControl.multiVehicleManager.activeVehicle : QGroundControl.multiVehicleManager.offlineEditingVehicle
++    readonly property var  _vibration:      _activeVehicle.vibration
++    readonly property bool _available:      !isNaN(_vibration.xAxis.rawValue)
++    readonly property real _k:              ScreenTools.defaultFontPixelHeight / 16
+ 
+-    readonly property real _barMinimum:     0.0
+-    readonly property real _barMaximum:     90.0
+-    readonly property real _barBadValue:    60.0
+-    readonly property real _barMidValue:    30.0
++    readonly property real _maximum:        90
++    readonly property real _badValue:       60
++    readonly property real _midValue:       30
+ 
+-    QGCPalette { id:qgcPal; colorGroupEnabled: true }
++    function _color(value) {
++        return value >= _badValue ? Theme.danger : value >= _midValue ? Theme.warning : Theme.telemetryAccent
++    }
+ 
+     Component {
+         id: pageComponent
+ 
+-        Item {
+-            width:  childrenRect.width
+-            height: childrenRect.height
+-
+-            RowLayout {
+-                id:         barRow
+-                spacing:    ScreenTools.defaultFontPixelWidth * 2
+-
+-                ColumnLayout {
+-                    Rectangle {
+-                        id:                 xBar
+-                        height:             _barHeight
+-                        width:              _barWidth
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        color:              "transparent"
+-                        border.width:       1
+-                        border.color:       qgcPal.text
+-
+-                        Rectangle {
+-                            anchors.bottom: parent.bottom
+-                            width:          parent.width
+-                            height:         parent.height * (Math.min(_barMaximum, _xValue) / (_barMaximum - _barMinimum))
+-                            color:          qgcPal.text
+-                        }
+-
+-                        // Max vibe indication line at 60
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barBadValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-
+-                        // Mid vibe indication line at 30
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barMidValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-                    }
++        ColumnLayout {
++            width:      Math.min(vibrationPage.availableWidth, Math.round(900 * _k))
++            spacing:    Math.round(22 * _k)
+ 
+-                    QGCLabel {
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        text:               qsTr("X (%1)").arg(_xValue.toFixed(0))
+-                    }
+-                }
++            QGCLabel {
++                visible:    !_available
++                text:       qsTr("Not Available")
++                color:      Theme.warning
++            }
+ 
+-                ColumnLayout {
+-                    Rectangle {
+-                        height:             _barHeight
+-                        width:              _barWidth
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        color:              "transparent"
+-                        border.width:       1
+-                        border.color:       qgcPal.text
++            Repeater {
++                model: [
++                    { name: "X", fact: _vibration.xAxis },
++                    { name: "Y", fact: _vibration.yAxis },
++                    { name: "Z", fact: _vibration.zAxis }
++                ]
+ 
+-                        Rectangle {
+-                            anchors.bottom: parent.bottom
+-                            width:          parent.width
+-                            height:         parent.height * (Math.min(_barMaximum, _yValue) / (_barMaximum - _barMinimum))
+-                            color:          qgcPal.text
+-                        }
+-
+-                        // Max vibe indication line at 60
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barBadValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
++                RowLayout {
++                    id: axisRow
++                    required property var modelData
++                    readonly property real value: _available ? modelData.fact.rawValue : 0
+ 
+-                        // Mid vibe indication line at 30
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barMidValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-                    }
++                    Layout.fillWidth:   true
++                    spacing:            Math.round(16 * _k)
++                    opacity:            _available ? 1 : 0.4
+ 
+                     QGCLabel {
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        text:               qsTr("Y (%1)").arg(_yValue.toFixed(0))
++                        Layout.alignment:       Qt.AlignTop
++                        Layout.preferredWidth:  Math.round(24 * _k)
++                        text:                   axisRow.modelData.name
++                        font.pointSize:         ScreenTools.mediumFontPointSize
+                     }
+-                }
+ 
+-                ColumnLayout {
+-                    Rectangle {
+-                        height:             _barHeight
+-                        width:              _barWidth
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        color:              "transparent"
+-                        border.width:       1
+-                        border.color:       qgcPal.text
++                    Item {
++                        id:                     axisScale
++                        Layout.fillWidth:       true
++                        Layout.preferredHeight: Math.round(42 * _k)
+ 
+                         Rectangle {
+-                            anchors.bottom: parent.bottom
+-                            width:          parent.width
+-                            height:         parent.height * (Math.min(_barMaximum, _zValue) / (_barMaximum - _barMinimum))
+-                            color:          qgcPal.text
++                            id:     track
++                            width:  parent.width
++                            height: Math.round(14 * _k)
++                            radius: height / 2
++                            color:  Theme.fieldFill
++
++                            Rectangle {
++                                width:  Math.max(axisRow.value >= 0.05 ? height : 0, parent.width * Math.min(1, axisRow.value / _maximum))
++                                height: parent.height
++                                radius: height / 2
++                                color:  _color(axisRow.value)
++                            }
+                         }
+-
+-                        // Max vibe indication line at 60
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barBadValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
+-                        }
+-
+-                        // Mid vibe indication line at 30
+-                        Rectangle {
+-                            anchors.topMargin:      parent.height * (1.0 - ((_barMidValue - _barMinimum) / (_barMaximum - _barMinimum)))
+-                            anchors.top:            parent.top
+-                            anchors.left:           parent.left
+-                            anchors.right:          parent.right
+-                            width:                  parent.width
+-                            height:                 1
+-                            color:                  "red"
++                        Repeater {
++                            model: [0, _midValue, _badValue, _maximum]
++
++                            Item {
++                                id: mark
++                                required property real modelData
++                                readonly property bool limit: modelData === _midValue || modelData === _badValue
++                                x: axisScale.width * modelData / _maximum
++
++                                Rectangle {
++                                    visible:    mark.limit
++                                    x:          -width / 2
++                                    y:          -Math.round(3 * _k)
++                                    width:      Math.max(2, Math.round(2 * _k))
++                                    height:     track.height + Math.round(6 * _k)
++                                    color:      mark.modelData === _badValue ? Theme.danger : Theme.warning
++                                }
++                                QGCLabel {
++                                    x:          mark.modelData === 0 ? 0 : mark.modelData === _maximum ? -width : -width / 2
++                                    y:          track.height + Math.round(6 * _k)
++                                    text:       mark.modelData === _midValue ? qsTr("%1 high").arg(_midValue)
++                                                    : mark.modelData === _badValue ? qsTr("%1 too high").arg(_badValue) : mark.modelData
++                                    color:      mark.modelData === _badValue ? Theme.danger : mark.limit ? Theme.warning : Theme.textOnGlassQuiet
++                                }
++                            }
+                         }
+                     }
+ 
+                     QGCLabel {
+-                        Layout.alignment:   Qt.AlignHCenter
+-                        text:               qsTr("Z (%1)").arg(_zValue.toFixed(0))
++                        Layout.alignment:       Qt.AlignTop
++                        Layout.preferredWidth:  Math.round(90 * _k)
++                        horizontalAlignment:    Text.AlignRight
++                        text:                   _available ? axisRow.value.toFixed(1) + " m/s²" : "–"
++                        color:                  _color(axisRow.value)
++                        font.pointSize:         ScreenTools.mediumFontPointSize
+                     }
+                 }
+             }
+ 
+-            Column {
+-                anchors.margins:    ScreenTools.defaultFontPixelWidth
+-                anchors.left:       barRow.right
+-
+-                QGCLabel {
+-                    text: qsTr("Clip count")
+-                }
++            ColumnLayout {
++                spacing: Math.round(4 * _k)
++                opacity: _available ? 1 : 0.4
+ 
+                 QGCLabel {
+-                    text: qsTr("Accel 1: %1").arg(_activeVehicle.vibration.clipCount1.rawValue)
++                    text:           qsTr("Clip count")
++                    font.pointSize: ScreenTools.mediumFontPointSize
+                 }
+-
+                 QGCLabel {
+-                    text: qsTr("Accel 2: %1").arg(_activeVehicle.vibration.clipCount2.rawValue)
++                    Layout.maximumWidth:    Math.round(860 * _k)
++                    text:                   qsTr("How often an accelerometer reached its limit. Any growth in flight is a reason to land and look for the cause.")
++                    color:                  Theme.textOnGlassQuiet
++                    wrapMode:               Text.WordWrap
+                 }
++                Repeater {
++                    model: [_vibration.clipCount1, _vibration.clipCount2, _vibration.clipCount3]
+ 
+-                QGCLabel {
+-                    text: qsTr("Accel 3: %1").arg(_activeVehicle.vibration.clipCount3.rawValue)
+-                }
+-            }
+-
+-            Rectangle {
+-                anchors.fill:   parent
+-                color:          qgcPal.window
+-                opacity:        0.75
+-                visible:        !_available
+-
+-                QGCLabel {
+-                    anchors.fill:           parent
+-                    horizontalAlignment:    Text.AlignHCenter
+-                    verticalAlignment:      Text.AlignVCenter
+-                    text:                   qsTr("Not Available")
++                    QGCLabel {
++                        required property var modelData
++                        required property int index
++                        text:   qsTr("Accel %1: %2").arg(index + 1).arg(_available ? modelData.rawValue : "–")
++                        color:  _available && modelData.rawValue > 0 ? Theme.warning : Theme.textPrimary
++                    }
+                 }
+             }
+         }
+diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
+index cd3b03b..2164fde 100644
+--- a/src/FlyView/GuidedActionsController.qml
++++ b/src/FlyView/GuidedActionsController.qml
+@@ -270,10 +270,7 @@ Item {
+             console.log("showStartMission", showStartMission)
+         }
+         _outputState()
+-        if (showStartMission &&
+-            _flyViewSettings.enableAutomaticMissionPopups.rawValue) {
+-            confirmAction(actionStartMission)
+-        }
++        // DroneHub: never offered by itself. After a landing the space bar would have sent the vehicle up again.
+     }
+     onShowContinueMissionChanged: {
+         if (_isGuidedActionsControllerLogEnabled()) {
+diff --git a/src/FlyView/GuidedValueSlider.qml b/src/FlyView/GuidedValueSlider.qml
+index 4630d38..3dd58b1 100644
+--- a/src/FlyView/GuidedValueSlider.qml
++++ b/src/FlyView/GuidedValueSlider.qml
+@@ -4,10 +4,12 @@ import QtQuick.Layouts
+ 
+ import QGroundControl
+ import QGroundControl.Controls
++import Custom
+ 
+ Item {
+     id:     control
+-    width:  indicatorCanvas.width
++    // DroneHub: room for the value and its unit, and for a finger
++    width:  Math.max(indicatorCanvas.contentNeeds, ScreenTools.defaultFontPixelHeight * 7)
+     clip:   true
+ 
+     enum SliderType {
+@@ -32,7 +34,7 @@ Item {
+ 
+     property real   _majorTickWidth:        ScreenTools.largeFontPixelWidth * 2
+     property real   _majorTickPixelHeight:  ScreenTools.largeFontPixelHeight * 2
+-    property real   _tickValueRightMargin:  ScreenTools.defaultFontPixelWidth / 2
++    property real   _tickValueRightMargin:  ScreenTools.defaultFontPixelWidth * 1.5
+     property real   _minorTickWidth:        _majorTickWidth / 2
+     property real   _sliderValuePerPixel:   _majorTickValueStep / _majorTickPixelHeight
+ 
+@@ -104,8 +106,10 @@ Item {
+ 
+     Rectangle {
+         anchors.fill:   parent
+-        color:          _qgcPal.window
+-        opacity:        0.5
++        radius:         ScreenTools.defaultFontPixelHeight
++        color:          Theme.glassSheetBottom
++        border.width:   1
++        border.color:   Theme.fieldEdge
+     }
+ 
+     ColumnLayout {
+@@ -114,8 +118,9 @@ Item {
+ 
+         QGCLabel {
+             Layout.fillWidth:   true
++            Layout.topMargin:   ScreenTools.defaultFontPixelHeight / 2
++            Layout.bottomMargin: ScreenTools.defaultFontPixelHeight / 2
+             horizontalAlignment: Text.AlignHCenter
+-            font.pointSize:     ScreenTools.smallFontPointSize
+             text:               _displayText
+         }
+ 
+@@ -200,7 +205,7 @@ Item {
+     Canvas {
+         id:     indicatorCanvas
+         y:      sliderFlickable.y + _indicatorCenterPos - height / 2
+-        width:  Math.max(minIndicatorWidth, maxMajorTickDisplayWidth)
++        width:  control.width
+         height: indicatorHeight
+         clip:   false
+ 
+@@ -211,7 +216,9 @@ Item {
+             visible:        false
+         }
+ 
+-        property real indicatorValueMargins:    ScreenTools.defaultFontPixelWidth / 2
++        readonly property real contentNeeds:    Math.max(minIndicatorWidth, maxMajorTickDisplayWidth)
++        property real indicatorValueMargins:    ScreenTools.defaultFontPixelWidth * 1.5
++        onWidthChanged: requestPaint()
+         property real indicatorHeight:          valueLabel.contentHeight
+         property real pointerWidth:             ScreenTools.defaultFontPixelWidth
+         property real minIndicatorWidth:        pointerWidth + (indicatorValueMargins * 2) + valueLabel.contentWidth
+@@ -221,7 +228,7 @@ Item {
+ 
+         onPaint: {
+             var ctx = getContext("2d")
+-            ctx.strokeStyle = _qgcPal.text
++            ctx.strokeStyle = Theme.telemetryAccent
+             ctx.fillStyle = _qgcPal.window
+             ctx.lineWidth = 1
+             ctx.beginPath()
+diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
+index 57af9b5..7de8d44 100644
+--- a/src/MissionManager/MissionController.cc
++++ b/src/MissionManager/MissionController.cc
+@@ -1627,6 +1627,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
+     connect(_missionManager, &MissionManager::inProgressChanged,        this, &MissionController::_inProgressChanged);
+     connect(_missionManager, &MissionManager::progressPctChanged,       this, &MissionController::_progressPctChanged);
+     connect(_missionManager, &MissionManager::currentIndexChanged,      this, &MissionController::_currentMissionIndexChanged);
++    connect(_missionManager, &MissionManager::missionCompleteChanged,   this, &MissionController::missionCompleteChanged);
+     connect(_missionManager, &MissionManager::lastCurrentIndexChanged,  this, &MissionController::resumeMissionIndexChanged);
+     connect(_missionManager, &MissionManager::resumeMissionReady,       this, &MissionController::resumeMissionReady);
+     connect(_missionManager, &MissionManager::resumeMissionUploadFail,  this, &MissionController::resumeMissionUploadFail);
+@@ -1736,6 +1737,11 @@ int MissionController::currentMissionIndex(void) const
+     }
+ }
+ 
++bool MissionController::missionComplete() const
++{
++    return _missionManager && _missionManager->missionComplete();
++}
++
+ void MissionController::_currentMissionIndexChanged(int sequenceNumber)
+ {
+     if (_flyView) {
+diff --git a/src/MissionManager/MissionController.h b/src/MissionManager/MissionController.h
+index 61ad9a6..a764a4a 100644
+--- a/src/MissionManager/MissionController.h
++++ b/src/MissionManager/MissionController.h
+@@ -65,6 +65,7 @@ class MissionController : public PlanElementController
+     Q_PROPERTY(QGeoCoordinate       previousCoordinate              MEMBER _previousCoordinate          NOTIFY planViewStateChanged)
+     Q_PROPERTY(FlightPathSegment*   splitSegment                    MEMBER _splitSegment                NOTIFY splitSegmentChanged)             ///< Segment which show show + split ui element
+     Q_PROPERTY(double               progressPct                     READ progressPct                    NOTIFY progressPctChanged)
++    Q_PROPERTY(bool                 missionComplete                 READ missionComplete                NOTIFY missionCompleteChanged)          ///< DroneHub: reported by the vehicle
+     Q_PROPERTY(int                  currentMissionIndex             READ currentMissionIndex            NOTIFY currentMissionIndexChanged)
+     Q_PROPERTY(int                  resumeMissionIndex              READ resumeMissionIndex             NOTIFY resumeMissionIndexChanged)       ///< Returns the item index two which a mission should be resumed. -1 indicates resume mission not available.
+     Q_PROPERTY(int                  currentPlanViewSeqNum           READ currentPlanViewSeqNum          NOTIFY planViewStateChanged)
+@@ -271,6 +272,7 @@ class MissionController : public PlanElementController
+     double              maxAMSLAltitude             (void) const { return _maxAMSLAltitude; }
+ 
+     int currentMissionIndex         (void) const;
++    bool missionComplete            () const;
+     int resumeMissionIndex          (void) const;
+     int currentPlanViewSeqNum       (void) const { return _currentPlanViewSeqNum; }
+     int currentPlanViewVIIndex      (void) const { return _currentPlanViewVIIndex; }
+@@ -325,6 +327,7 @@ class MissionController : public PlanElementController
+     void homePositionSetChanged              (void);
+     void progressPctChanged                 (double progressPct);
+     void currentMissionIndexChanged         (int currentMissionIndex);
++    void missionCompleteChanged             (bool missionComplete);
+     void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
+     void takeoffMissionItemChanged          (void);
+     void missionBoundingCubeChanged         (void);
+diff --git a/src/MissionManager/MissionManager.cc b/src/MissionManager/MissionManager.cc
+index 4125c89..0a07a23 100644
+--- a/src/MissionManager/MissionManager.cc
++++ b/src/MissionManager/MissionManager.cc
+@@ -269,6 +269,12 @@ void MissionManager::_handleMissionCurrent(const mavlink_message_t& message)
+     mavlink_mission_current_t missionCurrent;
+     mavlink_msg_mission_current_decode(&message, &missionCurrent);
+     _updateMissionIndex(missionCurrent.seq);
++
++    const bool complete = (missionCurrent.mission_state == MISSION_STATE_COMPLETE);
++    if (complete != _missionComplete) {
++        _missionComplete = complete;
++        emit missionCompleteChanged(_missionComplete);
++    }
+ }
+ 
+ void MissionManager::_handleHeartbeat(const mavlink_message_t& message)
+diff --git a/src/MissionManager/MissionManager.h b/src/MissionManager/MissionManager.h
+index 654a89d..2b0727f 100644
+--- a/src/MissionManager/MissionManager.h
++++ b/src/MissionManager/MissionManager.h
+@@ -21,6 +21,9 @@ class MissionManager : public PlanManager
+     /// Last current mission item reported while in Mission flight mode
+     int lastCurrentIndex(void) const { return _lastCurrentIndex; }
+ 
++    /// DroneHub: the vehicle says that it has flown the whole mission
++    bool missionComplete() const { return _missionComplete; }
++
+     /// Writes the specified set mission items to the vehicle as an ArduPilot guided mode mission item.
+     ///     @param gotoCoord Coordinate to move to
+     ///     @param altChangeOnly true: only altitude change, false: lat/lon/alt change
+@@ -30,6 +33,9 @@ class MissionManager : public PlanManager
+     /// from mission start to resumeIndex in the generate mission.
+     void generateResumeMission(int resumeIndex);
+ 
++signals:
++    void missionCompleteChanged(bool missionComplete);
++
+ private slots:
+     void _mavlinkMessageReceived(const mavlink_message_t& message);
+ 
+@@ -41,4 +47,5 @@ private slots:
+     void _handleHeartbeat(const mavlink_message_t& message);
+ 
+     int _cachedLastCurrentIndex;
++    bool _missionComplete = false;
+ };
+diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
+index 78b15fd..52f6816 100644
+--- a/src/MissionManager/PlanMasterController.cc
++++ b/src/MissionManager/PlanMasterController.cc
+@@ -112,7 +112,11 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+ 
+         // Any in-flight transfer chain can never complete against the new vehicle's managers
+         _loadSequence = SyncSequence::Idle;
+-        _sendSequence = SyncSequence::Idle;
++        if (_sendSequence != SyncSequence::Idle) {
++            _sendSequence = SyncSequence::Idle;
++            emit uploadingChanged();
++            emit uploadFinished(false);
++        }
+     }
+ 
+     bool newOffline = false;
+@@ -169,8 +173,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+                 // Plan is not dirty
+                 if (newOffline) {
+                     // The active vehicle went away with no new active vehicle
+-                    qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, no new active vehicle, clear stale plan";
+-                    removeAll();
++                    // DroneHub: keep the plan. When it is in no file either, it counts as unsaved: a new vehicle then asks before replacing it.
++                    qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, no new active vehicle, keeping it";
++                    _setDirtyStates(_currentPlanFile.isEmpty(), true /* dirtyForUpload */);
+                 } else {
+                     // We are transitioning from one active vehicle to another. Show the plan from the new vehicle.
+                     qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, new active vehicle, loading from new manager vehicle";
+@@ -273,11 +278,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
+     _setDirtyStates(false /* dirtyForSave */, false /* dirtyForUpload */);
+ }
+ 
+-void PlanMasterController::_sendMissionComplete(void)
++void PlanMasterController::_sendMissionComplete(bool error)
+ {
+     if (_sendSequence != SyncSequence::Mission) {
+         return;
+     }
++    _sendFailed = _sendFailed || error;
+     _sendSequence = SyncSequence::GeoFence;
+     if (_geoFenceController.supported()) {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start GeoFence sendToVehicle";
+@@ -288,11 +294,12 @@ void PlanMasterController::_sendMissionComplete(void)
+     }
+ }
+ 
+-void PlanMasterController::_sendGeoFenceComplete(void)
++void PlanMasterController::_sendGeoFenceComplete(bool error)
+ {
+     if (_sendSequence != SyncSequence::GeoFence) {
+         return;
+     }
++    _sendFailed = _sendFailed || error;
+     _sendSequence = SyncSequence::RallyPoints;
+     if (_rallyPointController.supported()) {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start rally sendToVehicle";
+@@ -303,14 +310,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
+     }
+ }
+ 
+-void PlanMasterController::_sendRallyPointsComplete(void)
++void PlanMasterController::_sendRallyPointsComplete(bool error)
+ {
+     if (_sendSequence != SyncSequence::RallyPoints) {
+         return;
+     }
++    _sendFailed = _sendFailed || error;
+     _sendSequence = SyncSequence::Idle;
+     qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle Rally Point send complete";
+-    _setDirtyForUpload(false);
++    _setDirtyForUpload(_sendFailed);    // DroneHub: a refused plan still has to go to the vehicle
++    emit uploadingChanged();
++    emit uploadFinished(!_sendFailed);
+     if (_deleteWhenSendCompleted) {
+         this->deleteLater();
+     }
+@@ -336,6 +346,8 @@ void PlanMasterController::sendToVehicle(void)
+     } else {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start mission sendToVehicle";
+         _sendSequence = SyncSequence::Mission;
++        _sendFailed = false;
++        emit uploadingChanged();
+         _missionController.sendToVehicle();
+     }
+ }
+diff --git a/src/MissionManager/PlanMasterController.h b/src/MissionManager/PlanMasterController.h
+index 6c0cd7f..661f734 100644
+--- a/src/MissionManager/PlanMasterController.h
++++ b/src/MissionManager/PlanMasterController.h
+@@ -46,6 +46,7 @@ class PlanMasterController : public QObject
+     Q_PROPERTY(bool                     offline                 READ offline                                NOTIFY offlineChanged)                  ///< true: controller is not connected to an active vehicle
+     Q_PROPERTY(bool                     containsItems           READ containsItems                          NOTIFY containsItemsChanged)            ///< true: Elemement is non-empty
+     Q_PROPERTY(bool                     showCreateFromTemplate  READ showCreateFromTemplate                 NOTIFY showCreateFromTemplateChanged)   ///< true: No plan items and not in manual-creation mode; UI should show "create new plan" template selection
++    Q_PROPERTY(bool                     uploading               READ uploading                              NOTIFY uploadingChanged)                ///< DroneHub: true while a plan goes to the vehicle
+     Q_PROPERTY(bool                     syncInProgress          READ syncInProgress                         NOTIFY syncInProgressChanged)           ///< true: Information is currently being saved/sent, false: no active save/send in progress
+     Q_PROPERTY(bool                     dirtyForSave            READ dirtyForSave                           NOTIFY dirtyForSaveChanged)             ///< true: Unsaved changes to disk are present, false: no changes since last save to disk
+     Q_PROPERTY(bool                     dirtyForUpload          READ dirtyForUpload                         NOTIFY dirtyForUploadChanged)           ///< true: Unsent changes are present, false: no changes since last upload/download sync
+@@ -96,6 +97,7 @@ class PlanMasterController : public QObject
+     bool containsItems(void) const;
+     bool showCreateFromTemplate(void) const { return !containsItems() && !_userSelectedManualCreation; }
+     bool syncInProgress(void) const;
++    bool uploading(void) const { return _sendSequence != SyncSequence::Idle; }
+     bool dirtyForSave(void) const { return _dirtyForSave; }
+     bool dirtyForUpload(void) const { return _dirtyForUpload; }
+     QString fileExtension(void) const;
+@@ -126,6 +128,8 @@ class PlanMasterController : public QObject
+     void containsItemsChanged();
+     void showCreateFromTemplateChanged();
+     void syncInProgressChanged(void);
++    void uploadingChanged();
++    void uploadFinished(bool success);
+     void dirtyForSaveChanged(bool dirtyForSave);
+     void dirtyForUploadChanged(bool dirtyForUpload);
+     void offlineChanged(bool offlineEditing);
+@@ -140,9 +144,9 @@ private slots:
+     void _loadMissionComplete(void);
+     void _loadGeoFenceComplete(void);
+     void _loadRallyPointsComplete(void);
+-    void _sendMissionComplete(void);
+-    void _sendGeoFenceComplete(void);
+-    void _sendRallyPointsComplete(void);
++    void _sendMissionComplete(bool error = false);
++    void _sendGeoFenceComplete(bool error = false);
++    void _sendRallyPointsComplete(bool error = false);
+     void _updateOverallDirty(void);
+     void _updateShowCreateFromTemplate(void);
+     void _updatePlanCreatorsList(void);
+@@ -195,4 +199,5 @@ private slots:
+     QmlObjectListModel* _planCreators = nullptr;
+     QGCMAVLinkTypes::VehicleClass_t _planCreatorsVehicleClass = -1;
+     bool _userSelectedManualCreation = false;
++    bool _sendFailed = false;                                       ///< a part of the running upload was refused
+ };
+diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
+index 53b8c4e..6902f13 100644
+--- a/src/PlanView/PlanInfoEditor.qml
++++ b/src/PlanView/PlanInfoEditor.qml
+@@ -4,6 +4,7 @@ import QtQuick.Layouts
+ 
+ import QGroundControl
+ import QGroundControl.Controls
++import Custom
+ import QGroundControl.FactControls
+ 
+ Rectangle {
+@@ -140,7 +141,9 @@ Rectangle {
+             Layout.fillWidth: true
+             columnSpacing: ScreenTools.defaultFontPixelWidth
+             columns: 2
+-            visible: plannedHomePositionSection.checked && _root.missionController.homePositionSet
++            // DroneHub: keeps its place while the templates below wait for the home position, so that they do not move
++            visible: plannedHomePositionSection.checked && (_root.missionController.homePositionSet || _root.planMasterController.showCreateFromTemplate)
++            opacity: _root.missionController.homePositionSet ? 1 : 0
+ 
+             QGCLabel {
+                 text: qsTr("Altitude (AMSL)")
+@@ -161,12 +164,17 @@ Rectangle {
+         }
+ 
+         QGCLabel {
++            readonly property bool _unknownHeight: _root._settingsItem && _root._settingsItem.terrainQueryFailed
+             Layout.fillWidth: true
++            Layout.minimumHeight: ScreenTools.defaultFontPixelHeight * 2
+             wrapMode: Text.WordWrap
+-            font.pointSize: ScreenTools.smallFontPointSize
+-            text: qsTr("Actual position/alt set by vehicle at flight time.")
++            font.pointSize: _unknownHeight ? ScreenTools.defaultFontPointSize : ScreenTools.smallFontPointSize
++            text: _unknownHeight ? qsTr("The ground height here is unknown. Enter it by hand.")
++                                 : qsTr("Actual position/alt set by vehicle at flight time.")
++            color: _unknownHeight ? Theme.warning : QGroundControl.globalPalette.text
+             horizontalAlignment: Text.AlignHCenter
+-            visible: plannedHomePositionSection.checked && _root.missionController.homePositionSet
++            visible: plannedHomePositionSection.checked && (_root.missionController.homePositionSet || _root.planMasterController.showCreateFromTemplate)
++            opacity: _root.missionController.homePositionSet ? 1 : 0
+         }
+ 
+         // ── Plan Templates ──
+diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
+index 29454ef..d41b1c2 100644
+--- a/src/PlanView/TerrainStatus.qml
++++ b/src/PlanView/TerrainStatus.qml
+@@ -79,6 +79,7 @@ Rectangle {
+                     min:                        0
+                     max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
+                     lineVisible:                true
++                    labelsVisible:              root.missionController.missionTotalDistance > 0  // an empty plan has no distances
+                     tickInterval:               max > 0 ? max / 4 : 1
+                     labelDecimals:              1
+                 }
+diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
+index 4527b4a..697efed 100644
+--- a/src/QmlControls/QGCSimpleMessageDialog.qml
++++ b/src/QmlControls/QGCSimpleMessageDialog.qml
+@@ -26,6 +26,7 @@ QGCPopupDialog {
+             id:                     label
+             Layout.preferredWidth:  Math.max(mainWindow.width / (ScreenTools.isMobile ? 2 : 3), headerMinWidth)
+             wrapMode:               Text.WordWrap
++            font.pointSize:         ScreenTools.mediumFontPointSize
+         }
+     }
+ }
+diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
+index a75d90a..0ecdab3 100644
+--- a/src/Settings/FlyView.SettingsGroup.json
++++ b/src/Settings/FlyView.SettingsGroup.json
+@@ -131,10 +131,10 @@
+         },
+         {
+             "name": "enableAutomaticMissionPopups",
+-            "shortDesc": "Automatically show mission start and resume confirmation dialogs.",
++            "shortDesc": "Automatically show the confirmation to continue a mission after a pause.",
+             "type": "bool",
+             "default": true,
+-            "label": "Enable automatic mission start/resume popups",
++            "label": "Offer to continue the mission",
+             "keywords": "mission popup"
+         }
+     ]
+diff --git a/src/Toolbar/MainStatusIndicator.qml b/src/Toolbar/MainStatusIndicator.qml
+index a75bf4f..d9a36a5 100644
+--- a/src/Toolbar/MainStatusIndicator.qml
++++ b/src/Toolbar/MainStatusIndicator.qml
+@@ -4,6 +4,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ RowLayout {
+     id:         control
+     spacing:    ScreenTools.defaultFontPixelWidth
+@@ -31,7 +33,8 @@ RowLayout {
+         Layout.preferredWidth: contentWidth + (vehicleMessagesIcon.visible ? vehicleMessagesIcon.width + control.spacing : 0)
+         verticalAlignment:  Text.AlignVCenter
+         text:               mainStatusText()
+-        color:              qgcPal.text
++        // DroneHub: armed motors must stand out, on the ground above all
++        color:              !_armed ? qgcPal.text : _vehicleInAir ? Theme.telemetryAccent : Theme.warning
+         font.pointSize:     ScreenTools.largeFontPointSize
+ 
+         property string _commLostText:      qsTr("Comms Lost")
+diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
+index c2e910e..2e6e02f 100644
+--- a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
++++ b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
+@@ -165,6 +165,14 @@ Node {
+         id: missionWaypointListModel
+     }
+ 
++    // DroneHub: the plan may be here before this scene is
++    Component.onCompleted: {
++        if (_missionController && _backendQml && _backendQml.gpsRef.isValid) {
++            addMissionItemsToListModel();
++            addSegmentToMissionPathModel();
++        }
++    }
++
+     Component.onDestruction: {
+         // This is necessary insurance to prevent crashes after destruction when "keepSceneAlive" setting is disabled.
+         missionWaypointListModel.clear()

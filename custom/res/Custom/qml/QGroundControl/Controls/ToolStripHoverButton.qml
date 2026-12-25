@@ -19,7 +19,7 @@ Button {
     hoverEnabled:   !ScreenTools.isMobile
     enabled:        toolStripAction ? toolStripAction.enabled : true
     visible:        toolStripAction ? toolStripAction.visible : true
-    opacity:        enabled ? 1.0 : 0.55
+    opacity:        enabled ? 1.0 : 0.3
     imageSource:    (toolStripAction && modelData) ? (toolStripAction.showAlternateIcon ? modelData.alternateIconSource : modelData.iconSource) : ""
     text:           toolStripAction ? toolStripAction.text : ""
     checked:        toolStripAction ? toolStripAction.checked : false

@@ -449,7 +449,8 @@ Item {
     // The places never move while flying: what is not possible right now is dimmed, not removed
     readonly property var _airFunctions:    ["return", "land", "pause", "mission", "goto", "orbit", "altitude", "speed"]
     readonly property var _groundFunctions: {
-        const keys = ["takeoff", "mission"]
+        // Arm and Disarm share one place: only one of them is possible at a time
+        const keys = [_guided && _guided._vehicleArmed ? "disarm" : "arm", "takeoff", "mission"]
         if (_guided && _guided._vehicleArmed) {
             keys.push("land")   // a vehicle that climbs before it reports "in air" must stay landable
         }
@@ -463,6 +464,8 @@ Item {
     readonly property var _functionIcons: ({
         "return":       "M4 11L12 4.5L20 11M6.5 9.5V19.5H17.5V9.5M10 19.5V14H14V19.5",
         "land":         "M12 4V15M7.5 10.5L12 15L16.5 10.5M5 20H19",
+        "arm":          "M12 3.5V11.5M7.8 6.3A7.5 7.5 0 1 0 16.2 6.3",
+        "disarm":       "M12 3.5V11.5M7.8 6.3A7.5 7.5 0 1 0 16.2 6.3M4 4L20 20",
         "takeoff":      "M12 16V5M7.5 9.5L12 5L16.5 9.5M5 20H19",
         "pause":        "M8.5 5.5V18.5M15.5 5.5V18.5",
         "mission":      "M8.5 18H15A3.25 3.25 0 0 0 15 11.5H9A3.25 3.25 0 0 1 9 5H15.5M4.5 18A2 2 0 1 0 8.5 18A2 2 0 1 0 4.5 18M15.5 5A2 2 0 1 0 19.5 5A2 2 0 1 0 15.5 5",
@@ -483,6 +486,8 @@ Item {
         const entry = (label, name, action, enabled, icon, pick) =>
             ({ label: label, icon: icon || key, name: name, action: action, enabled: !!enabled, pick: !!pick })
         switch (key) {
+        case "arm":         return entry(qsTr("Arm"), g.armTitle, g.actionArm, g.showArm)
+        case "disarm":      return entry(qsTr("Disarm"), g.disarmTitle, g.actionDisarm, g.showDisarm)
         case "takeoff":     return entry(qsTr("Takeoff"), g.takeoffTitle, g.actionTakeoff, g.showTakeoff)
         case "return":      return entry(qsTr("Return"), g.rtlTitle, g.actionRTL, g.showRTL)
         case "land":        return g.showLandAbort ? entry(qsTr("Go around"), g.landAbortTitle, g.actionLandAbort, true, "takeoff")
@@ -541,6 +546,10 @@ Item {
     on_PickValidChanged:            if (!_pickValid) { globals.mapPickAction = 0 }
     // A point or a command chosen for one vehicle must not reach another one
     on_ActiveVehicleChanged:        { globals.mapPickAction = 0; _setFunctionsOpen(false) }
+
+    // Other commands belong to the ground and to the air: the arc folds away and frees the map
+    readonly property bool _vehicleInAir: !!_guided && _guided._vehicleFlying
+    on_VehicleInAirChanged: _setFunctionsOpen(false)
 
     // Missions show their confirmation a second later (GuidedActionConfirm.show)
     Timer { id: requestedTimer; interval: 1500; onTriggered: _root._confirmationGone() }
