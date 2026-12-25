@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-25
+
 ### Changed
 - PID tuning (PX4 and ArduPilot): a gain no longer goes to the vehicle while its slider moves. Changes wait in the
   list until "Write to vehicle", like on every other setup page, also airmode, thrust curve, position control mode and
@@ -24,7 +26,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   number, or set 14550 again in Settings > Telemetry > DHGM. A taken port is now reported there in words.
 - Plan: the mission list shows the numbers of the map; deleting an item asks first and its button is on the right.
 - Plan: height chart starts with the climb at home and has the unit on the distance axis; survey area in hectares;
-  a new survey starts with a small area in the middle of the map.
+  a new survey starts with a small area.
 - Plan to Fly: a reminder and a dot on the Plan button while the plan is neither saved nor uploaded; Fly opens on the map, not in 3D.
 - Motor test: throttle from 0 to 100 %, a picture of the frame with the letters of the test and the motor numbers.
 - Help page: DroneHub operator guide, problem reports and site first, then QGroundControl, PX4 and ArduPilot.
@@ -68,7 +70,6 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - The app could crash on exit when a link was still open at that moment, for example a UDP port without a vehicle.
 - PX4 VTOL: the PID tuning page is a setup page like the others.
 - Georgian: wrong words on the PID tuning pages ("gain" was "profit", "attitude" was "attitude towards someone").
-- Plan: a survey without an area no longer hides the route and the waypoints around it.
 - ArduPilot sensors page: button texts are not cut, the progress bar shows only during a calibration, calibrated sensors say so.
 - Remote ID: a warning when Basic ID or Operator ID is broadcast but empty.
 - 3D view: buildings come from two more OpenStreetMap servers when the first one fails.
@@ -79,8 +80,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   before a landing or return. Until now every tool was disabled there without a word.
 - ArduCopter frame page: pictures for the classes that only had a question mark; long names are not cut.
 - Vehicle health: the panel closes by itself after 20 seconds without the pointer.
-- Plan: a survey without an area no longer breaks the route when it stands between waypoints or its settings change.
-- Plan: the first survey area lies beside the home position and the vehicle, not over them.
+- Plan: a survey without an area no longer breaks or hides the route around it, also when its settings change.
 - Plan: the altitude slider ends at 120 m (was 121.92 m, 400 ft); stored defaults such as 100.23346 m are rounded once.
 - 3D view: opens on the vehicle and its whole mission, tilted and clear of the panels, with a stem from every waypoint to the ground.
   Without a mission it opens over the vehicle, not over the middle of the building file; an arrow shows the vehicle where its model is too
@@ -94,14 +94,14 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Plan: after "Resume mission" it says that the vehicle has another mission, and offers Upload.
 - GeoFence: Plan names the waypoints, the home and the rally points outside of it, and asks before the upload. A new fence fits around the route with 30 m to spare, the radius of a circle is a round number.
 - Rally points start at the return altitude of the vehicle (upstream: 0 m), without a known one at the default altitude; one below 5 m is reported. The coordinate fields show all digits.
-- Plan: the route of a survey or corridor stays on the map when another item is selected (upstream hides it). A new area or corridor starts beside home, the vehicle and the other areas; areas from 0.1 ha are in hectares.
+- Plan: the route of a survey or corridor stays on the map when another item is selected (upstream hides it). A new survey, corridor or structure scan starts beside home, the vehicle and the other areas; areas from 0.1 ha are in hectares.
 - Plan: with a landing or return selected it says why nothing can be added.
 - "Continue mission" is never offered by itself, like "Start mission": after a plain takeoff the space bar would have started the mission. It stays in the functions.
 - Functions: a dimmed function says why it is not possible, on hover or on a tap.
 - Log Viewer: the time axis covers the flight only (ArduPilot goes on writing single parameters afterwards), the start is that of the log and not of the autopilot, with the duration; the first flight mode has its name; the map has pictures for a flight on the spot.
 - Onboard Logs: a single log can get a name; the date of ArduPilot logs says what it is, "Last written".
 - Parameters: the description takes the rest of the window, two lines at most.
-- Structure Scan starts beside home and the other areas, and says why the top layer is lower than the structure.
+- Structure Scan says why the top layer is lower than the structure.
 - Pause: no altitude is sent unless the pilot moves the altitude slider (it held the altitude from the moment when the slide opened and sent a climbing vehicle back down).
 - Functions: every button keeps its place on the ground and in the air.
 - Battery: a percentage that contradicts the voltage is reported in the card, the battery popup and the status light.
