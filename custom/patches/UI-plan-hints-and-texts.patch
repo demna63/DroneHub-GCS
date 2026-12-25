@@ -10,8 +10,325 @@ index b11b228..7607bfa 100644
          visible:            _currentPage && _currentPage.requiresVehicle && !_activeVehicle
      }
  }
+diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
+index cd3b03b..2164fde 100644
+--- a/src/FlyView/GuidedActionsController.qml
++++ b/src/FlyView/GuidedActionsController.qml
+@@ -270,10 +270,7 @@ Item {
+             console.log("showStartMission", showStartMission)
+         }
+         _outputState()
+-        if (showStartMission &&
+-            _flyViewSettings.enableAutomaticMissionPopups.rawValue) {
+-            confirmAction(actionStartMission)
+-        }
++        // DroneHub: never offered by itself. After a landing the space bar would have sent the vehicle up again.
+     }
+     onShowContinueMissionChanged: {
+         if (_isGuidedActionsControllerLogEnabled()) {
+diff --git a/src/FlyView/GuidedValueSlider.qml b/src/FlyView/GuidedValueSlider.qml
+index 4630d38..3dd58b1 100644
+--- a/src/FlyView/GuidedValueSlider.qml
++++ b/src/FlyView/GuidedValueSlider.qml
+@@ -4,10 +4,12 @@ import QtQuick.Layouts
+ 
+ import QGroundControl
+ import QGroundControl.Controls
++import Custom
+ 
+ Item {
+     id:     control
+-    width:  indicatorCanvas.width
++    // DroneHub: room for the value and its unit, and for a finger
++    width:  Math.max(indicatorCanvas.contentNeeds, ScreenTools.defaultFontPixelHeight * 7)
+     clip:   true
+ 
+     enum SliderType {
+@@ -32,7 +34,7 @@ Item {
+ 
+     property real   _majorTickWidth:        ScreenTools.largeFontPixelWidth * 2
+     property real   _majorTickPixelHeight:  ScreenTools.largeFontPixelHeight * 2
+-    property real   _tickValueRightMargin:  ScreenTools.defaultFontPixelWidth / 2
++    property real   _tickValueRightMargin:  ScreenTools.defaultFontPixelWidth * 1.5
+     property real   _minorTickWidth:        _majorTickWidth / 2
+     property real   _sliderValuePerPixel:   _majorTickValueStep / _majorTickPixelHeight
+ 
+@@ -104,8 +106,10 @@ Item {
+ 
+     Rectangle {
+         anchors.fill:   parent
+-        color:          _qgcPal.window
+-        opacity:        0.5
++        radius:         ScreenTools.defaultFontPixelHeight
++        color:          Theme.glassSheetBottom
++        border.width:   1
++        border.color:   Theme.fieldEdge
+     }
+ 
+     ColumnLayout {
+@@ -114,8 +118,9 @@ Item {
+ 
+         QGCLabel {
+             Layout.fillWidth:   true
++            Layout.topMargin:   ScreenTools.defaultFontPixelHeight / 2
++            Layout.bottomMargin: ScreenTools.defaultFontPixelHeight / 2
+             horizontalAlignment: Text.AlignHCenter
+-            font.pointSize:     ScreenTools.smallFontPointSize
+             text:               _displayText
+         }
+ 
+@@ -200,7 +205,7 @@ Item {
+     Canvas {
+         id:     indicatorCanvas
+         y:      sliderFlickable.y + _indicatorCenterPos - height / 2
+-        width:  Math.max(minIndicatorWidth, maxMajorTickDisplayWidth)
++        width:  control.width
+         height: indicatorHeight
+         clip:   false
+ 
+@@ -211,7 +216,9 @@ Item {
+             visible:        false
+         }
+ 
+-        property real indicatorValueMargins:    ScreenTools.defaultFontPixelWidth / 2
++        readonly property real contentNeeds:    Math.max(minIndicatorWidth, maxMajorTickDisplayWidth)
++        property real indicatorValueMargins:    ScreenTools.defaultFontPixelWidth * 1.5
++        onWidthChanged: requestPaint()
+         property real indicatorHeight:          valueLabel.contentHeight
+         property real pointerWidth:             ScreenTools.defaultFontPixelWidth
+         property real minIndicatorWidth:        pointerWidth + (indicatorValueMargins * 2) + valueLabel.contentWidth
+@@ -221,7 +228,7 @@ Item {
+ 
+         onPaint: {
+             var ctx = getContext("2d")
+-            ctx.strokeStyle = _qgcPal.text
++            ctx.strokeStyle = Theme.telemetryAccent
+             ctx.fillStyle = _qgcPal.window
+             ctx.lineWidth = 1
+             ctx.beginPath()
+diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
+index 57af9b5..7de8d44 100644
+--- a/src/MissionManager/MissionController.cc
++++ b/src/MissionManager/MissionController.cc
+@@ -1627,6 +1627,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
+     connect(_missionManager, &MissionManager::inProgressChanged,        this, &MissionController::_inProgressChanged);
+     connect(_missionManager, &MissionManager::progressPctChanged,       this, &MissionController::_progressPctChanged);
+     connect(_missionManager, &MissionManager::currentIndexChanged,      this, &MissionController::_currentMissionIndexChanged);
++    connect(_missionManager, &MissionManager::missionCompleteChanged,   this, &MissionController::missionCompleteChanged);
+     connect(_missionManager, &MissionManager::lastCurrentIndexChanged,  this, &MissionController::resumeMissionIndexChanged);
+     connect(_missionManager, &MissionManager::resumeMissionReady,       this, &MissionController::resumeMissionReady);
+     connect(_missionManager, &MissionManager::resumeMissionUploadFail,  this, &MissionController::resumeMissionUploadFail);
+@@ -1736,6 +1737,11 @@ int MissionController::currentMissionIndex(void) const
+     }
+ }
+ 
++bool MissionController::missionComplete() const
++{
++    return _missionManager && _missionManager->missionComplete();
++}
++
+ void MissionController::_currentMissionIndexChanged(int sequenceNumber)
+ {
+     if (_flyView) {
+diff --git a/src/MissionManager/MissionController.h b/src/MissionManager/MissionController.h
+index 61ad9a6..a764a4a 100644
+--- a/src/MissionManager/MissionController.h
++++ b/src/MissionManager/MissionController.h
+@@ -65,6 +65,7 @@ class MissionController : public PlanElementController
+     Q_PROPERTY(QGeoCoordinate       previousCoordinate              MEMBER _previousCoordinate          NOTIFY planViewStateChanged)
+     Q_PROPERTY(FlightPathSegment*   splitSegment                    MEMBER _splitSegment                NOTIFY splitSegmentChanged)             ///< Segment which show show + split ui element
+     Q_PROPERTY(double               progressPct                     READ progressPct                    NOTIFY progressPctChanged)
++    Q_PROPERTY(bool                 missionComplete                 READ missionComplete                NOTIFY missionCompleteChanged)          ///< DroneHub: reported by the vehicle
+     Q_PROPERTY(int                  currentMissionIndex             READ currentMissionIndex            NOTIFY currentMissionIndexChanged)
+     Q_PROPERTY(int                  resumeMissionIndex              READ resumeMissionIndex             NOTIFY resumeMissionIndexChanged)       ///< Returns the item index two which a mission should be resumed. -1 indicates resume mission not available.
+     Q_PROPERTY(int                  currentPlanViewSeqNum           READ currentPlanViewSeqNum          NOTIFY planViewStateChanged)
+@@ -271,6 +272,7 @@ class MissionController : public PlanElementController
+     double              maxAMSLAltitude             (void) const { return _maxAMSLAltitude; }
+ 
+     int currentMissionIndex         (void) const;
++    bool missionComplete            () const;
+     int resumeMissionIndex          (void) const;
+     int currentPlanViewSeqNum       (void) const { return _currentPlanViewSeqNum; }
+     int currentPlanViewVIIndex      (void) const { return _currentPlanViewVIIndex; }
+@@ -325,6 +327,7 @@ class MissionController : public PlanElementController
+     void homePositionSetChanged              (void);
+     void progressPctChanged                 (double progressPct);
+     void currentMissionIndexChanged         (int currentMissionIndex);
++    void missionCompleteChanged             (bool missionComplete);
+     void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
+     void takeoffMissionItemChanged          (void);
+     void missionBoundingCubeChanged         (void);
+diff --git a/src/MissionManager/MissionManager.cc b/src/MissionManager/MissionManager.cc
+index 4125c89..0a07a23 100644
+--- a/src/MissionManager/MissionManager.cc
++++ b/src/MissionManager/MissionManager.cc
+@@ -269,6 +269,12 @@ void MissionManager::_handleMissionCurrent(const mavlink_message_t& message)
+     mavlink_mission_current_t missionCurrent;
+     mavlink_msg_mission_current_decode(&message, &missionCurrent);
+     _updateMissionIndex(missionCurrent.seq);
++
++    const bool complete = (missionCurrent.mission_state == MISSION_STATE_COMPLETE);
++    if (complete != _missionComplete) {
++        _missionComplete = complete;
++        emit missionCompleteChanged(_missionComplete);
++    }
+ }
+ 
+ void MissionManager::_handleHeartbeat(const mavlink_message_t& message)
+diff --git a/src/MissionManager/MissionManager.h b/src/MissionManager/MissionManager.h
+index 654a89d..2b0727f 100644
+--- a/src/MissionManager/MissionManager.h
++++ b/src/MissionManager/MissionManager.h
+@@ -21,6 +21,9 @@ class MissionManager : public PlanManager
+     /// Last current mission item reported while in Mission flight mode
+     int lastCurrentIndex(void) const { return _lastCurrentIndex; }
+ 
++    /// DroneHub: the vehicle says that it has flown the whole mission
++    bool missionComplete() const { return _missionComplete; }
++
+     /// Writes the specified set mission items to the vehicle as an ArduPilot guided mode mission item.
+     ///     @param gotoCoord Coordinate to move to
+     ///     @param altChangeOnly true: only altitude change, false: lat/lon/alt change
+@@ -30,6 +33,9 @@ class MissionManager : public PlanManager
+     /// from mission start to resumeIndex in the generate mission.
+     void generateResumeMission(int resumeIndex);
+ 
++signals:
++    void missionCompleteChanged(bool missionComplete);
++
+ private slots:
+     void _mavlinkMessageReceived(const mavlink_message_t& message);
+ 
+@@ -41,4 +47,5 @@ private slots:
+     void _handleHeartbeat(const mavlink_message_t& message);
+ 
+     int _cachedLastCurrentIndex;
++    bool _missionComplete = false;
+ };
+diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
+index 78b15fd..485d5bc 100644
+--- a/src/MissionManager/PlanMasterController.cc
++++ b/src/MissionManager/PlanMasterController.cc
+@@ -112,7 +112,11 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+ 
+         // Any in-flight transfer chain can never complete against the new vehicle's managers
+         _loadSequence = SyncSequence::Idle;
+-        _sendSequence = SyncSequence::Idle;
++        if (_sendSequence != SyncSequence::Idle) {
++            _sendSequence = SyncSequence::Idle;
++            emit uploadingChanged();
++            emit uploadFinished(false);
++        }
+     }
+ 
+     bool newOffline = false;
+@@ -273,11 +277,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
+     _setDirtyStates(false /* dirtyForSave */, false /* dirtyForUpload */);
+ }
+ 
+-void PlanMasterController::_sendMissionComplete(void)
++void PlanMasterController::_sendMissionComplete(bool error)
+ {
+     if (_sendSequence != SyncSequence::Mission) {
+         return;
+     }
++    _sendFailed = _sendFailed || error;
+     _sendSequence = SyncSequence::GeoFence;
+     if (_geoFenceController.supported()) {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start GeoFence sendToVehicle";
+@@ -288,11 +293,12 @@ void PlanMasterController::_sendMissionComplete(void)
+     }
+ }
+ 
+-void PlanMasterController::_sendGeoFenceComplete(void)
++void PlanMasterController::_sendGeoFenceComplete(bool error)
+ {
+     if (_sendSequence != SyncSequence::GeoFence) {
+         return;
+     }
++    _sendFailed = _sendFailed || error;
+     _sendSequence = SyncSequence::RallyPoints;
+     if (_rallyPointController.supported()) {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start rally sendToVehicle";
+@@ -303,14 +309,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
+     }
+ }
+ 
+-void PlanMasterController::_sendRallyPointsComplete(void)
++void PlanMasterController::_sendRallyPointsComplete(bool error)
+ {
+     if (_sendSequence != SyncSequence::RallyPoints) {
+         return;
+     }
++    _sendFailed = _sendFailed || error;
+     _sendSequence = SyncSequence::Idle;
+     qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle Rally Point send complete";
+-    _setDirtyForUpload(false);
++    _setDirtyForUpload(_sendFailed);    // DroneHub: a refused plan still has to go to the vehicle
++    emit uploadingChanged();
++    emit uploadFinished(!_sendFailed);
+     if (_deleteWhenSendCompleted) {
+         this->deleteLater();
+     }
+@@ -336,6 +345,8 @@ void PlanMasterController::sendToVehicle(void)
+     } else {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start mission sendToVehicle";
+         _sendSequence = SyncSequence::Mission;
++        _sendFailed = false;
++        emit uploadingChanged();
+         _missionController.sendToVehicle();
+     }
+ }
+diff --git a/src/MissionManager/PlanMasterController.h b/src/MissionManager/PlanMasterController.h
+index 6c0cd7f..661f734 100644
+--- a/src/MissionManager/PlanMasterController.h
++++ b/src/MissionManager/PlanMasterController.h
+@@ -46,6 +46,7 @@ class PlanMasterController : public QObject
+     Q_PROPERTY(bool                     offline                 READ offline                                NOTIFY offlineChanged)                  ///< true: controller is not connected to an active vehicle
+     Q_PROPERTY(bool                     containsItems           READ containsItems                          NOTIFY containsItemsChanged)            ///< true: Elemement is non-empty
+     Q_PROPERTY(bool                     showCreateFromTemplate  READ showCreateFromTemplate                 NOTIFY showCreateFromTemplateChanged)   ///< true: No plan items and not in manual-creation mode; UI should show "create new plan" template selection
++    Q_PROPERTY(bool                     uploading               READ uploading                              NOTIFY uploadingChanged)                ///< DroneHub: true while a plan goes to the vehicle
+     Q_PROPERTY(bool                     syncInProgress          READ syncInProgress                         NOTIFY syncInProgressChanged)           ///< true: Information is currently being saved/sent, false: no active save/send in progress
+     Q_PROPERTY(bool                     dirtyForSave            READ dirtyForSave                           NOTIFY dirtyForSaveChanged)             ///< true: Unsaved changes to disk are present, false: no changes since last save to disk
+     Q_PROPERTY(bool                     dirtyForUpload          READ dirtyForUpload                         NOTIFY dirtyForUploadChanged)           ///< true: Unsent changes are present, false: no changes since last upload/download sync
+@@ -96,6 +97,7 @@ class PlanMasterController : public QObject
+     bool containsItems(void) const;
+     bool showCreateFromTemplate(void) const { return !containsItems() && !_userSelectedManualCreation; }
+     bool syncInProgress(void) const;
++    bool uploading(void) const { return _sendSequence != SyncSequence::Idle; }
+     bool dirtyForSave(void) const { return _dirtyForSave; }
+     bool dirtyForUpload(void) const { return _dirtyForUpload; }
+     QString fileExtension(void) const;
+@@ -126,6 +128,8 @@ class PlanMasterController : public QObject
+     void containsItemsChanged();
+     void showCreateFromTemplateChanged();
+     void syncInProgressChanged(void);
++    void uploadingChanged();
++    void uploadFinished(bool success);
+     void dirtyForSaveChanged(bool dirtyForSave);
+     void dirtyForUploadChanged(bool dirtyForUpload);
+     void offlineChanged(bool offlineEditing);
+@@ -140,9 +144,9 @@ private slots:
+     void _loadMissionComplete(void);
+     void _loadGeoFenceComplete(void);
+     void _loadRallyPointsComplete(void);
+-    void _sendMissionComplete(void);
+-    void _sendGeoFenceComplete(void);
+-    void _sendRallyPointsComplete(void);
++    void _sendMissionComplete(bool error = false);
++    void _sendGeoFenceComplete(bool error = false);
++    void _sendRallyPointsComplete(bool error = false);
+     void _updateOverallDirty(void);
+     void _updateShowCreateFromTemplate(void);
+     void _updatePlanCreatorsList(void);
+@@ -195,4 +199,5 @@ private slots:
+     QmlObjectListModel* _planCreators = nullptr;
+     QGCMAVLinkTypes::VehicleClass_t _planCreatorsVehicleClass = -1;
+     bool _userSelectedManualCreation = false;
++    bool _sendFailed = false;                                       ///< a part of the running upload was refused
+ };
 diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
-index 53b8c4e..36a0d3d 100644
+index 53b8c4e..6902f13 100644
 --- a/src/PlanView/PlanInfoEditor.qml
 +++ b/src/PlanView/PlanInfoEditor.qml
 @@ -4,6 +4,7 @@ import QtQuick.Layouts
@@ -22,22 +339,38 @@ index 53b8c4e..36a0d3d 100644
  import QGroundControl.FactControls
  
  Rectangle {
-@@ -160,6 +161,15 @@ Rectangle {
-             }
+@@ -140,7 +141,9 @@ Rectangle {
+             Layout.fillWidth: true
+             columnSpacing: ScreenTools.defaultFontPixelWidth
+             columns: 2
+-            visible: plannedHomePositionSection.checked && _root.missionController.homePositionSet
++            // DroneHub: keeps its place while the templates below wait for the home position, so that they do not move
++            visible: plannedHomePositionSection.checked && (_root.missionController.homePositionSet || _root.planMasterController.showCreateFromTemplate)
++            opacity: _root.missionController.homePositionSet ? 1 : 0
+ 
+             QGCLabel {
+                 text: qsTr("Altitude (AMSL)")
+@@ -161,12 +164,17 @@ Rectangle {
          }
  
-+        QGCLabel {
-+            Layout.fillWidth: true
-+            wrapMode: Text.WordWrap
-+            text: qsTr("The ground height here is unknown. Enter it by hand.")
-+            color: Theme.warning
-+            visible: plannedHomePositionSection.checked && _root.missionController.homePositionSet
-+                     && _root._settingsItem && _root._settingsItem.terrainQueryFailed
-+        }
-+
          QGCLabel {
++            readonly property bool _unknownHeight: _root._settingsItem && _root._settingsItem.terrainQueryFailed
              Layout.fillWidth: true
++            Layout.minimumHeight: ScreenTools.defaultFontPixelHeight * 2
              wrapMode: Text.WordWrap
+-            font.pointSize: ScreenTools.smallFontPointSize
+-            text: qsTr("Actual position/alt set by vehicle at flight time.")
++            font.pointSize: _unknownHeight ? ScreenTools.defaultFontPointSize : ScreenTools.smallFontPointSize
++            text: _unknownHeight ? qsTr("The ground height here is unknown. Enter it by hand.")
++                                 : qsTr("Actual position/alt set by vehicle at flight time.")
++            color: _unknownHeight ? Theme.warning : QGroundControl.globalPalette.text
+             horizontalAlignment: Text.AlignHCenter
+-            visible: plannedHomePositionSection.checked && _root.missionController.homePositionSet
++            visible: plannedHomePositionSection.checked && (_root.missionController.homePositionSet || _root.planMasterController.showCreateFromTemplate)
++            opacity: _root.missionController.homePositionSet ? 1 : 0
+         }
+ 
+         // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
 index 29454ef..d41b1c2 100644
 --- a/src/PlanView/TerrainStatus.qml
@@ -62,6 +395,23 @@ index 4527b4a..697efed 100644
          }
      }
  }
+diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
+index a75d90a..0ecdab3 100644
+--- a/src/Settings/FlyView.SettingsGroup.json
++++ b/src/Settings/FlyView.SettingsGroup.json
+@@ -131,10 +131,10 @@
+         },
+         {
+             "name": "enableAutomaticMissionPopups",
+-            "shortDesc": "Automatically show mission start and resume confirmation dialogs.",
++            "shortDesc": "Automatically show the confirmation to continue a mission after a pause.",
+             "type": "bool",
+             "default": true,
+-            "label": "Enable automatic mission start/resume popups",
++            "label": "Offer to continue the mission",
+             "keywords": "mission popup"
+         }
+     ]
 diff --git a/src/Toolbar/MainStatusIndicator.qml b/src/Toolbar/MainStatusIndicator.qml
 index a75bf4f..d9a36a5 100644
 --- a/src/Toolbar/MainStatusIndicator.qml
@@ -85,3 +435,22 @@ index a75bf4f..d9a36a5 100644
          font.pointSize:     ScreenTools.largeFontPointSize
  
          property string _commLostText:      qsTr("Comms Lost")
+diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
+index c2e910e..2e6e02f 100644
+--- a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
++++ b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
+@@ -165,6 +165,14 @@ Node {
+         id: missionWaypointListModel
+     }
+ 
++    // DroneHub: the plan may be here before this scene is
++    Component.onCompleted: {
++        if (_missionController && _backendQml && _backendQml.gpsRef.isValid) {
++            addMissionItemsToListModel();
++            addSegmentToMissionPathModel();
++        }
++    }
++
+     Component.onDestruction: {
+         // This is necessary insurance to prevent crashes after destruction when "keepSceneAlive" setting is disabled.
+         missionWaypointListModel.clear()

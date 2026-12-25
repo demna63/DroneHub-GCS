@@ -46,7 +46,7 @@ StagedSetupPage {
                             Layout.fillWidth:   true
                             label:              qsTr("Flight Mode ") + (index + 1)
                             description:        "PWM " + _pwmRanges[index]
-                            badge:              controller.activeFlightMode === index + 1 ? qsTr("Active now") : ""
+                            badge:              controller.activeFlightMode === index + 1 ? qsTr("Switch position") : ""
                             fact:               stagedFacts.fact(controller.modeParamPrefix + (index + 1))
                         }
                     }

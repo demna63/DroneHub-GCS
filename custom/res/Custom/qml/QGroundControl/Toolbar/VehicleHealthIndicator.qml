@@ -52,36 +52,34 @@ Item {
     /// The loss is the worst news: say it instead of a bare "Warn"
     readonly property bool _showLoss: !_linkLost && _linkLevel !== _levelOk && _linkLevel === _worstLevel
 
-    property int _worstLevel: {
+    readonly property int _batteryLevel: _batteryNoVoltage ? _levelWarn
+                                            : _batteryPct < 0 ? _levelOk : _batteryPct < 25 ? _levelCrit : _batteryPct < 50 ? _levelWarn : _levelOk
+    readonly property int _rcLevel:     !_rcDataValid ? _levelOk
+                                            : _activeVehicle.rcRSSI.rawValue < 30 ? _levelCrit : _activeVehicle.rcRSSI.rawValue < 60 ? _levelWarn : _levelOk
+    readonly property int _gpsLevel:    _gpsLock <= 0 ? _levelCrit
+                                            : _gpsCount < 6 || (!isNaN(_gpsHdop) && _gpsHdop > 2.0) ? _levelWarn : _levelOk
+    readonly property int _worstLevel:  !_activeVehicle ? _levelIdle
+                                            : _linkLost ? _levelCrit : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel)
+
+    /// What the light stands for, in words; empty when all is well
+    readonly property string _reasons: {
         if (!_activeVehicle) {
-            return _levelIdle
+            return ""
         }
-        if (_linkLost) {
-            return _levelCrit
+        const list = []
+        if (_linkLost || _linkLevel !== _levelOk) {
+            list.push(qsTr("Link") + ": " + _linkSummary())
         }
-        var level = _linkLevel
-        if (_batteryNoVoltage) {
-            level = Math.max(level, _levelWarn)
-        } else if (_batteryPct >= 0) {
-            if (_batteryPct < 25) {
-                level = Math.max(level, _levelCrit)
-            } else if (_batteryPct < 50) {
-                level = Math.max(level, _levelWarn)
-            }
+        if (_batteryLevel !== _levelOk) {
+            list.push(qsTr("Battery") + ": " + _batterySummary())
         }
-        if (_rcDataValid) {
-            if (_activeVehicle.rcRSSI.rawValue < 30) {
-                level = Math.max(level, _levelCrit)
-            } else if (_activeVehicle.rcRSSI.rawValue < 60) {
-                level = Math.max(level, _levelWarn)
-            }
+        if (_gpsLevel !== _levelOk) {
+            list.push(qsTr("GPS") + ": " + _gpsSummary())
         }
-        if (_gpsLock <= 0) {
-            level = Math.max(level, _levelCrit)
-        } else if (_gpsCount < 6 || (!isNaN(_gpsHdop) && _gpsHdop > 2.0)) {
-            level = Math.max(level, _levelWarn)
+        if (_rcLevel !== _levelOk) {
+            list.push(qsTr("RC link") + ": " + _rcSummary())
         }
-        return level
+        return list.join("\n")
     }
 
     function _shortLabel() {
@@ -170,6 +168,14 @@ Item {
             contentComponent: SettingsGroupLayout {
                 heading: qsTr("Vehicle health")
 
+                QGCLabel {
+                    Layout.fillWidth:   true
+                    visible:            text !== ""
+                    text:               control._reasons
+                    color:              control._statusColor()
+                    font.weight:        Font.Medium
+                    wrapMode:           Text.WordWrap
+                }
                 LabelledLabel {
                     label:      qsTr("Link")
                     labelText:  control._linkSummary()

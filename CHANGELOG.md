@@ -22,12 +22,28 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - "Written and confirmed" goes away by itself after four seconds. A failure or a needed restart stays until closed.
 
 ### Added
+- Plan: messages for the upload (progress, "The plan is in the vehicle", refused) and for an empty plan that still needs
+  its takeoff. A plan that the vehicle refused stays marked for upload.
+- Plan: an empty plan starts at the home position of the connected vehicle, and its flight time uses the vehicle's own
+  mission speed (ArduCopter WP_SPD / WPNAV_SPEED, PX4 MPC_XY_CRUISE).
+- Vehicle health names what the warning is about.
 - Functions around the HUD: Arm and Disarm, with the same slide to confirm. "Armed" in the toolbar is orange.
 - Terrain heights where QGroundControl's server has none: Tbilisi, Rustavi, Armenia, Azerbaijan. The app then takes the
   height file of that square degree (about 10 MB) from terrain.ardupilot.org and keeps it, so it works offline later.
   The home altitude, the height profile and terrain following in surveys work there now.
 
 ### Fixed
+- **Start Mission no longer comes up by itself.** It appeared after a landing, where holding the space bar would have
+  sent the vehicle up again. It is among the functions around the HUD.
+- The altitude slider of Takeoff was a narrow strip cut off at the window's edge.
+- Mission progress ("WP 2 / 4") never showed. It does now, and says "Mission complete" when the vehicle reports it.
+- The arc of functions folds away after takeoff and landing. Arm and Disarm are there, only the possible one, and no
+  longer in the More panel.
+- 3D View: the waypoints and the path of a mission were missing when it was loaded before the view was opened.
+- Plan: the template buttons no longer move when the home position is set.
+- Flight Modes: "Active now" was the position of the switch, not the mode of the vehicle. It says "Switch position".
+- Vehicle summary: Radio says that its signal is unknown when no signal strength comes; Flight Modes no longer shows the
+  current mode as if it were part of the setup.
 - Plan: the offline firmware and vehicle type always started as PX4 multirotor. They now follow Preferred Firmware and
   Preferred Vehicle.
 - Plan: when the ground height is unknown the app says so instead of leaving 0.0 without a word. The hint for a new

@@ -172,8 +172,11 @@ Item {
                             readonly property bool _onMission:  control._activeVehicle && control._activeVehicle.armed
                                                                 && control._activeVehicle.flightMode === control._activeVehicle.missionFlightMode
                             anchors.verticalCenter: parent.verticalCenter
-                            visible:        _onMission && _mission && _mission.missionItemCount > 0 && _mission.currentMissionIndex >= 0
-                            text:           visible ? "WP " + _mission.currentMissionIndex + " / " + _mission.missionItemCount : ""
+                            readonly property int  _count:      _mission && _mission.visualItems && _mission.visualItems.count > 1
+                                                                ? _mission.visualItems.get(_mission.visualItems.count - 1).lastSequenceNumber : 0
+                            visible:        _onMission && _count > 0 && _mission.currentMissionIndex >= 0
+                            text:           !visible ? "" : _mission.missionComplete ? qsTr("Mission complete")
+                                                          : "WP " + Math.min(_mission.currentMissionIndex, _count) + " / " + _count
                             color:          Theme.textPrimary
                             font.family:    Theme.fontFamilyNumeric
                             font.pixelSize: Theme.fontBody

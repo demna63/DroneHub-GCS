@@ -547,6 +547,10 @@ Item {
     // A point or a command chosen for one vehicle must not reach another one
     on_ActiveVehicleChanged:        { globals.mapPickAction = 0; _setFunctionsOpen(false) }
 
+    // Other commands belong to the ground and to the air: the arc folds away and frees the map
+    readonly property bool _vehicleInAir: !!_guided && _guided._vehicleFlying
+    on_VehicleInAirChanged: _setFunctionsOpen(false)
+
     // Missions show their confirmation a second later (GuidedActionConfirm.show)
     Timer { id: requestedTimer; interval: 1500; onTriggered: _root._confirmationGone() }
     Connections {

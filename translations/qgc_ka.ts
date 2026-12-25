@@ -1913,10 +1913,6 @@
       <translation>ფრენის რეჟიმები</translation>
     </message>
       <message>
-        <source>Active now</source>
-        <translation>ახლა ჩართულია</translation>
-    </message>
-    <message>
         <source>Switch is on</source>
         <translation>გადამრთველი ჩართულია</translation>
     </message>
@@ -1927,6 +1923,10 @@
     <message>
         <source>The sticks move the vehicle to and from the home position. Needs GPS</source>
         <translation>ჯოისტიკი აპარატს საწყისი წერტილისკენ ან მისგან ამოძრავებს. საჭიროა GPS</translation>
+    </message>
+    <message>
+      <source>Switch position</source>
+      <translation>გადამრთველის პოზიცია</translation>
     </message>
 </context>
   <context>
@@ -12387,6 +12387,10 @@ VTOL</translation>
       <source>Engineer</source>
       <translation>ინჟინერი</translation>
     </message>
+    <message>
+      <source>Mission complete</source>
+      <translation>მისია დასრულდა</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewToolStripActionList</name>
@@ -20022,12 +20026,12 @@ Is this really what you want?</source>
       <translation>გადამრთველები</translation>
     </message>
       <message>
-        <source>Active now</source>
-        <translation>ახლა ჩართულია</translation>
-    </message>
-    <message>
         <source>Switch is on</source>
         <translation>გადამრთველი ჩართულია</translation>
+    </message>
+    <message>
+      <source>Switch position</source>
+      <translation>გადამრთველის პოზიცია</translation>
     </message>
 </context>
   <context>
@@ -22235,6 +22239,22 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <source>Start with "%1" on the left, or choose a template on the right</source>
       <translation>დაიწყეთ მარცხნივ ღილაკით „%1“ ან აირჩიეთ შაბლონი მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>Uploading to the vehicle: %1%</source>
+      <translation>იტვირთება დრონში: %1%</translation>
+    </message>
+    <message>
+      <source>Add "%1" on the left first, then waypoints</source>
+      <translation>ჯერ დაამატეთ „%1“ მარცხნიდან, შემდეგ წერტილები</translation>
+    </message>
+    <message>
+      <source>The plan is in the vehicle</source>
+      <translation>გეგმა დრონშია</translation>
+    </message>
+    <message>
+      <source>The vehicle did not take the plan</source>
+      <translation>დრონმა გეგმა არ მიიღო</translation>
     </message>
 </context>
   <context>
@@ -27123,6 +27143,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <message>
         <source>A check mark: the required step is done. The other pages have none. This is not a preflight check</source>
         <translation>ნიშანი: სავალდებულო ნაბიჯი შესრულებულია. დანარჩენ გვერდებს ასეთი ნაბიჯი არ აქვს. ეს ფრენისწინა შემოწმება არ არის</translation>
+    </message>
+    <message>
+      <source>Calibrated, signal unknown</source>
+      <translation>დაკალიბრებულია, სიგნალი უცნობია</translation>
     </message>
 </context>
   <context>
