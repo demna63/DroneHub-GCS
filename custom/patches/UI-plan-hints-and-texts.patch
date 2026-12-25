@@ -11,7 +11,7 @@ index b11b228..7607bfa 100644
      }
  }
 diff --git a/src/AnalyzeView/Vibration/VibrationPage.qml b/src/AnalyzeView/Vibration/VibrationPage.qml
-index 5ca6e55..368187a 100644
+index 5ca6e55..4fe1ac8 100644
 --- a/src/AnalyzeView/Vibration/VibrationPage.qml
 +++ b/src/AnalyzeView/Vibration/VibrationPage.qml
 @@ -1,214 +1,148 @@
@@ -195,7 +195,7 @@ index 5ca6e55..368187a 100644
 -                        border.width:       1
 -                        border.color:       qgcPal.text
 +                    Item {
-+                        id:                     scale
++                        id:                     axisScale
 +                        Layout.fillWidth:       true
 +                        Layout.preferredHeight: Math.round(42 * _k)
  
@@ -211,7 +211,7 @@ index 5ca6e55..368187a 100644
 +                            color:  Theme.fieldFill
 +
 +                            Rectangle {
-+                                width:  Math.max(axisRow.value > 0 ? height : 0, parent.width * Math.min(1, axisRow.value / _maximum))
++                                width:  Math.max(axisRow.value >= 0.05 ? height : 0, parent.width * Math.min(1, axisRow.value / _maximum))
 +                                height: parent.height
 +                                radius: height / 2
 +                                color:  _color(axisRow.value)
@@ -245,7 +245,7 @@ index 5ca6e55..368187a 100644
 +                                id: mark
 +                                required property real modelData
 +                                readonly property bool limit: modelData === _midValue || modelData === _badValue
-+                                x: scale.width * modelData / _maximum
++                                x: axisScale.width * modelData / _maximum
 +
 +                                Rectangle {
 +                                    visible:    mark.limit
