@@ -24,6 +24,7 @@
 #include "MavlinkActionsSettings.h"
 #include "MavlinkSettings.h"
 #include "ForwarderUtils.h"
+#include "UnitsSettings.h"
 #include "VideoSettings.h"
 #include "Viewer3DSettings.h"
 #include "Fact.h"
@@ -76,6 +77,29 @@ CustomPlugin::~CustomPlugin() = default;
 QGCCorePlugin* CustomPlugin::instance()
 {
     return _customPluginInstance();
+}
+
+/// The altitude slider used to store what the mouse happened to hit, 100.23346 m, and every new plan began with it.
+/// In feet a whole number is no round number of meters, so only metric values are touched.
+static void _roundStoredAltitudes()
+{
+    SettingsManager* const manager = SettingsManager::instance();
+    if (manager->unitsSettings()->verticalDistanceUnits()->rawValue().toUInt() != UnitsSettings::VerticalDistanceUnitsMeters) {
+        return;
+    }
+    const auto odd = [](double value) { return qAbs((value * 10.0) - qRound64(value * 10.0)) > 1e-6; };
+
+    Fact* const defaultAltitude = manager->appSettings()->defaultMissionItemAltitude();
+    if (odd(defaultAltitude->rawValue().toDouble())) {
+        defaultAltitude->setRawValue(qRound(defaultAltitude->rawValue().toDouble()));
+    }
+    QSettings settings;
+    for (const QString& key : { QStringLiteral("Survey/DistanceToSurface"), QStringLiteral("CorridorScan/DistanceToSurface"),
+                                QStringLiteral("StructureScan/DistanceToSurface"), QStringLiteral("StructureScan/EntranceAltitude") }) {
+        if (settings.contains(key) && odd(settings.value(key).toDouble())) {
+            settings.setValue(key, qRound(settings.value(key).toDouble()));
+        }
+    }
 }
 
 /// The plan counts its flight time with the speed that the connected multirotor really flies in a mission
@@ -131,6 +155,8 @@ void CustomPlugin::init()
             _takeMissionSpeed(MultiVehicleManager::instance()->activeVehicle());
         }
     });
+
+    _roundStoredAltitudes();
 
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();

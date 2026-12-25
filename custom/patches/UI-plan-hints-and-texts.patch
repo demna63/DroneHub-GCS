@@ -348,25 +348,46 @@ index df79a72..0fee93f 100644
                  }
              }
 diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-index 8e48930..71128c4 100644
+index 8e48930..5a589eb 100644
 --- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
 +++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-@@ -81,12 +81,13 @@ Item {
+@@ -80,13 +80,34 @@ Item {
+     }
  
      /// Calculate the default/initial 4 sided polygon
++    /// Home of the plan, set by the owner; the vehicle is added here
++    property var keepClearCoordinate
++
++    function _keepClearPoints() {
++        const vehicle = QGroundControl.multiVehicleManager.activeVehicle
++        return [keepClearCoordinate, vehicle ? vehicle.homePosition : undefined, vehicle ? vehicle.coordinate : undefined]
++            .filter(c => c && c.isValid)
++            .map(c => mapControl.fromCoordinate(c, false /* clipToViewPort */))
++    }
++
      function defaultPolygonVertices() {
 -        // Initial polygon is inset to take 2/3rds space
-+        // DroneHub: a small area in the middle, easy to see and to drag, clear of the home position at the edges
++        // DroneHub: a small area, easy to see and to drag, that does not lie over the vehicle or the home position
 +        const part = 0.35
          var rect = Qt.rect(mapControl.centerViewport.x, mapControl.centerViewport.y, mapControl.centerViewport.width, mapControl.centerViewport.height)
 -        rect.x += (rect.width * 0.25) / 2
 -        rect.y += (rect.height * 0.25) / 2
 -        rect.width *= 0.75
 -        rect.height *= 0.75
-+        rect.x += (rect.width * (1 - part)) / 2
-+        rect.y += (rect.height * (1 - part)) / 2
++        const view = Qt.rect(rect.x, rect.y, rect.width, rect.height)
 +        rect.width *= part
 +        rect.height *= part
++        const margin = view.width * 0.04
++        const keepClear = _keepClearPoints()
++        // Middle first, then beside it, then the corners; the middle again when every place is taken
++        for (const place of [[0.5, 0.5], [0.85, 0.5], [0.15, 0.5], [0.5, 0.15], [0.5, 0.85], [0.95, 0.05], [0.95, 0.95], [0.05, 0.05], [0.05, 0.95], [0.5, 0.5]]) {
++            rect.x = view.x + (view.width - rect.width) * place[0]
++            rect.y = view.y + (view.height - rect.height) * place[1]
++            if (!keepClear.some(p => p.x > rect.x - margin && p.x < rect.x + rect.width + margin
++                                  && p.y > rect.y - margin && p.y < rect.y + rect.height + margin)) {
++                break
++            }
++        }
  
          var centerCoord =       mapControl.toCoordinate(Qt.point(rect.x + (rect.width / 2), rect.y + (rect.height / 2)),   false /* clipToViewPort */)
          var topLeftCoord =      mapControl.toCoordinate(Qt.point(rect.x, rect.y),                                          false /* clipToViewPort */)
@@ -467,18 +488,22 @@ index 4630d38..3dd58b1 100644
              ctx.lineWidth = 1
              ctx.beginPath()
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
-index 57af9b5..f9d83be 100644
+index 57af9b5..bc724a1 100644
 --- a/src/MissionManager/MissionController.cc
 +++ b/src/MissionManager/MissionController.cc
-@@ -989,7 +989,6 @@ void MissionController::_recalcFlightPathSegments(void)
+@@ -989,9 +989,10 @@ void MissionController::_recalcFlightPathSegments(void)
      bool                foundRTL =                  false;
      bool                homePositionValid =         _settingsItem->coordinate().isValid();
      bool                roiActive =                 false;
 -    bool                previousItemIsIncomplete =  false;
      bool                signalSplitSegmentChanged = false;
  
++    _homeInFlightPath = homePositionValid;
++
      qCDebug(MissionControllerLog) << "_recalcFlightPathSegments homePositionValid" << homePositionValid;
-@@ -1071,13 +1070,8 @@ void MissionController::_recalcFlightPathSegments(void)
+ 
+     FlightPathSegmentHashTable oldSegmentTable = _flightPathSegmentHashTable;
+@@ -1071,13 +1072,8 @@ void MissionController::_recalcFlightPathSegments(void)
              // They may not yet have valid entry/exit coordinates associated with them while in the incomplete state.
              // For examples a Survey item which has no polygon set yet.
              if (complexItem && complexItem->isIncomplete()) {
@@ -494,7 +519,7 @@ index 57af9b5..f9d83be 100644
              } else {
                  if (lastFlyThroughVI != _settingsItem || (homePositionValid && linkStartToHome)) {
                      bool addDirectionArrow = false;
-@@ -1421,6 +1415,12 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
+@@ -1421,6 +1417,12 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
          return;
      }
  
@@ -507,7 +532,7 @@ index 57af9b5..f9d83be 100644
      // Set the planned home position to be a delta from first coordinate
      for (int i=1; i<_visualItems->count(); i++) {
          VisualMissionItem* item = _visualItems->value<VisualMissionItem*>(i);
-@@ -1440,10 +1440,23 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
+@@ -1440,10 +1442,31 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
      if (firstCoordinate.isValid()) {
          QGeoCoordinate plannedHomeCoord = firstCoordinate.atDistanceAndAzimuth(30, 0);
          plannedHomeCoord.setAltitude(0);
@@ -516,6 +541,14 @@ index 57af9b5..f9d83be 100644
      }
  }
  
++/// Only when home appears or goes away: while it moves the line follows its end points by itself
++void MissionController::_homeForFlightPath(void)
++{
++    if (_homeInFlightPath != _settingsItem->coordinate().isValid()) {
++        emit _recalcFlightPathSegmentsSignal();
++    }
++}
++
 +/// A mission read before the vehicle had GPS got a made-up home next to its first waypoint.
 +/// The real one takes its place, unless somebody has moved it since.
 +void MissionController::_vehicleHomeForGuessedHome(void)
@@ -531,7 +564,24 @@ index 57af9b5..f9d83be 100644
  void MissionController::_recalcAllWithCoordinate(const QGeoCoordinate& coordinate)
  {
      if (!_flyView) {
-@@ -1627,12 +1640,14 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
+@@ -1477,6 +1500,8 @@ void MissionController::_initAllVisualItems(void)
+     connect(_settingsItem, &MissionSettingsItem::coordinateChanged,     this, &MissionController::_recalcMissionFlightStatus);
+     connect(_settingsItem, &MissionSettingsItem::coordinateChanged,     this, &MissionController::plannedHomePositionChanged);
+     connect(_settingsItem, &MissionSettingsItem::coordinateChanged,     this, &MissionController::homePositionSetChanged);
++    // DroneHub: the line from home to the first waypoint. The Fly View gets the home after the mission, and the line stayed out.
++    connect(_settingsItem, &MissionSettingsItem::coordinateChanged,     this, &MissionController::_homeForFlightPath);
+ 
+     for (int i=0; i<_visualItems->count(); i++) {
+         VisualMissionItem* item = qobject_cast<VisualMissionItem*>(_visualItems->get(i));
+@@ -1531,6 +1556,7 @@ void MissionController::_deinitAllVisualItems(void)
+     disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::_recalcMissionFlightStatus);
+     disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::plannedHomePositionChanged);
+     disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::homePositionSetChanged);
++    disconnect(_settingsItem, &MissionSettingsItem::coordinateChanged, this, &MissionController::_homeForFlightPath);
+ 
+     for (int i=0; i<_visualItems->count(); i++) {
+         _deinitVisualItem(qobject_cast<VisualMissionItem*>(_visualItems->get(i)));
+@@ -1627,12 +1653,14 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
      connect(_missionManager, &MissionManager::inProgressChanged,        this, &MissionController::_inProgressChanged);
      connect(_missionManager, &MissionManager::progressPctChanged,       this, &MissionController::_progressPctChanged);
      connect(_missionManager, &MissionManager::currentIndexChanged,      this, &MissionController::_currentMissionIndexChanged);
@@ -546,7 +596,7 @@ index 57af9b5..f9d83be 100644
  
      emit complexMissionItemsChanged();
      emit resumeMissionIndexChanged();
-@@ -1736,6 +1751,11 @@ int MissionController::currentMissionIndex(void) const
+@@ -1736,6 +1764,11 @@ int MissionController::currentMissionIndex(void) const
      }
  }
  
@@ -558,7 +608,7 @@ index 57af9b5..f9d83be 100644
  void MissionController::_currentMissionIndexChanged(int sequenceNumber)
  {
      if (_flyView) {
-@@ -1941,6 +1961,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -1941,6 +1974,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
          bool    onlyInsertTakeoffValid = false;
          int     takeoffSeqNum =         -1;
          int     landSeqNum =            -1;
@@ -566,7 +616,7 @@ index 57af9b5..f9d83be 100644
          int     lastFlyThroughSeqNum =  -1;
  
          _splitSegment =                 nullptr;
-@@ -1986,6 +2007,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -1986,6 +2020,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
                      case MAV_CMD_NAV_RETURN_TO_LAUNCH:
                          foundLand = true;
                          landSeqNum = currentSeqNumber;
@@ -574,7 +624,7 @@ index 57af9b5..f9d83be 100644
                          break;
                      default:
                          break;
-@@ -1995,6 +2017,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -1995,6 +2030,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
                      if (fwLanding) {
                          foundLand = true;
                          landSeqNum = currentSeqNumber;
@@ -582,7 +632,7 @@ index 57af9b5..f9d83be 100644
                      }
                  }
              }
-@@ -2065,7 +2088,12 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -2065,7 +2101,12 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
              }
          }
  
@@ -596,7 +646,7 @@ index 57af9b5..f9d83be 100644
              // Takeoff item was found which means mission starts from ground
              if (sequenceNumber < takeoffSeqNum) {
                  // Land is only valid after the takeoff item.
-@@ -2075,14 +2103,14 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -2075,14 +2116,14 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
              }
          }
  
@@ -614,7 +664,7 @@ index 57af9b5..f9d83be 100644
              if (sequenceNumber >= landSeqNum) {
                  // Can't have fly through commands after a land item
 diff --git a/src/MissionManager/MissionController.h b/src/MissionManager/MissionController.h
-index 61ad9a6..416dd36 100644
+index 61ad9a6..ba24076 100644
 --- a/src/MissionManager/MissionController.h
 +++ b/src/MissionManager/MissionController.h
 @@ -65,9 +65,12 @@ class MissionController : public PlanElementController
@@ -650,23 +700,25 @@ index 61ad9a6..416dd36 100644
      void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
      void takeoffMissionItemChanged          (void);
      void missionBoundingCubeChanged         (void);
-@@ -381,6 +387,7 @@ private slots:
+@@ -381,6 +387,8 @@ private slots:
      int                     _nextSequenceNumber                 (void);
      void                    _scanForAdditionalSettings          (QmlObjectListModel* visualItems, PlanMasterController* masterController);
      void                    _setPlannedHomePositionFromFirstCoordinate(const QGeoCoordinate& clickCoordinate);
 +    void                    _vehicleHomeForGuessedHome  (void);
++    void                    _homeForFlightPath          (void);
      void                    _resetMissionFlightStatus           (void);
      void                    _initLoadedVisualItems              (QmlObjectListModel* loadedVisualItems);
      FlightPathSegment*      _addFlightPathSegment               (FlightPathSegmentHashTable& prevItemPairHashTable, VisualItemPair& pair, bool mavlinkTerrainFrame);
-@@ -420,6 +427,7 @@ private slots:
+@@ -420,6 +428,8 @@ private slots:
      QObject                     _transformEditorMarker;          ///< Marker child for TransformEditor delegate
      QmlObjectTreeModel          _visualItemsTree;               // Must be declared after group nodes so it's destroyed first
      MissionSettingsItem*        _settingsItem =                 nullptr;
++    bool                        _homeInFlightPath =             false;  ///< DroneHub: home was valid when the flight path was built
 +    QGeoCoordinate              _guessedHome;                           ///< DroneHub: home that no one gave, see _vehicleHomeForGuessedHome
      PlanViewSettings*           _planViewSettings =             nullptr;
      QmlObjectListModel          _simpleFlightPathSegments;
      QmlObjectListModel          _directionArrows;
-@@ -433,6 +441,7 @@ private slots:
+@@ -433,6 +443,7 @@ private slots:
      double                      _progressPct =                  0;
      int                         _currentPlanViewSeqNum =        -1;
      int                         _currentPlanViewVIIndex =       -1;
@@ -878,6 +930,36 @@ index 6c0cd7f..661f734 100644
      bool _userSelectedManualCreation = false;
 +    bool _sendFailed = false;                                       ///< a part of the running upload was refused
  };
+diff --git a/src/MissionManager/SimpleMissionItem.cc b/src/MissionManager/SimpleMissionItem.cc
+index 296d45e..a86f98d 100644
+--- a/src/MissionManager/SimpleMissionItem.cc
++++ b/src/MissionManager/SimpleMissionItem.cc
+@@ -197,7 +197,7 @@ void SimpleMissionItem::_setupMetaData(void)
+         _altitudeMetaData->setRawIncrement(1);
+         _altitudeMetaData->setDecimalPlaces(1);
+         _altitudeMetaData->setRawUserMin(0.0);
+-        _altitudeMetaData->setRawUserMax(121.92); // 400 feet
++        _altitudeMetaData->setRawUserMax(120); // DroneHub: was 400 feet, 121.92 m
+ 
+         enumStrings.clear();
+         enumValues.clear();
+diff --git a/src/MissionManager/TransectStyleComplexItem.cc b/src/MissionManager/TransectStyleComplexItem.cc
+index 7887c9d..f2810fd 100644
+--- a/src/MissionManager/TransectStyleComplexItem.cc
++++ b/src/MissionManager/TransectStyleComplexItem.cc
+@@ -462,8 +462,10 @@ void TransectStyleComplexItem::_rebuildTransects(void)
+     _exitCoordinate = _visualTransectPoints.count() ? _visualTransectPoints.last().value<QGeoCoordinate>() : QGeoCoordinate();
+     _updateCoordinateAltitudes();
+ 
+-    if (_isIncomplete) {
+-        _isIncomplete = false;
++    // DroneHub: a rebuild also runs without an area, a change of the altitude is enough. The item is no part of the flight until it has points.
++    const bool incomplete = _visualTransectPoints.isEmpty();
++    if (_isIncomplete != incomplete) {
++        _isIncomplete = incomplete;
+         emit isIncompleteChanged();
+     }
+ 
 diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
 index 53b8c4e..6902f13 100644
 --- a/src/PlanView/PlanInfoEditor.qml
@@ -922,6 +1004,18 @@ index 53b8c4e..6902f13 100644
          }
  
          // ── Plan Templates ──
+diff --git a/src/PlanView/StructureScanMapVisual.qml b/src/PlanView/StructureScanMapVisual.qml
+index a38300e..47f0abb 100644
+--- a/src/PlanView/StructureScanMapVisual.qml
++++ b/src/PlanView/StructureScanMapVisual.qml
+@@ -35,6 +35,7 @@ Item {
+         mapControl:         map
+         mapPolygon:         _structurePolygon
+         interactive:        _missionItem.isCurrentItem && _root.interactive
++        keepClearCoordinate: _missionItem.masterController.missionController.plannedHomePosition
+         borderWidth:        1
+         borderColor:        "black"
+         interiorColor:      "green"
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
 index 29454ef..e382119 100644
 --- a/src/PlanView/TerrainStatus.qml
@@ -1090,6 +1184,18 @@ index c1cb4c8..a4f87a2 100644
  
      QGCLabel { text: qsTr("Photo Count") }
      QGCLabel { text: missionItem.cameraShots }
+diff --git a/src/PlanView/TransectStyleMapVisuals.qml b/src/PlanView/TransectStyleMapVisuals.qml
+index ce6ddf1..ab891b2 100644
+--- a/src/PlanView/TransectStyleMapVisuals.qml
++++ b/src/PlanView/TransectStyleMapVisuals.qml
+@@ -70,6 +70,7 @@ Item {
+         altColor:           QGroundControl.globalPalette.surveyPolygonTerrainCollision
+         interiorOpacity:    0.5 * _root.opacity
+         visible:            !hideMapPolygon
++        keepClearCoordinate: _missionItem.masterController.missionController.plannedHomePosition
+     }
+ 
+     // Full set of transects lines. Shown when item is selected.
 diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
 index 4527b4a..697efed 100644
 --- a/src/QmlControls/QGCSimpleMessageDialog.qml
@@ -1269,6 +1375,19 @@ index 4a41573..206897e 100644
      void    _updateSegmentCounts            (FlightPathSegment* segment, int& cFlightProfileSegments, int& cTerrainPoints, int& cMissingTerrainSegments, int& cTerrainCollisionSegments, double& minTerrainHeight, double& maxTerrainHeight);
      void    _addTerrainPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
      void    _addFlightPoints                (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
+diff --git a/src/Settings/App.SettingsGroup.json b/src/Settings/App.SettingsGroup.json
+index 7497b8c..dc69599 100644
+--- a/src/Settings/App.SettingsGroup.json
++++ b/src/Settings/App.SettingsGroup.json
+@@ -115,7 +115,7 @@
+             "units": "vertical m",
+             "decimalPlaces": 1,
+             "userMin": 0.0,
+-            "userMax": 121.92,
++            "userMax": 120,
+             "label": "Default Mission Altitude",
+             "keywords": "mission altitude,default altitude"
+         },
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
 index a75d90a..0ecdab3 100644
 --- a/src/Settings/FlyView.SettingsGroup.json
@@ -1357,11 +1476,285 @@ index a75bf4f..d9a36a5 100644
          font.pointSize:     ScreenTools.largeFontPointSize
  
          property string _commLostText:      qsTr("Comms Lost")
+diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag b/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag
+index c47ea11..c13b3d5 100644
+--- a/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag
++++ b/src/Viewer3D/Viewer3DQml/Models3D/Shaders/earthMaterial.frag
+@@ -13,4 +13,7 @@ void MAIN()
+ {
+     vec4 textureColor = texture(someTextureMap, uv);
+     BASE_COLOR = vec4(czm_saturation(textureColor.xyz, 1.5), 1.0);
++    // DroneHub: the light from above made a white spot in the middle of the view, taken for the vehicle
++    ROUGHNESS = 1.0;
++    SPECULAR_AMOUNT = 0.0;
+ }
+diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DCameraControls.qml b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DCameraControls.qml
+index bf47924..1f2b56a 100644
+--- a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DCameraControls.qml
++++ b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DCameraControls.qml
+@@ -101,8 +101,10 @@ Item {
+     WheelHandler {
+         id: zoomHandler
+         target: null
++        // DroneHub: the default is the mouse alone, so the trackpad of a laptop did nothing
++        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+         onWheel: (event) => {
+-            root.controller.zoom(event.angleDelta.y, Qt.point(event.x, event.y))
++            root.controller.zoom(event.angleDelta.y * 2.5, Qt.point(event.x, event.y))
+         }
+     }
+ 
+diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml
+index a97363c..9c4ec19 100644
+--- a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml
++++ b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml
+@@ -54,13 +54,30 @@ View3D {
+         viewportSize: Qt.size(topView.width, topView.height)
+     }
+ 
++    readonly property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
++
++    Viewer3DGeoCoordinateType {
++        id: vehicleOnGround
++
++        coordinate: _activeVehicle ? _activeVehicle.coordinate : QtPositioning.coordinate()
++        gpsRef: _gpsRef
++    }
++
++    // DroneHub: the middle of the map file is the middle of its buildings, up to hundreds of meters from the vehicle
+     function _resetCameraForContent() {
++        Qt.callLater(_applyCamera);
++    }
++
++    function _applyCamera() {
++        const known = _activeVehicle && _activeVehicle.coordinate.isValid && _gpsRef.isValid;
++        const local = vehicleOnGround.localCoordinate;
++        const center = known && isFinite(local.x) && isFinite(local.y) ? Qt.vector3d(local.x * 10, local.y * 10, 0) : Qt.vector3d(0, 0, 0);
+         if (_mapLoaded) {
+-            cameraController.reset();
++            cameraController.lookAt(center, 0, 0, 4000);
+         } else {
+             // Without an OSM map there is no terrain; a top-down view shows
+             // nothing useful. Look at the vehicle from the side, slightly above.
+-            cameraController.lookAt(Qt.vector3d(0, 0, 0), 0, 75, 400);
++            cameraController.lookAt(center, 0, 75, 400);
+         }
+     }
+ 
+@@ -183,6 +200,31 @@ View3D {
+         sourceComponent: vehicle3DComponent
+     }
+ 
++    // DroneHub: from a distance the model is smaller than a pixel. The arrow of the 2D map shows where it is.
++    Repeater {
++        model: vehicle3DLoader.item ? QGroundControl.multiVehicleManager.vehicles : null
++
++        Image {
++            readonly property var _vehicle: object
++            readonly property var _items: vehicle3DLoader.item ? vehicle3DLoader.item.objectAt(index) : null
++            readonly property real _unitsPerPixel: (cameraController.distance, topView.height, cameraController.sceneUnitsPerPixel())
++            readonly property vector3d _onScreen: {
++                void [cameraController.orbitCenter, cameraController.distance, cameraController.heading, cameraController.tilt, topView.width, topView.height];
++                return _items ? topView.mapFrom3DScene(_items.dronePosition) : Qt.vector3d(0, 0, -1);
++            }
++
++            visible: _vehicle.coordinate.isValid && _onScreen.z > 0 && _unitsPerPixel > 0.15
++            x: _onScreen.x - width / 2
++            y: _onScreen.y - height / 2
++            width: Math.round(ScreenTools.defaultFontPixelHeight * 2.6)
++            height: width
++            sourceSize.height: height
++            fillMode: Image.PreserveAspectFit
++            source: _vehicle.vehicleImageOpaque
++            rotation: Number(_vehicle.heading.rawValue) + cameraController.heading
++        }
++    }
++
+     Viewer3DCameraControls {
+         anchors.fill: parent
+         controller: cameraController
 diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
-index c2e910e..2e6e02f 100644
+index c2e910e..8aded72 100644
 --- a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
 +++ b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DVehicleItems.qml
-@@ -165,6 +165,14 @@ Node {
+@@ -1,3 +1,4 @@
++import QtPositioning
+ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.Viewer3D
+@@ -12,116 +13,94 @@ Node {
+     property Node _camera: null
+     property var _missionController: (_planMasterController) ? (_planMasterController.missionController) : (null)
+     property var _planMasterController: null
+-    property bool _rtlActive: false
+     property var _vehicle: null
+     property var _viewer3DSetting: QGroundControl.settingsManager.viewer3DSettings
+     property alias waypointConeModel: _waypointConeModel
+     property alias waypointInstancing: waypointInstancing
+ 
++    /// Position in the scene, in meters
++    property alias dronePosition: droneDji3DModel.position
++
++    function _usable(coordinate) {
++        return !!coordinate && coordinate.isValid && !(coordinate.latitude === 0 && coordinate.longitude === 0);
++    }
++
++    function _home() {
++        if (_vehicle && _usable(_vehicle.homePosition)) {
++            return _vehicle.homePosition;
++        }
++        return _usable(_missionController.plannedHomePosition) ? _missionController.plannedHomePosition : null;
++    }
++
++    /// Points of the mission in the scene. A takeoff of ArduCopter and a return have no place of their own, they are at home.
++    /// One point without a place (0, 0 is in the Atlantic) made the whole mission invisible.
++    function _missionPoints() {
++        const points = [];
++        let altitude = 0;
++        for (let i = 0; i < _missionController.visualItems.count; i++) {
++            const item = _missionController.visualItems.get(i);
++            if (isLaunchItem(item) || !isItemAcceptable(item)) {
++                continue;
++            }
++            const isReturn = isReturnToLaunchItem(item);
++            const coordinate = isReturn ? _home() : _usable(item.coordinate) ? item.coordinate : item.isTakeoffItem ? _home() : null;
++            if (!coordinate) {
++                continue;
++            }
++            const name = getItemName(item);
++            if (!isReturn) {
++                altitude = Number(item.altitude.rawValue);
++            }
++            geo2Enu.coordinate = QtPositioning.coordinate(coordinate.latitude, coordinate.longitude, altitude);
++            points.push({ x: geo2Enu.localCoordinate.x, y: geo2Enu.localCoordinate.y, z: altitude, name: name, index: item.sequenceNumber, isReturn: isReturn });
++        }
++        return points;
++    }
++
+     function addMissionItemsToListModel() {
+         missionWaypointListModel.clear();
+         waypointInstancing.selectedIndex = -1;
+         waypointInstancing.clear();
+-        var _geo2EnuCopy = geo2Enu;
+-        var launchItemCoordinate = null;
+-        var _missionItemPrevious = null;
+-        _rtlActive = false;
+-
+-        for (var i = 0; i < _missionController.visualItems.count; i++) {
+-            var _missionItem = _missionController.visualItems.get(i);
+-            if (isLaunchItem(_missionItem)) {
+-                launchItemCoordinate = _missionItem.coordinate;
+-                continue;
+-            }
+-            if (isItemAcceptable(_missionItem)) {
+-                if (isReturnToLaunchItem(_missionItem)) {
+-                    _rtlActive = true;
+-                    _geo2EnuCopy.coordinate = (_vehicle.homePosition) ? (_vehicle.homePosition) : (_missionItem.coordinate);
+-                    _geo2EnuCopy.coordinate.altitude = _missionItemPrevious.altitude.value;
+-                } else {
+-                    _geo2EnuCopy.coordinate = _missionItem.coordinate;
+-                    _geo2EnuCopy.coordinate.altitude = _missionItem.altitude.value;
+-                }
+-                var name = getItemName(_missionItem);
+-                var lx = _geo2EnuCopy.localCoordinate.x;
+-                var ly = _geo2EnuCopy.localCoordinate.y;
+-                var lz = _geo2EnuCopy.coordinate.altitude;
+-                missionWaypointListModel.append({
+-                    "x": lx,
+-                    "y": ly,
+-                    "z": lz,
+-                    "itemName": name,
+-                    "index": _missionItem.sequenceNumber
+-                });
+-                waypointInstancing.addEntry(Qt.vector3d(lx * 10, ly * 10, (lz + _altitudeBias) * 10), Qt.vector3d(0.1, 0.1, 0.1), Quaternion.fromEulerAngles(Qt.vector3d(90, 0, 0)), waypointColor(name));
+-                if (name === "L" || name === "W") {
+-                    _missionItemPrevious = _missionItem;
+-                }
+-            }
++        for (const p of _missionPoints()) {
++            missionWaypointListModel.append({ "x": p.x, "y": p.y, "z": p.z, "itemName": p.name, "index": p.index });
++            waypointInstancing.addEntry(Qt.vector3d(p.x * 10, p.y * 10, (p.z + _altitudeBias) * 10), Qt.vector3d(0.1, 0.1, 0.1), Quaternion.fromEulerAngles(Qt.vector3d(90, 0, 0)), waypointColor(p.name));
+         }
+     }
+ 
+     function addSegmentToMissionPathModel() {
+         pathInstancing.clear();
+-        var _geo2EnuCopy = geo2Enu;
+-
+-        var _missionItem;
+-        var _missionItemPrevious = null;
+-        var launchItemCoordinate;
+-
+-        for (var i = 0; i < _missionController.visualItems.count; i++) {
+-            _missionItem = _missionController.visualItems.get(i);
+-            if (isLaunchItem(_missionItem)) {
+-                launchItemCoordinate = _missionItem.coordinate;
+-                continue;
+-            }
+-            if (_missionItem.isTakeoffItem) {
+-                _missionItemPrevious = _missionItem;
++        let from = null;
++        for (const p of _missionPoints()) {
++            if (p.name !== "T" && p.name !== "W" && p.name !== "L") {
+                 continue;
+             }
+-            if (_missionItemPrevious === null) {
+-                continue;
+-            }
+-            if (getItemName(_missionItem) === "L" || getItemName(_missionItem) === "W") {
+-                _geo2EnuCopy.coordinate = _missionItemPrevious.coordinate;
+-                _geo2EnuCopy.coordinate.altitude = _missionItemPrevious.altitude.value;
+-                var p1 = Qt.vector3d(_geo2EnuCopy.localCoordinate.x * 10, _geo2EnuCopy.localCoordinate.y * 10, (_geo2EnuCopy.coordinate.altitude + _altitudeBias) * 10);
+-
+-                if (isReturnToLaunchItem(_missionItem)) {
+-                    _geo2EnuCopy.coordinate = (_vehicle.homePosition) ? (_vehicle.homePosition) : (_missionItem.coordinate);
+-                    _geo2EnuCopy.coordinate.altitude = _missionItemPrevious.altitude.value;
+-                } else {
+-                    _geo2EnuCopy.coordinate = _missionItem.coordinate;
+-                    _geo2EnuCopy.coordinate.altitude = _missionItem.altitude.value;
+-                }
+-                var p2 = Qt.vector3d(_geo2EnuCopy.localCoordinate.x * 10, _geo2EnuCopy.localCoordinate.y * 10, (_geo2EnuCopy.coordinate.altitude + _altitudeBias) * 10);
+-
+-                var color = isReturnToLaunchItem(_missionItem) ? "red" : "orange";
+-                pathInstancing.addLineSegment(p1, p2, 8, color);
+-                _missionItemPrevious = _missionItem;
++            const to = Qt.vector3d(p.x * 10, p.y * 10, (p.z + _altitudeBias) * 10);
++            if (from) {
++                pathInstancing.addLineSegment(from, to, 8, p.isReturn ? "red" : "orange");
+             }
++            from = to;
+         }
+     }
+ 
+     function getItemName(missionItem) {
+         if (isLaunchItem(missionItem) || isReturnToLaunchItem(missionItem)) {
+-            return qsTr("L");
++            return "L";
+         }
+ 
+         if (missionItem.isTakeoffItem) {
+-            return qsTr("T"); //Takeoff
++            return "T"; //Takeoff
+         }
+ 
+         if (missionItem.specifiesCoordinate) {
+             switch (missionItem.command) {
+             case 16:
+-                return qsTr("W"); //Waypoint
++                return "W"; //Waypoint
+             case 22:
+-                return qsTr("T"); //Takeoff
++                return "T"; //Takeoff
+             case 195:
+-                return qsTr("R"); //ROI
++                return "R"; //ROI
+             case 201:
+-                return qsTr("R"); //ROI DEPRECATED
++                return "R"; //ROI DEPRECATED
+             }
+         }
+         return qsTr("null");
+@@ -165,6 +144,14 @@ Node {
          id: missionWaypointListModel
      }
  
@@ -1376,3 +1769,16 @@ index c2e910e..2e6e02f 100644
      Component.onDestruction: {
          // This is necessary insurance to prevent crashes after destruction when "keepSceneAlive" setting is disabled.
          missionWaypointListModel.clear()
+@@ -264,10 +251,8 @@ Node {
+ 
+     Connections {
+         function onHomePositionChanged() {
+-            if (_rtlActive) {
+-                addMissionItemsToListModel();
+-                addSegmentToMissionPathModel();
+-            }
++            addMissionItemsToListModel();
++            addSegmentToMissionPathModel();
+         }
+ 
+         enabled: target !== null
