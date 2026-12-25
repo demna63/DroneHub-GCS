@@ -1,7 +1,7 @@
 # Security
 
 Please report a security problem privately: on this repository's **Security** tab choose **Report a vulnerability**.
-Do not open a public issue for it.
+If that button is missing, open an issue that says only that you found a security problem, without details, and we will contact you.
 
 Examples: another device on the network can control the vehicle or read its data without permission, a file or message
 crashes the app in flight, or a download is not what it says it is.
