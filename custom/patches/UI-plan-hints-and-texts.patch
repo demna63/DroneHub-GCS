@@ -620,10 +620,10 @@ index df79a72..0fee93f 100644
                  }
              }
 diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-index 8e48930..049fa73 100644
+index 8e48930..ad4e55c 100644
 --- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
 +++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-@@ -79,14 +79,59 @@ Item {
+@@ -79,14 +79,62 @@ Item {
          }
      }
  
@@ -664,25 +664,29 @@ index 8e48930..049fa73 100644
      /// Calculate the default/initial 4 sided polygon
      function defaultPolygonVertices() {
 -        // Initial polygon is inset to take 2/3rds space
-+        // DroneHub: a small area, easy to see and to drag, that does not lie over the vehicle or the home position
-+        const part = 0.35
-         var rect = Qt.rect(mapControl.centerViewport.x, mapControl.centerViewport.y, mapControl.centerViewport.width, mapControl.centerViewport.height)
+-        var rect = Qt.rect(mapControl.centerViewport.x, mapControl.centerViewport.y, mapControl.centerViewport.width, mapControl.centerViewport.height)
 -        rect.x += (rect.width * 0.25) / 2
 -        rect.y += (rect.height * 0.25) / 2
 -        rect.width *= 0.75
 -        rect.height *= 0.75
-+        const view = Qt.rect(rect.x, rect.y, rect.width, rect.height)
-+        rect.width *= part
-+        rect.height *= part
-+        const margin = view.width * 0.04
++        // DroneHub: a small area, easy to see and to drag, that lies over nothing else. Smaller still when there is little room.
++        const view = Qt.rect(mapControl.centerViewport.x, mapControl.centerViewport.y, mapControl.centerViewport.width, mapControl.centerViewport.height)
++        const margin = view.width * 0.02
 +        const keepClear = keepClearItem ? keepClearRects() : []
 +        // Middle first, then beside it, then the corners; the middle again when every place is taken
-+        for (const place of [[0.5, 0.5], [0.85, 0.5], [0.15, 0.5], [0.5, 0.15], [0.5, 0.85], [0.95, 0.05], [0.95, 0.95], [0.05, 0.05], [0.05, 0.95], [0.5, 0.5]]) {
-+            rect.x = view.x + (view.width - rect.width) * place[0]
-+            rect.y = view.y + (view.height - rect.height) * place[1]
-+            if (!keepClear.some(p => p.right > rect.x - margin && p.left < rect.x + rect.width + margin
-+                                  && p.bottom > rect.y - margin && p.top < rect.y + rect.height + margin)) {
-+                break
++        const places = [[0.5, 0.5], [0.85, 0.5], [0.15, 0.5], [0.5, 0.15], [0.5, 0.85], [0.95, 0.05], [0.95, 0.95], [0.05, 0.05], [0.05, 0.95]]
++        const placed = (part, place) => Qt.rect(view.x + view.width * (1 - part) * place[0], view.y + view.height * (1 - part) * place[1],
++                                                view.width * part, view.height * part)
++        let rect = placed(0.35, places[0])
++        search:
++        for (const part of [0.35, 0.22, 0.14]) {
++            for (const place of places) {
++                const spot = placed(part, place)
++                if (!keepClear.some(p => p.right > spot.x - margin && p.left < spot.x + spot.width + margin
++                                      && p.bottom > spot.y - margin && p.top < spot.y + spot.height + margin)) {
++                    rect = spot
++                    break search
++                }
 +            }
 +        }
  
@@ -1954,7 +1958,7 @@ index a38300e..239a911 100644
          borderColor:        "black"
          interiorColor:      "green"
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..61e0678 100644
+index 29454ef..2c81c42 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
 @@ -1,4 +1,5 @@
@@ -2054,7 +2058,7 @@ index 29454ef..61e0678 100644
              }
  
              TerrainProfile {
-@@ -131,7 +122,57 @@ Rectangle {
+@@ -131,7 +122,58 @@ Rectangle {
                  horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1)
                  verticalScale:      _unitsConversion.metersToAppSettingsVerticalDistanceUnits(1)
  
@@ -2076,6 +2080,7 @@ index 29454ef..61e0678 100644
 +
 +                Shape {
 +                    anchors.fill:           parent
++                    clip:                   true    // the way home after the last item is longer than the axis
 +                    preferredRendererType:  Shape.CurveRenderer
 +
 +                    Polylines { strokeColor: "yellow";  lines: terrainProfile._lines.missing ?? [] }
@@ -2113,7 +2118,7 @@ index 29454ef..61e0678 100644
  
                  Repeater {
                      model: missionController.visualItems
-@@ -139,7 +180,7 @@ Rectangle {
+@@ -139,7 +181,7 @@ Rectangle {
                      Item {
                          id:             topLevelItem
                          anchors.fill:   parent
