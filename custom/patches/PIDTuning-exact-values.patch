@@ -12,7 +12,7 @@ index b17f793..ec62877 100644
      required property Fact fact
  
 diff --git a/src/QmlControls/PIDTuning.qml b/src/QmlControls/PIDTuning.qml
-index 2a91fb9..3758540 100644
+index 2a91fb9..102b289 100644
 --- a/src/QmlControls/PIDTuning.qml
 +++ b/src/QmlControls/PIDTuning.qml
 @@ -7,6 +7,8 @@ import QGroundControl
@@ -53,25 +53,39 @@ index 2a91fb9..3758540 100644
  
              property real _minChartWidth:   ScreenTools.defaultFontPixelWidth * 40
              property real _minChartHeight:  ScreenTools.defaultFontPixelHeight * 15
-@@ -403,12 +407,14 @@ RowLayout {
-                         visible:                _currentAxis === paramRepeater.axisIndex
-                         Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 40
+@@ -396,20 +400,18 @@ RowLayout {
  
+                     property int axisIndex: index
+ 
+-                    SettingsGroupLayout {
+-                        id:                     tuningGroup
+-                        heading:                title
+-                        headingDescription:     description
+-                        visible:                _currentAxis === paramRepeater.axisIndex
++                    // DroneHub: the change waits in the bar at the bottom until it is written
++                    ParamSlider {
++                        objectName:             "pidTuning_param_" + param
++                        visible:                _currentAxis === paramRepeater.axisIndex && !!fact
+                         Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 40
+-
 -                        FactSlider {
-+                        // DroneHub: the change waits in the bar at the bottom until it is written
-+                        ParamSlider {
-+                            objectName:             "pidTuning_param_" + param
-+                            Layout.fillWidth:       true
-+                            label:                  qsTr("Value")
-                             fact:                   controller.getParameterFact(-1, param)
-                             from:                   min
-                             to:                     max
+-                            fact:                   controller.getParameterFact(-1, param)
+-                            from:                   min
+-                            to:                     max
 -                            majorTickStepSize:      step
 -                            Layout.fillWidth:       true
-                         }
+-                        }
++                        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 40
++                        // The row shows the name of the parameter itself
++                        label:                  title.replace(" (" + param + ")", "")
++                        description:            model.description
++                        fact:                   controller.getParameterFact(-1, param)
++                        from:                   min
++                        to:                     max
                      }
                  }
-@@ -450,6 +456,12 @@ RowLayout {
+             }
+@@ -450,6 +452,12 @@ RowLayout {
                      onClicked:  resetToSavedTuningParamValues()
                  }
              }

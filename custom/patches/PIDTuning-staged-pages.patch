@@ -92,10 +92,10 @@ index 225f653..f7ba258 100644
  
      PIDTuning {
 diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
-index 627e868..9b44a3f 100644
+index 627e868..c82e895 100644
 --- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
 +++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
-@@ -6,40 +6,44 @@ import QGroundControl
+@@ -6,40 +6,46 @@ import QGroundControl
  import QGroundControl.Controls
  import QGroundControl.FactControls
  
@@ -142,8 +142,10 @@ index 627e868..9b44a3f 100644
 +        spacing: ScreenTools.defaultFontPixelWidth * 4
  
          QGCLabel {
-             textFormat:         Text.RichText
+-            textFormat:         Text.RichText
 -            text:               qsTr("Thrust curve <b><a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">?</a></b>")
++            textFormat:         Text.StyledText
++            linkColor:          Theme.telemetryAccent
 +            text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation\">" + qsTr("About airmode") + "</a>"
              onLinkActivated:    (link) => Qt.openUrlExternally(link)
 -            visible:            _thrustModelFactor
@@ -152,7 +154,8 @@ index 627e868..9b44a3f 100644
 -        FactTextField {
 -            fact:               _thrustModelFactor
 +        QGCLabel {
-+            textFormat:         Text.RichText
++            textFormat:         Text.StyledText
++            linkColor:          Theme.telemetryAccent
 +            text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">" + qsTr("About the thrust curve") + "</a>"
 +            onLinkActivated:    (link) => Qt.openUrlExternally(link)
              visible:            _thrustModelFactor

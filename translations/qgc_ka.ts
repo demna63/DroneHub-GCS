@@ -19648,10 +19648,6 @@ Is this really what you want?</source>
       <source>Restore From Clipboard</source>
       <translation>დამახსოვრებულის აღდგენა</translation>
     </message>
-    <message>
-      <source>Value</source>
-      <translation>მნიშვნელობა</translation>
-    </message>
   </context>
   <context>
     <name>PX4AutoPilotPlugin</name>
