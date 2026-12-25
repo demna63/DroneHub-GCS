@@ -10869,7 +10869,7 @@ Click Ok to start the auto-tuning process.
     <message>
       <location line="+2"/>
       <source>ArduPilot</source>
-      <translation>არდუპილოტი</translation>
+      <translation>ArduPilot</translation>
     </message>
     <message>
       <location line="+2"/>
@@ -11152,7 +11152,7 @@ Click Ok to start the auto-tuning process.
     <message>
       <location line="+30"/>
       <source>ArduPilot</source>
-      <translation>არდუპილოტი</translation>
+      <translation>ArduPilot</translation>
     </message>
     <message>
       <location line="+37"/>
@@ -18515,7 +18515,7 @@ VTOL</translation>
     <message>
       <location line="+3"/>
       <source>ArduPilot</source>
-      <translation>არდუპილოტი</translation>
+      <translation>ArduPilot</translation>
     </message>
     <message>
       <location line="+2"/>

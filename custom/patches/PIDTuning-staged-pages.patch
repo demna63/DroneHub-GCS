@@ -1,5 +1,18 @@
+diff --git a/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.h b/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.h
+index 12a3436..800f99b 100644
+--- a/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.h
++++ b/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.h
+@@ -19,6 +19,8 @@ class APMAdvancedTuningCopterComponent : public VehicleComponent
+     QUrl setupSource() const final;
+     QUrl summaryQmlSource() const final { return QUrl(); }
+     bool allowSetupWhileArmed() const final { return true; }
++    // DroneHub: the page only stages controller gains; StagedParameters::flightObstacle guards what is written in flight
++    bool allowSetupWhileFlying() const final { return true; }
+ 
+ private:
+     const QString _name = tr("Tuning - Advanced");
 diff --git a/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml b/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml
-index 591e0be..b6cdaed 100644
+index 591e0be..4c08703 100644
 --- a/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml
 +++ b/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml
 @@ -6,6 +6,8 @@ import QGroundControl
@@ -11,7 +24,16 @@ index 591e0be..b6cdaed 100644
  SetupPage {
      id:             pidTuningPage
      pageComponent:  pidTuningComponent
-@@ -149,4 +151,14 @@ SetupPage {
+@@ -142,11 +144,22 @@ SetupPage {
+                 }
+ 
+                 title:          "Rate"
+-                tuningMode:     Vehicle.ModeDisabled
++                // DroneHub: ArduPilot sends the setpoint (ATTITUDE_TARGET) only on request
++                tuningMode:     Vehicle.ModeRateAndAttitude
+                 unit:           "deg/s"
+                 axis:           [ roll, pitch, yaw ]
+                 chartDisplaySec: 3
              }
          }
      }

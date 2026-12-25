@@ -52,7 +52,8 @@ ColumnLayout {
         }
         ParamNumberInput {
             id:                     input
-            Layout.preferredWidth:  Math.round(112 * root._k)
+            // Room for 0.00365 beside "s^2/rad"
+            Layout.preferredWidth:  Math.round(146 * root._k)
             implicitHeight:         Math.round(36 * root._k)
             units:                  root.fact ? root.fact.units : ""
             enabled:                !root.stage.writing

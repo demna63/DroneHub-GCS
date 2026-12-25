@@ -13,15 +13,16 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - PID tuning (PX4 and ArduPilot): a gain no longer goes to the vehicle while its slider moves. Changes wait in the
   list until "Write to vehicle", like on every other setup page, also airmode, thrust curve, position control mode and
   "Restore From Clipboard".
-- PX4: gains can still be tried in flight. While the vehicle is armed the button must be held for a second, takes only
+- PX4 and ArduCopter: gains can be tried in flight. While the vehicle is armed the button must be held for a second, takes only
   controller gains, and at most double or half of the present value at a time; the value from before the flight can
   always be brought back in one step. Suggestions of Claude are never written while armed.
-
+- ArduCopter: the "Tuning - Advanced" page opens in flight. Until now it was locked there, and its live chart with it.
 - PID tuning page: compact rows, all gains of an axis in view; response and setpoint differ in brightness and pattern;
   the chart fits its scale to what is on the screen; airmode and thrust curve in one line.
 - "Written and confirmed" goes away by itself after four seconds. A failure or a needed restart stays until closed.
 
 ### Fixed
+- ArduCopter "Tuning - Advanced": the chart never showed the setpoint, because the app did not ask for it.
 - PID tuning with automatic flight mode switching: Start and Stop changed the flight mode of an armed vehicle at a
   touch. The button now names the mode and must be held for a second.
 - The app could crash on exit when a link was still open at that moment, for example a UDP port without a vehicle.
