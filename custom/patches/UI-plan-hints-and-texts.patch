@@ -641,6 +641,141 @@ index cad22c0..0b9e621 100644
      _missionController->insertComplexMissionItem(CorridorScanComplexItem::canonicalName, mapCenterCoord, -1);
      _missionController->insertLandItem(mapCenterCoord, -1);
      _missionController->setCurrentPlanViewSeqNum(takeoffItem->sequenceNumber(), true);
+diff --git a/src/MissionManager/GeoFenceController.cc b/src/MissionManager/GeoFenceController.cc
+index 37371eb..e2ea72b 100644
+--- a/src/MissionManager/GeoFenceController.cc
++++ b/src/MissionManager/GeoFenceController.cc
+@@ -7,10 +7,18 @@
+ #include "SettingsManager.h"
+ #include "AppSettings.h"
+ #include "GeoFenceManager.h"
++#include "MissionController.h"
++#include "ComplexMissionItem.h"
++#include "FlightPathSegment.h"
++#include "FactMetaData.h"
++#include "RallyPoint.h"
++#include "RallyPointController.h"
+ #include "QGCFenceCircle.h"
+ #include "QGCFencePolygon.h"
+ #include "QGCLoggingCategory.h"
+ 
++#include <cmath>
++
+ #include <QtCore/QJsonArray>
+ #include <QtCore/QJsonDocument>
+ 
+@@ -380,8 +388,67 @@ bool GeoFenceController::showPlanFromManagerVehicle(void)
+     }
+ }
+ 
++/// DroneHub: the box around the whole route, home and the rally points, false when there is no route yet
++bool GeoFenceController::_planRect(QGeoCoordinate& topLeft, QGeoCoordinate& bottomRight) const
++{
++    MissionController* const mission = _masterController->missionController();
++    if (!mission->containsItems()) {
++        return false;
++    }
++
++    QList<QGeoCoordinate> coordinates;
++    coordinates.append(mission->plannedHomePosition());
++    const auto appendSegments = [&coordinates](QmlObjectListModel* segments) {
++        for (int i = 0; i < segments->count(); i++) {
++            const FlightPathSegment* const segment = segments->value<FlightPathSegment*>(i);
++            coordinates.append(segment->coordinate1());
++            coordinates.append(segment->coordinate2());
++        }
++    };
++    appendSegments(mission->simpleFlightPathSegments());
++    QmlObjectListModel* const items = mission->visualItems();
++    for (int i = 0; i < items->count(); i++) {
++        if (ComplexMissionItem* const complexItem = items->value<ComplexMissionItem*>(i)) {
++            appendSegments(complexItem->flightPathSegments());
++        }
++    }
++    QmlObjectListModel* const rallyPoints = _masterController->rallyPointController()->points();
++    for (int i = 0; i < rallyPoints->count(); i++) {
++        coordinates.append(rallyPoints->value<RallyPoint*>(i)->coordinate());
++    }
++
++    double north = -90., south = 90., east = -180., west = 180.;
++    int count = 0;
++    for (const QGeoCoordinate& coordinate : coordinates) {
++        if (coordinate.isValid() && ((coordinate.latitude() != 0.) || (coordinate.longitude() != 0.))) {
++            north = qMax(north, coordinate.latitude());
++            south = qMin(south, coordinate.latitude());
++            east = qMax(east, coordinate.longitude());
++            west = qMin(west, coordinate.longitude());
++            count++;
++        }
++    }
++    if (count < 2) {
++        return false;
++    }
++    topLeft = QGeoCoordinate(north, west);
++    bottomRight = QGeoCoordinate(south, east);
++    return true;
++}
++
++/// Rounded up to 10 units of the user (50 in feet)
++double GeoFenceController::_niceRadius(double meters)
++{
++    const double value = FactMetaData::metersToAppSettingsHorizontalDistanceUnits(meters).toDouble();
++    const double step = (value > meters * 2.) ? 50. : 10.;
++    return FactMetaData::appSettingsHorizontalDistanceUnitsToMeters(std::ceil(value / step - 1e-6) * step).toDouble();
++}
++
+ void GeoFenceController::addInclusionPolygon(QGeoCoordinate topLeft, QGeoCoordinate bottomRight)
+ {
++    static constexpr double kMargin = 30.; // meters around the route
++    const bool aroundPlan = _planRect(topLeft, bottomRight);
++
+     QGeoCoordinate topRight(topLeft.latitude(), bottomRight.longitude());
+     QGeoCoordinate bottomLeft(bottomRight.latitude(), topLeft.longitude());
+ 
+@@ -393,8 +460,8 @@ void GeoFenceController::addInclusionPolygon(QGeoCoordinate topLeft, QGeoCoordin
+     QGeoCoordinate center(centerLeftEdge.latitude(), centerTopEdge.longitude());
+ 
+     // Initial polygon is inset to take 3/4s of viewport with max width/height of 3000 meters
+-    halfWidthMeters =   qMin(halfWidthMeters * 0.75, 1500.0);
+-    halfHeightMeters =  qMin(halfHeightMeters * 0.75, 1500.0);
++    halfWidthMeters =   aroundPlan ? halfWidthMeters + kMargin : qMin(halfWidthMeters * 0.75, 1500.0);
++    halfHeightMeters =  aroundPlan ? halfHeightMeters + kMargin : qMin(halfHeightMeters * 0.75, 1500.0);
+ 
+     // Initial polygon has max width and height of 3000 meters
+     topLeft =           center.atDistanceAndAzimuth(halfWidthMeters, -90).atDistanceAndAzimuth(halfHeightMeters, 0);
+@@ -415,13 +482,17 @@ void GeoFenceController::addInclusionPolygon(QGeoCoordinate topLeft, QGeoCoordin
+ 
+ void GeoFenceController::addInclusionCircle(QGeoCoordinate topLeft, QGeoCoordinate bottomRight)
+ {
++    static constexpr double kMargin = 30.; // meters around the route
++    const bool aroundPlan = _planRect(topLeft, bottomRight);
++
+     QGeoCoordinate topRight(topLeft.latitude(), bottomRight.longitude());
+     QGeoCoordinate bottomLeft(bottomRight.latitude(), topLeft.longitude());
+ 
+     // Initial radius is inset to take 3/4s of viewport and max of 1500 meters
+     double halfWidthMeters = topLeft.distanceTo(topRight) / 2.0;
+     double halfHeightMeters = topLeft.distanceTo(bottomLeft) / 2.0;
+-    double radius = qMin(qMin(halfWidthMeters, halfHeightMeters) * 0.75, 1500.0);
++    const double radius = _niceRadius(aroundPlan ? std::hypot(halfWidthMeters, halfHeightMeters) + kMargin
++                                                 : qMin(qMin(halfWidthMeters, halfHeightMeters) * 0.75, 1500.0));
+ 
+     QGeoCoordinate centerLeftEdge = topLeft.atDistanceAndAzimuth(halfHeightMeters, 180);
+     QGeoCoordinate centerTopEdge = topLeft.atDistanceAndAzimuth(halfWidthMeters, 90);
+diff --git a/src/MissionManager/GeoFenceController.h b/src/MissionManager/GeoFenceController.h
+index 9ea7d86..b5caaaf 100644
+--- a/src/MissionManager/GeoFenceController.h
++++ b/src/MissionManager/GeoFenceController.h
+@@ -96,6 +96,9 @@ private slots:
+     void _managerVehicleChanged      (Vehicle* managerVehicle);
+ 
+ private:
++    bool _planRect(QGeoCoordinate& topLeft, QGeoCoordinate& bottomRight) const;
++    static double _niceRadius(double meters);
++
+     void _init(void);
+ 
+     Vehicle*            _managerVehicle =               nullptr;
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
 index 57af9b5..23566b9 100644
 --- a/src/MissionManager/MissionController.cc
@@ -1244,6 +1379,75 @@ index 6c0cd7f..1da0eeb 100644
      bool _userSelectedManualCreation = false;
 +    bool _sendFailed = false;                                       ///< a part of the running upload was refused
  };
+diff --git a/src/MissionManager/RallyPointController.cc b/src/MissionManager/RallyPointController.cc
+index 1cbe393..a6d5afb 100644
+--- a/src/MissionManager/RallyPointController.cc
++++ b/src/MissionManager/RallyPointController.cc
+@@ -1,5 +1,6 @@
+ #include "RallyPointController.h"
+ #include "RallyPoint.h"
++#include "ParameterManager.h"
+ #include "Vehicle.h"
+ #include "GeoJsonHelper.h"
+ #include "JsonParsing.h"
+@@ -225,17 +226,37 @@ void RallyPointController::_managerRemoveAllComplete(bool error)
+     }
+ }
+ 
++double RallyPointController::_defaultAltitude() const
++{
++    // DroneHub: upstream gave a multirotor 0 m, so it came back to the rally point at ground level.
++    if (!_masterController->controllerVehicle()->fixedWing()) {
++        struct { const char* name; double scale; } const returnAltitudes[] = {
++            { "noremap.RTL_ALT_M",  1. },       // ArduCopter 4.7+
++            { "noremap.RTL_ALT",    0.01 },     // ArduCopter, centimeters
++            { "RTL_RETURN_ALT",     1. },       // PX4
++        };
++        ParameterManager* const parameters = _managerVehicle->parameterManager();
++        for (const auto& [name, scale] : returnAltitudes) {
++            const QString paramName = QString::fromLatin1(name);
++            if (parameters && parameters->parametersReady() && parameters->parameterExists(ParameterManager::defaultComponentId, paramName)) {
++                const double altitude = parameters->getParameter(ParameterManager::defaultComponentId, paramName)->rawValue().toDouble() * scale;
++                if (altitude > 0.) {
++                    return altitude;
++                }
++            }
++        }
++    }
++    return SettingsManager::instance()->appSettings()->defaultMissionItemAltitude()->rawValue().toDouble();
++}
++
+ void RallyPointController::addPoint(QGeoCoordinate point)
+ {
+-    double defaultAlt;
++    double defaultAlt = _defaultAltitude();
+     if (_points.count()) {
+-        defaultAlt = qobject_cast<RallyPoint*>(_points[_points.count() - 1])->coordinate().altitude();
+-    } else {
+-        if(_masterController->controllerVehicle()->fixedWing()) {
+-            defaultAlt = SettingsManager::instance()->appSettings()->defaultMissionItemAltitude()->rawValue().toDouble();
+-        }
+-        else {
+-            defaultAlt = RallyPoint::getDefaultFactAltitude();
++        // DroneHub: but never pass a point on the ground on to the next one
++        const double previousAlt = qobject_cast<RallyPoint*>(_points[_points.count() - 1])->coordinate().altitude();
++        if (previousAlt > 0.) {
++            defaultAlt = previousAlt;
+         }
+     }
+     point.setAltitude(defaultAlt);
+diff --git a/src/MissionManager/RallyPointController.h b/src/MissionManager/RallyPointController.h
+index e3832d0..c5a1c69 100644
+--- a/src/MissionManager/RallyPointController.h
++++ b/src/MissionManager/RallyPointController.h
+@@ -59,6 +59,7 @@ private slots:
+     void _managerVehicleChanged     (Vehicle* managerVehicle);
+ 
+ private:
++    double _defaultAltitude() const;
+     Vehicle*            _managerVehicle =       nullptr;
+     RallyPointManager*  _rallyPointManager =    nullptr;
+     bool                _dirty =                false;
 diff --git a/src/MissionManager/SimpleMissionItem.cc b/src/MissionManager/SimpleMissionItem.cc
 index 296d45e..a86f98d 100644
 --- a/src/MissionManager/SimpleMissionItem.cc
@@ -1344,6 +1548,18 @@ index 53b8c4e..6902f13 100644
          }
  
          // ── Plan Templates ──
+diff --git a/src/PlanView/RallyPointItemEditor.qml b/src/PlanView/RallyPointItemEditor.qml
+index 7bcb0f4..4386fb4 100644
+--- a/src/PlanView/RallyPointItemEditor.qml
++++ b/src/PlanView/RallyPointItemEditor.qml
+@@ -101,6 +101,7 @@ Rectangle {
+                     Layout.fillWidth: true
+                     label: modelData.shortDescription
+                     fact: modelData
++                    textFieldPreferredWidth: ScreenTools.defaultFontPixelWidth * 18 // DroneHub: all digits of a coordinate
+                 }
+             }
+         }
 diff --git a/src/PlanView/StructureScanMapVisual.qml b/src/PlanView/StructureScanMapVisual.qml
 index a38300e..47f0abb 100644
 --- a/src/PlanView/StructureScanMapVisual.qml

@@ -10,6 +10,8 @@
 #include "SearchMatch.h"
 #include "PlanDraft.h"
 #include "BatteryWatch.h"
+#include "PlanSafety.h"
+#include "PlanMasterController.h"
 #include "StagedParameters.h"
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
@@ -622,6 +624,11 @@ QObject* CustomPlugin::stagedParameters() const
     // First read by QML, when the vehicle list exists; init() is safe to repeat
     _stagedParameters->init();
     return _stagedParameters;
+}
+
+QString CustomPlugin::planWarning(QObject* planMasterController) const
+{
+    return PlanSafety::warning(qobject_cast<PlanMasterController*>(planMasterController));
 }
 
 QObject* CustomPlugin::batteryWatch() const

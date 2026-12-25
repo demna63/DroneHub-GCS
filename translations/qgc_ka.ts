@@ -22328,6 +22328,10 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Download</source>
       <translation>ჩამოტვირთვა</translation>
     </message>
+    <message>
+      <source>Upload the plan anyway?</source>
+      <translation>მაინც ავტვირთო გეგმა?</translation>
+    </message>
 </context>
   <context>
     <name>PlanViewToolBar</name>
@@ -28477,6 +28481,29 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Return…</source>
       <translation>დაბრუნება…</translation>
+    </message>
+  </context>
+  <context>
+    <name>PlanSafety</name>
+    <message>
+      <source>home</source>
+      <translation>სახლი</translation>
+    </message>
+    <message>
+      <source>Outside the GeoFence: %1</source>
+      <translation>GeoFence-ის გარეთ: %1</translation>
+    </message>
+    <message>
+      <source>The way between two waypoints leaves the GeoFence</source>
+      <translation>ორ waypoint-ს შორის გზა GeoFence-ს სცდება</translation>
+    </message>
+    <message>
+      <source>Rally point outside the GeoFence: %1</source>
+      <translation>Rally point GeoFence-ის გარეთ: %1</translation>
+    </message>
+    <message>
+      <source>Rally point lower than %1 %2: %3</source>
+      <translation>Rally point %1 %2-ზე დაბლა: %3</translation>
     </message>
   </context>
 </TS>

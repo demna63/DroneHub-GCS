@@ -123,3 +123,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_BatteryState COMMAND tst_BatteryState)
+
+qt_add_executable(tst_FenceGeometry
+    tst_FenceGeometry.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/FenceGeometry.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/FenceGeometry.h
+)
+target_include_directories(tst_FenceGeometry PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_FenceGeometry PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_FenceGeometry PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_FenceGeometry COMMAND tst_FenceGeometry)

@@ -92,6 +92,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Battery: arming, takeoff and mission start are blocked at 5 % and less, with the checklist in use below 40 % as it says, with the reason; Force Arm stays. Up to 25 % the confirmation warns.
 - Checklist: "Radio Control" says "receiving" only with a known signal strength, and reports a missing receiver.
 - Plan: after "Resume mission" it says that the vehicle has another mission, and offers Upload.
+- GeoFence: Plan names the waypoints, the home and the rally points outside of it, and asks before the upload. A new fence fits around the route with 30 m to spare, the radius of a circle is a round number.
+- Rally points start at the return altitude of the vehicle (upstream: 0 m), without a known one at the default altitude; one below 5 m is reported. The coordinate fields show all digits.
 - Pause: no altitude is sent unless the pilot moves the altitude slider (it held the altitude from the moment when the slide opened and sent a climbing vehicle back down).
 - Functions: every button keeps its place on the ground and in the air.
 - Battery: a percentage that contradicts the voltage is reported in the card, the battery popup and the status light.

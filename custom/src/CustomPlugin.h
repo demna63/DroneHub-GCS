@@ -87,6 +87,9 @@ public:
 
     QObject* batteryWatch() const;
 
+    /// What contradicts the geofence and the rally points of this PlanMasterController, for the pilot (PlanSafety).
+    Q_INVOKABLE QString planWarning(QObject* planMasterController) const;
+
     /// Connection to Claude (Application Settings > Claude), see McpServer.
     Q_PROPERTY(ClaudeSettings* claudeSettings READ claudeSettings CONSTANT)
     /// One translated line: off, waiting, connected, or what went wrong

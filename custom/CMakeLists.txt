@@ -202,6 +202,10 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryState.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryWatch.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryWatch.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceGeometry.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceGeometry.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PlanSafety.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PlanSafety.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTerrain.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTerrain.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTile.cc

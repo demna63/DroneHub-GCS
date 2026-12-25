@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..8754a20 100644
+index 257a99c..c46f98e 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -63,7 +63,25 @@ index 257a99c..8754a20 100644
      Connections {
          target: planToolBar
          function onToolbarButtonClicked() {
-@@ -170,32 +209,32 @@ Item {
+@@ -110,6 +149,17 @@ Item {
+             if (!checkReadyForSaveUpload(false /* save */)) {
+                 return
+             }
++            // DroneHub: the vehicle would find out in the air only
++            const warning = QGroundControl.corePlugin.planWarning(_planMasterController)
++            if (warning !== "") {
++                QGroundControl.showMessageDialog(_root, qsTr("Send To Vehicle"), warning + "\n\n" + qsTr("Upload the plan anyway?"),
++                                                 Dialog.Yes | Dialog.Cancel, function() { _uploadChecked() })
++                return
++            }
++            _uploadChecked()
++        }
++
++        function _uploadChecked() {
+             switch (_missionController.sendToVehiclePreCheck()) {
+                 case MissionController.SendToVehiclePreCheckStateOk: sendToVehicle()
+                     break
+@@ -170,32 +220,32 @@ Item {
      }
  
      function insertSimpleItemAfterCurrent(coordinate) {
@@ -102,7 +120,7 @@ index 257a99c..8754a20 100644
          _missionController.insertLandItem(mapCenter(), nextIndex, true /* makeCurrentItem */)
      }
  
-@@ -237,6 +276,9 @@ Item {
+@@ -237,6 +287,9 @@ Item {
  
      PlanViewToolBar {
          id: planToolBar
@@ -112,7 +130,7 @@ index 257a99c..8754a20 100644
          planMasterController: _planMasterController
          showRallyPointsHelp: _editingLayer === _layerRally
      }
-@@ -245,9 +287,11 @@ Item {
+@@ -245,9 +298,11 @@ Item {
          id: mainPlanViewArea
          anchors.left: parent.left
          anchors.right: parent.right
@@ -125,7 +143,7 @@ index 257a99c..8754a20 100644
          FlightMap {
              id: editorMap
              objectName: "planView_map"
-@@ -261,7 +305,7 @@ Item {
+@@ -261,7 +316,7 @@ Item {
              center: QGroundControl.flightMapPosition
  
              // This is the center rectangle of the map which is not obscured by tools
@@ -134,7 +152,7 @@ index 257a99c..8754a20 100644
  
              property real _leftToolWidth: toolStrip.x + toolStrip.width
              property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
-@@ -427,6 +471,7 @@ Item {
+@@ -427,6 +482,7 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: parent.left
              anchors.top: parent.top
@@ -142,7 +160,7 @@ index 257a99c..8754a20 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +576,70 @@ Item {
+@@ -531,13 +587,82 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -163,10 +181,19 @@ index 257a99c..8754a20 100644
 +            radius: ScreenTools.defaultFontPixelHeight * 1.2
 +            color: Theme.toastFill
 +            border.width: 1
-+            border.color: Theme.telemetryAccent
++            border.color: _warns ? Theme.warning : Theme.telemetryAccent
 +            visible: text !== "" && !_narrowPanelCoversMap && width > 0
 +
 +            readonly property bool _onMissionLayer: _editingLayer === _layerMission
++            property string _warning: ""
++            Timer {
++                interval: 1000
++                repeat: true
++                triggeredOnStart: true
++                running: _root.visible
++                onTriggered: firstStepHint._warning = QGroundControl.corePlugin.planWarning(_planMasterController)
++            }
++            readonly property bool _warns: _warning !== "" && text === _warning
 +            readonly property string text: {
 +                if (_planMasterController.uploading) {
 +                    return qsTr("Uploading to the vehicle: %1%").arg(Math.round(_missionController.progressPct * 100))
@@ -177,6 +204,9 @@ index 257a99c..8754a20 100644
 +                if (_planMasterController.resumedItemCount > 0) {
 +                    return qsTr("The vehicle now has the resumed mission (%1 items), not this plan. \"%2\" in the menu shows it, \"%3\" replaces it with this plan")
 +                            .arg(_planMasterController.resumedItemCount).arg(qsTr("Download")).arg(qsTr("Upload"))
++                }
++                if (_warning !== "") {
++                    return _warning
 +                }
 +                if (!_onMissionLayer) {
 +                    return ""
@@ -213,7 +243,7 @@ index 257a99c..8754a20 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +655,12 @@ Item {
+@@ -553,11 +678,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -228,7 +258,7 @@ index 257a99c..8754a20 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +768,7 @@ Item {
+@@ -665,7 +791,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0
