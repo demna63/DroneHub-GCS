@@ -20,6 +20,15 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - PID tuning page: compact rows, all gains of an axis in view; response and setpoint differ in brightness and pattern;
   the chart fits its scale to what is on the screen; airmode and thrust curve in one line.
 - "Written and confirmed" goes away by itself after four seconds. A failure or a needed restart stays until closed.
+- **DHGM plugin port is 8790 (was 14550, the number of the MAVLink UDP port).** A plugin that connects to 14550 needs the new
+  number, or set 14550 again in Settings > Telemetry > DHGM. A taken port is now reported there in words.
+- Plan: the mission list shows the numbers of the map; deleting an item asks first and its button is on the right.
+- Plan: height chart starts with the climb at home and has the unit on the distance axis; survey area in hectares;
+  a new survey starts with a small area in the middle of the map.
+- Plan to Fly: a reminder and a dot on the Plan button while the plan is neither saved nor uploaded; Fly opens on the map, not in 3D.
+- Motor test: throttle from 0 to 100 %, a picture of the frame with the letters of the test and the motor numbers.
+- Help page: DroneHub operator guide, problem reports and site first, then QGroundControl, PX4 and ArduPilot.
+- Settings: on the ground the status shows "Disarmed" instead of the last mode with 0.0 m; shorter decimals.
 
 ### Added
 - Plan: messages for the upload (progress, "The plan is in the vehicle", refused) and for an empty plan that still needs
@@ -59,6 +68,11 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - The app could crash on exit when a link was still open at that moment, for example a UDP port without a vehicle.
 - PX4 VTOL: the PID tuning page is a setup page like the others.
 - Georgian: wrong words on the PID tuning pages ("gain" was "profit", "attitude" was "attitude towards someone").
+- Plan: a survey without an area no longer hides the route and the waypoints around it.
+- ArduPilot sensors page: button texts are not cut, the progress bar shows only during a calibration, calibrated sensors say so.
+- Remote ID: a warning when Basic ID or Operator ID is broadcast but empty.
+- 3D view: buildings come from two more OpenStreetMap servers when the first one fails.
+- Warnings that filled the app log: NMEA port held by another copy of the app, pinch area, font sizes.
 
 ## [1.4.0] - 2026-12-24
 

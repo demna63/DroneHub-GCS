@@ -538,8 +538,15 @@ void CustomPlugin::_installDefaultMavlinkActions()
     }
 }
 
+QString CustomPlugin::dhgmProblem() const
+{
+    return _cotForwarder->problem();
+}
+
 void CustomPlugin::_wireDhgmForwarding()
 {
+    connect(_cotForwarder, &CotForwarder::problemChanged, this, &CustomPlugin::dhgmProblemChanged);
+
     const auto apply = [this]() {
         _cotForwarder->setCotMulticast(_dhgmSettings->cotMulticast()->rawValue().toString());
         _cotForwarder->setPluginTcpPort(quint16(_dhgmSettings->pluginTcpPort()->rawValue().toUInt()));

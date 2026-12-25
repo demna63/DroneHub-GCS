@@ -331,6 +331,45 @@ index 5ca6e55..4fe1ac8 100644
                  }
              }
          }
+diff --git a/src/FactSystem/FactControls/FactTextFieldSlider.qml b/src/FactSystem/FactControls/FactTextFieldSlider.qml
+index df79a72..0fee93f 100644
+--- a/src/FactSystem/FactControls/FactTextFieldSlider.qml
++++ b/src/FactSystem/FactControls/FactTextFieldSlider.qml
+@@ -115,7 +115,10 @@ Rectangle {
+ 
+                 onMoved: {
+                     if (control._loadComplete) {
+-                        control.fact.value = slider.value
++                        // DroneHub: whole numbers on a long scale, nobody means 100.23
++                        const range = control._sliderMax - control._sliderMin
++                        const rounded = Number(slider.value.toFixed(range >= 100 ? 0 : control.fact.decimalPlaces))
++                        control.fact.value = Math.max(control._sliderMin, Math.min(control._sliderMax, rounded))
+                     }
+                 }
+             }
+diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
+index 8e48930..71128c4 100644
+--- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
++++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
+@@ -81,12 +81,13 @@ Item {
+ 
+     /// Calculate the default/initial 4 sided polygon
+     function defaultPolygonVertices() {
+-        // Initial polygon is inset to take 2/3rds space
++        // DroneHub: a small area in the middle, easy to see and to drag, clear of the home position at the edges
++        const part = 0.35
+         var rect = Qt.rect(mapControl.centerViewport.x, mapControl.centerViewport.y, mapControl.centerViewport.width, mapControl.centerViewport.height)
+-        rect.x += (rect.width * 0.25) / 2
+-        rect.y += (rect.height * 0.25) / 2
+-        rect.width *= 0.75
+-        rect.height *= 0.75
++        rect.x += (rect.width * (1 - part)) / 2
++        rect.y += (rect.height * (1 - part)) / 2
++        rect.width *= part
++        rect.height *= part
+ 
+         var centerCoord =       mapControl.toCoordinate(Qt.point(rect.x + (rect.width / 2), rect.y + (rect.height / 2)),   false /* clipToViewPort */)
+         var topLeftCoord =      mapControl.toCoordinate(Qt.point(rect.x, rect.y),                                          false /* clipToViewPort */)
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
 index cd3b03b..2164fde 100644
 --- a/src/FlyView/GuidedActionsController.qml
@@ -428,10 +467,34 @@ index 4630d38..3dd58b1 100644
              ctx.lineWidth = 1
              ctx.beginPath()
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
-index 57af9b5..7de8d44 100644
+index 57af9b5..e452698 100644
 --- a/src/MissionManager/MissionController.cc
 +++ b/src/MissionManager/MissionController.cc
-@@ -1627,6 +1627,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
+@@ -989,7 +989,6 @@ void MissionController::_recalcFlightPathSegments(void)
+     bool                foundRTL =                  false;
+     bool                homePositionValid =         _settingsItem->coordinate().isValid();
+     bool                roiActive =                 false;
+-    bool                previousItemIsIncomplete =  false;
+     bool                signalSplitSegmentChanged = false;
+ 
+     qCDebug(MissionControllerLog) << "_recalcFlightPathSegments homePositionValid" << homePositionValid;
+@@ -1071,13 +1070,8 @@ void MissionController::_recalcFlightPathSegments(void)
+             // They may not yet have valid entry/exit coordinates associated with them while in the incomplete state.
+             // For examples a Survey item which has no polygon set yet.
+             if (complexItem && complexItem->isIncomplete()) {
+-                // We don't link lines from a valid item to an incomplete item
+-                previousItemIsIncomplete = true;
+-            } else if (previousItemIsIncomplete) {
+-                // We also don't link lines from an incomplete item to a valid item.
+-                previousItemIsIncomplete = false;
+-                firstCoordinateNotFound = false;
+-                lastFlyThroughVI = visualItem;
++                // DroneHub: skipped until it is complete. The items around it stay linked, so the plan does not fall apart.
++                continue;
+             } else {
+                 if (lastFlyThroughVI != _settingsItem || (homePositionValid && linkStartToHome)) {
+                     bool addDirectionArrow = false;
+@@ -1627,6 +1621,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
      connect(_missionManager, &MissionManager::inProgressChanged,        this, &MissionController::_inProgressChanged);
      connect(_missionManager, &MissionManager::progressPctChanged,       this, &MissionController::_progressPctChanged);
      connect(_missionManager, &MissionManager::currentIndexChanged,      this, &MissionController::_currentMissionIndexChanged);
@@ -439,7 +502,7 @@ index 57af9b5..7de8d44 100644
      connect(_missionManager, &MissionManager::lastCurrentIndexChanged,  this, &MissionController::resumeMissionIndexChanged);
      connect(_missionManager, &MissionManager::resumeMissionReady,       this, &MissionController::resumeMissionReady);
      connect(_missionManager, &MissionManager::resumeMissionUploadFail,  this, &MissionController::resumeMissionUploadFail);
-@@ -1736,6 +1737,11 @@ int MissionController::currentMissionIndex(void) const
+@@ -1736,6 +1731,11 @@ int MissionController::currentMissionIndex(void) const
      }
  }
  
@@ -479,6 +542,29 @@ index 61ad9a6..a764a4a 100644
      void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
      void takeoffMissionItemChanged          (void);
      void missionBoundingCubeChanged         (void);
+diff --git a/src/MissionManager/MissionFlightStatusCalculator.cc b/src/MissionManager/MissionFlightStatusCalculator.cc
+index 99ebeda..4e2feb2 100644
+--- a/src/MissionManager/MissionFlightStatusCalculator.cc
++++ b/src/MissionManager/MissionFlightStatusCalculator.cc
+@@ -130,6 +130,7 @@ void MissionFlightStatusCalculator::recalc(QmlObjectListModel* visualItems,
+             if (firstCoordinateItem && simpleItem && (simpleItem->mavCommand() == MAV_CMD_NAV_TAKEOFF || simpleItem->mavCommand() == MAV_CMD_NAV_VTOL_TAKEOFF)) {
+                 if (homePositionValid) {
+                     linkStartToHome = true;
++                    _maxAMSLAltitude = std::fmax(_maxAMSLAltitude, simpleItem->amslEntryAlt());
+                     if (controllerVehicle->multiRotor() || controllerVehicle->vtol()) {
+                         // We have to special case takeoff, assuming vehicle takes off straight up to specified altitude
+                         double azimuth, distance, altDifference;
+@@ -143,7 +144,9 @@ void MissionFlightStatusCalculator::recalc(QmlObjectListModel* visualItems,
+             if (!pastLandCommand)
+                 _addTimeDistance(controllerVehicle, _status.vtolMode == QGCMAVLink::VehicleClassMultiRotor, 0, 0, item->additionalTimeDelay(), 0, -1);
+ 
+-            if (item->specifiesCoordinate()) {
++            // DroneHub: a survey without its area has no place yet: the rest of the plan is counted without it
++            const bool incomplete = complexItem && complexItem->isIncomplete();
++            if (item->specifiesCoordinate() && !incomplete) {
+ 
+                 // Keep track of the min/max AMSL altitude for entire mission so we can calculate altitude percentages in terrain status display
+                 if (simpleItem) {
 diff --git a/src/MissionManager/MissionManager.cc b/src/MissionManager/MissionManager.cc
 index 4125c89..0a07a23 100644
 --- a/src/MissionManager/MissionManager.cc
@@ -705,17 +791,77 @@ index 53b8c4e..6902f13 100644
  
          // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..d41b1c2 100644
+index 29454ef..8055b3a 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
-@@ -79,6 +79,7 @@ Rectangle {
+@@ -31,7 +31,7 @@ Rectangle {
+         anchors.top:            parent.bottom
+         width:                  parent.height
+         font.pointSize:         ScreenTools.smallFontPointSize
+-        text:                   qsTr("Height AMSL (%1)").arg(_unitsConversion.appSettingsVerticalDistanceUnitsString)
++        text:                   qsTr("Above sea level (%1)").arg(_unitsConversion.appSettingsVerticalDistanceUnitsString)
+         horizontalAlignment:    Text.AlignHCenter
+         rotation:               -90
+         transformOrigin:        Item.TopLeft
+@@ -54,7 +54,7 @@ Rectangle {
+                 id:                 chart
+                 anchors.fill:       parent
+                 marginTop:          ScreenTools.defaultFontPixelHeight / 2  // Fixes top clipping problem
+-                marginRight:        ScreenTools.defaultFontPixelWidth * 2   // Prevents clipping last tick mark
++                marginRight:        ScreenTools.defaultFontPixelWidth * 4   // Prevents clipping last tick mark
+                 marginBottom:       -ScreenTools.defaultFontPixelHeight / 2 // For some reason you can't get rid of bottom margin by setting to 0
+                 marginLeft:         0
+ 
+@@ -79,8 +79,9 @@ Rectangle {
                      min:                        0
                      max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
                      lineVisible:                true
 +                    labelsVisible:              root.missionController.missionTotalDistance > 0  // an empty plan has no distances
                      tickInterval:               max > 0 ? max / 4 : 1
-                     labelDecimals:              1
+-                    labelDecimals:              1
++                    labelFormat:                "%.0f " + _unitsConversion.appSettingsHorizontalDistanceUnitsString
                  }
+ 
+                 axisY: ValueAxis {
+@@ -89,7 +90,7 @@ Rectangle {
+                     max:                        _unitsConversion.metersToAppSettingsVerticalDistanceUnits(_maxAMSLAltitude)
+                     lineVisible:                true
+                     tickInterval:               (max - min) > 0 ? (max - min) / 3 : 1
+-                    labelDecimals:              1
++                    labelDecimals:              (max - min) < 10 ? 1 : 0
+                 }
+ 
+                 // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
+@@ -139,7 +140,7 @@ Rectangle {
+                     Item {
+                         id:             topLevelItem
+                         anchors.fill:   parent
+-                        visible:        object.specifiesCoordinate && !object.standaloneCoordinate
++                        visible:        object.specifiesCoordinate && !object.standaloneCoordinate && object.isIncomplete !== true
+ 
+                         Rectangle {
+                             id:         simpleItem
+diff --git a/src/PlanView/TransectStyleComplexItemStats.qml b/src/PlanView/TransectStyleComplexItemStats.qml
+index c1cb4c8..a4f87a2 100644
+--- a/src/PlanView/TransectStyleComplexItemStats.qml
++++ b/src/PlanView/TransectStyleComplexItemStats.qml
+@@ -13,7 +13,15 @@ Grid {
+     columnSpacing:  ScreenTools.defaultFontPixelWidth
+ 
+     QGCLabel { text: qsTr("Survey Area") }
+-    QGCLabel { text: QGroundControl.unitsConversion.squareMetersToAppSettingsAreaUnits(missionItem.coveredArea).toFixed(2) + " " + QGroundControl.unitsConversion.appSettingsAreaUnitsString }
++    QGCLabel {
++        text: {
++            const units = QGroundControl.unitsConversion.appSettingsAreaUnitsString
++            const area = Number(QGroundControl.unitsConversion.squareMetersToAppSettingsAreaUnits(missionItem.coveredArea))
++            // DroneHub: 13.7 ha says more than 136841.84 m^2
++            return units === "m^2" && area >= 10000 ? (area / 10000).toFixed(area < 100000 ? 2 : 1) + " ha"
++                                                    : area.toFixed(area < 100 ? 2 : 0) + " " + units.replace("^2", "²")
++        }
++    }
+ 
+     QGCLabel { text: qsTr("Photo Count") }
+     QGCLabel { text: missionItem.cameraShots }
 diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
 index 4527b4a..697efed 100644
 --- a/src/QmlControls/QGCSimpleMessageDialog.qml
@@ -728,6 +874,60 @@ index 4527b4a..697efed 100644
          }
      }
  }
+diff --git a/src/QmlControls/TerrainProfile.cc b/src/QmlControls/TerrainProfile.cc
+index d84692b..228990e 100644
+--- a/src/QmlControls/TerrainProfile.cc
++++ b/src/QmlControls/TerrainProfile.cc
+@@ -180,7 +180,15 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
+             FlightPathSegment* segment = visualItem->simpleFlightPathSegment();
+ 
+             _addTerrainPoints   (segment, currentDistance, terrainPoints);
++            const qsizetype firstPoint = flightPoints.count();
+             _addFlightPoints    (segment, currentDistance, flightPoints);
++            // The way from home goes straight up to the takeoff altitude first
++            if (viIndex == 0 && flightPoints.count() > firstPoint) {
++                const double takeoffAlt = _takeoffAMSLAlt();
++                if (!qIsNaN(takeoffAlt)) {
++                    flightPoints.insert(firstPoint + 1, QPointF(flightPoints[firstPoint].x(), takeoffAlt * _verticalScale));
++                }
++            }
+             _addMissingPoints   (segment, currentDistance, missingPoints);
+             _addCollisionPoints (segment, currentDistance, collisionPoints);
+ 
+@@ -210,6 +218,20 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
+         .arg(terrainPoints.count()).arg(flightPoints.count()).arg(missingPoints.count()).arg(collisionPoints.count());
+ }
+ 
++double TerrainProfile::_takeoffAMSLAlt(void) const
++{
++    for (int i=1; i<_visualItems->count(); i++) {
++        const VisualMissionItem* const item = _visualItems->value<VisualMissionItem*>(i);
++        if (item->specifiesCoordinate() && !item->isStandaloneCoordinate()) {
++            break;
++        }
++        if (item->isTakeoffItem()) {
++            return item->amslEntryAlt();
++        }
++    }
++    return qQNaN();
++}
++
+ void TerrainProfile::_addTerrainPoints(FlightPathSegment* segment, double currentDistance, QList<QPointF>& points)
+ {
+     if (_shouldAddMissingTerrainSegment(segment)) {
+diff --git a/src/QmlControls/TerrainProfile.h b/src/QmlControls/TerrainProfile.h
+index 4a41573..8fa25cd 100644
+--- a/src/QmlControls/TerrainProfile.h
++++ b/src/QmlControls/TerrainProfile.h
+@@ -57,6 +57,8 @@ private slots:
+     void    _addTerrainPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
+     void    _addFlightPoints                (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
+     void    _addMissingPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
++    /// DroneHub: where a takeoff without a place of its own (ArduCopter) ends; NaN without one
++    double  _takeoffAMSLAlt                 (void) const;
+     void    _addCollisionPoints             (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
+     bool    _shouldAddFlightProfileSegment  (FlightPathSegment* segment);
+     bool    _shouldAddMissingTerrainSegment (FlightPathSegment* segment);
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
 index a75d90a..0ecdab3 100644
 --- a/src/Settings/FlyView.SettingsGroup.json
@@ -745,6 +945,54 @@ index a75d90a..0ecdab3 100644
              "keywords": "mission popup"
          }
      ]
+diff --git a/src/Settings/Mavlink.SettingsGroup.json b/src/Settings/Mavlink.SettingsGroup.json
+index 36cfd2c..d096180 100644
+--- a/src/Settings/Mavlink.SettingsGroup.json
++++ b/src/Settings/Mavlink.SettingsGroup.json
+@@ -67,7 +67,7 @@
+         },
+         {
+             "name": "sendGCSHeartbeat",
+-            "shortDesc": "Periodically transmit heartbeat messages to inform vehicles that QGC is connected.",
++            "shortDesc": "Periodically transmit heartbeat messages to inform vehicles that the ground station is connected.",
+             "type": "bool",
+             "default": true,
+             "label": "Emit heartbeat",
+diff --git a/src/Settings/Video.SettingsGroup.json b/src/Settings/Video.SettingsGroup.json
+index 41696f7..238c1ff 100644
+--- a/src/Settings/Video.SettingsGroup.json
++++ b/src/Settings/Video.SettingsGroup.json
+@@ -51,7 +51,7 @@
+             "shortDesc": "Video frame aspect ratio as width divided by height. Use 0 to auto-detect.",
+             "longDesc": "Video Aspect Ratio (width / height). Use 0.0 to ignore it.",
+             "type": "float",
+-            "decimalPlaces": 6,
++            "decimalPlaces": 2,
+             "default": 1.777777,
+             "label": "Aspect Ratio",
+             "keywords": "aspect ratio"
+@@ -206,7 +206,7 @@
+         {
+             "name": "disablePixelAspectRatio",
+             "shortDesc": "Skip the PAR=1/1 capsfilter in the CPU video sink path.",
+-            "longDesc": "QGC normally inserts a pixel-aspect-ratio=1/1 capsfilter so non-square-pixel sources (some RTSP cams, DVB) don't render geometrically distorted. A few v4l2 drivers without VIDIOC_CROPCAP deadlock negotiation when PAR is forced; enable this option as a workaround. Takes effect on next stream restart.",
++            "longDesc": "The app normally inserts a pixel-aspect-ratio=1/1 capsfilter so non-square-pixel sources (some RTSP cams, DVB) don't render geometrically distorted. A few v4l2 drivers without VIDIOC_CROPCAP deadlock negotiation when PAR is forced; enable this option as a workaround. Takes effect on next stream restart.",
+             "type": "bool",
+             "default": false,
+             "label": "Disable pixel-aspect-ratio normalization",
+diff --git a/src/Toolbar/JoystickIndicator.qml b/src/Toolbar/JoystickIndicator.qml
+index c401abf..de38e37 100644
+--- a/src/Toolbar/JoystickIndicator.qml
++++ b/src/Toolbar/JoystickIndicator.qml
+@@ -177,7 +177,7 @@ Item {
+                         text:    _activeJoystick ? _activeJoystick.guid : ""
+                         visible: _activeJoystick && _activeJoystick.guid
+                         font.family: "monospace"
+-                        font.pixelSize: ScreenTools.smallFontPointSize
++                        font.pointSize: ScreenTools.smallFontPointSize
+                         elide:   Text.ElideMiddle
+                         Layout.maximumWidth: ScreenTools.defaultFontPixelWidth * 20
+                     }
 diff --git a/src/Toolbar/MainStatusIndicator.qml b/src/Toolbar/MainStatusIndicator.qml
 index a75bf4f..d9a36a5 100644
 --- a/src/Toolbar/MainStatusIndicator.qml

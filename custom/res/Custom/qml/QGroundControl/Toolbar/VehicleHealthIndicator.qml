@@ -224,7 +224,7 @@ Item {
             opacity:            _worstLevel === _levelIdle ? 0.45 : 1.0
         }
 
-        QGCLabel {
+        Text {
             anchors.verticalCenter: parent.verticalCenter
             text:                   control._shortLabel()
             color:                  control._statusColor()

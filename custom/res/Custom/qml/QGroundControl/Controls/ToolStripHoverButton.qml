@@ -108,6 +108,18 @@ Button {
         color:      Theme.fieldEdge
     }
 
+    // Something on the page behind this button waits for the pilot
+    Rectangle {
+        visible:    !!control.toolStripAction && control.toolStripAction.stripDot === true
+        x:          Math.round(control.width * 0.70)
+        y:          Math.round(control.height * 0.12)
+        z:          1
+        width:      Math.round(9 * control._k)
+        height:     width
+        radius:     width / 2
+        color:      Theme.warning
+    }
+
     contentItem: Item {
         id: contentLayoutItem
 

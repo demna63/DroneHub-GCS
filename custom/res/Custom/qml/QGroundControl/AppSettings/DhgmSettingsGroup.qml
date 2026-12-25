@@ -14,6 +14,8 @@ import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.FactControls
 
+import Custom
+
 SettingsGroupLayout {
     id: root
 
@@ -47,6 +49,12 @@ SettingsGroupLayout {
         label:                      qsTr("Plugin TCP port")
         fact:                       root._dhgm ? root._dhgm.pluginTcpPort : null
         enabled:                    root._enabled
+    }
+
+    ParamNote {
+        warning:    true
+        visible:    root._enabled && text !== ""
+        text:       QGroundControl.corePlugin.dhgmProblem
     }
 
     LabelledFactTextField {

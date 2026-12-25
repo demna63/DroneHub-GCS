@@ -1,0 +1,28 @@
+diff --git a/src/AppSettings/CMakeLists.txt b/src/AppSettings/CMakeLists.txt
+index 925c354..b1418a5 100644
+--- a/src/AppSettings/CMakeLists.txt
++++ b/src/AppSettings/CMakeLists.txt
+@@ -95,6 +95,7 @@ qt_add_qml_module(AppSettingsModule
+         PX4LogUploadSettings.qml
+         QmlTest.qml
+         RemoteIDGpsLocation.qml
++        RemoteIDMissing.qml
+         SerialSettings.qml
+         SettingsPage.qml
+         DroneHubCloudSettingsGroup.qml
+diff --git a/src/AppSettings/pages/RemoteID.SettingsUI.json b/src/AppSettings/pages/RemoteID.SettingsUI.json
+index 381e31a..0b7e7df 100644
+--- a/src/AppSettings/pages/RemoteID.SettingsUI.json
++++ b/src/AppSettings/pages/RemoteID.SettingsUI.json
+@@ -20,6 +20,11 @@
+                 }
+             ]
+         },
++        {
++            "component": "RemoteIDMissing",
++            "sectionName": "Missing IDs",
++            "keywords": ["basic id", "operator", "broadcast", "empty"]
++        },
+         {
+             "heading": "Basic ID",
+             "keywords": ["basic id", "serial number", "drone id", "ua type", "registration", "broadcast"],

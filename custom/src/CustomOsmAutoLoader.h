@@ -41,11 +41,15 @@ private slots:
 private:
     explicit CustomOsmAutoLoader(QObject* parent = nullptr);
     bool _shouldAutoLoad(const QGeoCoordinate& center) const;
+    void _request();                                ///< Asks the current server for _query
     void _cleanupTempFiles(const QString& keepFile);
 
     QNetworkAccessManager* _nam    = nullptr;
     QNetworkReply*         _reply  = nullptr;
     bool                   _busy   = false;
+    int                    _server = 0;
+    int                    _retries = 0;
+    QString                _query;
     QGeoCoordinate         _pendingCenter;
     QGeoCoordinate         _lastCenter;
     QString                _currentTempFile;

@@ -48,6 +48,279 @@ index 591e0be..4c08703 100644
 +        anchors.bottom: parent.bottom
 +    }
  }
+diff --git a/src/AutoPilotPlugins/APM/APMSensorsComponent.qml b/src/AutoPilotPlugins/APM/APMSensorsComponent.qml
+index 4572f3c..bae1952 100644
+--- a/src/AutoPilotPlugins/APM/APMSensorsComponent.qml
++++ b/src/AutoPilotPlugins/APM/APMSensorsComponent.qml
+@@ -56,7 +56,7 @@ SetupPage {
+             readonly property int _calTypeCompass:  1   ///< Calibrate compass
+             readonly property int _calTypeAccel:    2   ///< Calibrate accel
+             readonly property int _calTypeSet:      3   ///< Set orientations only
+-            readonly property int _buttonWidth:     ScreenTools.defaultFontPixelWidth * 15
++            readonly property int _buttonWidth:     ScreenTools.defaultFontPixelWidth * 30
+ 
+             property bool   _orientationsDialogShowCompass: true
+             property string _orientationDialogHelp:         orientationHelpSet
+@@ -699,7 +699,7 @@ SetupPage {
+                     IndicatorButton {
+                         objectName:     "sensorsSetup_calibrateAccel"
+                         width:          _buttonWidth
+-                        text:           qsTr("Accelerometer")
++                        text:           accelCalNeeded ? qsTr("Accelerometer") : qsTr("Accelerometer: calibrated")
+                         indicatorGreen: !accelCalNeeded
+ 
+                         onClicked: function () {
+@@ -711,7 +711,7 @@ SetupPage {
+                     IndicatorButton {
+                         objectName:     "sensorsSetup_calibrateCompass"
+                         width:          _buttonWidth
+-                        text:           qsTr("Compass")
++                        text:           compassCalNeeded ? qsTr("Compass") : qsTr("Compass: calibrated")
+                         indicatorGreen: !compassCalNeeded
+ 
+                         onClicked: {
+@@ -816,6 +816,7 @@ SetupPage {
+                 ProgressBar {
+                     id:             progressBar
+                     objectName:     "sensorsSetup_progressBar"
++                    opacity:        cancelButton.enabled || nextButton.enabled ? 1 : 0  // only while something runs
+                     anchors.left:   parent.left
+                     anchors.right:  parent.right
+                 }
+diff --git a/src/AutoPilotPlugins/Common/MotorComponent.qml b/src/AutoPilotPlugins/Common/MotorComponent.qml
+index 38d7fe5..c7f4467 100644
+--- a/src/AutoPilotPlugins/Common/MotorComponent.qml
++++ b/src/AutoPilotPlugins/Common/MotorComponent.qml
+@@ -1,28 +1,24 @@
+ import QtQuick
+ import QtQuick.Controls
+-import QtQuick.Dialogs
++import QtQuick.Layouts
+ 
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
++/// DroneHub: a picture says which button turns which motor, and the throttle has no meaningless negative side
+ SetupPage {
+     id:             motorPage
+     pageComponent:  pageComponent
+ 
+     property bool userLetterMotorIndices: false
+ 
+-    readonly property int _barHeight:           10
+-    readonly property int _barWidth:            5
+-    readonly property int _sliderWidth:         15
+-    readonly property int _motorTimeoutSecs:    3
++    readonly property int   _motorTimeoutSecs:  3
++    readonly property real  _k:                 ScreenTools.defaultFontPixelHeight / 16
+ 
+     function motorIndexToString(motorIndex) {
+-        let asciiA = 65;
+-        if (userLetterMotorIndices) {
+-            return String.fromCharCode(asciiA + motorIndex);
+-        } else {
+-            return motorIndex + 1;
+-        }
++        return userLetterMotorIndices ? String.fromCharCode(65 + motorIndex) : motorIndex + 1
+     }
+ 
+     FactPanelController {
+@@ -32,97 +28,119 @@ SetupPage {
+     Component {
+         id: pageComponent
+ 
+-        Column {
+-            spacing: ScreenTools.defaultFontPixelHeight
+-
+-            QGCLabel {
+-                text:       qsTr("Warning: Unable to determine motor count")
+-                color:      qgcPal.warningText
+-                visible:    controller.vehicle.motorCount == -1
++        Flow {
++            width:      motorPage.availableWidth
++            padding:    Math.round(8 * _k)
++            spacing:    Math.round(32 * _k)
++
++            VehicleTopView {
++                id:             topView
++                width:          Math.round(300 * _k)
++                height:         width
++                visible:        controller.vehicle.multiRotor
++                vehicle:        controller.vehicle
++                testLetters:    motorPage.userLetterMotorIndices
+             }
+ 
+-            Row {
+-                id:         motorSlider
+-                enabled:    safetySwitch.checked
+-                spacing:    ScreenTools.defaultFontPixelWidth * 4
+-
+-                ValueSlider {
+-                    id:                 sliderThrottle
+-                    width:              motorButtons.width
+-                    label:              qsTr("Throttle")
+-                    from:               0
+-                    to:                 100
+-                    majorTickStepSize:  5
+-                    decimalPlaces: 0
+-                    unitsString: qsTr("%")
+-                }
+-            } // Row
+-
+-            QGCLabel {
+-                anchors.left:   parent.left
+-                anchors.right:  parent.right
+-                wrapMode:       Text.WordWrap
+-                text:           qsTr("Make sure you remove all props.")
+-            }
++            ColumnLayout {
++                width:      Math.min(Math.round(560 * _k), motorPage.availableWidth - Math.round(16 * _k))
++                spacing:    Math.round(16 * _k)
+ 
+-            Row {
+-                id:         motorButtons
+-                enabled:    safetySwitch.checked
+-                spacing:    ScreenTools.defaultFontPixelWidth * 4
++                QGCLabel {
++                    Layout.fillWidth:   true
++                    text:               qsTr("Warning: Unable to determine motor count")
++                    color:              Theme.warning
++                    visible:            controller.vehicle.motorCount === -1
++                    wrapMode:           Text.WordWrap
++                }
+ 
+-                Repeater {
+-                    id:         buttonRepeater
+-                    model:      controller.vehicle.motorCount === -1 ? 8 : controller.vehicle.motorCount
++                RowLayout {
++                    spacing: ScreenTools.defaultFontPixelWidth
+ 
+-                    QGCButton {
+-                        id:         button
+-                        anchors.verticalCenter:     parent.verticalCenter
+-                        text:       motorIndexToString(index)
+-                        onClicked:  {
+-                            controller.vehicle.motorTest(index + 1, sliderThrottle.value, sliderThrottle.value === 0 ? 0 : _motorTimeoutSecs, true)
++                    Switch {
++                        id: safetySwitch
++                        onClicked: {
++                            if (!checked) {
++                                throttle.value = 0
++                            }
+                         }
+                     }
+-                } // Repeater
+-
+-                QGCButton {
+-                    id:         allButton
+-                    text:       qsTr("All")
+-                    onClicked:  {
+-                        for (var motorIndex=0; motorIndex<buttonRepeater.count; motorIndex++) {
+-                            controller.vehicle.motorTest(motorIndex + 1, sliderThrottle.value, sliderThrottle.value === 0 ? 0 : _motorTimeoutSecs, true)
+-                        }
++                    QGCLabel {
++                        Layout.fillWidth:   true
++                        color:              Theme.warning
++                        wrapMode:           Text.WordWrap
++                        text:               safetySwitch.checked ? qsTr("Careful : Motors are enabled") : qsTr("Propellers are removed - Enable slider and motors")
+                     }
+                 }
+ 
+-                QGCButton {
+-                    id:         allStopButton
+-                    text:       qsTr("Stop")
+-                    onClicked:  {
+-                        for (var motorIndex=0; motorIndex<buttonRepeater.count; motorIndex++) {
+-                            controller.vehicle.motorTest(motorIndex + 1, 0, 0, true)
+-                        }
++                RowLayout {
++                    Layout.fillWidth:   true
++                    enabled:            safetySwitch.checked
++                    spacing:            Math.round(14 * _k)
++
++                    QGCLabel { text: qsTr("Throttle") }
++                    QGCSlider {
++                        id:                 throttle
++                        Layout.fillWidth:   true
++                        from:               0
++                        to:                 100
++                        stepSize:           1
++                        value:              0
++                        Accessible.name:    qsTr("Throttle")
++                    }
++                    QGCLabel {
++                        Layout.preferredWidth:  Math.round(52 * _k)
++                        horizontalAlignment:    Text.AlignRight
++                        text:                   Math.round(throttle.value) + " %"
++                        font.pointSize:         ScreenTools.mediumFontPointSize
+                     }
+                 }
+-            } // Row
+ 
+-            Row {
+-                spacing: ScreenTools.defaultFontPixelWidth
++                Flow {
++                    Layout.fillWidth:   true
++                    enabled:            safetySwitch.checked
++                    spacing:            Math.round(12 * _k)
+ 
+-                Switch {
+-                    id: safetySwitch
+-                    onClicked: {
+-                        if (!checked) {
+-                            sliderThrottle.setValue(0);
++                    Repeater {
++                        id:     buttonRepeater
++                        model:  controller.vehicle.motorCount === -1 ? 8 : controller.vehicle.motorCount
++
++                        QGCButton {
++                            text:       motorIndexToString(index)
++                            onClicked:  _spin(index, Math.round(throttle.value))
++                        }
++                    }
++                    QGCButton {
++                        text:       qsTr("All")
++                        onClicked: {
++                            for (let i = 0; i < buttonRepeater.count; i++) {
++                                _spin(i, Math.round(throttle.value))
++                            }
++                        }
++                    }
++                    QGCButton {
++                        text:       qsTr("Stop")
++                        onClicked: {
++                            for (let i = 0; i < buttonRepeater.count; i++) {
++                                _spin(i, 0)
++                            }
+                         }
+                     }
+                 }
+ 
+                 QGCLabel {
+-                    anchors.verticalCenter:     parent.verticalCenter
+-                    color:  qgcPal.warningText
+-                    text:   safetySwitch.checked ? qsTr("Careful : Motors are enabled") : qsTr("Propellers are removed - Enable slider and motors")
++                    Layout.fillWidth:   true
++                    wrapMode:           Text.WordWrap
++                    color:              Theme.textOnGlassQuiet
++                    text:               motorPage.userLetterMotorIndices
++                                        ? qsTr("The letters are the order of the test: A is the first motor clockwise from the nose. M1, M2 are the outputs. If another motor turns than the picture says, the wiring or the frame type is wrong.")
++                                        : qsTr("Make sure you remove all props.")
+                 }
+-            } // Row
+-        } // Column
+-    } // Component
+-} // SetupPage
++            }
++        }
++    }
++
++    function _spin(index, percent) {
++        controller.vehicle.motorTest(index + 1, percent, percent === 0 ? 0 : _motorTimeoutSecs, true)
++    }
++}
 diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml
 index 139a83c..b41e90c 100644
 --- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml

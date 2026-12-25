@@ -42,8 +42,10 @@ ToolStripActionList {
         },
         Viewer3DShowAction { property int stripGroup: 0 },
         ToolStripAction {
-            property int stripGroup: 0
-            text:           qsTr("Plan")
+            property int    stripGroup: 0
+            property bool   stripDot:   mainWindow.planUnsaved
+            property string stripText:  qsTr("Plan")
+            text:           stripDot ? qsTr("Plan (not saved or uploaded)") : qsTr("Plan")
             iconSource:     "/qmlimages/Plan.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showPlanView() })
         },

@@ -11,6 +11,7 @@ import QGroundControl.FlyView
 import QGroundControl.FlightMap
 import QGroundControl.PlanView
 import QGroundControl.Toolbar
+import QGroundControl.Viewer3D
 
 import Custom
 
@@ -149,12 +150,21 @@ ApplicationWindow {
     }
 
     function showPlanView() {
+        // Back from Plan the pilot expects the map
+        QGCViewer3DManager.setDisplayMode(QGCViewer3DManager.Map)
         flyView.visible = false
         planView.visible = true
         toolDrawer.visible = false
     }
 
+    /// The plan on screen is neither in a file nor in the vehicle
+    readonly property bool planUnsaved: planView._planMasterController.dirtyForSave &&
+                                        (planView._planMasterController.dirtyForUpload || !QGroundControl.multiVehicleManager.activeVehicle)
+
     function showFlyView() {
+        if (planView.visible && planUnsaved) {
+            unsavedPlanReminder.show()
+        }
         flyView.visible = true
         planView.visible = false
         toolDrawer.visible = false
@@ -304,8 +314,7 @@ ApplicationWindow {
         // If either happened the edits are recoverable, so closing loses nothing.
         // With no active vehicle an upload can't have happened, so treat the plan as
         // not uploaded regardless of dirtyForUpload.
-        if (planView._planMasterController.dirtyForSave &&
-                (planView._planMasterController.dirtyForUpload || !QGroundControl.multiVehicleManager.activeVehicle)) {
+        if (planUnsaved) {
             let accepted = false
             _reentrantCloseGuard = true
             _showMessageDialogWorker(mainWindow, qsTr("Unsaved Mission"),
@@ -623,9 +632,32 @@ ApplicationWindow {
         onClicked:  mainWindow.showSearch()
     }
 
+    // On the way from Plan to Fly; the dot on the Plan button stays after it
+    ReminderPill {
+        id:         unsavedPlanReminder
+        y:          stagedReminder.y + (stagedReminder.visible ? stagedReminder.height + Theme.spacingUnit : 0)
+        visible:    _shown && flyView.visible && mainWindow.planUnsaved && !toolDrawer.visible
+        text:       qsTr("The plan is not saved or uploaded: go back to Plan")
+        onClicked: {
+            if (mainWindow.allowViewSwitch()) {
+                mainWindow.showPlanView()
+            }
+        }
+        property bool _shown: false
+        function show() {
+            _shown = true
+            unsavedPlanTimer.restart()
+        }
+        Timer {
+            id:             unsavedPlanTimer
+            interval:       8000
+            onTriggered:    unsavedPlanReminder._shown = false
+        }
+    }
+
     // Mission drafted by Claude: goes to Plan View only when the user opens it
     ReminderPill {
-        y:          stagedReminder.y + (stagedReminder.visible ? stagedReminder.height + Theme.spacingUnit : 0)
+        y:          unsavedPlanReminder.y + (unsavedPlanReminder.visible ? unsavedPlanReminder.height + Theme.spacingUnit : 0)
         visible:    QGroundControl.corePlugin.planDraft.available && !planDraftCard.opened && !searchPalette.opened && !toolDrawer.visible
         text:       qsTr("Claude drafted a mission")
         onClicked: {

@@ -381,17 +381,26 @@ Item {
                     font.weight:    Font.Medium
                 }
 
+                // On the ground the last mode (often RTL) would read as if the vehicle still flew
+                readonly property bool _flying: !!settingsView._vehicle && settingsView._vehicle.flying
+
                 StatusText {
-                    text:           settingsView._vehicle ? qsTranslate("FlightModeName", settingsView._vehicle.flightMode) : ""
-                    color:          Theme.telemetryAccent
+                    visible:        !statusRow._flying
+                    text:           settingsView._vehicle && settingsView._vehicle.armed ? qsTr("Armed") : qsTr("Disarmed")
+                    color:          settingsView._vehicle && settingsView._vehicle.armed ? Theme.warning : Theme.textPrimary
                     font.weight:    Font.DemiBold
                 }
                 StatusText {
-                    visible:        !settingsView._split && !!settingsView._vehicle
+                    text:           settingsView._vehicle ? qsTranslate("FlightModeName", settingsView._vehicle.flightMode) : ""
+                    color:          statusRow._flying ? Theme.telemetryAccent : Theme.textOnGlassQuiet
+                    font.weight:    statusRow._flying ? Font.DemiBold : Font.Medium
+                }
+                StatusText {
+                    visible:        !settingsView._split && statusRow._flying
                     text:           visible ? settingsView._vehicle.altitudeRelative.valueString + " " + settingsView._vehicle.altitudeRelative.units : ""
                 }
                 StatusText {
-                    visible:        !settingsView._split && !settingsView._compact && !!settingsView._vehicle
+                    visible:        !settingsView._split && !settingsView._compact && statusRow._flying
                     text:           visible ? settingsView._vehicle.groundSpeed.valueString + " " + settingsView._vehicle.groundSpeed.units : ""
                 }
             }
