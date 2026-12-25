@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..3b2de24 100644
+index 257a99c..ebc8b49 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -28,7 +28,7 @@ index 257a99c..3b2de24 100644
  
      property var    _planMasterController: planMasterController
      property var    _missionController: _planMasterController.missionController
-@@ -46,6 +57,31 @@ Item {
+@@ -46,6 +57,34 @@ Item {
          }
      }
  
@@ -51,7 +51,10 @@ index 257a99c..3b2de24 100644
 +    property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
 +    readonly property bool _takeVehicleHome: visible && _activeVehicle && _activeVehicle.homePosition.isValid
 +                                             && _planMasterController.showCreateFromTemplate && !_missionController.homePositionSet
-+    on_TakeVehicleHomeChanged: {
++    // Later, not inside the change: setting the home ends the condition above
++    on_TakeVehicleHomeChanged: Qt.callLater(_applyVehicleHome)
++
++    function _applyVehicleHome() {
 +        if (_takeVehicleHome) {
 +            _missionController.setHomePosition(_activeVehicle.homePosition)
 +        }
@@ -60,7 +63,7 @@ index 257a99c..3b2de24 100644
      Connections {
          target: planToolBar
          function onToolbarButtonClicked() {
-@@ -237,6 +273,9 @@ Item {
+@@ -237,6 +276,9 @@ Item {
  
      PlanViewToolBar {
          id: planToolBar
@@ -70,7 +73,7 @@ index 257a99c..3b2de24 100644
          planMasterController: _planMasterController
          showRallyPointsHelp: _editingLayer === _layerRally
      }
-@@ -245,9 +284,11 @@ Item {
+@@ -245,9 +287,11 @@ Item {
          id: mainPlanViewArea
          anchors.left: parent.left
          anchors.right: parent.right
@@ -83,7 +86,7 @@ index 257a99c..3b2de24 100644
          FlightMap {
              id: editorMap
              objectName: "planView_map"
-@@ -261,7 +302,7 @@ Item {
+@@ -261,7 +305,7 @@ Item {
              center: QGroundControl.flightMapPosition
  
              // This is the center rectangle of the map which is not obscured by tools
@@ -92,7 +95,7 @@ index 257a99c..3b2de24 100644
  
              property real _leftToolWidth: toolStrip.x + toolStrip.width
              property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
-@@ -427,6 +468,7 @@ Item {
+@@ -427,6 +471,7 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: parent.left
              anchors.top: parent.top
@@ -100,7 +103,7 @@ index 257a99c..3b2de24 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +573,66 @@ Item {
+@@ -531,13 +576,66 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -167,7 +170,7 @@ index 257a99c..3b2de24 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +648,12 @@ Item {
+@@ -553,11 +651,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -182,7 +185,7 @@ index 257a99c..3b2de24 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +761,7 @@ Item {
+@@ -665,7 +764,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0
