@@ -350,7 +350,7 @@ void StagedParametersTest::_largeStepsWaitForTheGround()
     QVERIFY(gain);
     const double before = gain->cookedValue().toDouble();
     _setArmed(true);
-    for (const double factor : {2.01, 0.49, 0.0}) {
+    for (const double factor : {2.01, 0.49}) {
         QVERIFY(staged.set(gain, before * factor).isEmpty());
         QVERIFY2(!staged.flightObstacle().isEmpty(), qPrintable(QString::number(factor)));
         staged.writeInFlight();

@@ -18,7 +18,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   always be brought back in one step. Suggestions of Claude are never written while armed.
 
 ### Fixed
-- The app crashed on exit when a link was still open without a vehicle, usually the UDP port.
+- The app could crash on exit when a link was still open at that moment, for example a UDP port without a vehicle.
 - PX4 VTOL: the PID tuning page is a setup page like the others.
 - Georgian: wrong words on the PID tuning pages ("gain" was "profit", "attitude" was "attitude towards someone").
 
