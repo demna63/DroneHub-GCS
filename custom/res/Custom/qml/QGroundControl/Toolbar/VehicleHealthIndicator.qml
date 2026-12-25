@@ -29,6 +29,8 @@ Item {
                                     ? _activeVehicle.batteries.get(0) : null
     property int  _batteryPct:      (_battery && !isNaN(_battery.percentRemaining.rawValue))
                                     ? Math.round(_battery.percentRemaining.rawValue) : -1
+    /// The percentage and the voltage contradict each other: one of them is wrong
+    readonly property string _batteryMismatch: _activeVehicle ? QGroundControl.corePlugin.batteryWatch.mismatchText : ""
     property bool _batteryNoVoltage: _battery && _battery.voltage.rawValue < 0.5   // NaN (unknown) compares false
     property bool _rcDataValid:     _activeVehicle
                                     && _activeVehicle.rcRSSI.rawValue > 0
@@ -53,7 +55,7 @@ Item {
     readonly property bool _showLoss: !_linkLost && _linkLevel !== _levelOk && _linkLevel === _worstLevel
 
     readonly property int _batteryLevel: _batteryNoVoltage ? _levelWarn
-                                            : _batteryPct < 0 ? _levelOk : _batteryPct < 25 ? _levelCrit : _batteryPct < 50 ? _levelWarn : _levelOk
+                                            : _batteryPct < 0 ? _levelOk : _batteryPct < 25 ? _levelCrit : _batteryPct < 50 || _batteryMismatch ? _levelWarn : _levelOk
     readonly property int _rcLevel:     !_rcDataValid ? _levelOk
                                             : _activeVehicle.rcRSSI.rawValue < 30 ? _levelCrit : _activeVehicle.rcRSSI.rawValue < 60 ? _levelWarn : _levelOk
     readonly property int _gpsLevel:    _gpsLock <= 0 ? _levelCrit
@@ -71,7 +73,7 @@ Item {
             list.push(qsTr("Link") + ": " + _linkSummary())
         }
         if (_batteryLevel !== _levelOk) {
-            list.push(qsTr("Battery") + ": " + _batterySummary())
+            list.push(qsTr("Battery") + ": " + _batterySummary() + (_batteryMismatch ? "\n" + _batteryMismatch : ""))
         }
         if (_gpsLevel !== _levelOk) {
             list.push(qsTr("GPS") + ": " + _gpsSummary())

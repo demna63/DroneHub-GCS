@@ -221,6 +221,10 @@ Item {
                         return qgcPal.colorGreen
                     } else if (battery.percentRemaining.rawValue > threshold2) {
                         return qgcPal.colorYellowGreen
+                    } else if (battery.percentRemaining.rawValue <= 10) {     // as in BatteryState
+                        return qgcPal.colorRed
+                    } else if (battery.percentRemaining.rawValue <= 25) {
+                        return qgcPal.colorOrange
                     } else {
                         return qgcPal.colorYellow
                     }
@@ -234,6 +238,10 @@ Item {
                         return "/qmlimages/BatteryGreen.svg"
                     } else if (battery.percentRemaining.rawValue > threshold2) {
                         return "/qmlimages/BatteryYellowGreen.svg"
+                    } else if (battery.percentRemaining.rawValue <= 10) {     // as in BatteryState
+                        return "/qmlimages/BatteryCritical.svg"
+                    } else if (battery.percentRemaining.rawValue <= 25) {
+                        return "/qmlimages/BatteryOrange.svg"
                     } else {
                         return "/qmlimages/BatteryYellow.svg"
                     }
@@ -394,6 +402,15 @@ Item {
                     property bool percentRemainingAvailable: !isNaN(battery.percentRemaining.rawValue)
                     property bool chargeStateAvailable:      battery.chargeState.rawValue !== MAVLinkEnums.MAV_BATTERY_CHARGE_STATE_UNDEFINED
                 }
+            }
+
+            QGCLabel {
+                Layout.fillWidth:       true
+                Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 45
+                visible:                text !== ""
+                text:                   QGroundControl.corePlugin.batteryWatch.mismatchText
+                color:                  qgcPal.colorOrange
+                wrapMode:               Text.WordWrap
             }
 
             Repeater {

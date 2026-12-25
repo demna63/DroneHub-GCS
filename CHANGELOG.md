@@ -88,6 +88,20 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - 3D view: the mission is drawn with lines and marks of a constant size on screen, also for ArduCopter. The takeoff has no coordinate there, and one such point hid the whole mission.
 - 3D view: zoom works with a trackpad and is faster with a wheel.
 - Fly: the line from home to the first waypoint also appears when the vehicle reports its home after the mission.
+- Battery: the app warns by itself at 25, 10, 5 and 1 % while armed (voice and a card over every view with "Return…"), also when the failsafe of the vehicle is off. The card says so.
+- Battery: arming, takeoff and mission start are blocked at 5 % and less, with the checklist in use below 40 % as it says, with the reason; Force Arm stays. Up to 25 % the confirmation warns.
+- Checklist: "Radio Control" says "receiving" only with a known signal strength, and reports a missing receiver.
+- Plan: after "Resume mission" it says that the vehicle has another mission, and offers Upload.
+- GeoFence: Plan names the waypoints, the home and the rally points outside of it, and asks before the upload. A new fence fits around the route with 30 m to spare, the radius of a circle is a round number.
+- Rally points start at the return altitude of the vehicle (upstream: 0 m), without a known one at the default altitude; one below 5 m is reported. The coordinate fields show all digits.
+- Plan: the route of a survey or corridor stays on the map when another item is selected (upstream hides it). A new area or corridor starts beside home, the vehicle and the other areas; areas from 0.1 ha are in hectares.
+- Plan: with a landing or return selected it says why nothing can be added.
+- "Continue mission" is never offered by itself, like "Start mission": after a plain takeoff the space bar would have started the mission. It stays in the functions.
+- Functions: a dimmed function says why it is not possible, on hover or on a tap.
+- Pause: no altitude is sent unless the pilot moves the altitude slider (it held the altitude from the moment when the slide opened and sent a climbing vehicle back down).
+- Functions: every button keeps its place on the ground and in the air.
+- Battery: a percentage that contradicts the voltage is reported in the card, the battery popup and the status light.
+- Plan templates: the takeoff of a multirotor climbs to 20 m, not to the height of the scan.
 - 3D view: the ground reaches 500 m around the home position, also when the building file covers less.
 - Plan: the height chart waits for the altitude of home instead of starting with an axis from 0 m; no numbers for an empty plan.
 - Terrain: a region that the elevation server lacks is asked for once, not at every start.

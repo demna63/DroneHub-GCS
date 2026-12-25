@@ -95,6 +95,7 @@ Item {
         readonly property color glassTintStrong:    darkMap ? "#8C0C1113" : "#CC0C1113"   // expanded telemetry card
         readonly property real  glassDim:           darkMap ? -0.20 : -0.10
         readonly property color glassEdge:          "#40FFFFFF"   // hairline highlight edge
+        readonly property color toastFill:          "#F0121A1C"   // plate with text over anything, as in Theme.qml
         readonly property color glassSheen:         "#1FFFFFFF"   // top reflection
         readonly property color glassButton:        "#A60E1416"
         readonly property color glassButtonHover:   "#CC1B2427"
@@ -145,8 +146,8 @@ Item {
         readonly property real unit:        full ? 14 : 12
         readonly property real detail:      14
         // Ring of flight functions
-        readonly property real fanOuter:    full ? 272 : 224
-        readonly property real fanRing:     full ? 208 : 174    // circle through the buttons
+        readonly property real fanOuter:    full ? 306 : 248
+        readonly property real fanRing:     full ? 242 : 198    // circle through the buttons
         readonly property real fanButton:   full ? 48 : 44
         readonly property real fanCell:     full ? 78 : 62
         // Baselines and bar position, measured from the slab's top
@@ -446,19 +447,18 @@ Item {
     property real _functionsProgress:   _functionsOpen ? 1 : 0
     Behavior on _functionsProgress { NumberAnimation { duration: _t.motionPanel; easing.type: Easing.OutCubic } }
 
-    // The places never move while flying: what is not possible right now is dimmed, not removed
-    readonly property var _airFunctions:    ["return", "land", "pause", "mission", "goto", "orbit", "altitude", "speed"]
-    readonly property var _groundFunctions: {
-        // Arm and Disarm share one place: only one of them is possible at a time
-        const keys = [_guided && _guided._vehicleArmed ? "disarm" : "arm", "takeoff", "mission"]
-        if (_guided && _guided._vehicleArmed) {
-            keys.push("land")   // a vehicle that climbs before it reports "in air" must stay landable
-        }
+    // Every function has one place, on the ground and in the air: what is not possible right now is dimmed, not
+    // removed. Arm and Disarm share theirs, only one of them is possible at a time.
+    readonly property var _functionKeys: {
+        const keys = [_guided && _guided._vehicleArmed ? "disarm" : "arm", "takeoff", "mission", "pause", "return", "land", "goto", "orbit", "altitude", "speed"]
         if (_guided && _guided._useChecklist) {
             keys.push("checklist")
         }
         return keys
     }
+    readonly property real _functionStep:   Math.min(30, 158 / (_functionKeys.length - 1)) * Math.PI / 180
+    /// Neighbours touch, they never overlap: a tap has one meaning
+    readonly property real _functionCell:   Math.min(_c.fanCell, 2 * _c.fanRing * Math.sin(_functionStep / 2))
 
     // 24 x 24 line icons
     readonly property var _functionIcons: ({
@@ -504,7 +504,49 @@ Item {
         }
     }
 
+    /// Why a dimmed function is not possible right now; empty when it is
+    function _functionReason(key) {
+        const g = _guided
+        if (!g || !_activeVehicle || _functionState(key).enabled) {
+            return ""
+        }
+        const inAir = g._vehicleFlying
+        switch (key) {
+        case "arm":
+        case "takeoff":
+            return inAir ? qsTr("The vehicle is already flying") : qsTr("The vehicle or the checklist does not allow it yet, see the status menu")
+        case "disarm":
+            return qsTr("Not while flying")
+        case "checklist":
+            return qsTr("Only before the motors start")
+        case "mission":
+            return !g._missionAvailable ? qsTr("There is no mission in the vehicle")
+                 : g._missionActive ? qsTr("The mission or the return is already running")
+                 : inAir ? qsTr("The mission is finished") : qsTr("The vehicle or the checklist does not allow it yet, see the status menu")
+        case "orbit":
+            if (!_activeVehicle.supports.orbitMode) {
+                return _activeVehicle.apmFirmware && _activeVehicle.multiRotor
+                        ? qsTr("ArduPilot has no orbit command. Its Circle flight mode flies a circle") : qsTr("This vehicle has no orbit command")
+            }
+            break
+        }
+        if (!inAir) {
+            return qsTr("Only in flight")
+        }
+        if ((key === "goto" || key === "orbit") && !_mapIsMain) {
+            return qsTr("Needs the map in the main view")
+        }
+        if (g._missionActive && ["orbit", "altitude", "speed"].includes(key)) {
+            return qsTr("Pause the mission first")
+        }
+        return key === "return" || key === "land" || key === "pause" ? qsTr("Already on") : qsTr("Not available for this vehicle right now")
+    }
+    /// The dimmed function that the pointer is on or that was tapped
+    property string _askedFunction: ""
+    Timer { id: askedTimer; interval: 5000; onTriggered: _root._askedFunction = "" }
+
     function _setFunctionsOpen(open) {
+        _askedFunction = ""
         if (open && !_functionsAvailable) {
             return
         }
@@ -546,10 +588,6 @@ Item {
     on_PickValidChanged:            if (!_pickValid) { globals.mapPickAction = 0 }
     // A point or a command chosen for one vehicle must not reach another one
     on_ActiveVehicleChanged:        { globals.mapPickAction = 0; _setFunctionsOpen(false) }
-
-    // Other commands belong to the ground and to the air: the arc folds away and frees the map
-    readonly property bool _vehicleInAir: !!_guided && _guided._vehicleFlying
-    on_VehicleInAirChanged: _setFunctionsOpen(false)
 
     // Missions show their confirmation a second later (GuidedActionConfirm.show)
     Timer { id: requestedTimer; interval: 1500; onTriggered: _root._confirmationGone() }
@@ -1306,7 +1344,7 @@ Item {
         readonly property var  _state:      _root._functionState(functionKey)
         readonly property bool _selected:   _state.action !== -1 && _root._requestedAction === _state.action
 
-        width:              _c.fanCell
+        width:              _root._functionCell
         height:             _c.fanButton + 4 + fbLabel.height
         opacity:            _state.enabled ? 1 : 0.38
         activeFocusOnTab:   _state.enabled
@@ -1317,6 +1355,7 @@ Item {
         Keys.onRightPressed:        nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
         Accessible.role:            Accessible.Button
         Accessible.name:            _state.name
+        Accessible.description:     _root._functionReason(functionKey)
         Accessible.onPressAction:   _root._runFunction(functionKey)
 
         Rectangle {
@@ -1325,7 +1364,7 @@ Item {
             width:              _c.fanButton
             height:             width
             radius:             width / 2
-            color:              fb._selected ? _t.brandPrimary : Qt.rgba(1, 1, 1, fbMouse.containsMouse ? 0.24 : 0.13)
+            color:              fb._selected ? _t.brandPrimary : Qt.rgba(1, 1, 1, fbMouse.containsMouse && fb._state.enabled ? 0.24 : 0.13)
             border.width:       fb.activeFocus ? 2 : 1
             border.color:       fb.activeFocus || fb._selected ? _t.telemetryAccent : Qt.rgba(1, 1, 1, 0.18)
             Behavior on color { ColorAnimation { duration: 100 } }
@@ -1361,10 +1400,24 @@ Item {
         MouseArea {
             id:             fbMouse
             anchors.fill:   parent
-            enabled:        fb._state.enabled
-            hoverEnabled:   enabled
-            cursorShape:    Qt.PointingHandCursor
-            onClicked:      _root._runFunction(fb.functionKey)
+            hoverEnabled:   true
+            cursorShape:    fb._state.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onContainsMouseChanged: {
+                if (containsMouse) {
+                    askedTimer.stop()
+                    _root._askedFunction = fb.functionKey
+                } else if (_root._askedFunction === fb.functionKey && !askedTimer.running) {
+                    _root._askedFunction = ""
+                }
+            }
+            onClicked: {
+                if (fb._state.enabled) {
+                    _root._runFunction(fb.functionKey)
+                } else {
+                    _root._askedFunction = fb.functionKey   // there is no hover on a touch screen
+                    askedTimer.restart()
+                }
+            }
         }
     }
 
@@ -1990,16 +2043,41 @@ Item {
 
             Repeater {
                 id:     functionRepeater
-                model:  _root._guided && _root._guided._vehicleFlying ? _root._airFunctions : _root._groundFunctions
+                model:  _root._functionKeys.length  // the buttons stay when Arm becomes Disarm
                 delegate: FunctionButton {
-                    readonly property real _step:   Math.min(30, 154 / Math.max(1, functionRepeater.count - 1))
-                    readonly property real _angle:  (index - (functionRepeater.count - 1) / 2) * _step * Math.PI / 180
+                    readonly property real _angle:  (index - (functionRepeater.count - 1) / 2) * _root._functionStep
                     // They slide out from the lens with the ring
                     readonly property real _radius: _root._lerp(functionFan.inner, _c.fanRing, _root._functionsProgress)
-                    functionKey:    modelData
+                    functionKey:    _root._functionKeys[index] ?? ""
                     x:              functionFan.outer + Math.sin(_angle) * _radius - width / 2
                     y:              functionFan.outer - Math.cos(_angle) * _radius - height / 2
                 }
+            }
+        }
+
+        // Why the dimmed function under the pointer is not possible
+        Rectangle {
+            readonly property string _reason: _root._askedFunction === "" ? "" : _root._functionReason(_root._askedFunction)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y:              functionFan.y - height - _t.spacingUnit
+            z:              4
+            width:          Math.min(reasonText.implicitWidth + 28, _root.width - 24)
+            height:         reasonText.height + 14
+            radius:         Math.min(height / 2, 18)
+            color:          _t.toastFill
+            border.width:   1
+            border.color:   _t.glassEdge
+            visible:        _root._functionsOpen && _reason !== ""
+            Text {
+                id:                     reasonText
+                anchors.centerIn:       parent
+                width:                  Math.min(implicitWidth, _root.width - 52)
+                text:                   parent._reason
+                color:                  _t.textPrimary
+                horizontalAlignment:    Text.AlignHCenter
+                wrapMode:               Text.WordWrap
+                font.family:            _t.fontFamily
+                font.pixelSize:         _t.fontCaption
             }
         }
 

@@ -12113,6 +12113,62 @@ VTOL</translation>
       <source>Disarm</source>
       <translation>გათიშვა</translation>
     </message>
+    <message>
+      <source>The vehicle is already flying</source>
+      <translation>აპარატი უკვე ჰაერშია</translation>
+    </message>
+    <message>
+      <source>The vehicle or the checklist does not allow it yet, see the status menu</source>
+      <translation>აპარატი ან Checklist ჯერ არ უშვებს, ნახე სტატუსის მენიუ</translation>
+    </message>
+    <message>
+      <source>Not while flying</source>
+      <translation>ფრენისას არ შეიძლება</translation>
+    </message>
+    <message>
+      <source>Only before the motors start</source>
+      <translation>მხოლოდ ძრავების ჩართვამდე</translation>
+    </message>
+    <message>
+      <source>There is no mission in the vehicle</source>
+      <translation>აპარატში მისია არ არის</translation>
+    </message>
+    <message>
+      <source>The mission or the return is already running</source>
+      <translation>მისია ან დაბრუნება უკვე მიმდინარეობს</translation>
+    </message>
+    <message>
+      <source>The mission is finished</source>
+      <translation>მისია დასრულებულია</translation>
+    </message>
+    <message>
+      <source>ArduPilot has no orbit command. Its Circle flight mode flies a circle</source>
+      <translation>ArduPilot-ს orbit ბრძანება არ აქვს. წრეზე ფრენს მისი Circle რეჟიმი</translation>
+    </message>
+    <message>
+      <source>This vehicle has no orbit command</source>
+      <translation>ამ აპარატს orbit ბრძანება არ აქვს</translation>
+    </message>
+    <message>
+      <source>Only in flight</source>
+      <translation>მხოლოდ ფრენისას</translation>
+    </message>
+    <message>
+      <source>Needs the map in the main view</source>
+      <translation>მთავარ ხედში რუკა უნდა იყოს</translation>
+    </message>
+    <message>
+      <source>Pause the mission first</source>
+      <translation>ჯერ მისია შეაჩერე</translation>
+    </message>
+    <message>
+      <source>Already on</source>
+      <translation>უკვე ჩართულია</translation>
+    </message>
+    <message>
+      <source>Not available for this vehicle right now</source>
+      <translation>ამ აპარატისთვის ახლა მიუწვდომელია</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -13575,6 +13631,10 @@ VTOL</translation>
       <source>Cancel</source>
       <translation>გაუქმება</translation>
     </message>
+    <message>
+      <source>Blocked</source>
+      <translation>დაბლოკილია</translation>
+    </message>
   </context>
   <context>
     <name>GuidedActionsController</name>
@@ -13892,6 +13952,14 @@ VTOL</translation>
       <location line="+218"/>
       <source>Internal error: unknown actionCode</source>
       <translation>შიდა შეცდომა: უცნობი actionCode</translation>
+    </message>
+    <message>
+      <source>Battery</source>
+      <translation>ბატარეა</translation>
+    </message>
+    <message>
+      <source>%1. Takeoff needs at least %2 %. If the battery is full, allow Force Arm in the status menu.</source>
+      <translation>%1. აფრენას მინიმუმ %2 % სჭირდება. თუ ბატარეა სავსეა, სტატუსის მენიუში დართე Force Arm.</translation>
     </message>
   </context>
   <context>
@@ -22308,6 +22376,22 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>The vehicle did not take the plan</source>
       <translation>დრონმა გეგმა არ მიიღო</translation>
     </message>
+    <message>
+      <source>The vehicle now has the resumed mission (%1 items), not this plan. "%2" in the menu shows it, "%3" replaces it with this plan</source>
+      <translation>აპარატში ახლა განახლებული მისიაა (%1 item), ეს გეგმა კი არა. მენიუში „%2“ მას გაჩვენებს, „%3“ ამ გეგმით ჩაანაცვლებს</translation>
+    </message>
+    <message>
+      <source>Download</source>
+      <translation>ჩამოტვირთვა</translation>
+    </message>
+    <message>
+      <source>Upload the plan anyway?</source>
+      <translation>მაინც ავტვირთო გეგმა?</translation>
+    </message>
+    <message>
+      <source>Nothing can follow a landing or return. Select an item before it to add more</source>
+      <translation>დაშვების ან დაბრუნების შემდეგ ვეღარაფერს დაამატებ. აირჩიე მის წინ მდგომი item</translation>
+    </message>
 </context>
   <context>
     <name>PlanViewToolBar</name>
@@ -22500,6 +22584,18 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location line="+1"/>
       <source>No signal or invalid autopilot-RC config. Check RC and console.</source>
       <translation>არ არის სიგნალი ან არასწორი autopilot-RC კონფიგურაცია. შეამოწმეთ RC და კონსოლი.</translation>
+    </message>
+    <message>
+      <source>Receiving signal (%1 %). Perform range test &amp; confirm.</source>
+      <translation>სიგნალი მოდის (%1 %). შეამოწმე მანძილზე და დაადასტურე.</translation>
+    </message>
+    <message>
+      <source>The vehicle reports no signal strength. Move the sticks to check that the radio is connected, then confirm.</source>
+      <translation>აპარატი სიგნალის სიძლიერეს არ გვაწვდის. აამოძრავე სტიკები, დარწმუნდი, რომ პულტი მიერთებულია, და დაადასტურე.</translation>
+    </message>
+    <message>
+      <source>No RC signal. Click to go on only if you fly without a radio.</source>
+      <translation>RC სიგნალი არ არის. გააგრძელე მხოლოდ მაშინ, თუ პულტის გარეშე ფრენ.</translation>
     </message>
   </context>
   <context>
@@ -28395,6 +28491,79 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Operator ID is broadcast but empty. Enter it, or switch the broadcast off.</source>
       <translation>Operator ID გადაიცემა, მაგრამ ცარიელია. ჩაწერე, ან გამორთე გადაცემა.</translation>
+    </message>
+  </context>
+  <context>
+    <name>BatteryWatch</name>
+    <message>
+      <source>Battery critical: %1</source>
+      <translation>ბატარეა კრიტიკულია: %1</translation>
+    </message>
+    <message>
+      <source>Battery low: %1</source>
+      <translation>ბატარეა იწურება: %1</translation>
+    </message>
+    <message>
+      <source>%1 does not fit %2: the pack looks nearly full. Check the battery capacity and the current sensor.</source>
+      <translation>%1 არ შეესაბამება %2-ს: ძაბვით ბატარეა თითქმის სავსეა. შეამოწმე ბატარეის ტევადობა და დენის სენსორი.</translation>
+    </message>
+    <message>
+      <source>%1 does not fit %2: the pack looks nearly empty. Do not trust the percentage.</source>
+      <translation>%1 არ შეესაბამება %2-ს: ძაბვით ბატარეა თითქმის ცარიელია. პროცენტს ნუ ენდობი.</translation>
+    </message>
+    <message>
+      <source>Battery critical. Return now.</source>
+      <translation>ბატარეა კრიტიკულია. დაბრუნდი ახლავე.</translation>
+    </message>
+    <message>
+      <source>Battery low</source>
+      <translation>ბატარეა იწურება</translation>
+    </message>
+    <message>
+      <source>Vehicle %1</source>
+      <translation>აპარატი %1</translation>
+    </message>
+    <message>
+      <source>Battery: %1</source>
+      <translation>ბატარეა: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>BatteryAlertCard</name>
+    <message>
+      <source>The battery failsafe of the vehicle is off: it will not return by itself.</source>
+      <translation>აპარატის ბატარეის failsafe გამორთულია: თავისით არ დაბრუნდება.</translation>
+    </message>
+    <message>
+      <source>Understood</source>
+      <translation>გასაგებია</translation>
+    </message>
+    <message>
+      <source>Return…</source>
+      <translation>დაბრუნება…</translation>
+    </message>
+  </context>
+  <context>
+    <name>PlanSafety</name>
+    <message>
+      <source>home</source>
+      <translation>სახლი</translation>
+    </message>
+    <message>
+      <source>Outside the GeoFence: %1</source>
+      <translation>GeoFence-ის გარეთ: %1</translation>
+    </message>
+    <message>
+      <source>The way between two waypoints leaves the GeoFence</source>
+      <translation>ორ waypoint-ს შორის გზა GeoFence-ს სცდება</translation>
+    </message>
+    <message>
+      <source>Rally point outside the GeoFence: %1</source>
+      <translation>Rally point GeoFence-ის გარეთ: %1</translation>
+    </message>
+    <message>
+      <source>Rally point lower than %1 %2: %3</source>
+      <translation>Rally point %1 %2-ზე დაბლა: %3</translation>
     </message>
   </context>
 </TS>

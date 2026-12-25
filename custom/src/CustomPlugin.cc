@@ -9,6 +9,9 @@
 #include "McpTools.h"
 #include "SearchMatch.h"
 #include "PlanDraft.h"
+#include "BatteryWatch.h"
+#include "PlanSafety.h"
+#include "PlanMasterController.h"
 #include "StagedParameters.h"
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
@@ -66,6 +69,7 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _cotForwarder(new CotForwarder(this))
     , _stagedParameters(new StagedParameters(this))
     , _planDraft(new PlanDraft(this))
+    , _batteryWatch(new BatteryWatch(this))
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
     // DhgmSettings/DroneHubCloudSettings extend SettingsGroup, whose ctor calls QGCCorePlugin::instance().
@@ -157,6 +161,7 @@ void CustomPlugin::init()
     });
 
     _roundStoredAltitudes();
+    _batteryWatch->init();
 
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
@@ -238,6 +243,11 @@ bool CustomPlugin::overrideSettingsGroupVisibility(const QString& name)
 void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaData& metaData, bool& userVisible)
 {
     QGCCorePlugin::adjustSettingMetaData(settingsGroup, metaData, userVisible);
+
+    // Missions are never offered by themselves (GuidedActionsController), nothing reads this one any more
+    if (metaData.name() == QLatin1String("enableAutomaticMissionPopups")) {
+        userVisible = false;
+    }
 
     // Localize enum display strings using DroneHub dictionary — Georgian UI only. QGC builds the
     // settings metadata after QGCApplication::setLanguage(), so the active language is known here.
@@ -619,6 +629,16 @@ QObject* CustomPlugin::stagedParameters() const
     // First read by QML, when the vehicle list exists; init() is safe to repeat
     _stagedParameters->init();
     return _stagedParameters;
+}
+
+QString CustomPlugin::planWarning(QObject* planMasterController) const
+{
+    return PlanSafety::warning(qobject_cast<PlanMasterController*>(planMasterController));
+}
+
+QObject* CustomPlugin::batteryWatch() const
+{
+    return _batteryWatch;
 }
 
 QObject* CustomPlugin::planDraft() const

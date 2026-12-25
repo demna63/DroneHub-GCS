@@ -20,6 +20,7 @@ class CotForwarder;
 class DroneHubCloudForwarder;
 class StagedParameters;
 class PlanDraft;
+class BatteryWatch;
 class McpProtocol;
 class McpServer;
 class McpTools;
@@ -81,6 +82,14 @@ public:
 
     QObject* planDraft() const;
 
+    /// Low battery and percentage that does not fit the voltage, active vehicle (BatteryWatch).
+    Q_PROPERTY(QObject* batteryWatch READ batteryWatch CONSTANT)
+
+    QObject* batteryWatch() const;
+
+    /// What contradicts the geofence and the rally points of this PlanMasterController, for the pilot (PlanSafety).
+    Q_INVOKABLE QString planWarning(QObject* planMasterController) const;
+
     /// Connection to Claude (Application Settings > Claude), see McpServer.
     Q_PROPERTY(ClaudeSettings* claudeSettings READ claudeSettings CONSTANT)
     /// One translated line: off, waiting, connected, or what went wrong
@@ -141,6 +150,7 @@ private:
 
     StagedParameters*               _stagedParameters = nullptr;
     PlanDraft*                      _planDraft = nullptr;
+    BatteryWatch*                   _batteryWatch = nullptr;
 
     std::unique_ptr<McpProtocol>    _mcpProtocol;
     McpServer*                      _mcpServer = nullptr;

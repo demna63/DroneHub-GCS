@@ -41,6 +41,7 @@ ParamNowChip 1.0 ParamNowChip.qml
 SegmentSwitch 1.0 SegmentSwitch.qml
 ThresholdScale 1.0 ThresholdScale.qml
 SearchPalette 1.0 SearchPalette.qml
+BatteryAlertCard 1.0 BatteryAlertCard.qml
 PlanDraftCard 1.0 PlanDraftCard.qml
 SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml
