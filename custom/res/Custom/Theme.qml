@@ -105,6 +105,8 @@ Item {
     property bool settingsOnlyChanged:              false
     /// Visible StagedBars; without one, MainWindow shows a reminder of unwritten changes
     property int  stagedBars:                       0
+    /// Room that the visible StagedBar of a tuning page takes at its bottom, 0 without changes
+    property real stagedBarHeight:                  0
     /// Settings page too narrow for a row: the control goes under its name (phones)
     property bool settingsNarrow:                   false
     /// Unfilled part of a meter or ring

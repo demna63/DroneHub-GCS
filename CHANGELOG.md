@@ -9,6 +9,19 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Changed
+- PID tuning (PX4 and ArduPilot): a gain no longer goes to the vehicle while its slider moves. Changes wait in the
+  list until "Write to vehicle", like on every other setup page, also airmode, thrust curve, position control mode and
+  "Restore From Clipboard".
+- PX4: gains can still be tried in flight. While the vehicle is armed the button must be held for a second, takes only
+  controller gains, and at most double or half of the present value at a time; the value from before the flight can
+  always be brought back in one step. Suggestions of Claude are never written while armed.
+
+### Fixed
+- The app could crash on exit when a link was still open at that moment, for example a UDP port without a vehicle.
+- PX4 VTOL: the PID tuning page is a setup page like the others.
+- Georgian: wrong words on the PID tuning pages ("gain" was "profit", "attitude" was "attitude towards someone").
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

@@ -1,0 +1,307 @@
+diff --git a/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml b/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml
+index 591e0be..b6cdaed 100644
+--- a/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml
++++ b/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml
+@@ -6,6 +6,8 @@ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ 
++import Custom
++
+ SetupPage {
+     id:             pidTuningPage
+     pageComponent:  pidTuningComponent
+@@ -149,4 +151,14 @@ SetupPage {
+             }
+         }
+     }
++
++    // DroneHub: changes wait here until they are written; gains also in flight, by holding the button
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        allowInFlight:  true
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ }
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml
+index 139a83c..b41e90c 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ SetupPage {
+     id:             tuningPage
+     pageComponent:  pageComponent
+@@ -15,4 +17,14 @@ SetupPage {
+         PX4TuningComponentCopterAll {
+         }
+     } // Component - pageComponent
++
++    // DroneHub: changes wait here until they are written; gains also in flight, by holding the button
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        allowInFlight:  true
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ } // SetupPage
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterPosition.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterPosition.qml
+index 225f653..f7ba258 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterPosition.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterPosition.qml
+@@ -6,23 +6,20 @@ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ 
++import Custom
++
+ ColumnLayout {
+     property real _availableHeight: availableHeight
+     property real _availableWidth:  availableWidth
+     property Fact _mcPosMode:       controller.getParameterFact(-1, "MPC_POS_MODE", false)
+ 
+-    GridLayout {
+-        columns: 2
+-
+-        QGCLabel {
+-            text:               qsTr("Position control mode (set this to 'simple' during tuning):")
+-            visible:            _mcPosMode
+-        }
+-        FactComboBox {
+-            fact:               _mcPosMode
+-            indexModel:         false
+-            visible:            _mcPosMode
+-        }
++    // DroneHub: waits in the list of changes like the gains
++    ParamChoice {
++        Layout.fillWidth:       true
++        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 100
++        label:                  qsTr("Position control mode")
++        description:            qsTr("Set this to 'simple' during tuning")
++        fact:                   _mcPosMode
+     }
+ 
+     PIDTuning {
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
+index 627e868..c82e895 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
+@@ -6,40 +6,46 @@ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ 
++import Custom
++
+ ColumnLayout {
+     property real _availableHeight:     availableHeight
+     property real _availableWidth:      availableWidth
+     property Fact _airmode:             controller.getParameterFact(-1, "MC_AIRMODE", false)
+     property Fact _thrustModelFactor:   controller.getParameterFact(-1, "THR_MDL_FAC", false)
+ 
++    // DroneHub: these two wait in the list of changes like the gains
+     RowLayout {
+-        spacing: ScreenTools.defaultFontPixelWidth
++        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 130
++        spacing:                ScreenTools.defaultFontPixelWidth * 4
+ 
+-        QGCLabel {
+-            textFormat:         Text.RichText
+-            text:               qsTr("Airmode (disable during tuning) <b><a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation\">?</a></b>")
+-            onLinkActivated:    (link) => Qt.openUrlExternally(link)
+-            visible:            _airmode
+-        }
+-        FactComboBox {
++        ParamChoice {
++            Layout.fillWidth:   true
++            label:              qsTr("Airmode")
++            description:        qsTr("Disable it during tuning")
+             fact:               _airmode
+-            indexModel:         false
+-            visible:            _airmode
+         }
+-
+-        Item {
+-            width: 1
+-            height: 1
++        ParamNumber {
++            Layout.fillWidth:   true
++            label:              qsTr("Thrust curve")
++            fact:               _thrustModelFactor
+         }
++    }
++    RowLayout {
++        spacing: ScreenTools.defaultFontPixelWidth * 4
+ 
+         QGCLabel {
+-            textFormat:         Text.RichText
+-            text:               qsTr("Thrust curve <b><a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">?</a></b>")
++            textFormat:         Text.StyledText
++            linkColor:          Theme.telemetryAccent
++            text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation\">" + qsTr("About airmode") + "</a>"
+             onLinkActivated:    (link) => Qt.openUrlExternally(link)
+-            visible:            _thrustModelFactor
++            visible:            _airmode
+         }
+-        FactTextField {
+-            fact:               _thrustModelFactor
++        QGCLabel {
++            textFormat:         Text.StyledText
++            linkColor:          Theme.telemetryAccent
++            text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">" + qsTr("About the thrust curve") + "</a>"
++            onLinkActivated:    (link) => Qt.openUrlExternally(link)
+             visible:            _thrustModelFactor
+         }
+     }
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml
+index 8e1a3a5..f29fa46 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml
+@@ -6,23 +6,20 @@ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.FactControls
+ 
++import Custom
++
+ ColumnLayout {
+     property real _availableHeight: availableHeight
+     property real _availableWidth:  availableWidth
+     property Fact _mcPosMode:       controller.getParameterFact(-1, "MPC_POS_MODE", false)
+ 
+-    GridLayout {
+-        columns: 2
+-
+-        QGCLabel {
+-            text:               qsTr("Position control mode (set this to 'simple' during tuning):")
+-            visible:            _mcPosMode
+-        }
+-        FactComboBox {
+-            fact:               _mcPosMode
+-            indexModel:         false
+-            visible:            _mcPosMode
+-        }
++    // DroneHub: waits in the list of changes like the gains
++    ParamChoice {
++        Layout.fillWidth:       true
++        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 100
++        label:                  qsTr("Position control mode")
++        description:            qsTr("Set this to 'simple' during tuning")
++        fact:                   _mcPosMode
+     }
+ 
+     PIDTuning {
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentPlane.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentPlane.qml
+index ff1426e..df0e3c7 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentPlane.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentPlane.qml
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ SetupPage {
+     id:             tuningPage
+     pageComponent:  pageComponent
+@@ -16,4 +18,14 @@ SetupPage {
+             height: availableHeight
+         }
+     } // Component - pageComponent
++
++    // DroneHub: changes wait here until they are written; gains also in flight, by holding the button
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        allowInFlight:  true
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ } // SetupPage
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentSpacecraft.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentSpacecraft.qml
+index bafb9a5..29b7037 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentSpacecraft.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentSpacecraft.qml
+@@ -5,6 +5,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ SetupPage {
+     id:             tuningPage
+     pageComponent:  pageComponent
+@@ -15,4 +17,14 @@ SetupPage {
+         PX4TuningComponentSpacecraftAll {
+         }
+     } // Component - pageComponent
++
++    // DroneHub: changes wait here until they are written; gains also in flight, by holding the button
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        allowInFlight:  true
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
++    }
+ } // SetupPage
+diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentVTOL.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentVTOL.qml
+index 517708d..1dba21d 100644
+--- a/src/AutoPilotPlugins/PX4/PX4TuningComponentVTOL.qml
++++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentVTOL.qml
+@@ -4,15 +4,36 @@ import QtQuick.Controls
+ import QGroundControl
+ import QGroundControl.Controls
+ 
+-PX4TuningComponent {
+-    model: ListModel {
+-        ListElement {
+-            buttonText: qsTr("Multirotor")
+-            tuningPage: "PX4TuningComponentCopterAll.qml"
++import Custom
++
++SetupPage {
++    id:             tuningPage
++    pageComponent:  pageComponent
++
++    Component {
++        id: pageComponent
++
++        PX4TuningComponent {
++            model: ListModel {
++                ListElement {
++                    buttonText: qsTr("Multirotor")
++                    tuningPage: "PX4TuningComponentCopterAll.qml"
++                }
++                //ListElement {
++                //    buttonText: qsTr("Fixed Wing")
++                //    tuningPage: "PX4TuningComponentPlaneAll.qml"
++                //}
++            }
+         }
+-        //ListElement {
+-        //    buttonText: qsTr("Fixed Wing")
+-        //    tuningPage: "PX4TuningComponentPlaneAll.qml"
+-        //}
++    } // Component - pageComponent
++
++    // DroneHub: changes wait here until they are written; gains also in flight, by holding the button
++    StagedBar {
++        id:             stagedBar
++        z:              1
++        allowInFlight:  true
++        anchors.left:   parent.left
++        anchors.right:  parent.right
++        anchors.bottom: parent.bottom
+     }
+-}
++} // SetupPage

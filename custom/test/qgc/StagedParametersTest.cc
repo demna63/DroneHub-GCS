@@ -270,6 +270,101 @@ void StagedParametersTest::_nothingIsWrittenWhileArmed()
     QTRY_VERIFY_WITH_TIMEOUT(!_vehicle->armed(), 10000);
 }
 
+void StagedParametersTest::_setArmed(bool armed)
+{
+    _vehicle->setArmed(armed, false);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed() == armed, 10000);
+}
+
+Fact *StagedParametersTest::_fact(const QString &name) const
+{
+    return _vehicle->parameterManager()->getParameter(ParameterManager::defaultComponentId, name);
+}
+
+/// PID tuning pages: a gain goes to a flying vehicle, and the first value can always be brought back
+void StagedParametersTest::_gainsAreWrittenInFlight()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    StagedParameters staged;
+    staged.init();
+    Fact *const gain = _fact(QStringLiteral("MC_ROLLRATE_P"));
+    QVERIFY(gain);
+    const double before = gain->cookedValue().toDouble();
+    QVERIFY(before > 0);
+    _setArmed(true);
+    for (const double factor : {1.9, 2.8}) {    // the second step is again less than double
+        QVERIFY(staged.set(gain, before * factor).isEmpty());
+        QCOMPARE(staged.flightObstacle(), QString());
+        staged.writeInFlight();
+        QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 10000);
+        QVERIFY2(!staged.failed(), qPrintable(staged.message()));
+        QCOMPARE(staged.count(), 0);
+        QVERIFY(_sameRaw(gain, _readFromVehicle(gain), before * factor));
+    }
+    // 2.8 times back to the first value in one step
+    QVERIFY(staged.set(gain, before).isEmpty());
+    QCOMPARE(staged.flightObstacle(), QString());
+    staged.writeInFlight();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 10000);
+    QVERIFY(!staged.failed());
+    QVERIFY(_sameRaw(gain, _readFromVehicle(gain), before));
+    _setArmed(false);
+}
+
+/// One change that is no gain, or that Claude suggested, keeps the whole list on the ground
+void StagedParametersTest::_otherChangesWaitForTheGround()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    StagedParameters staged;
+    staged.init();
+    Fact *const gain = _fact(QStringLiteral("MC_ROLLRATE_P"));
+    Fact *const mode = _fact(QStringLiteral("MC_AIRMODE"));
+    QVERIFY(gain && mode);
+    const QVariant gainBefore = gain->rawValue();
+    const QVariant modeBefore = mode->rawValue();
+    _setArmed(true);
+    QVERIFY(staged.set(gain, gain->cookedValue().toDouble() * 1.1).isEmpty());
+    QVERIFY(staged.set(mode, mode->rawValue().toInt() == 0 ? 1 : 0).isEmpty());
+    QVERIFY(staged.flightObstacle().contains(QStringLiteral("MC_AIRMODE")));
+    staged.writeInFlight();
+    QVERIFY(!staged.writing());
+    QCOMPARE(staged.count(), 2);
+    staged.discardAll();
+    QVERIFY(staged.suggest(gain, gain->cookedValue().toDouble() * 1.1).isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(staged.canWrite(), 5000);
+    QVERIFY(!staged.flightObstacle().isEmpty());
+    staged.writeInFlight();
+    QVERIFY(!staged.writing());
+    QVERIFY(_sameRaw(gain, _readFromVehicle(gain), gainBefore));
+    QVERIFY(_sameRaw(mode, _readFromVehicle(mode), modeBefore));
+    _setArmed(false);
+}
+
+/// A slipped digit is not written in flight, but is on the ground
+void StagedParametersTest::_largeStepsWaitForTheGround()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    StagedParameters staged;
+    staged.init();
+    Fact *const gain = _fact(QStringLiteral("MC_ROLLRATE_P"));
+    QVERIFY(gain);
+    const double before = gain->cookedValue().toDouble();
+    _setArmed(true);
+    for (const double factor : {2.01, 0.49}) {
+        QVERIFY(staged.set(gain, before * factor).isEmpty());
+        QVERIFY2(!staged.flightObstacle().isEmpty(), qPrintable(QString::number(factor)));
+        staged.writeInFlight();
+        QVERIFY(!staged.writing());
+        QVERIFY(_sameRaw(gain, _readFromVehicle(gain), before));
+    }
+    QVERIFY(staged.set(gain, before * 2.01).isEmpty());
+    _setArmed(false);
+    staged.write();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 10000);
+    QVERIFY(!staged.failed());
+    QVERIFY(_sameRaw(gain, _readFromVehicle(gain), before * 2.01));
+}
+
 /// Writes a changed value of nearly every parameter to a simulator through the list and leaves what it
 /// wanted in a file. tools/check-params-sitl.py compares it with what the autopilot itself reports.
 void StagedParametersTest::_realAutopilot()

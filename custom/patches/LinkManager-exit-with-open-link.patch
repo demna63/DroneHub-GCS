@@ -1,0 +1,22 @@
+diff --git a/src/Comms/LinkManager.cc b/src/Comms/LinkManager.cc
+--- a/src/Comms/LinkManager.cc
++++ b/src/Comms/LinkManager.cc
+@@ -57,6 +57,18 @@
+ LinkManager::~LinkManager()
+ {
+     qCDebug(LinkManagerLog) << this;
++
++    // DroneHub: links that are still open at exit (a UDP port without a vehicle, for example) say
++    // disconnected() from their destructors. Heard here, _linkDisconnected() would change the list
++    // that is being destroyed and create MAVLinkProtocol again after the application is gone.
++    QList<SharedLinkInterfacePtr> links;
++    {
++        QMutexLocker locker(&_linksMutex);
++        links.swap(_rgLinks);
++    }
++    for (const SharedLinkInterfacePtr &link : links) {
++        (void) QObject::disconnect(link.get(), nullptr, this, nullptr);
++    }
+ }
+ 
+ LinkManager *LinkManager::instance()

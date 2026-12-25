@@ -1,5 +1,7 @@
 #include "StagedParameters.h"
 
+#include <QtCore/QRegularExpression>
+
 #include <algorithm>
 #include <cmath>
 
@@ -8,6 +10,26 @@
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
 #include "Vehicle.h"
+
+namespace {
+/// Gains of the attitude, rate, position and velocity controllers: what the PID tuning pages show, without
+/// the limits and the modes that are on the same pages
+bool isControllerGain(const QString &name)
+{
+    static const QRegularExpression gains(QStringLiteral(
+        "^(?:ATC_(?:ANG|RAT)_(?:RLL|PIT|YAW)_[PID]"
+        "|(?:MC|SC)_(?:ROLL|PITCH|YAW)(?:RATE_[KPID]|_P)"
+        "|MPC_(?:XY|Z)_(?:P|VEL_[PID]_ACC)"
+        "|SPC_(?:POS|VEL)_[PID]"
+        "|FW_(?:[RPY]R_(?:P|I|D|FF)|[RP]_TC|RLL_TO_YAW_FF|T_HRATE_FF))$"));
+    return gains.match(name).hasMatch();
+}
+
+QString flightKey(const Fact *fact)
+{
+    return QString::number(fact->componentId()) + QLatin1Char('/') + fact->name();
+}
+}
 
 StagedParameters::StagedParameters(QObject *parent)
     : QObject(parent)
@@ -37,6 +59,8 @@ void StagedParameters::_activeVehicleChanged(Vehicle *vehicle)
     }
     _guard.stop();
     _writing = false;
+    _inFlight = false;
+    _beforeFlight.clear();
     _failed = false;
     _writtenNeedsReboot = false;
     _message.clear();
@@ -261,9 +285,60 @@ void StagedParameters::discardAll()
 
 void StagedParameters::write()
 {
+    _start(false);
+}
+
+void StagedParameters::writeInFlight()
+{
+    if (flightObstacle().isEmpty()) {
+        _start(true);
+    }
+}
+
+QString StagedParameters::flightObstacle() const
+{
+    for (const Entry &entry : _entries) {
+        const QString obstacle = _flightObstacle(entry);
+        if (!obstacle.isEmpty()) {
+            return obstacle;
+        }
+    }
+    return QString();
+}
+
+QString StagedParameters::_flightObstacle(const Entry &entry) const
+{
+    const Fact *const fact = entry.fact;
+    if (!fact) {
+        return QString();   // gone with a parameter reload, skipped by _writeNext()
+    }
+    if (entry.suggested) {
+        return tr("%1 is a suggestion of Claude: write it after the vehicle is disarmed").arg(fact->name());
+    }
+    if (!isControllerGain(fact->name()) || fact->type() != FactMetaData::valueTypeFloat || fact->vehicleRebootRequired()) {
+        return tr("%1 is not a controller gain: write it after the vehicle is disarmed").arg(fact->name());
+    }
+    const auto before = _beforeFlight.constFind(flightKey(fact));
+    if (before != _beforeFlight.cend() && _same(fact, *before, entry.to)) {
+        return QString();
+    }
+    const double from = entry.from.toDouble();
+    const double to = entry.to.toDouble();
+    // A slipped digit must not reach a flying vehicle. From zero, or across it, every step is a large one.
+    const double tolerance = 1e-6;
+    const double ratio = from != 0 ? to / from : 0;
+    if (ratio > kMaxFlightStep * (1 + tolerance) || ratio < (1 - tolerance) / kMaxFlightStep) {
+        return tr("%1: too large a step for a flying vehicle, at most double or half at a time").arg(fact->name());
+    }
+    return QString();
+}
+
+void StagedParameters::_start(bool inFlight)
+{
     if (!canWrite() || _entries.isEmpty() || !_vehicle) {
         return;
     }
+    _inFlight = inFlight;
     for (Entry &entry : _entries) {
         entry.error.clear();
     }
@@ -291,8 +366,16 @@ void StagedParameters::_writeNext()
         return;
     }
     if (_vehicle->armed()) {
-        _stop(tr("Not written: the vehicle is armed"));
-        return;
+        // Checked again for every change: the vehicle can be armed in the middle of the list
+        const QString obstacle = _inFlight ? _flightObstacle(_entries.first()) : tr("Not written: the vehicle is armed");
+        if (!obstacle.isEmpty()) {
+            _stop(obstacle);
+            return;
+        }
+        const QString key = flightKey(_entries.first().fact);
+        if (!_beforeFlight.contains(key)) {
+            _beforeFlight.insert(key, _entries.first().from);
+        }
     }
 
     _notify();
