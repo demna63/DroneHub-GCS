@@ -1,151 +1,91 @@
-# DroneHub GCS — ქართული Ground Control Station
+<p align="center">
+  <img src="docs/images/social-preview.jpg" alt="DroneHub GCS: a survey mission in flight" width="860">
+</p>
 
-QGroundControl-ის (Qt 6 / QML) custom build, ქართული ლოკალიზაციით და დახვეწილი UI/UX-ით.
-**ბაზა:** QGC **v5.1.5** · Qt **6.11.1** · app ვერსია **1.4.1**.
-Target: **Windows · Linux · macOS · Android** (+ ექსპერიმენტული Web/WASM) — ერთი codebase.
+<p align="center">
+  <a href="https://github.com/demna63/DroneHub-GCS/releases/latest"><img src="https://img.shields.io/github/v/release/demna63/DroneHub-GCS?label=download&color=0F7F79" alt="Latest release"></a>
+  <a href="https://github.com/demna63/DroneHub-GCS/actions/workflows/checks.yml"><img src="https://github.com/demna63/DroneHub-GCS/actions/workflows/checks.yml/badge.svg?branch=master" alt="Checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue.svg" alt="License: GPLv3"></a>
+</p>
 
-[![DroneHub Build](https://github.com/demna63/DroneHub-GCS/actions/workflows/build.yml/badge.svg)](https://github.com/demna63/DroneHub-GCS/actions/workflows/build.yml)
-[![DroneHub Android](https://github.com/demna63/DroneHub-GCS/actions/workflows/android.yml/badge.svg)](https://github.com/demna63/DroneHub-GCS/actions/workflows/android.yml)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+<p align="center"><b>English</b> · <a href="README.ka.md">ქართული</a></p>
 
----
+# DroneHub GCS
 
-## 0. ჩამოტვირთვა / Install
+A ground control station for **PX4** and **ArduPilot** drones, on macOS, Windows, Linux and Android.
+It is built on [QGroundControl](https://github.com/mavlink/qgroundcontrol) 5.1 and made by
+[DroneHub Georgia](https://dronehub.ge). The interface is available in Georgian and English.
 
-მზა installer-ები (tag release-ის შემდეგ): [**Releases**](../../releases/latest).
-build-ის წყაროდან გასაშენებლად → [§4 Build](#4-build-qt-6111-qgc-v515).
+**[Download the latest version](https://github.com/demna63/DroneHub-GCS/releases/latest)** · [What changed](CHANGELOG.md) · [Report a problem](https://github.com/demna63/DroneHub-GCS/issues/new/choose)
 
-> ⚠️ სანამ code-signing სერტიფიკატები დაემატება, installer-ები **ხელმოუწერელია** —
-> ქვემოთ მოცემულია OS-ის გაფრთხილების გვერდის ავლა. იხ. `docs/RELEASE.md`.
+## What it adds to QGroundControl
 
-| Platform | ფაილი | Install |
-|----------|-------|---------|
-| **Windows** | `DroneHubGCS-*.exe` | გაუშვი installer. SmartScreen-ზე → **More info → Run anyway**. |
-| **macOS** | `DroneHubGCS-*.dmg` | გახსენი, ჩაათრიე Applications-ში. „unidentified developer" → **System Settings → Privacy & Security → Open Anyway** (ან `xattr -dr com.apple.quarantine /Applications/DroneHubGCS.app`). |
-| **Linux** | `DroneHubGCS_*.deb` | `sudo apt install ./DroneHubGCS_*_amd64.deb` |
-| **Android** | `DroneHubGCS-arm64-v8a.apk` | ჩართე *Install unknown apps* → გახსენი APK. სანამ release keystore დაემატება, APK ტესტის გასაღებითაა ხელმოწერილი — სხვა წყაროდან დაყენებული ვერსია ჯერ წაშალე. |
+**Flying**
+- A compact flight display with the functions around it. A dimmed function says why it is not available.
+- Battery warnings from the app itself at 25, 10, 5 and 1 %, even when the failsafe of the vehicle is off.
+  Arming, takeoff and mission start are blocked on an empty battery.
+- Start and Continue Mission never appear by themselves, and Pause sends no altitude unless you choose one.
+- A panel for engineers: motor outputs, power, EKF, vibration and link.
 
----
+**Planning**
+- Checks before the upload: waypoints, home and rally points outside the geofence, rally points that are too low.
+- A height chart with the terrain, also for the South Caucasus, where QGroundControl's elevation server has gaps.
+- The mission and its waypoints in the 3D view.
 
-## 1. სტრატეგია: Fork ≠ Hard-fork
+**Setting up**
+- Changes wait in a list until you press "Write to vehicle", and the vehicle confirms every one. Calibration, motor tests
+  and the full parameter list still act at once.
+- Voltage limits on a scale beside the present voltage, a motor test with a picture of the frame, one search for everything.
 
-**არ** ვცვლით upstream კოდს. ვიყენებთ QGC-ის ოფიციალურ `custom/` build mechanism-ს:
+**Connecting**
+- Telemetry as Cursor on Target (ATAK) or JSON.
+- An optional [Claude](https://claude.ai) connection that can read the vehicle's state and suggest parameters or a mission
+  draft. It is off by default and cannot arm, fly or write to the vehicle.
 
-- ვაკეთებთ fork-ს `mavlink/qgroundcontrol`-ისგან, ვამატებთ როგორც `upstream` remote.
-- ყველა ჩვენი ცვლილება იზოლირებულია `custom/` დირექტორიაში (branding, theme, UI override).
-- `git merge upstream/master` — ვიღებთ ახალ feature-ებსა და safety fix-ებს კონფლიქტის გარეშე.
+## Screenshots
 
-ეს კრიტიკულია: QGC არის flight-safety-critical. upstream-ისგან გათიშვა ნიშნავს უსაფრთხოების fix-ების დაკარგვას.
+| Planning a survey that follows the terrain | Battery limits |
+|---|---|
+| ![Plan view with a survey and its height chart](docs/images/plan.jpg) | ![Power page with a voltage scale](docs/images/setup.jpg) |
 
-```
-qgroundcontrol/            ← fork (upstream sync)
-├── src/                   ← upstream (არ ვეხებით)
-├── qml/                   ← upstream UI (override-ით ვცვლით, არ ვშლით)
-├── translations/
-│   └── qgc_ka.ts          ← ★ ქართული translation
-└── custom/                ← ★ ჩვენი მთელი სამუშაო აქ
-    ├── CMakeLists.txt
-    ├── src/
-    │   ├── CustomPlugin.h/.cc      ← QGCCorePlugin subclass
-    │   └── CustomOptions.h/.cc     ← QGCOptions override
-    ├── custom.qrc                  ← resource override (icon→QML)
-    └── res/
-        ├── Custom/Theme.qml        ← ფერთა პალიტრა
-        ├── DroneHubLogo.svg
-        └── fonts/NotoSansGeorgian.ttf
-```
+| In flight | The same view in Georgian |
+|---|---|
+| ![Fly view during a mission](docs/images/fly.jpg) | ![Fly view in Georgian](docs/images/fly-ka.jpg) |
 
-## 2. ლოკალიზაცია (ka)
+<sub>Simulated flights (ArduCopter SITL) near Stepantsminda, Georgia. Map imagery: Esri, Maxar, Earthstar Geographics and the GIS User Community.</sub>
 
-QGC იყენებს Qt Linguist-ს (`tr()` C++ / `qsTr()` QML) + Crowdin sync.
+## Install
 
-- ISO 639 კოდი: **`ka`** → ფაილი `qgc_ka.ts`.
-- სტრინგების ამოღება: `./tools/qgc-lupdate.sh` → ანახლებს `qgc.ts`-ს.
-- ქართულის თარგმნა: Qt Linguist-ში ან Crowdin-ში.
-- **JSON სტრინგები** (FactMetaData, param აღწერები) ცალკე ფაილებშია — ისიც lupdate-ით მუშავდება.
+Get the file for your system from the [latest release](https://github.com/demna63/DroneHub-GCS/releases/latest).
 
-### კრიტიკული: ქართული ფონტი
-QGC-ის default ფონტი (Open Sans / Roboto) **არ შეიცავს ქართულ glyph-ებს** → კვადრატები გამოჩნდება.
-გადაწყვეტა: bundle `NotoSansGeorgian` (ან BPG) და fallback register აპლიკაციის init-ზე (იხ. `custom/src/CustomPlugin.cc`).
+| System | File | How |
+|---|---|---|
+| macOS 13 or later | `DroneHubGCS.dmg` | Drag the app to Applications. At the first start: System Settings → Privacy & Security → **Open Anyway** |
+| Windows | `DroneHubGCS-installer-AMD64.exe` | Run it. In the SmartScreen window: **More info → Run anyway** |
+| Linux (built on Ubuntu 24.04) | `DroneHubGCS_*_amd64.deb` | `sudo apt install ./DroneHubGCS_*_amd64.deb` |
+| Android 9 or later, arm64 | `DroneHubGCS-arm64-v8a.apk` | Allow installs from this source, then open the file |
 
-## 3. UI/UX დახვეწა — Override Layers
+The installers are not signed with a developer certificate yet, which is why macOS and Windows ask. Download them only from this page.
 
-QML resource override-ით ვცვლით view-ებს upstream-ის შეუხებლად:
+The app starts in Georgian. To change it: the gear in the left strip (**ოფციები**), then **ენა / Language**, and restart.
 
-| ფენა | რას ვცვლით | ფაილი |
-|------|-----------|-------|
-| Theme tokens | ფერები, radius, spacing, ჩრდილები | `Custom/Theme.qml` |
-| Typography | ქართული ფონტი, weight scale | `CustomPlugin.cc` (font register) |
-| Toolbar | მთავარი ნავიგაცია, status indicators | `MainToolbar.qml` override |
-| Fly View | HUD layout, telemetry widgets | `FlyView.qml` override |
-| Plan View | mission/survey UX | `PlanView.qml` override |
+## Status
 
-**Design tokens** (იხ. `custom/res/Custom/Theme.qml`) — ერთ წყაროში თავმოყრილი, UI კოდი hardcode-ს არ შეიცავს. ეს ემთხვევა შენს CLAUDE.md-ს: business logic ≠ UI layer.
+The app is under active development. New versions are tested mainly in the ArduCopter and PX4 simulators, less on real
+aircraft. Before you fly with it, check your vehicle on the ground without propellers, keep a radio transmitter as a
+backup and know your failsafe settings. You use the app at your own risk.
 
-## 4. Build (Qt 6.11.1, QGC v5.1.5)
+## Build and contribute
 
-```bash
-# 1. fork + submodules
-git clone --recursive https://github.com/<you>/qgroundcontrol.git
-cd qgroundcontrol
-git remote add upstream https://github.com/mavlink/qgroundcontrol.git
+- [Building from source](docs/BUILDING.md)
+- [How to contribute](CONTRIBUTING.md): code, translations, flight tests, bug reports
+- [Reporting a security problem](SECURITY.md)
+- [Operator guide (Georgian)](docs/OPERATOR_GUIDE_ka.md)
 
-# 2. custom build (CMake) — Qt 6.11.1 (upstream v5.1.x pin); macOS local: arm64-only
-cmake -B build -G Ninja \
-  -DCMAKE_PREFIX_PATH="$HOME/Qt/6.11.1/macos" \
-  -DQGC_CUSTOM_BUILD=ON \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_OSX_ARCHITECTURES=arm64
-cmake --build build
+The QGroundControl sources stay outside this repository. Everything of ours is in `custom/`, `translations/` and `tools/`,
+so new QGroundControl versions can be taken over.
 
-# platform targets:
-#   Linux   : -DCMAKE_PREFIX_PATH="$HOME/Qt/6.11.1/gcc_64"
-#   Android : -DCMAKE_TOOLCHAIN_FILE=<android-ndk>
-#   WASM    : upstream 5.1-ში მხარდაჭერილი აღარ არის (ექსპერიმენტული job)
-```
+## License
 
-> **Qt 6.11.1** — canonical ვერსია (QGC v5.1.x upstream pin + CI). საჭიროა Python ≥ 3.10 და GStreamer 1.28.4.
-> განახლება მხოლოდ upstream-ის ახალი pin-ის შემდეგ, სრული CI/QA GREEN-ით.
-
-## 5. Roadmap (სრული GCS MVP)
-
-| # | ფაზა | სტატუსი | მთავარი deliverable |
-|---|------|---------|---------------------|
-| F0 | Bootstrap | ✅ | fork, plugin compile, ka.ts skeleton, font hook |
-| F1 | Branding/Theme | ✅ | CustomPlugin (5.1 API), `paletteOverride`, ლოგო, ფონტი+locale, Theme singleton |
-| F2 | Fly View HUD | ✅ | `FlyViewCustomLayer` override — ტელემეტრიის overlay |
-| F3 | Plan View | ◑ | offline-plan defaults (PX4/MultiRotor) + theme/ka *(upstream-ს Plan hook არ აქვს)* |
-| F4 | Setup/Params | ◑ | `tools/qgc-lupdate.sh` + SetupView ka seed *(full translation → Crowdin)* |
-| F5 | QA matrix | ✅ | CI: Linux `.deb` · Windows NSIS `.exe` · Android APK (Qt 6.11.1); macOS — ადგილობრივად + release-ზე |
-| F6 | QGC 5.1 მიგრაცია | ✅ | QGC v5.1.5 / Qt 6.11.1 (Stage 1). Stage 2 — Qt 6.12, upstream pin-ის შემდეგ |
-
----
-
-
-### Verification
-ლოკალურად Qt არ არის საჭირო კოდის წასაკითხად, მაგრამ build-ისთვის:
-```bash
-./bootstrap.sh && cd qgroundcontrol \
-  && cmake -B build -G Ninja \
-     -DCMAKE_PREFIX_PATH="$HOME/Qt/6.11.1/macos" -DCMAKE_OSX_ARCHITECTURES=arm64 \
-     -DQGC_CUSTOM_BUILD=ON -DCMAKE_BUILD_TYPE=Release \
-     -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
-  && cmake --build build
-```
-ან **GitHub Actions → DroneHub Build / DroneHub Android → Run workflow** (`workflow_dispatch`, branch-ის არჩევით).
-
-### SITL smoke test (PX4 / simulator)
-
-```bash
-./tools/start-sitl-session.sh   # opens GCS first, then PX4 (sihsim_quadx, live HUD) or simulator
-```
-
-Stops any running px4 / DroneHubGCS first (prompts unless `-y`). See `tools/README.md`
-for `--simulator`, `PX4_DIR`, and `PX4_SITL_TARGET` options.
-
-### დარჩენილი (გარე დამოკიდებულებები)
-code-signing სერტიფიკატები (macOS/Windows/Android release keystore) · field test (drone hardware) · dronehub.ge backend ინტეგრაცია.
-
-## ლიცენზია
-
-GPLv3 — იხ. [LICENSE](LICENSE). QGroundControl-ის upstream კოდი Apache-2.0 / GPLv3 ორმაგი ლიცენზიითაა ([mavlink/qgroundcontrol](https://github.com/mavlink/qgroundcontrol)).
+[GPLv3](LICENSE). QGroundControl is available under Apache 2.0 and GPLv3. This is an independent project, not affiliated
+with or endorsed by the QGroundControl project, PX4, ArduPilot or the Dronecode Foundation.

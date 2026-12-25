@@ -1,14 +1,14 @@
 name: იდეა / Feature request
-description: ახალი ფუნქცია ან გაუმჯობესება
+description: ახალი ფუნქცია ან გაუმჯობესება / A new function or an improvement
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: რა პრობლემას წყვეტს
+      label: რა პრობლემას წყვეტს / Which problem does it solve
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: შემოთავაზება
+      label: შემოთავაზება / Your proposal

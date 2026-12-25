@@ -1,6 +1,6 @@
 # Releasing DroneHub GCS
 
-The release pipeline builds signed desktop installers for all three platforms and
+The release pipeline builds installers for macOS, Windows, Linux and Android and
 publishes them to a GitHub Release.
 
 ## Cut a release
@@ -19,7 +19,7 @@ publishes them to a GitHub Release.
 
 `.github/workflows/release.yml` then:
 - calls `build.yml` (reusable) with `include_macos: true` and `sign: true`,
-- builds `.dmg` (macOS), NSIS `.exe` (Windows), `.AppImage` (Linux) via CPack,
+- builds `.dmg` (macOS), NSIS `.exe` (Windows), `.deb` (Linux) via CPack,
 - signs/notarizes if the signing secrets exist,
 - creates the GitHub Release using the matching `CHANGELOG.md` section as notes,
 - attaches the installers.
@@ -76,7 +76,7 @@ present, so the workflow stays green before certificates are provisioned.
 
 ## What the release includes
 
-- **Desktop** installers (`.dmg` / `.exe` / `.AppImage`) — signed if secrets present.
+- **Desktop** installers (`.dmg` / `.exe` / `.deb`) — signed if secrets present.
 - **Android** APK — signed when the `ANDROID_KEYSTORE_*` secrets are present (else unsigned).
 - **WASM** experimental bundle — **opt-in only** via the `include_wasm` dispatch input
   (never built on a plain tag push); attached as `DroneHubGCS-WASM-experimental.zip`.

@@ -5,8 +5,8 @@ Station), with Georgian localization and DroneHub branding. This repo is **not**
 self-contained app — it is an overlay (`custom/` + `translations/`) that is injected into
 an upstream QGroundControl source tree.
 
-For project strategy, layering, and roadmap see `README.md` and `CLAUDE.md`. For the
-standard build commands see `README.md` §4 / `.github/workflows/build.yml`.
+For project strategy, layering, and roadmap see `docs/BUILDING.md` and `CLAUDE.md`. For the
+standard build commands see `docs/BUILDING.md` / `.github/workflows/build.yml`.
 
 ## Cursor Cloud specific instructions
 
