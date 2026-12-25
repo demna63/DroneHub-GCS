@@ -41,6 +41,8 @@ Rectangle {
     property bool   _singleComplexItem:         _missionController.complexMissionItems.length === 1
     property bool   _readyForSave:              missionItem.readyForSaveState === VisualMissionItem.ReadyForSave
 
+    /// The number is the one on the map
+    readonly property string _title:            (missionItem.sequenceNumber > 0 ? missionItem.sequenceNumber + " · " : "") + missionItem.commandName
     readonly property real  _editFieldWidth:    Math.min(width - _innerMargin * 2, ScreenTools.defaultFontPixelWidth * 12)
     readonly property real  _margin:            ScreenTools.defaultFontPixelWidth * 0.9
     readonly property real  _innerMargin:       ScreenTools.defaultFontPixelWidth * 0.6
@@ -135,25 +137,6 @@ Rectangle {
             }
         }
 
-        QGCColoredImage {
-            id:                     deleteButton
-            anchors.verticalCenter: parent.verticalCenter
-            height:                 _hamburgerSize
-            width:                  height
-            sourceSize.height:      height
-            fillMode:               Image.PreserveAspectFit
-            mipmap:                 true
-            smooth:                 true
-            color:                  _outerTextColor
-            visible:                _currentItem && missionItem.sequenceNumber !== 0
-            source:                 "/res/TrashDelete.svg"
-
-            QGCMouseArea {
-                fillItem:   parent
-                onClicked:  remove()
-            }
-        }
-
         Item {
             id:                     commandPicker
             anchors.verticalCenter: parent.verticalCenter
@@ -168,7 +151,7 @@ Rectangle {
 
                 property real _padding: ScreenTools.comboBoxPadding
 
-                QGCLabel { text: missionItem.commandName }
+                QGCLabel { text: _root._title }
 
                 QGCColoredImage {
                     height:             ScreenTools.defaultFontPixelWidth
@@ -212,7 +195,7 @@ Rectangle {
             height:                 commandPicker.height
             visible:                !missionItem.isCurrentItem || !missionItem.isSimpleItem || _waypointsOnlyMode || missionItem.isTakeoffItem
             verticalAlignment:      Text.AlignVCenter
-            text:                   missionItem.commandName
+            text:                   _root._title
             color:                  _outerTextColor
         }
     }
@@ -303,6 +286,28 @@ Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    // Away from the name, where every click lands, and it asks first: there is no undo
+    QGCColoredImage {
+        id:                     deleteButton
+        anchors.rightMargin:    _margin * 2
+        anchors.right:          hamburger.left
+        anchors.verticalCenter: topRowLayout.verticalCenter
+        width:                  _trashSize
+        height:                 _trashSize
+        sourceSize.height:      _trashSize
+        fillMode:               Image.PreserveAspectFit
+        mipmap:                 true
+        color:                  _outerTextColor
+        visible:                hamburger.visible
+        source:                 "/res/TrashDelete.svg"
+
+        QGCMouseArea {
+            fillItem:   deleteButton
+            onClicked:  QGroundControl.showMessageDialog(_root, qsTr("Delete item"), qsTr("Delete \"%1\" from the plan?").arg(_root._title),
+                                                         Dialog.Yes | Dialog.Cancel, () => _root.remove())
         }
     }
 

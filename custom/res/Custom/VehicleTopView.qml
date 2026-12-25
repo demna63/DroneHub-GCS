@@ -21,6 +21,8 @@ Item {
     property var    pending:        []
     /// Motors found in the parameters or implied by the vehicle type; 0 when it is not a multirotor
     readonly property int motorCount: _multirotor ? _motors.length : 0
+    /// Letters of ArduPilot's motor test beside the numbers: A is the first motor clockwise from the nose
+    property bool   testLetters:    false
     signal partClicked(string part)
     signal partHovered(string part)
 
@@ -73,7 +75,9 @@ Item {
             far = Math.max(far, Math.hypot(m.x, m.y))
         }
         const scale = far > 0 ? 140 / far : 0
-        _motors = list.map(m => ({ n: m.n, x: m.x * scale, y: m.y * scale, ccw: m.ccw }))
+        const turn = m => (Math.atan2(m.x, -m.y) * 180 / Math.PI + 359.99) % 360    // just before the nose counts as last
+        const order = list.slice().sort((a, b) => (turn(a) + 0.01) % 360 - (turn(b) + 0.01) % 360)
+        _motors = list.map(m => ({ n: m.n, x: m.x * scale, y: m.y * scale, ccw: m.ccw, letter: String.fromCharCode(65 + order.indexOf(m)) }))
     }
 
     function _armsPath() {
@@ -179,7 +183,9 @@ Item {
                 Text {
                     anchors.centerIn:   parent
                     visible:            motor.modelData.n > 0
-                    text:               "M" + motor.modelData.n
+                    text:               view.testLetters ? motor.modelData.letter + "\nM" + motor.modelData.n : "M" + motor.modelData.n
+                    horizontalAlignment: Text.AlignHCenter
+                    lineHeight:         0.9
                     color:              Theme.textPrimary
                     font.family:        Theme.fontFamilyUi
                     font.pixelSize:     Math.round(parent.width * 0.36)

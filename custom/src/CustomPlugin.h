@@ -64,6 +64,8 @@ public:
     /// DHGM forwarding პარამეტრები (Settings → Telemetry).
     Q_PROPERTY(DhgmSettings* dhgmSettings READ dhgmSettings CONSTANT)
     /// dronehub.ge Cloud სინქრონიზაცია (Settings → Telemetry / Cloud).
+    /// Why the DHGM plugin gets no data, in words for the pilot; empty when all is well
+    Q_PROPERTY(QString dhgmProblem READ dhgmProblem NOTIFY dhgmProblemChanged)
     Q_PROPERTY(DroneHubCloudSettings* droneHubCloudSettings READ droneHubCloudSettings CONSTANT)
 
     /// Live state of the Cloud forwarder (translated text, never contains the token).
@@ -100,11 +102,13 @@ public:
     /// Parameters of the active vehicle that match, best first: [{ fact, score }].
     Q_INVOKABLE QVariantList searchParameters(const QString& query, int limit) const;
     DhgmSettings* dhgmSettings() { return _dhgmSettings; }
+    QString dhgmProblem() const;
     DroneHubCloudSettings* droneHubCloudSettings() { return _droneHubCloudSettings; }
     QString droneHubCloudStatus() const;
 
 signals:
     void droneHubCloudStatusChanged();
+    void dhgmProblemChanged();
     void claudeChanged();
 
 private:

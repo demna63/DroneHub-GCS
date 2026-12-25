@@ -3535,6 +3535,14 @@ Click Ok to start calibration.</source>
       <source>Sensors</source>
       <translation>სენსორები</translation>
     </message>
+    <message>
+      <source>Accelerometer: calibrated</source>
+      <translation>აქსელერომეტრი: დაკალიბრებულია</translation>
+    </message>
+    <message>
+      <source>Compass: calibrated</source>
+      <translation>კომპასი: დაკალიბრებულია</translation>
+    </message>
   </context>
   <context>
     <name>APMSensorsComponentController</name>
@@ -4422,6 +4430,14 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <source>Show all</source>
       <translation>ყველას ჩვენება</translation>
+    </message>
+    <message>
+      <source>Armed</source>
+      <translation>დაქოქილი</translation>
+    </message>
+    <message>
+      <source>Disarmed</source>
+      <translation>გათიშული</translation>
     </message>
   </context>
   <context>
@@ -12442,6 +12458,10 @@ VTOL</translation>
         <source>Options</source>
         <translation>ოფციები</translation>
     </message>
+    <message>
+      <source>Plan (not saved or uploaded)</source>
+      <translation>გეგმა (არც შენახულია, არც ატვირთული)</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewTopRightPanel</name>
@@ -13885,24 +13905,32 @@ VTOL</translation>
   <context>
     <name>HelpSettings</name>
     <message>
-      <location filename="../qgroundcontrol/src/AppSettings/HelpSettings.qml" line="+27"/>
-      <source>QGroundControl User Guide</source>
-      <translation>QGroundControl მომხმარებლის სახელმძღვანელო</translation>
+      <source>Open</source>
+      <translation>გახსნა</translation>
     </message>
     <message>
-      <location line="+7"/>
-      <source>PX4 Users Discussion Forum</source>
-      <translation>PX4 მომხმარებელთა სადისკუსიო ფორუმი</translation>
+      <source>Operator guide</source>
+      <translation>ოპერატორის სახელმძღვანელო</translation>
     </message>
     <message>
-      <location line="+7"/>
-      <source>ArduPilot Users Discussion Forum</source>
-      <translation>ArduPilot-ის მომხმარებლების სადისკუსიო ფორუმი</translation>
+      <source>How to fly, plan and set up a vehicle with this app, in Georgian</source>
+      <translation>როგორ იფრინო, დაგეგმო და გამართო აპარატი ამ აპით, ქართულად</translation>
     </message>
     <message>
-      <location line="+7"/>
-      <source>QGroundControl Discord Channel</source>
-      <translation>QGroundControl Discord არხი</translation>
+      <source>Report a problem</source>
+      <translation>ხარვეზის შეტყობინება</translation>
+    </message>
+    <message>
+      <source>Open a report on GitHub: what you did, what happened, and the version of the app</source>
+      <translation>გახსენი შეტყობინება GitHub-ზე: რა გააკეთე, რა მოხდა და აპის რომელ ვერსიაში</translation>
+    </message>
+    <message>
+      <source>DroneHub Georgia</source>
+      <translation>DroneHub Georgia</translation>
+    </message>
+    <message>
+      <source>Projects this app is built on</source>
+      <translation>პროექტები, რომლებზეც აპი დგას</translation>
     </message>
   </context>
   <context>
@@ -17106,6 +17134,10 @@ VTOL</translation>
         <source>Claude drafted a mission</source>
         <translation>Claude-მა მისია მოამზადა</translation>
     </message>
+    <message>
+      <source>The plan is not saved or uploaded: go back to Plan</source>
+      <translation>გეგმა არც შენახულია, არც ატვირთული: დაბრუნდი გეგმაში</translation>
+    </message>
 </context>
   <context>
     <name>MapProviderSettings</name>
@@ -18214,6 +18246,14 @@ VTOL</translation>
       <source>Item #%1</source>
       <translation>ელემენტი #%1</translation>
     </message>
+    <message>
+      <source>Delete item</source>
+      <translation>პუნქტის წაშლა</translation>
+    </message>
+    <message>
+      <source>Delete "%1" from the plan?</source>
+      <translation>წავშალო „%1“ გეგმიდან?</translation>
+    </message>
   </context>
   <context>
     <name>MissionItemStatus</name>
@@ -18705,6 +18745,14 @@ Do you wish to proceed?</source>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/Common/MotorComponent.h" line="+14"/>
       <source>Motors Setup is used to manually test motor control and direction.</source>
       <translation>Motors Setup გამოიყენება ძრავის კონტროლისა და მიმართულების ხელით შესამოწმებლად.</translation>
+    </message>
+    <message>
+      <source>Throttle</source>
+      <translation>გაზი</translation>
+    </message>
+    <message>
+      <source>The letters are the order of the test: A is the first motor clockwise from the nose. M1, M2 are the outputs. If another motor turns than the picture says, the wiring or the frame type is wrong.</source>
+      <translation>ასოები შემოწმების რიგია: A არის პირველი ძრავა ცხვირიდან საათის ისრის მიმართულებით. M1, M2 გამოსასვლელებია. თუ სხვა ძრავა დატრიალდა, ვიდრე სურათზეა, შეერთება ან ჩარჩოს ტიპი არასწორია.</translation>
     </message>
   </context>
   <context>
@@ -25797,9 +25845,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
   <context>
     <name>TerrainStatus</name>
     <message>
-      <location filename="../qgroundcontrol/src/PlanView/TerrainStatus.qml" line="+34"/>
-      <source>Height AMSL (%1)</source>
-      <translation>სიმაღლე AMSL (%1)</translation>
+      <source>Above sea level (%1)</source>
+      <translation>ზღვის დონიდან (%1)</translation>
     </message>
   </context>
   <context>
@@ -28318,6 +28365,28 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>now %1</source>
       <translation>ახლა %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>CotForwarder</name>
+    <message>
+      <source>Port %1 is taken, probably by another open copy of this app. The plugin gets no data; CoT is not affected.</source>
+      <translation>პორტი %1 დაკავებულია, სავარაუდოდ ამ აპის სხვა გახსნილი ასლით. plugin მონაცემებს ვერ იღებს; CoT-ზე ეს არ მოქმედებს.</translation>
+    </message>
+    <message>
+      <source>The plugin port %1 cannot be opened: %2</source>
+      <translation>plugin-ის პორტი %1 ვერ იხსნება: %2</translation>
+    </message>
+  </context>
+  <context>
+    <name>RemoteIDMissing</name>
+    <message>
+      <source>Basic ID is broadcast but empty. Enter the serial number or registration of the vehicle, or switch the broadcast off.</source>
+      <translation>Basic ID გადაიცემა, მაგრამ ცარიელია. ჩაწერე აპარატის სერიული ან სარეგისტრაციო ნომერი, ან გამორთე გადაცემა.</translation>
+    </message>
+    <message>
+      <source>Operator ID is broadcast but empty. Enter it, or switch the broadcast off.</source>
+      <translation>Operator ID გადაიცემა, მაგრამ ცარიელია. ჩაწერე, ან გამორთე გადაცემა.</translation>
     </message>
   </context>
 </TS>

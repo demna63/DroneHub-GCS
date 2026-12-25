@@ -4498,7 +4498,7 @@
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[disablePixelAspectRatio].longDesc</extracomment>
-            <source>QGC normally inserts a pixel-aspect-ratio=1/1 capsfilter so non-square-pixel sources (some RTSP cams, DVB) don't render geometrically distorted. A few v4l2 drivers without VIDIOC_CROPCAP deadlock negotiation when PAR is forced; enable this option as a workaround. Takes effect on next stream restart.</source>
+            <source>The app normally inserts a pixel-aspect-ratio=1/1 capsfilter so non-square-pixel sources (some RTSP cams, DVB) don't render geometrically distorted. A few v4l2 drivers without VIDIOC_CROPCAP deadlock negotiation when PAR is forced; enable this option as a workaround. Takes effect on next stream restart.</source>
             <translation>QGC ჩვეულებრივ ამატებს pixel-aspect-ratio=1/1 capsfilter-ს, რომ არაკვადრატული პიქსელის წყაროები (ზოგი RTSP კამერა, DVB) გეომეტრიულად არ დამახინჯდეს. ზოგი v4l2 დრაივერი VIDIOC_CROPCAP-ის გარეშე იჭედება PAR-ის იძულებისას; ასეთ შემთხვევაში ჩართეთ ეს ოფცია. ძალაში შედის ნაკადის შემდეგი გადატვირთვისას.</translation>
         </message>
         <message>
@@ -5274,7 +5274,7 @@
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[sendGCSHeartbeat].shortDesc</extracomment>
-            <source>Periodically transmit heartbeat messages to inform vehicles that QGC is connected.</source>
+            <source>Periodically transmit heartbeat messages to inform vehicles that the ground station is connected.</source>
             <translation>heartbeat შეტყობინებების პერიოდული გაგზავნა, რომ აპარატმა იცოდეს QGC-ის კავშირის შესახებ.</translation>
         </message>
         <message>

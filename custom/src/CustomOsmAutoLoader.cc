@@ -14,6 +14,8 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QDateTime>
 #include <QtCore/QStandardPaths>
+#include <QtCore/QStringList>
+#include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtCore/QtMath>
 #include <QtCore/QDebug>
@@ -27,6 +29,12 @@ constexpr double kRadiusMeters   = 350.0;   // ~700 m box — dense urban areas 
                                             // Viewer3D mesh builder chokes (white scene).
 constexpr double kResampleMeters = 200.0;   // don't re-download until we move this far
 const QString    kTempPrefix     = QStringLiteral("dronehub-osm-");
+/// The main address shares the load between machines that fail now and then; the next ones answer by themselves
+const QStringList kServers       = { QStringLiteral("https://overpass-api.de/api/interpreter"),
+                                     QStringLiteral("https://lz4.overpass-api.de/api/interpreter"),
+                                     QStringLiteral("https://overpass.openstreetmap.fr/api/interpreter") };
+constexpr int    kRetryMs        = 60000;   // after all of them failed
+constexpr int    kMaxRetries     = 5;
 const QString    kPlaceholder    = QStringLiteral("Please select an OSM file");
 }
 
@@ -68,7 +76,7 @@ bool CustomOsmAutoLoader::_shouldAutoLoad(const QGeoCoordinate& center) const
     }
 
     // Already have this area cached — skip.
-    if (ours && _lastCenter.isValid() && _lastCenter.distanceTo(center) < kResampleMeters) {
+    if (_lastCenter.isValid() && _lastCenter.distanceTo(center) < kResampleMeters) {
         return false;
     }
     return true;
@@ -87,14 +95,23 @@ void CustomOsmAutoLoader::autoLoad(const QGeoCoordinate& center)
     const double s = lat - dLat, w = lon - dLon, n = lat + dLat, e = lon + dLon;
 
     // Overpass QL: all building ways/relations in the bbox, plus their nodes.
-    const QString query = QStringLiteral(
+    _query = QStringLiteral(
         "[out:xml][timeout:25];("
         "way[\"building\"](%1,%2,%3,%4);"
         "relation[\"building\"](%1,%2,%3,%4);"
         ");(._;>;);out body;")
         .arg(s, 0, 'f', 7).arg(w, 0, 'f', 7).arg(n, 0, 'f', 7).arg(e, 0, 'f', 7);
 
-    QNetworkRequest req{QUrl(QStringLiteral("https://overpass-api.de/api/interpreter"))};
+    _busy = true;
+    _pendingCenter = center;
+    _server = 0;
+    qInfo() << "DroneHub Viewer3D: downloading OSM buildings around" << lat << lon;
+    _request();
+}
+
+void CustomOsmAutoLoader::_request()
+{
+    QNetworkRequest req{QUrl(kServers[_server])};
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
     // Overpass usage policy: identify the client and a contact. Version follows the app ("v1.1.5").
     QString version = QCoreApplication::applicationVersion();
@@ -105,11 +122,9 @@ void CustomOsmAutoLoader::autoLoad(const QGeoCoordinate& center)
                   QStringLiteral("DroneHubGCS/%1 (Viewer3D; +https://dronehub.ge)")
                       .arg(version.isEmpty() ? QStringLiteral("unknown") : version));
 
-    _busy = true;
-    _pendingCenter = center;
-    _reply = _nam->post(req, QByteArray("data=") + QUrl::toPercentEncoding(query));
+    req.setTransferTimeout(40000);
+    _reply = _nam->post(req, QByteArray("data=") + QUrl::toPercentEncoding(_query));
     connect(_reply, &QNetworkReply::finished, this, &CustomOsmAutoLoader::_onReplyFinished);
-    qInfo() << "DroneHub Viewer3D: auto-downloading OSM buildings around" << lat << lon;
 }
 
 void CustomOsmAutoLoader::_cleanupTempFiles(const QString& keepFile)
@@ -127,23 +142,36 @@ void CustomOsmAutoLoader::_cleanupTempFiles(const QString& keepFile)
 
 void CustomOsmAutoLoader::_onReplyFinished()
 {
-    _busy = false;
     QNetworkReply* reply = _reply;
     _reply = nullptr;
     if (!reply) {
+        _busy = false;
         return;
     }
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
-        qWarning() << "DroneHub Viewer3D: OSM auto-download failed —" << reply->errorString()
-                   << "· load an .osm file manually via Settings ▸ 3D View.";
+    const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+    // An overloaded server answers 200 with a remark in place of the buildings
+    if (!data.contains("<osm") || data.contains("<remark> runtime error")) {
+        qWarning().noquote() << "DroneHub Viewer3D: no buildings from" << reply->url().host() << "-"
+                             << (reply->error() == QNetworkReply::NoError ? QStringLiteral("runtime error") : reply->errorString());
+        if (++_server < kServers.size()) {
+            _request();
+            return;
+        }
+        _busy = false;
+        if (++_retries > kMaxRetries) {
+            return;     // the next place or the next opening of the view asks again
+        }
+        QTimer::singleShot(kRetryMs, this, [this, center = _pendingCenter]() { autoLoad(center); });
         return;
     }
 
-    const QByteArray data = reply->readAll();
-    if (data.size() < 256) { // effectively empty (no buildings / error page)
-        qWarning() << "DroneHub Viewer3D: no OSM buildings returned for this area.";
+    _busy = false;
+    _retries = 0;
+    _lastCenter = _pendingCenter;
+    if (!data.contains("<way")) {
+        qInfo() << "DroneHub Viewer3D: the map has no buildings here";
         return;
     }
 
@@ -159,7 +187,6 @@ void CustomOsmAutoLoader::_onReplyFinished()
     f.write(data);
     f.close();
 
-    _lastCenter = _pendingCenter;
     _currentTempFile = file;
 
     _cleanupTempFiles(file);

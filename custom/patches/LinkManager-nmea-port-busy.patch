@@ -1,0 +1,26 @@
+diff --git a/src/Comms/LinkManager.cc b/src/Comms/LinkManager.cc
+index 1eeb94c..55d1595 100644
+--- a/src/Comms/LinkManager.cc
++++ b/src/Comms/LinkManager.cc
+@@ -548,8 +548,19 @@ void LinkManager::_updateAutoConnectLinks()
+         if ((_nmeaSocket->localPort() != _autoConnectSettings->nmeaUdpPort()->rawValue().toUInt()) || (_nmeaSocket->state() != UdpIODevice::BoundState)) {
+             qCDebug(LinkManagerLog) << "Changing port for UDP NMEA stream";
+             _nmeaSocket->close();
+-            _nmeaSocket->bind(QHostAddress::AnyIPv4, _autoConnectSettings->nmeaUdpPort()->rawValue().toUInt());
+-            QGCPositionManager::instance()->setNmeaSourceDevice(_nmeaSocket);
++            // DroneHub: a second copy of the app may hold the port. Without it there is nothing to read from; tried again every second.
++            const uint nmeaPort = _autoConnectSettings->nmeaUdpPort()->rawValue().toUInt();
++            static uint reportedPort = 0;
++            if (_nmeaSocket->bind(QHostAddress::AnyIPv4, nmeaPort)) {
++                reportedPort = 0;
++                QGCPositionManager::instance()->setNmeaSourceDevice(_nmeaSocket);
++            } else {
++                QGCPositionManager::instance()->resetNmeaSourceDevice();
++                if (reportedPort != nmeaPort) {
++                    reportedPort = nmeaPort;
++                    qCWarning(LinkManagerLog) << "NMEA UDP port" << nmeaPort << "is not available:" << _nmeaSocket->errorString();
++                }
++            }
+         }
+     } else {
+         _nmeaSocket->close();

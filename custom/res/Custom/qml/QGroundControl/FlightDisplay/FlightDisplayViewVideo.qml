@@ -260,25 +260,24 @@ Item {
                 }
             }
         }
-        PinchArea {
-            id:             pinchZoom
-            enabled:        _hasZoom
-            anchors.fill:   parent
-            onPinchStarted: pinchZoom.zoom = 0
-            onPinchUpdated: {
-                if(_hasZoom) {
-                    var z = 0
-                    if(pinch.scale < 1) {
-                        z = Math.round(pinch.scale * -10)
-                    } else {
-                        z = Math.round(pinch.scale)
-                    }
-                    if(pinchZoom.zoom != z) {
-                        _camera.stepZoom(z)
-                    }
+        PinchHandler {
+            id:         pinchZoom
+            target:     null    // the camera zooms, not the picture
+            enabled:    _hasZoom
+            property int zoom: 0
+
+            onActiveChanged: {
+                if (active) {
+                    zoom = 0
                 }
             }
-            property int zoom: 0
+            onActiveScaleChanged: {
+                const step = activeScale < 1 ? Math.round(activeScale * -10) : Math.round(activeScale)
+                if (active && _hasZoom && zoom !== step) {
+                    zoom = step
+                    _camera.stepZoom(step)
+                }
+            }
         }
     }
 }

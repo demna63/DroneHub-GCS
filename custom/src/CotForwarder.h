@@ -9,7 +9,7 @@
  *   CoT:  uid "DHGM.<id>", callsign "DH-<id>", type a-f-A-M-F-Q,
  *         multicast 239.2.3.1:6969
  *   JSON: {"type":"telemetry", sysid, lat, lon, alt_agl_m, speed_mps, ...}
- *         TCP :14550 (newline-delimited)
+ *         TCP :8790 (newline-delimited)
  *   keepalive: {"type":"bridge_heartbeat","ts":...} ყოველ tick-ზე — DHGM plugin
  *         (v0.3.0+) 5 წმ სიჩუმეს კავშირის გაწყვეტად ათვლის.
  *   bridge_hello: მხოლოდ ახალ კლიენტს, accept-ისთანავე.
@@ -55,15 +55,17 @@ public:
     /// ჩართვა/გამორთვა (Settings-იდან). ჩართვისას იწყებს multicast + TCP server-ს.
     void setEnabled(bool enabled);
     bool enabled() const { return _enabled; }
+    /// Why the plugin gets no data, for the settings page; empty when all is well
+    QString problem() const { return _problem; }
 
     /// კონფიგურაცია (default-ები Python bridge-ის იდენტური).
     void setCotMulticast(const QString& hostPort);   ///< "239.2.3.1:6969"
-    void setPluginTcpPort(quint16 port);              ///< 14550 (0 = გამორთული)
+    void setPluginTcpPort(quint16 port);              ///< 8790 (0 = გამორთული)
     void setRateHz(double hz);                        ///< default 1.0
     void setStaleSeconds(double s);                   ///< default 10.0
 
 signals:
-    void statusChanged(const QString& status);        ///< UI-სთვის (N drone, M client)
+    void problemChanged();
 
 private slots:
     void _tick();                                     ///< rate-ზე: ყველა ვეჰიკლი → CoT+JSON
@@ -80,6 +82,7 @@ private:
     void       _sendBridgeHello(QTcpSocket* client);
     void       _writeToClient(QTcpSocket* client, const QByteArray& line);
     bool       _listenTcp();
+    void _setProblem(const QString& problem);
     bool       _vehicleActive(Vehicle* v, qint64 nowMs) const;
     static QString _gpsFixName(int fixType);
     static double  _courseDeg(Vehicle* v);
@@ -98,7 +101,8 @@ private:
 
     QHostAddress _cotAddr = QHostAddress(QStringLiteral("239.2.3.1"));
     quint16      _cotPort = 6969;
-    quint16      _tcpPort = 14550;
+    quint16      _tcpPort = 8790;
+    QString      _problem;
     double       _rateHz = 1.0;
     double       _staleS = 10.0;
     QString      _prefix = QStringLiteral("DH");

@@ -58,16 +58,12 @@ void CotForwarder::setEnabled(bool enabled)
         // setMulticastInterface() bound socket-ს ითხოვს (თორემ ჩუმად იგნორირდება)
         if (_udp.state() != QAbstractSocket::BoundState
                 && !_udp.bind(QHostAddress::AnyIPv4, 0, QAbstractSocket::ShareAddress)) {
-            const QString err = QStringLiteral("DHGM: UDP bind ვერ მოხერხდა — %1 (CoT გამორთულია, TCP რჩება)")
-                                    .arg(_udp.errorString());
-            qWarning() << err;
-            emit statusChanged(err);
+            qWarning().noquote() << "DHGM: UDP bind failed, CoT is off -" << _udp.errorString();
         }
         _udp.setSocketOption(QAbstractSocket::MulticastTtlOption, 1);
         (void)_listenTcp();
         _timer.start(int(1000.0 / qBound(kMinRateHz, _rateHz, kMaxRateHz)));
         _prevActiveSysids.clear();
-        emit statusChanged(QStringLiteral("DHGM forwarding ჩართული"));
     } else {
         _timer.stop();
         const QList<QTcpSocket*> clients = _tcpClients;
@@ -81,7 +77,7 @@ void CotForwarder::setEnabled(bool enabled)
             _tcpServer.close();
         }
         _prevActiveSysids.clear();
-        emit statusChanged(QStringLiteral("DHGM forwarding გამორთული"));
+        _setProblem(QString());
     }
 }
 
@@ -99,6 +95,7 @@ void CotForwarder::setPluginTcpPort(quint16 port)
         return;
     }
     _tcpPort = port;
+    _setProblem(QString());
     if (_tcpServer.isListening()) {
         _tcpServer.close();  // port შეიცვალა → ახალ port-ზე re-listen
     }
@@ -114,13 +111,22 @@ bool CotForwarder::_listenTcp()
     }
     // 0.0.0.0 — ტელეფონი/plugin ქსელიდანაც წვდება (Python bridge-ის იგივე)
     if (!_tcpServer.listen(QHostAddress::AnyIPv4, _tcpPort)) {
-        const QString err = QStringLiteral("DHGM: TCP :%1 listen ვერ მოხერხდა — %2")
-                                .arg(_tcpPort).arg(_tcpServer.errorString());
-        qWarning() << err;
-        emit statusChanged(err);
+        const bool taken = _tcpServer.serverError() == QAbstractSocket::AddressInUseError;
+        qWarning().noquote() << "DHGM: cannot listen on TCP port" << _tcpPort << "-" << _tcpServer.errorString();
+        _setProblem(taken ? tr("Port %1 is taken, probably by another open copy of this app. The plugin gets no data; CoT is not affected.").arg(_tcpPort)
+                          : tr("The plugin port %1 cannot be opened: %2").arg(_tcpPort).arg(_tcpServer.errorString()));
         return false;
     }
+    _setProblem(QString());
     return true;
+}
+
+void CotForwarder::_setProblem(const QString& problem)
+{
+    if (_problem != problem) {
+        _problem = problem;
+        emit problemChanged();
+    }
 }
 
 void CotForwarder::setRateHz(double hz)
@@ -328,13 +334,11 @@ void CotForwarder::_sendCotMulticast(const QList<QByteArray>& xmls)
     if (xmls.isEmpty() || _udp.state() != QAbstractSocket::BoundState) {
         return;
     }
-    int sent = 0;
     const QList<QNetworkInterface> ifaces = _multicastInterfaces();
     for (const QNetworkInterface& iface : ifaces) {
         _udp.setMulticastInterface(iface);
         for (const QByteArray& xml : xmls) {
             if (_udp.writeDatagram(xml, _cotAddr, _cotPort) > 0) {
-                ++sent;
             }
         }
     }
@@ -429,7 +433,6 @@ void CotForwarder::_tick()
     QSet<int> currentActive;
     QList<QByteArray> cots;
     cots.reserve(vehicles->count());
-    int sent = 0;
 
     for (int i = 0; i < vehicles->count(); ++i) {
         Vehicle* v = qobject_cast<Vehicle*>(vehicles->get(i));
@@ -441,7 +444,6 @@ void CotForwarder::_tick()
         if (_tcpPort > 0 && !_tcpClients.isEmpty()) {
             _broadcastJson(_buildJson(v, nowMs));
         }
-        ++sent;
     }
 
     _sendCotMulticast(cots);
@@ -460,8 +462,6 @@ void CotForwarder::_tick()
     }
 
     _prevActiveSysids = currentActive;
-    emit statusChanged(QStringLiteral("DHGM: %1 drone · %2 client")
-                       .arg(sent).arg(_tcpClients.count()));
 }
 
 void CotForwarder::_onNewTcpConnection()
@@ -473,13 +473,13 @@ void CotForwarder::_onNewTcpConnection()
         }
         if (!ForwarderUtils::isLocalNetworkPeer(c->peerAddress())) {
             // telemetry (პოზიცია/სიმაღლე) მხოლოდ ლოკალურ ქსელში — უცხო IP ეგრევე წყდება.
-            qWarning() << "DHGM: TCP კლიენტი უარყოფილია (არა-ლოკალური IP):" << c->peerAddress().toString();
+            qWarning() << "DHGM: TCP client refused, not on the local network:" << c->peerAddress().toString();
             c->abort();
             c->deleteLater();
             continue;
         }
         if (_tcpClients.size() >= kMaxTcpClients) {
-            qWarning() << "DHGM: TCP კლიენტი უარყოფილია (ლიმიტი" << kMaxTcpClients << "):" << c->peerAddress().toString();
+            qWarning() << "DHGM: TCP client refused, limit of" << kMaxTcpClients << ":" << c->peerAddress().toString();
             c->abort();
             c->deleteLater();
             continue;
