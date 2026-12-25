@@ -17,7 +17,13 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   controller gains, and at most double or half of the present value at a time; the value from before the flight can
   always be brought back in one step. Suggestions of Claude are never written while armed.
 
+- PID tuning page: compact rows, all gains of an axis in view; response and setpoint differ in brightness and pattern;
+  the chart fits its scale to what is on the screen; airmode and thrust curve in one line.
+- "Written and confirmed" goes away by itself after four seconds. A failure or a needed restart stays until closed.
+
 ### Fixed
+- PID tuning with automatic flight mode switching: Start and Stop changed the flight mode of an armed vehicle at a
+  touch. The button now names the mode and must be held for a second.
 - The app could crash on exit when a link was still open at that moment, for example a UDP port without a vehicle.
 - PX4 VTOL: the PID tuning page is a setup page like the others.
 - Georgian: wrong words on the PID tuning pages ("gain" was "profit", "attitude" was "attitude towards someone").

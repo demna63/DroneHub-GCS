@@ -53,6 +53,13 @@ Rectangle {
     border.width:   1
     border.color:   stage.failed ? Theme.warning : Theme.glassEdge
 
+    // Good news goes away by itself; a failure and a needed restart stay until they are closed
+    Timer {
+        interval:       4000
+        running:        root.visible && root.stage.count === 0 && root.stage.message !== "" && !root.stage.failed && !root.stage.rebootRequired
+        onTriggered:    root.stage.discardAll()
+    }
+
     // Clicks must not reach the page below
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (wheel) => wheel.accepted = true }
 

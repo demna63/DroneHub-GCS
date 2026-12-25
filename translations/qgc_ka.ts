@@ -19609,16 +19609,6 @@ Is this really what you want?</source>
       <translation>ფრენის რეჟიმის ავტომატური გადართვა</translation>
     </message>
     <message>
-      <location line="+10"/>
-      <source>Switches to 'Stabilized' when you click Start.</source>
-      <translation>„დაწყებაზე“ დაჭერისას რთავს Stabilized-ს.</translation>
-    </message>
-    <message>
-      <location line="+5"/>
-      <source>Switches to '%1' when you click Stop.</source>
-      <translation>„გაჩერებაზე“ დაჭერისას რთავს %1-ს.</translation>
-    </message>
-    <message>
       <location line="+16"/>
       <source>Use auto-tuning</source>
       <translation>ავტომატური გამართვა</translation>
@@ -19627,11 +19617,6 @@ Is this really what you want?</source>
       <location line="+6"/>
       <source>Use manual tuning</source>
       <translation>ხელით გამართვა</translation>
-    </message>
-    <message>
-      <location line="+18"/>
-      <source>Select Tuning:</source>
-      <translation>ღერძი:</translation>
     </message>
     <message>
       <location line="+44"/>
@@ -19647,6 +19632,18 @@ Is this really what you want?</source>
       <location line="+5"/>
       <source>Restore From Clipboard</source>
       <translation>დამახსოვრებულის აღდგენა</translation>
+    </message>
+    <message>
+      <source>Response</source>
+      <translation>რეალური</translation>
+    </message>
+    <message>
+      <source>Setpoint</source>
+      <translation>დავალებული</translation>
+    </message>
+    <message>
+      <source>Hold the button for a second: it changes the flight mode</source>
+      <translation>ღილაკი ერთი წამი გეჭიროს: ფრენის რეჟიმს ცვლის</translation>
     </message>
   </context>
   <context>
@@ -27666,14 +27663,6 @@ If a vehicle still has this key configured, you will no longer be able to commun
   </context>
   <context>
     <name>ParamRow</name>
-    <message>
-      <source>Drop this change</source>
-      <translation>ამ ცვლილების გაუქმება</translation>
-    </message>
-    <message>
-      <source>now %1</source>
-      <translation>ახლა %1</translation>
-    </message>
   </context>
   <context>
     <name>ThresholdScale</name>
@@ -28290,4 +28279,15 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <translation>არხი %1</translation>
     </message>
 </context>
+  <context>
+    <name>ParamNowChip</name>
+    <message>
+      <source>Drop this change</source>
+      <translation>ამ ცვლილების გაუქმება</translation>
+    </message>
+    <message>
+      <source>now %1</source>
+      <translation>ახლა %1</translation>
+    </message>
+  </context>
 </TS>

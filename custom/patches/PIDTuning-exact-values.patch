@@ -12,7 +12,7 @@ index b17f793..ec62877 100644
      required property Fact fact
  
 diff --git a/src/QmlControls/PIDTuning.qml b/src/QmlControls/PIDTuning.qml
-index 2a91fb9..102b289 100644
+index 2a91fb9..ac7c209 100644
 --- a/src/QmlControls/PIDTuning.qml
 +++ b/src/QmlControls/PIDTuning.qml
 @@ -7,6 +7,8 @@ import QGroundControl
@@ -24,7 +24,126 @@ index 2a91fb9..102b289 100644
  RowLayout {
      spacing: _margins
  
-@@ -78,7 +80,8 @@ RowLayout {
+@@ -31,11 +33,10 @@ RowLayout {
+     property double _last_t:            0
+     property var    _savedTuningParamValues:    [ ]
+ 
+-    readonly property int _tickSeparation:      5
+-    readonly property int _maxTickSections:     10
+ 
+     property string _chartTitle:        ""
+-    readonly property var _seriesColors: ["#21be2b", "#c62828", "#1565c0", "#f9a825", "#6a1b9a", "#00838f"]
++    // DroneHub: response and setpoint differ in brightness and pattern too, not only in colour
++    readonly property var _seriesColors: [Theme.telemetryAccent, "#FFFFFF", "#0a84ff", "#f9a825", "#6a1b9a", "#00838f"]
+     property var _legendModel:          []
+ 
+     Component {
+@@ -43,22 +44,80 @@ RowLayout {
+         LineSeries { }
+     }
+ 
+-    function adjustYAxisMin(yAxis, newValue) {
+-        var newMin = Math.min(yAxis.min, newValue)
+-        if (newMin % 5 != 0) {
+-            newMin -= 5
+-            newMin = Math.floor(newMin / _tickSeparation) * _tickSeparation
++    /// Smallest half of the vertical range: less would only enlarge the noise
++    property real   minHalfRange:       tuningMode === Vehicle.ModeVelocityAndPosition ? 1 : 5
++    /// Lowest and highest value of every quarter second, for the range of the vertical axis
++    property var    _buckets:           []
++
++    function _noteValue(sec, value) {
++        const last = _buckets.length > 0 ? _buckets[_buckets.length - 1] : null
++        if (last && sec - last.t < 0.25) {
++            last.min = Math.min(last.min, value)
++            last.max = Math.max(last.max, value)
++        } else {
++            _buckets.push({ t: sec, min: value, max: value })
++        }
++        while (_buckets[0].t < sec - 3 * 60) {
++            _buckets.shift()
++        }
++    }
++
++    function _niceStep(value) {
++        const power = Math.pow(10, Math.floor(Math.log10(value)))
++        const digit = value / power
++        return (digit <= 1 ? 1 : digit <= 2 ? 2 : digit <= 5 ? 5 : 10) * power
++    }
++
++    /// Fits the vertical axis to what is on the screen: around zero when the values are near it, otherwise around them
++    function _fitYAxis() {
++        let low = Infinity
++        let high = -Infinity
++        for (const bucket of _buckets) {
++            if (bucket.t + 0.25 >= _xAxis.min && bucket.t <= _xAxis.max) {
++                low = Math.min(low, bucket.min)
++                high = Math.max(high, bucket.max)
++            }
++        }
++        if (low > high) {
++            return
++        }
++        let step, bottom, top
++        const half = Math.max(Math.abs(low), Math.abs(high)) * 1.05
++        if ((low <= 0 && high >= 0) || half <= minHalfRange) {
++            const range = Math.max(half, minHalfRange)
++            step = _niceStep(range / 3)
++            top = Math.ceil(range / step - 0.001) * step
++            bottom = -top
++        } else {
++            const range = Math.max((high - low) / 2 * 1.1, minHalfRange)
++            const middle = (low + high) / 2
++            step = _niceStep(range / 3)
++            bottom = Math.floor((middle - range) / step) * step
++            top = Math.ceil((middle + range) / step) * step
++        }
++        if (_yAxis.min !== bottom || _yAxis.max !== top) {
++            _yAxis.labelFormat = step < 1 ? "%.1f" : "%.0f"
++            _yAxis.tickInterval = step
++            _yAxis.min = bottom
++            _yAxis.max = top
+         }
+-        yAxis.min = newMin
+     }
+ 
+-    function adjustYAxisMax(yAxis, newValue) {
+-        var newMax = Math.max(yAxis.max, newValue)
+-        if (newMax % 5 != 0) {
+-            newMax += 5
+-            newMax = Math.floor(newMax / _tickSeparation) * _tickSeparation
++    /// Start or stop plotting. With automatic switching this also changes the flight mode.
++    readonly property bool   _switchesMode: showAutoModeChange && autoModeChange.checked
++    readonly property string _modeOfButton: dataTimer.running ? globals.activeVehicle.pauseFlightMode : globals.activeVehicle.stabilizedFlightMode
++    function _startStop() {
++        const mode = _modeOfButton
++        const switches = _switchesMode
++        dataTimer.running = !dataTimer.running
++        _last_t = 0
++        if (switches) {
++            globals.activeVehicle.flightMode = mode
+         }
+-        yAxis.max = newMax
++    }
++
++    function _seriesName(name) {
++        return name === "Response" ? qsTr("Response") : name === "Setpoint" ? qsTr("Setpoint") : name
+     }
+ 
+     function resetGraphs() {
+@@ -67,8 +126,9 @@ RowLayout {
+         }
+         _xAxis.min = 0
+         _xAxis.max = 0
+-        _yAxis.min = 0
+-        _yAxis.max = 0
++        _buckets = []
++        _yAxis.min = -minHalfRange
++        _yAxis.max = minHalfRange
+         _msecs = 0
+         _last_t = 0
+     }
+@@ -78,7 +138,8 @@ RowLayout {
          _savedTuningParamValues = [ ]
          for (var i=0; i<axis[_currentAxis].params.count; i++) {
              var currentTuneParam = controller.getParameterFact(-1, axis[_currentAxis].params.get(i).param)
@@ -34,7 +153,7 @@ index 2a91fb9..102b289 100644
          }
          savedRepeater.model = _savedTuningParamValues
      }
-@@ -87,7 +90,8 @@ RowLayout {
+@@ -87,7 +148,8 @@ RowLayout {
          for (var i=0; i<axis[_currentAxis].params.count; i++) {
              var currentTuneParam = controller.getParameterFact(-1,
                  axis[_currentAxis].params.get(i).param)
@@ -44,16 +163,296 @@ index 2a91fb9..102b289 100644
          }
      }
  
-@@ -185,7 +189,7 @@ RowLayout {
+@@ -104,9 +166,12 @@ RowLayout {
+         var legendItems = []
+         axis[_currentAxis].plot.forEach(function(e, idx) {
+             var color = _seriesColors[idx % _seriesColors.length]
+-            var series = lineSeriesComponent.createObject(chart, {name: e.name, color: color})
++            var series = lineSeriesComponent.createObject(chart, {
++                name: _seriesName(e.name), color: color, width: idx === 0 ? 2.5 : 1.5,
++                strokeStyle: idx === 1 ? LineSeries.StrokeStyle.DashLine : LineSeries.StrokeStyle.SolidLine, dashPattern: [4, 3]
++            })
+             chart.addSeries(series)
+-            legendItems.push({name: e.name, color: color})
++            legendItems.push({name: _seriesName(e.name), color: color, dashed: idx === 1})
+         })
+         _legendModel = legendItems
+         var chartTitle = axis[_currentAxis].plotTitle
+@@ -136,20 +201,12 @@ RowLayout {
+             _xAxis.max = _msecs / 1000
+             _xAxis.min = _msecs / 1000 - chartDisplaySec
+ 
+-            var firstPoint = _msecs == 0
+-
+             var len = axis[_currentAxis].plot.length
+             for (var i = 0; i < len; ++i) {
+                 var value = axis[_currentAxis].plot[i].value
+                 if (!isNaN(value)) {
+                     chart.seriesList[i].append(_msecs/1000, value)
+-                    if (firstPoint) {
+-                        _yAxis.min = value
+-                        _yAxis.max = value
+-                    } else {
+-                        adjustYAxisMin(_yAxis, value)
+-                        adjustYAxisMax(_yAxis, value)
+-                    }
++                    _noteValue(_msecs / 1000, value)
+                     // limit history
+                     var minSec = _msecs/1000 - 3*60
+                     while (chart.seriesList[i].count > 0 && chart.seriesList[i].at(0).x < minSec) {
+@@ -167,6 +224,13 @@ RowLayout {
+         property int _maxPointCount:    10000 / interval
+     }
+ 
++    Timer {
++        interval:       250
++        running:        dataTimer.running
++        repeat:         true
++        onTriggered:    _fitYAxis()
++    }
++
+     Column {
+         id:                 leftPanel
+         Layout.fillWidth:   true
+@@ -174,27 +238,52 @@ RowLayout {
+         spacing:            ScreenTools.defaultFontPixelHeight / 4
+         clip:               true // chart has redraw problems
+ 
+-        QGCLabel {
+-            id:                 chartTitleLabel
+-            text:               _chartTitle
+-            font.pointSize:     ScreenTools.defaultFontPointSize
+-            font.family:        ScreenTools.normalFontFamily
+-            anchors.horizontalCenter: parent.horizontalCenter
++        // Title and legend in one line
++        Row {
++            id:                         chartTitleRow
++            anchors.horizontalCenter:   parent.horizontalCenter
++            spacing:                    ScreenTools.defaultFontPixelWidth * 2
++
++            QGCLabel {
++                text:           _chartTitle
++                font.bold:      true
++            }
++            Repeater {
++                model: _legendModel
++                Row {
++                    spacing: ScreenTools.defaultFontPixelWidth / 2
++                    Row {
++                        anchors.verticalCenter: parent.verticalCenter
++                        spacing:                ScreenTools.defaultFontPixelHeight / 6
++                        Repeater {
++                            model: modelData.dashed ? 3 : 1
++                            Rectangle {
++                                width:  ScreenTools.defaultFontPixelHeight * (modelData.dashed ? 0.35 : 1.4)
++                                height: Math.max(2, ScreenTools.defaultFontPixelHeight / 7)
++                                color:  legendEntry.color
++                            }
++                        }
++                    }
++                    readonly property var legendEntry: modelData
++                    QGCLabel { text: modelData.name }
++                }
++            }
+         }
+ 
          GraphsView {
              id:                     chart
              width:                  Math.max(_minChartWidth, availableWidth - rightPanel.width - parent.spacing - _margins)
 -            height:                 Math.max(_minChartHeight, availableHeight - leftPanelBottomColumn.height - chartTitleLabel.height - legendRow.height - parent.spacing * 3 - _margins)
-+            height:                 Math.max(_minChartHeight, availableHeight - Theme.stagedBarHeight - leftPanelBottomColumn.height - chartTitleLabel.height - legendRow.height - parent.spacing * 3 - _margins)
++            height:                 Math.max(_minChartHeight, availableHeight - Theme.stagedBarHeight - leftPanelBottomColumn.height - chartTitleRow.height - parent.spacing * 2 - _margins)
  
-             property real _minChartWidth:   ScreenTools.defaultFontPixelWidth * 40
+-            property real _minChartWidth:   ScreenTools.defaultFontPixelWidth * 40
++            property real _minChartWidth:   ScreenTools.defaultFontPixelWidth * 62
              property real _minChartHeight:  ScreenTools.defaultFontPixelHeight * 15
-@@ -396,20 +400,18 @@ RowLayout {
+ 
+             theme: GraphsTheme {
+                 colorScheme:            qgcPal.globalTheme === QGCPalette.Light ? GraphsTheme.ColorScheme.Light : GraphsTheme.ColorScheme.Dark
+-                plotAreaBackgroundColor: qgcPal.window
+-                grid.mainColor:         Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.5)
+-                grid.subColor:          Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.3)
++                backgroundVisible:      false
++                plotAreaBackgroundColor: "#590B1012"
++                grid.mainColor:         Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.22)
++                grid.subColor:          Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.12)
+                 grid.mainWidth:         1
+                 labelBackgroundVisible: false
+                 labelTextColor:         qgcPal.text
+@@ -212,10 +301,9 @@ RowLayout {
+ 
+             axisY: ValueAxis {
+                 id:                     yAxis
+-                min:                    0
+-                max:                    10
++                min:                    -5
++                max:                    5
+                 titleText:              unit
+-                tickInterval:           _tickSeparation
+                 titleFont.pointSize:    ScreenTools.defaultFontPointSize
+                 titleFont.family:       ScreenTools.normalFontFamily
+             }
+@@ -239,6 +327,7 @@ RowLayout {
+                     else
+                         chartDisplaySec *= 1.2
+                     _xAxis.min = _xAxis.max - chartDisplaySec
++                    _fitYAxis()
+                 }
+                 onPositionChanged: (mouse) => {
+                     if(_startPoint != undefined) {
+@@ -248,6 +337,7 @@ RowLayout {
+                         _startPoint = cp
+                         _xAxis.max -= dx
+                         _xAxis.min -= dx
++                        _fitYAxis()
+                     }
+                 }
+ 
+@@ -257,29 +347,6 @@ RowLayout {
+             }
+         }
+ 
+-        Row {
+-            id:         legendRow
+-            spacing:    ScreenTools.defaultFontPixelWidth
+-            anchors.horizontalCenter: parent.horizontalCenter
+-
+-            Repeater {
+-                model: _legendModel
+-                Row {
+-                    spacing: ScreenTools.defaultFontPixelWidth / 2
+-                    Rectangle {
+-                        width:  ScreenTools.defaultFontPixelHeight
+-                        height: ScreenTools.defaultFontPixelHeight / 3
+-                        color:  modelData.color
+-                        anchors.verticalCenter: parent.verticalCenter
+-                    }
+-                    QGCLabel {
+-                        text:               modelData.name
+-                        font.pointSize:     ScreenTools.smallFontPointSize
+-                    }
+-                }
+-            }
+-        }
+-
+         Column {
+             id:         leftPanelBottomColumn
+             spacing:    ScreenTools.defaultFontPixelHeight / 4
+@@ -287,20 +354,22 @@ RowLayout {
+             RowLayout {
+                 spacing: _margins
+ 
+-                QGCButton {
++                SettingButton {
+                     text:       qsTr("Clear")
+                     onClicked:  resetGraphs()
+                 }
+ 
+-                QGCButton {
+-                    text:       dataTimer.running ? qsTr("Stop") : qsTr("Start")
+-                    onClicked: {
+-                        dataTimer.running = !dataTimer.running
+-                        _last_t = 0
+-                        if (showAutoModeChange && autoModeChange.checked) {
+-                            globals.activeVehicle.flightMode = dataTimer.running ? globals.activeVehicle.stabilizedFlightMode : globals.activeVehicle.pauseFlightMode
+-                        }
+-                    }
++                // DroneHub: says which flight mode it sets, and must be held while the vehicle is armed
++                SettingButton {
++                    text:       (dataTimer.running ? qsTr("Stop") : qsTr("Start")) + (_switchesMode ? " → " + _modeOfButton : "")
++                    needsHold:  _switchesMode && globals.activeVehicle.armed
++                    onClicked:  if (!needsHold) { _startStop() }
++                    onHeld:     _startStop()
++                }
++                QGCLabel {
++                    visible:    _switchesMode && globals.activeVehicle.armed
++                    text:       qsTr("Hold the button for a second: it changes the flight mode")
++                    color:      Theme.warning
+                 }
+                 Connections {
+                     target: globals.activeVehicle
+@@ -322,19 +391,6 @@ RowLayout {
+                         dataTimer.running = false
+                 }
+             }
+-
+-            Column {
+-                visible: autoModeChange.checked
+-                QGCLabel {
+-                    text:            qsTr("Switches to 'Stabilized' when you click Start.")
+-                    font.pointSize:     ScreenTools.smallFontPointSize
+-                }
+-
+-                QGCLabel {
+-                    text:            qsTr("Switches to '%1' when you click Stop.").arg(globals.activeVehicle.pauseFlightMode)
+-                    font.pointSize:     ScreenTools.smallFontPointSize
+-                }
+-            }
+         }
+     }
+ 
+@@ -342,47 +398,26 @@ RowLayout {
+         id:                 rightPanel
+         Layout.alignment:   Qt.AlignTop
+ 
+-        RowLayout {
+-            visible: showAutoTuning
+-
+-            QGCRadioButton {
+-                id:         useAutoTuningRadio
+-                text:       qsTr("Use auto-tuning")
+-                checked:    useAutoTuning
+-                onClicked:  useAutoTuning = true
+-            }
+-            QGCRadioButton {
+-                id:         useManualTuningRadio
+-                text:       qsTr("Use manual tuning")
+-                checked:    !useAutoTuning
+-                onClicked:  useAutoTuning = false
+-            }
++        SegmentSwitch {
++            visible:    showAutoTuning
++            options:    [qsTr("Use auto-tuning"), qsTr("Use manual tuning")]
++            current:    useAutoTuning ? 0 : 1
++            onChosen:   (index) => useAutoTuning = index === 0
+         }
+ 
+         AutotuneUI {
+-            visible: showAutoTuning && useAutoTuningRadio.checked
++            visible: showAutoTuning && useAutoTuning
+         }
+ 
+         ColumnLayout {
+-            visible: !showAutoTuning || useManualTuningRadio.checked
+-
+-            Column {
+-                RowLayout {
+-                    spacing: _margins
+-                    visible: axis.length > 1
+-
+-                    QGCLabel { text: qsTr("Select Tuning:") }
+-
+-                    Repeater {
+-                        model: axis
+-                        QGCRadioButton {
+-                            objectName:     "pidTuning_axisButton_" + modelData.name.replace(/ /g, "")
+-                            text:           modelData.name
+-                            checked:        index == _currentAxis
+-                            onClicked: _currentAxis = index
+-                        }
+-                    }
+-                }
++            visible: !showAutoTuning || !useAutoTuning
++
++            SegmentSwitch {
++                visible:    axis.length > 1
++                options:    axis.map(entry => entry.name)
++                current:    _currentAxis
++                nameOf:     (index) => "pidTuning_axisButton_" + axis[index].name.replace(/ /g, "")
++                onChosen:   (index) => _currentAxis = index
+             }
+ 
+             // Instantiate all sliders (instead of switching the model), so that
+@@ -396,20 +431,18 @@ RowLayout {
  
                      property int axisIndex: index
  
@@ -62,11 +461,7 @@ index 2a91fb9..102b289 100644
 -                        heading:                title
 -                        headingDescription:     description
 -                        visible:                _currentAxis === paramRepeater.axisIndex
-+                    // DroneHub: the change waits in the bar at the bottom until it is written
-+                    ParamSlider {
-+                        objectName:             "pidTuning_param_" + param
-+                        visible:                _currentAxis === paramRepeater.axisIndex && !!fact
-                         Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 40
+-                        Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 40
 -
 -                        FactSlider {
 -                            fact:                   controller.getParameterFact(-1, param)
@@ -75,7 +470,12 @@ index 2a91fb9..102b289 100644
 -                            majorTickStepSize:      step
 -                            Layout.fillWidth:       true
 -                        }
-+                        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 40
++                    // DroneHub: the change waits in the bar at the bottom until it is written
++                    GainRow {
++                        objectName:             "pidTuning_param_" + param
++                        visible:                _currentAxis === paramRepeater.axisIndex && !!fact
++                        Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 62
++                        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 62
 +                        // The row shows the name of the parameter itself
 +                        label:                  title.replace(" (" + param + ")", "")
 +                        description:            model.description
@@ -85,7 +485,19 @@ index 2a91fb9..102b289 100644
                      }
                  }
              }
-@@ -450,6 +452,12 @@ RowLayout {
+@@ -440,16 +473,22 @@ RowLayout {
+             RowLayout {
+                 spacing: _margins
+ 
+-                QGCButton {
++                SettingButton {
+                     text:       qsTr("Save To Clipboard")
+                     onClicked:  saveTuningParamValues()
+                 }
+ 
+-                QGCButton {
++                SettingButton {
+                     text:       qsTr("Restore From Clipboard")
                      onClicked:  resetToSavedTuningParamValues()
                  }
              }

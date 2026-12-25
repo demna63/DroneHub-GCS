@@ -144,53 +144,13 @@ Item {
             }
         }
 
-        Rectangle {
+        SegmentSwitch {
             id:                     viewSwitch
             x:                      header.narrow ? 0 : parent.width - width
             y:                      header.narrow ? parent.height - height : (parent.height - height) / 2
-            width:                  switchRow.width + Math.round(6 * _k)
-            height:                 Math.round(40 * _k)
-            radius:                 Math.round(13 * _k)
-            color:                  Theme.fieldFill
-            border.width:           1
-            border.color:           Theme.fieldEdge
-
-            Row {
-                id:                 switchRow
-                anchors.centerIn:   parent
-                Repeater {
-                    model: [_summaryRoot._roomForMap ? qsTr("Map") : qsTr("List"), qsTr("Details")]
-                    AbstractButton {
-                        id:             tab
-                        required property int    index
-                        required property string modelData
-                        readonly property bool   current: _summaryRoot._showDetails === (index === 1)
-                        height:         Math.round(34 * _k)
-                        width:          tabText.implicitWidth + Math.round(34 * _k)
-                        hoverEnabled:   !ScreenTools.isMobile
-                        focusPolicy:    Qt.TabFocus
-                        onClicked:      _summaryRoot._showDetails = index === 1
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.name: modelData
-                        background: Rectangle {
-                            radius:         Math.round(10 * _k)
-                            color:          tab.current ? "#38FFFFFF" : tab.hovered ? "#14FFFFFF" : "transparent"
-                            border.width:   tab.visualFocus ? 1 : 0
-                            border.color:   Theme.telemetryAccent
-                        }
-                        contentItem: Text {
-                            id:                     tabText
-                            text:                   tab.modelData
-                            color:                  tab.current ? Theme.textPrimary : Theme.textOnGlass
-                            horizontalAlignment:    Text.AlignHCenter
-                            verticalAlignment:      Text.AlignVCenter
-                            font.family:            Theme.fontFamilyUi
-                            font.pixelSize:         Math.round(14 * _k)
-                            font.weight:            tab.current ? Font.DemiBold : Font.Normal
-                        }
-                    }
-                }
-            }
+            options:                [_summaryRoot._roomForMap ? qsTr("Map") : qsTr("List"), qsTr("Details")]
+            current:                _summaryRoot._showDetails ? 1 : 0
+            onChosen:               (index) => _summaryRoot._showDetails = index === 1
         }
     }
 
