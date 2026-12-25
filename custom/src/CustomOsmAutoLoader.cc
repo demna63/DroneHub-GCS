@@ -96,7 +96,7 @@ void CustomOsmAutoLoader::autoLoad(const QGeoCoordinate& center)
 
     // Overpass QL: all building ways/relations in the bbox, plus their nodes.
     _query = QStringLiteral(
-        "[out:xml][timeout:25];("
+        "[out:xml][timeout:15];("
         "way[\"building\"](%1,%2,%3,%4);"
         "relation[\"building\"](%1,%2,%3,%4);"
         ");(._;>;);out body;")
@@ -122,7 +122,7 @@ void CustomOsmAutoLoader::_request()
                   QStringLiteral("DroneHubGCS/%1 (Viewer3D; +https://dronehub.ge)")
                       .arg(version.isEmpty() ? QStringLiteral("unknown") : version));
 
-    req.setTransferTimeout(40000);
+    req.setTransferTimeout(20000);
     _reply = _nam->post(req, QByteArray("data=") + QUrl::toPercentEncoding(_query));
     connect(_reply, &QNetworkReply::finished, this, &CustomOsmAutoLoader::_onReplyFinished);
 }

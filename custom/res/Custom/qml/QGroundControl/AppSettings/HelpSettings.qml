@@ -15,6 +15,7 @@ Rectangle {
     color:          "transparent"
     anchors.fill:   parent
 
+    readonly property bool flatSettingsGroups: true     // no frames, like the other settings pages
     readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
 
     component HelpRow: RowLayout {

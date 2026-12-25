@@ -88,7 +88,7 @@ index 4572f3c..bae1952 100644
                      anchors.right:  parent.right
                  }
 diff --git a/src/AutoPilotPlugins/Common/MotorComponent.qml b/src/AutoPilotPlugins/Common/MotorComponent.qml
-index 38d7fe5..3f31fa1 100644
+index 38d7fe5..c7f4467 100644
 --- a/src/AutoPilotPlugins/Common/MotorComponent.qml
 +++ b/src/AutoPilotPlugins/Common/MotorComponent.qml
 @@ -1,28 +1,24 @@
@@ -127,7 +127,7 @@ index 38d7fe5..3f31fa1 100644
      }
  
      FactPanelController {
-@@ -32,97 +28,118 @@ SetupPage {
+@@ -32,97 +28,119 @@ SetupPage {
      Component {
          id: pageComponent
  
@@ -140,6 +140,7 @@ index 38d7fe5..3f31fa1 100644
 -                visible:    controller.vehicle.motorCount == -1
 +        Flow {
 +            width:      motorPage.availableWidth
++            padding:    Math.round(8 * _k)
 +            spacing:    Math.round(32 * _k)
 +
 +            VehicleTopView {
@@ -175,7 +176,7 @@ index 38d7fe5..3f31fa1 100644
 -                text:           qsTr("Make sure you remove all props.")
 -            }
 +            ColumnLayout {
-+                width:      Math.min(Math.round(560 * _k), motorPage.availableWidth)
++                width:      Math.min(Math.round(560 * _k), motorPage.availableWidth - Math.round(16 * _k))
 +                spacing:    Math.round(16 * _k)
  
 -            Row {

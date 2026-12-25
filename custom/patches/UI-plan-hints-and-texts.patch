@@ -791,7 +791,7 @@ index 53b8c4e..6902f13 100644
  
          // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..34d93e2 100644
+index 29454ef..8055b3a 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
 @@ -31,7 +31,7 @@ Rectangle {
@@ -803,6 +803,15 @@ index 29454ef..34d93e2 100644
          horizontalAlignment:    Text.AlignHCenter
          rotation:               -90
          transformOrigin:        Item.TopLeft
+@@ -54,7 +54,7 @@ Rectangle {
+                 id:                 chart
+                 anchors.fill:       parent
+                 marginTop:          ScreenTools.defaultFontPixelHeight / 2  // Fixes top clipping problem
+-                marginRight:        ScreenTools.defaultFontPixelWidth * 2   // Prevents clipping last tick mark
++                marginRight:        ScreenTools.defaultFontPixelWidth * 4   // Prevents clipping last tick mark
+                 marginBottom:       -ScreenTools.defaultFontPixelHeight / 2 // For some reason you can't get rid of bottom margin by setting to 0
+                 marginLeft:         0
+ 
 @@ -79,8 +79,9 @@ Rectangle {
                      min:                        0
                      max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
@@ -814,6 +823,24 @@ index 29454ef..34d93e2 100644
                  }
  
                  axisY: ValueAxis {
+@@ -89,7 +90,7 @@ Rectangle {
+                     max:                        _unitsConversion.metersToAppSettingsVerticalDistanceUnits(_maxAMSLAltitude)
+                     lineVisible:                true
+                     tickInterval:               (max - min) > 0 ? (max - min) / 3 : 1
+-                    labelDecimals:              1
++                    labelDecimals:              (max - min) < 10 ? 1 : 0
+                 }
+ 
+                 // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
+@@ -139,7 +140,7 @@ Rectangle {
+                     Item {
+                         id:             topLevelItem
+                         anchors.fill:   parent
+-                        visible:        object.specifiesCoordinate && !object.standaloneCoordinate
++                        visible:        object.specifiesCoordinate && !object.standaloneCoordinate && object.isIncomplete !== true
+ 
+                         Rectangle {
+                             id:         simpleItem
 diff --git a/src/PlanView/TransectStyleComplexItemStats.qml b/src/PlanView/TransectStyleComplexItemStats.qml
 index c1cb4c8..a4f87a2 100644
 --- a/src/PlanView/TransectStyleComplexItemStats.qml
