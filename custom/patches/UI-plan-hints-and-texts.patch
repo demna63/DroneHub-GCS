@@ -1,0 +1,78 @@
+diff --git a/src/AnalyzeView/AnalyzeView.qml b/src/AnalyzeView/AnalyzeView.qml
+index b11b228..7607bfa 100644
+--- a/src/AnalyzeView/AnalyzeView.qml
++++ b/src/AnalyzeView/AnalyzeView.qml
+@@ -216,6 +216,7 @@ Rectangle {
+     QGCLabel {
+         anchors.centerIn:   panelContainer
+         text:               qsTr("Requires a connected vehicle")
++        font.pointSize:     ScreenTools.largeFontPointSize
+         visible:            _currentPage && _currentPage.requiresVehicle && !_activeVehicle
+     }
+ }
+diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
+index 53b8c4e..36a0d3d 100644
+--- a/src/PlanView/PlanInfoEditor.qml
++++ b/src/PlanView/PlanInfoEditor.qml
+@@ -4,6 +4,7 @@ import QtQuick.Layouts
+ 
+ import QGroundControl
+ import QGroundControl.Controls
++import Custom
+ import QGroundControl.FactControls
+ 
+ Rectangle {
+@@ -160,6 +161,15 @@ Rectangle {
+             }
+         }
+ 
++        QGCLabel {
++            Layout.fillWidth: true
++            wrapMode: Text.WordWrap
++            text: qsTr("The ground height here is unknown. Enter it by hand.")
++            color: Theme.warning
++            visible: plannedHomePositionSection.checked && _root.missionController.homePositionSet
++                     && _root._settingsItem && _root._settingsItem.terrainQueryFailed
++        }
++
+         QGCLabel {
+             Layout.fillWidth: true
+             wrapMode: Text.WordWrap
+diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
+index fb69532..501f1ad 100644
+--- a/src/PlanView/PlanView.qml
++++ b/src/PlanView/PlanView.qml
+@@ -572,7 +572,8 @@ Item {
+                 id: hintText
+                 anchors.centerIn: parent
+                 width: Math.min(implicitWidth, parent.width - ScreenTools.defaultFontPixelHeight * 2)
+-                text: _missionController.homePositionSet ? qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template"))
++                text: _missionController.homePositionSet ? (_missionController.isInsertTakeoffValid ? qsTr("Start with \"%1\" on the left, or choose a template on the right").arg(qsTr("Takeoff"))
++                                                                                                                : qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template")))
+                                                          : qsTr("First click the map where the vehicle takes off")
+                 color: Theme.textPrimary
+                 horizontalAlignment: Text.AlignHCenter
+diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
+index 29454ef..d41b1c2 100644
+--- a/src/PlanView/TerrainStatus.qml
++++ b/src/PlanView/TerrainStatus.qml
+@@ -79,6 +79,7 @@ Rectangle {
+                     min:                        0
+                     max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
+                     lineVisible:                true
++                    labelsVisible:              root.missionController.missionTotalDistance > 0  // an empty plan has no distances
+                     tickInterval:               max > 0 ? max / 4 : 1
+                     labelDecimals:              1
+                 }
+diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
+index 4527b4a..697efed 100644
+--- a/src/QmlControls/QGCSimpleMessageDialog.qml
++++ b/src/QmlControls/QGCSimpleMessageDialog.qml
+@@ -26,6 +26,7 @@ QGCPopupDialog {
+             id:                     label
+             Layout.preferredWidth:  Math.max(mainWindow.width / (ScreenTools.isMobile ? 2 : 3), headerMinWidth)
+             wrapMode:               Text.WordWrap
++            font.pointSize:         ScreenTools.mediumFontPointSize
+         }
+     }
+ }

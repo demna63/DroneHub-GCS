@@ -198,6 +198,10 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PlanDraft.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpTools.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/McpTools.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTerrain.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTerrain.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTile.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SrtmTile.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/StagedParameters.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/StagedParameters.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CotForwarder.cc

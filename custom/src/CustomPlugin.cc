@@ -211,11 +211,16 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
 
     if (settingsGroup == AppSettings::settingsGroup) {
         if (metaData.name() == AppSettings::offlineEditingFirmwareClassName) {
-            metaData.setRawDefaultValue(QGCMAVLink::FirmwareClassPX4);
+            // A hidden setting always starts from its default, so that has to follow the user's preference
+            const uint preferred = QSettings().value(AppSettings::preferredFirmwareClassName, 0).toUInt();
+            metaData.setRawDefaultValue((preferred != 0) && metaData.enumValues().contains(preferred)
+                                            ? preferred : uint(QGCMAVLink::FirmwareClassPX4));
             userVisible = false;
             return;
         } else if (metaData.name() == AppSettings::offlineEditingVehicleClassName) {
-            metaData.setRawDefaultValue(QGCMAVLink::VehicleClassMultiRotor);
+            const uint preferred = QSettings().value(AppSettings::preferredVehicleClassName, 0).toUInt();
+            metaData.setRawDefaultValue((preferred != 0) && metaData.enumValues().contains(preferred)
+                                            ? preferred : uint(QGCMAVLink::VehicleClassMultiRotor));
             userVisible = false;
             return;
         } else if (metaData.name() == AppSettings::indoorPaletteName) {

@@ -21,7 +21,17 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   the chart fits its scale to what is on the screen; airmode and thrust curve in one line.
 - "Written and confirmed" goes away by itself after four seconds. A failure or a needed restart stays until closed.
 
+### Added
+- Terrain heights where QGroundControl's server has none: Tbilisi, Rustavi, Armenia, Azerbaijan. The app then takes the
+  height file of that square degree (about 10 MB) from terrain.ardupilot.org and keeps it, so it works offline later.
+  The home altitude, the height profile and terrain following in surveys work there now.
+
 ### Fixed
+- Plan: the offline firmware and vehicle type always started as PX4 multirotor. They now follow Preferred Firmware and
+  Preferred Vehicle.
+- Plan: when the ground height is unknown the app says so instead of leaving 0.0 without a word. The hint for a new
+  plan mentions Takeoff, and buttons that cannot be used yet look so.
+- Settings: the chip that resets a value says "Default:" and is no longer cut off.
 - ArduCopter "Tuning - Advanced": the chart never showed the setpoint, because the app did not ask for it.
 - PID tuning with automatic flight mode switching: Start and Stop changed the flight mode of an armed vehicle at a
   touch. The button now names the mode and must be held for a second.

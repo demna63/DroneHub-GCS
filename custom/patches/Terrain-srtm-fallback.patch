@@ -1,0 +1,133 @@
+diff --git a/src/Terrain/TerrainTileManager.cc b/src/Terrain/TerrainTileManager.cc
+index 99d6e8c..28d9bc4 100644
+--- a/src/Terrain/TerrainTileManager.cc
++++ b/src/Terrain/TerrainTileManager.cc
+@@ -1,4 +1,5 @@
+ #include "TerrainTileManager.h"
++#include "SrtmTerrain.h"
+ #include "TerrainTile.h"
+ #include "TerrainTileCopernicus.h"
+ #include "QGeoTileFetcherQGC.h"
+@@ -35,10 +36,20 @@ TerrainTileManager *TerrainTileManager::instance()
+ TerrainTileManager::TerrainTileManager(QObject *parent)
+     : QObject(parent)
+     , _networkManager(new QNetworkAccessManager(this))
++    , _srtm(new SrtmTerrain(this))
+ {
+     qCDebug(TerrainTileManagerLog) << this;
+ 
+     QGCNetworkHelper::configureProxy(_networkManager);
++
++    (void) connect(_srtm, &SrtmTerrain::fetched, this, [this](bool ok) {
++        _state = TerrainQuery::State::Idle;
++        if (ok) {
++            _serveQueue();
++        } else {
++            _tileFailed();
++        }
++    });
+ }
+ 
+ TerrainTileManager::~TerrainTileManager()
+@@ -55,15 +66,15 @@ bool TerrainTileManager::getAltitudesForCoordinates(const QList<QGeoCoordinate>
+     const QString elevationProviderName = SettingsManager::instance()->flightMapSettings()->elevationMapProvider()->rawValue().toString();
+     const SharedMapProvider provider = UrlFactory::getMapProviderFromProviderType(elevationProviderName);
+     for (const QGeoCoordinate &coordinate: coordinates) {
+-        const QString tileHash = UrlFactory::getTileHash(
+-            provider->getMapName(),
+-            provider->long2tileX(coordinate.longitude(), 1),
+-            provider->lat2tileY(coordinate.latitude(), 1),
+-            1
+-        );
++        const int tileX = provider->long2tileX(coordinate.longitude(), 1);
++        const int tileY = provider->lat2tileY(coordinate.latitude(), 1);
++        const QString tileHash = UrlFactory::getTileHash(provider->getMapName(), tileX, tileY, 1);
+         qCDebug(TerrainTileManagerLog) << "hash:coordinate" << tileHash << coordinate;
+ 
+-        TerrainTile* const tile = _getCachedTile(tileHash);
++        TerrainTile* tile = _getCachedTile(tileHash);
++        if (!tile && _srtm->replaces(tileX, tileY)) {
++            tile = _tileFromSrtm(tileX, tileY, tileHash);
++        }
+         if (tile) {
+             const double elevation = tile->elevation(coordinate);
+             if (qIsNaN(elevation)) {
+@@ -80,8 +91,8 @@ bool TerrainTileManager::getAltitudesForCoordinates(const QList<QGeoCoordinate>
+             altitudes.push_back(qQNaN());
+         } else if (_state != TerrainQuery::State::Downloading) {
+             QGeoTileSpec spec;
+-            spec.setX(provider->long2tileX(coordinate.longitude(), 1));
+-            spec.setY(provider->lat2tileY(coordinate.latitude(), 1));
++            spec.setX(tileX);
++            spec.setY(tileY);
+             spec.setZoom(1);
+             spec.setMapId(provider->getMapId());
+             const QNetworkRequest request = QGeoTileFetcherQGC::getNetworkRequest(spec.mapId(), spec.x(), spec.y(), spec.zoom());
+@@ -310,7 +321,15 @@ void TerrainTileManager::_terrainDone()
+         } else {
+             qCDebug(TerrainTileManagerLog) << "Elevation tile fetching returned error (suppressed):" << reply->errorString();
+         }
+-        _tileFailed();
++
++        // DroneHub: the server lacks some regions altogether, Tbilisi among them
++        if (_tileFromSrtm(spec.x(), spec.y(), hash)) {
++            _serveQueue();
++        } else if (_srtm->fetch(spec.x(), spec.y())) {
++            _state = TerrainQuery::State::Downloading;  // the queue waits for the file
++        } else {
++            _tileFailed();
++        }
+         return;
+     }
+ 
+@@ -330,7 +349,21 @@ void TerrainTileManager::_terrainDone()
+     qCDebug(TerrainTileManagerLog) << "Received some bytes of terrain data:" << responseBytes.size();
+ 
+     _cacheTile(responseBytes, hash);
++    _serveQueue();
++}
+ 
++TerrainTile *TerrainTileManager::_tileFromSrtm(int x, int y, const QString &hash)
++{
++    const QByteArray bytes = _srtm->tile(x, y);
++    if (bytes.isEmpty()) {
++        return nullptr;
++    }
++    _cacheTile(bytes, hash);
++    return _getCachedTile(hash);
++}
++
++void TerrainTileManager::_serveQueue()
++{
+     for (qsizetype i = _requestQueue.count() - 1; i >= 0; i--) {
+         bool error;
+         QList<double> altitudes;
+diff --git a/src/Terrain/TerrainTileManager.h b/src/Terrain/TerrainTileManager.h
+index b56b64a..26f7f32 100644
+--- a/src/Terrain/TerrainTileManager.h
++++ b/src/Terrain/TerrainTileManager.h
+@@ -9,6 +9,7 @@
+ 
+ class TerrainTile;
+ class QNetworkAccessManager;
++class SrtmTerrain;
+ 
+ class TerrainTileManager : public QObject
+ {
+@@ -35,6 +36,8 @@ private slots:
+     /// Returns a list of individual coordinates along the requested path spaced according to the terrain tile value spacing
+     static QList<QGeoCoordinate> _pathQueryToCoords(const QGeoCoordinate &fromCoord, const QGeoCoordinate &toCoord, double &distanceBetween, double &finalDistanceBetween);
+     void _tileFailed();
++    void _serveQueue();                             ///< Answers the queued requests whose tiles are here now
++    TerrainTile *_tileFromSrtm(int x, int y, const QString &hash);  ///< DroneHub: nullptr when the file for this place is not on disk
+     void _cacheTile(const QByteArray &data, const QString &hash);
+     TerrainTile *_getCachedTile(const QString &hash);
+     bool _isFailedTile(const QString &hash);
+@@ -63,6 +66,7 @@ private slots:
+     qint64 _lastFailedTileSweepMs = 0;      ///< ms since epoch of last expired-entry sweep of _failedTiles
+ 
+     QNetworkAccessManager *_networkManager = nullptr;
++    SrtmTerrain *_srtm = nullptr;           ///< DroneHub: heights where the server has none
+ 
+     static constexpr qint64 kFailedTileBackoffMs = 5000;
+ };

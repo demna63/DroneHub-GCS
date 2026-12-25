@@ -21714,6 +21714,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <source>Plan Templates</source>
       <translation>გეგმის შაბლონები</translation>
     </message>
+    <message>
+      <source>The ground height here is unknown. Enter it by hand.</source>
+      <translation>ადგილის სიმაღლე ზღვის დონიდან უცნობია. ხელით ჩაწერეთ.</translation>
+    </message>
   </context>
   <context>
     <name>PlanManager</name>
@@ -22219,6 +22223,10 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
         <source>Now choose a template on the right. &quot;%1&quot; starts empty</source>
         <translation>ახლა მარჯვნივ აირჩიეთ შაბლონი. „%1“ ცარიელ გეგმას იწყებს</translation>
+    </message>
+    <message>
+      <source>Start with "%1" on the left, or choose a template on the right</source>
+      <translation>დაიწყეთ მარცხნივ ღილაკით „%1“ ან აირჩიეთ შაბლონი მარჯვნივ</translation>
     </message>
 </context>
   <context>
@@ -27594,6 +27602,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Reset to default</source>
       <translation>ნაგულისხმევზე დაბრუნება</translation>
+    </message>
+    <message>
+      <source>Default: %1</source>
+      <translation>ნაგულისხმევი: %1</translation>
     </message>
   </context>
   <context>

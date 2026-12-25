@@ -31,10 +31,10 @@ GridLayout {
         }
         for (let i = 0; i < fact.enumValues.length; i++) {
             if (fact.enumValues[i] == fact.defaultValue) {
-                return fact.enumStrings[i]
+                return qsTr("Default: %1").arg(fact.enumStrings[i])
             }
         }
-        return fact.enumValues.length > 0 ? "" : fact.defaultValueString + (fact.units !== "" ? " " + fact.units : "")
+        return fact.enumValues.length > 0 ? "" : qsTr("Default: %1").arg(fact.defaultValueString + (fact.units !== "" ? " " + fact.units : ""))
     }
 
     ColumnLayout {
@@ -46,13 +46,14 @@ GridLayout {
         spacing:                Math.round(2 * root._k)
         opacity:                root.enabled ? 1 : 0.5
 
-        RowLayout {
+        // The chip goes to a line of its own when it does not fit beside the name
+        Flow {
+            id:                 nameFlow
             Layout.fillWidth:   true
             spacing:            Math.round(10 * root._k)
 
             Text {
-                Layout.fillWidth:       true
-                Layout.maximumWidth:    Math.ceil(implicitWidth)
+                width:                  Math.min(Math.ceil(implicitWidth), nameFlow.width)
                 text:                   root.label
                 color:                  Theme.textPrimary
                 font.family:            Theme.fontFamilyUi
@@ -62,14 +63,15 @@ GridLayout {
             }
             Rectangle {
                 id:                     chip
-                Layout.preferredHeight: Math.round(24 * root._k)
-                Layout.preferredWidth:  chipRow.implicitWidth + Math.round(16 * root._k)
+                height:                 Math.round(24 * root._k)
+                width:                  chipRow.implicitWidth + Math.round(16 * root._k)
                 visible:                root._changed && root.enabled
                 radius:                 Math.round(8 * root._k)
                 color:                  chipMouse.containsMouse ? "#3858D8CE" : "#2458D8CE"
 
                 Accessible.role:        Accessible.Button
                 Accessible.name:        qsTr("Reset to default")
+                Accessible.onPressAction: root.fact.value = root.fact.defaultValue
 
                 Row {
                     id:                 chipRow
@@ -88,7 +90,7 @@ GridLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         text:                   root._defaultText()
                         visible:                text !== "" && !Theme.settingsNarrow
-                        width:                  Math.min(implicitWidth, Math.round(150 * root._k))
+                        width:                  Math.min(implicitWidth, nameFlow.width - Math.round(34 * root._k))
                         elide:                  Text.ElideRight
                         color:                  Theme.telemetryAccent
                         font.family:            Theme.fontFamilyUi
@@ -105,7 +107,6 @@ GridLayout {
                     onClicked:          root.fact.value = root.fact.defaultValue
                 }
             }
-            Item { Layout.fillWidth: true }
         }
         Text {
             Layout.fillWidth:   true
