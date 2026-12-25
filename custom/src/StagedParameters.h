@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QHash>
 #include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
@@ -14,8 +15,12 @@ class Vehicle;
 ///
 /// The QML pages stage values with set(); write() then sends them one at a time and waits for the
 /// vehicle to confirm each one (ParameterManager retries PARAM_SET and reports the outcome). The first
-/// failure stops the run: that change and the ones after it stay staged. Nothing is written while the
-/// vehicle is armed. Changes belong to the active vehicle and are dropped when it changes.
+/// failure stops the run: that change and the ones after it stay staged. Changes belong to the active
+/// vehicle and are dropped when it changes.
+///
+/// Nothing is written while the vehicle is armed, with one exception: the PID tuning pages, whose gains are
+/// tried in the air, may call writeInFlight(). It takes only controller gains, only the user's own changes,
+/// and no more than double or half of the present value (flightObstacle()).
 ///
 /// Claude can add changes too (suggest()). They are marked, carry a reason, never replace a change that
 /// the user staged, and keep write() closed for a moment so that nobody confirms a list that has just
@@ -42,6 +47,8 @@ class StagedParameters : public QObject
     Q_PROPERTY(QString suggestionReason READ suggestionReason NOTIFY changed)
     /// False while writing and right after a suggestion arrived
     Q_PROPERTY(bool canWrite READ canWrite NOTIFY changed)
+    /// Why the list cannot be written while the vehicle is armed, translated; empty when it can (writeInFlight)
+    Q_PROPERTY(QString flightObstacle READ flightObstacle NOTIFY changed)
 
 public:
     explicit StagedParameters(QObject *parent = nullptr);
@@ -59,6 +66,7 @@ public:
     int suggestedCount() const;
     QString suggestionReason() const { return suggestedCount() > 0 ? _suggestionReason : QString(); }
     bool canWrite() const { return !_writing && !_settle.isActive(); }
+    QString flightObstacle() const;
 
     /// Stages a value on Claude's behalf. Returns why it was refused (English, for Claude), empty when accepted.
     QString suggest(Fact *fact, const QVariant &cookedValue);
@@ -81,6 +89,8 @@ public:
     Q_INVOKABLE void discard(Fact *fact);
     Q_INVOKABLE void discardAll();
     Q_INVOKABLE void write();
+    /// Writes also while the vehicle is armed. Does nothing when there is a flightObstacle().
+    Q_INVOKABLE void writeInFlight();
 
 signals:
     void changed();
@@ -105,7 +115,10 @@ private:
     void _remove(qsizetype index);
     void _vehicleValueChanged(Fact *fact);
     void _readBack(const Entry &entry) const;
+    void _start(bool inFlight);
     void _writeNext();
+    /// Empty when this change may be written in flight
+    QString _flightObstacle(const Entry &entry) const;
     void _stop(const QString &message, const QString &entryError = QString());
     void _notify();
     bool _isCurrent(int componentId, const QString &name) const;
@@ -122,9 +135,13 @@ private:
     int                 _revision = 0;
     int                 _written = 0;
     bool                _writing = false;
+    bool                _inFlight = false;  ///< This run was started with writeInFlight()
+    /// Values (cooked) from before the first change in flight, by component and name: the way back is always open
+    QHash<QString, QVariant> _beforeFlight;
     bool                _failed = false;
     bool                _writtenNeedsReboot = false;
 
     static constexpr int kGuardMs = 15000;
     static constexpr int kSettleMs = 1500;
+    static constexpr double kMaxFlightStep = 2.0;
 };

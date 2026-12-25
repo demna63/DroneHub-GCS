@@ -11,22 +11,22 @@
     <message>
       <location line="+7"/>
       <source>Roll axis angle controller P gain</source>
-      <translation>Roll ღერძი კუთხე კონტროლერი P მომატება</translation>
+      <translation>Roll: კუთხის კონტროლერის P</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Roll axis rate controller P gain</source>
-      <translation>Roll ღერძის სიჩქარე კონტროლერი P მომატება</translation>
+      <translation>Roll: კუთხური სიჩქარის კონტროლერის P</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Roll axis rate controller I gain</source>
-      <translation>Roll ღერძის სიჩქარის კონტროლერი ვიღებ</translation>
+      <translation>Roll: კუთხური სიჩქარის კონტროლერის I</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Roll axis rate controller D gain</source>
-      <translation>Roll ღერძის სიჩქარის კონტროლერი D მომატება</translation>
+      <translation>Roll: კუთხური სიჩქარის კონტროლერის D</translation>
     </message>
     <message>
       <location line="+11"/>
@@ -36,22 +36,22 @@
     <message>
       <location line="+7"/>
       <source>Pitch axis angle controller P gain</source>
-      <translation>დახრის ღერძის კუთხის კონტროლერი P მომატება</translation>
+      <translation>Pitch: კუთხის კონტროლერის P</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Pitch axis rate controller P gain</source>
-      <translation>ღერძის სიჩქარის მაკონტროლებელი P მომატება</translation>
+      <translation>Pitch: კუთხური სიჩქარის კონტროლერის P</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Pitch axis rate controller I gain</source>
-      <translation>Pitch ღერძის სიჩქარის კონტროლერი ვიღებ</translation>
+      <translation>Pitch: კუთხური სიჩქარის კონტროლერის I</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Pitch axis rate controller D gain</source>
-      <translation>ღერძის სიჩქარის მაკონტროლებელი D მომატება</translation>
+      <translation>Pitch: კუთხური სიჩქარის კონტროლერის D</translation>
     </message>
     <message>
       <location line="+11"/>
@@ -61,22 +61,22 @@
     <message>
       <location line="+7"/>
       <source>Yaw axis angle controller P gain</source>
-      <translation>დახრის ღერძის კუთხის კონტროლერი P მომატება</translation>
+      <translation>Yaw: კუთხის კონტროლერის P</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Yaw axis rate controller P gain</source>
-      <translation>დახრის ღერძის სიჩქარის კონტროლერი P მომატება</translation>
+      <translation>Yaw: კუთხური სიჩქარის კონტროლერის P</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Yaw axis rate controller I gain</source>
-      <translation>ღერძის სიჩქარის კონტროლერი ვიღებ</translation>
+      <translation>Yaw: კუთხური სიჩქარის კონტროლერის I</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.h" line="+15"/>
       <source>Advanced rate controller PID tuning with live telemetry charts.</source>
-      <translation>გაფართოებული rate კონტროლერის PID დაყენება ცოცხალი ტელემეტრიის გრაფიკებით.</translation>
+      <translation>კუთხური სიჩქარის კონტროლერის PID, ცოცხალი გრაფიკებით.</translation>
     </message>
     <message>
       <location line="+9"/>
@@ -19611,42 +19611,46 @@ Is this really what you want?</source>
     <message>
       <location line="+10"/>
       <source>Switches to 'Stabilized' when you click Start.</source>
-      <translation>გადადის „სტაბილიზებულზე“, როდესაც დააწკაპუნებთ დაწყებაზე.</translation>
+      <translation>„დაწყებაზე“ დაჭერისას რთავს Stabilized-ს.</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>Switches to '%1' when you click Stop.</source>
-      <translation>გადართავს '%1'-ზე, როდესაც დააწკაპუნებთ გაჩერებაზე.</translation>
+      <translation>„გაჩერებაზე“ დაჭერისას რთავს %1-ს.</translation>
     </message>
     <message>
       <location line="+16"/>
       <source>Use auto-tuning</source>
-      <translation>გამოიყენეთ ავტომატური რეგულირება</translation>
+      <translation>ავტომატური გამართვა</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Use manual tuning</source>
-      <translation>გამოიყენეთ ხელით დაყენება</translation>
+      <translation>ხელით გამართვა</translation>
     </message>
     <message>
       <location line="+18"/>
       <source>Select Tuning:</source>
-      <translation>აირჩიეთ Tuning:</translation>
+      <translation>ღერძი:</translation>
     </message>
     <message>
       <location line="+44"/>
       <source>Clipboard Values:</source>
-      <translation>ბუფერში მნიშვნელობები:</translation>
+      <translation>დამახსოვრებული მნიშვნელობები:</translation>
     </message>
     <message>
       <location line="+26"/>
       <source>Save To Clipboard</source>
-      <translation>შენახვა ბუფერში</translation>
+      <translation>დამახსოვრება</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>Restore From Clipboard</source>
-      <translation>აღდგენა ბუფერიდან</translation>
+      <translation>დამახსოვრებულის აღდგენა</translation>
+    </message>
+    <message>
+      <source>Value</source>
+      <translation>მნიშვნელობა</translation>
     </message>
   </context>
   <context>
@@ -20352,22 +20356,22 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterAll.qml" line="+11"/>
       <source>Rate Controller</source>
-      <translation>რეიტინგის კონტროლერი</translation>
+      <translation>კუთხური სიჩქარე (Rate)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Attitude Controller</source>
-      <translation>დამოკიდებულების კონტროლერი</translation>
+      <translation>დახრის კუთხე (Attitude)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Velocity Controller</source>
-      <translation>სიჩქარის კონტროლერი</translation>
+      <translation>სიჩქარე (Velocity)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Position Controller</source>
-      <translation>პოზიციის კონტროლერი</translation>
+      <translation>პოზიცია (Position)</translation>
     </message>
   </context>
   <context>
@@ -20380,13 +20384,13 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional Gain (MC_ROLL_P)</source>
-      <translation>პროპორციული მოგება (MC_ROLL_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MC_ROLL_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+17"/>
       <source>Increase for more responsiveness, reduce if the attitude overshoots.</source>
-      <translation>გაზარდეთ მეტი რეაგირებისთვის, შეამცირეთ თუ დამოკიდებულება გადაჭარბებულია.</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ კუთხე დაყენებულ მნიშვნელობას გადაცდება.</translation>
     </message>
     <message>
       <location line="-8"/>
@@ -20396,7 +20400,7 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional Gain (MC_PITCH_P)</source>
-      <translation>პროპორციული მოგება (MC_PITCH_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MC_PITCH_P)</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -20406,21 +20410,16 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional Gain (MC_YAW_P)</source>
-      <translation>პროპორციული მოგება (MC_YAW_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MC_YAW_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increase for more responsiveness, reduce if the attitude overshoots (there is only a setpoint when yaw is fixed, i.e. when centering the stick).</source>
-      <translation>გაზარდეთ მეტი პასუხისმგებლობისთვის, შეამცირეთ, თუ დამოკიდებულების გადაჭარბებაა (არსებობს მხოლოდ დაწესებული წერტილი, როდესაც იკეცება, ანუ ჯოხის ცენტრირებისას).</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ კუთხე დაყენებულ მნიშვნელობას გადაცდება. დაყენებული მნიშვნელობა მხოლოდ მაშინ არსებობს, როცა yaw ფიქსირებულია, ანუ სტიკი ცენტრშია.</translation>
     </message>
   </context>
   <context>
     <name>PX4TuningComponentCopterPosition</name>
-    <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterPosition.qml" line="+18"/>
-      <source>Position control mode (set this to 'simple' during tuning):</source>
-      <translation>პოზიციის კონტროლის რეჟიმი (დააყენეთ ეს „მარტივი“ რეგულირების დროს):</translation>
-    </message>
     <message>
       <location line="+16"/>
       <source>Horizontal</source>
@@ -20434,13 +20433,13 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (MPC_XY_P)</source>
-      <translation>პროპორციული მოგება (MPC_XY_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MPC_XY_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+17"/>
       <source>Increase for more responsiveness, reduce if the position overshoots (there is only a setpoint when hovering, i.e. when centering the stick).</source>
-      <translation>გაზარდეთ მეტი პასუხისმგებლობისთვის, შეამცირეთ, თუ პოზიცია გადაჭარბებულია (არსებობს მხოლოდ დაყენების წერტილი, როდესაც აჩერებთ, ე.ი. ჯოხის ცენტრირებისას).</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ პოზიცია დაყენებულ მნიშვნელობას გადაცდება. დაყენებული მნიშვნელობა მხოლოდ ადგილზე გაჩერებისას არსებობს, ანუ როცა სტიკი ცენტრშია.</translation>
     </message>
     <message>
       <location line="-8"/>
@@ -20450,30 +20449,28 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (MPC_Z_P)</source>
-      <translation>პროპორციული მოგება (MPC_Z_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MPC_Z_P)</translation>
+    </message>
+    <message>
+      <source>Position control mode</source>
+      <translation>პოზიციის მართვის რეჟიმი</translation>
+    </message>
+    <message>
+      <source>Set this to 'simple' during tuning</source>
+      <translation>გამართვისას აირჩიეთ „simple“</translation>
     </message>
   </context>
   <context>
     <name>PX4TuningComponentCopterRate</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml" line="+20"/>
-      <source>Airmode (disable during tuning) &lt;b&gt;&lt;a href="https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation"&gt;?&lt;/a&gt;&lt;/b&gt;</source>
-      <translation>აირმოდი (გამორთვა დარეგულირების დროს) &lt;b&gt;&lt;a href="https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation"&gt;?&lt;/a&gt;&lt;/b&gt;</translation>
-    </message>
-    <message>
-      <location line="+17"/>
-      <source>Thrust curve &lt;b&gt;&lt;a href="https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve"&gt;?&lt;/a&gt;&lt;/b&gt;</source>
-      <translation>ბიძგების მრუდი &lt;b&gt;&lt;a href="https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve"&gt;?&lt;/a&gt;&lt;/b&gt;</translation>
-    </message>
-    <message>
       <location line="+14"/>
       <source>Rate</source>
-      <translation>შეფასება</translation>
+      <translation>კუთხური სიჩქარე</translation>
     </message>
     <message>
       <location line="+2"/>
       <source>deg/s</source>
-      <translation>გრადუსი/წმ</translation>
+      <translation>°/წმ</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -20483,37 +20480,37 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Overall Multiplier (MC_ROLLRATE_K)</source>
-      <translation>საერთო მულტიპლიკატორი (MC_ROLLRATE_K)</translation>
+      <translation>საერთო მამრავლი (MC_ROLLRATE_K)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <location line="+33"/>
       <source>Multiplier for P, I and D gains: increase for more responsiveness, reduce if the rates overshoot (and increasing D does not help).</source>
-      <translation>მულტიპლიკატორი P, I და D მიღწევებისთვის: გაზრდა მეტი პასუხისმგებლობისთვის, შემცირება, თუ მაჩვენებლები გადაჭარბებულია (და D-ის გაზრდა არ დაეხმარება).</translation>
+      <translation>P, I და D კოეფიციენტების საერთო მამრავლი. გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ კუთხური სიჩქარე დაყენებულ მნიშვნელობას გადაცდება და D-ის გაზრდა არ შველის.</translation>
     </message>
     <message>
       <location line="-59"/>
       <source>Differential Gain (MC_ROLLRATE_D)</source>
-      <translation>დიფერენციალური მოგება (MC_ROLLRATE_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (MC_ROLLRATE_D)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <source>Damping: increase to reduce overshoots and oscillations, but not higher than really needed.</source>
-      <translation>დემპინგი: გაზრდა გადაჭარბებისა და რხევების შესამცირებლად, მაგრამ არა იმაზე მეტი, ვიდრე რეალურად საჭიროა.</translation>
+      <translation>ჩაქრობა: გაზარდეთ გადაცდომისა და რხევის შესამცირებლად, მაგრამ საჭიროზე მეტად არა.</translation>
     </message>
     <message>
       <location line="-26"/>
       <source>Integral Gain (MC_ROLLRATE_I)</source>
-      <translation>ინტეგრალური მოგება (MC_ROLLRATE_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (MC_ROLLRATE_I)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <location line="+25"/>
       <source>Generally does not need much adjustment, reduce this when seeing slow oscillations.</source>
-      <translation>ზოგადად არ სჭირდება დიდი კორექტირება, შეამცირეთ ეს ნელი რხევების ნახვისას.</translation>
+      <translation>ჩვეულებრივ დიდ ცვლილებას არ საჭიროებს. შეამცირეთ, თუ ნელ რხევას ხედავთ.</translation>
     </message>
     <message>
       <location line="-49"/>
@@ -20523,17 +20520,17 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Overall Multiplier (MC_PITCHRATE_K)</source>
-      <translation>საერთო მულტიპლიკატორი (MC_PITCHRATE_K)</translation>
+      <translation>საერთო მამრავლი (MC_PITCHRATE_K)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Differential Gain (MC_PITCHRATE_D)</source>
-      <translation>დიფერენციალური მოგება (MC_PITCHRATE_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (MC_PITCHRATE_D)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Integral Gain (MC_PITCHRATE_I)</source>
-      <translation>ინტეგრალური მოგება (MC_PITCHRATE_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (MC_PITCHRATE_I)</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -20543,21 +20540,36 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Overall Multiplier (MC_YAWRATE_K)</source>
-      <translation>საერთო მულტიპლიკატორი (MC_YAWRATE_K)</translation>
+      <translation>საერთო მამრავლი (MC_YAWRATE_K)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Integral Gain (MC_YAWRATE_I)</source>
-      <translation>ინტეგრალური მოგება (MC_YAWRATE_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (MC_YAWRATE_I)</translation>
+    </message>
+    <message>
+      <source>Airmode</source>
+      <translation>Airmode</translation>
+    </message>
+    <message>
+      <source>Disable it during tuning</source>
+      <translation>გამართვისას გამორთეთ</translation>
+    </message>
+    <message>
+      <source>Thrust curve</source>
+      <translation>წევის მრუდი</translation>
+    </message>
+    <message>
+      <source>About airmode</source>
+      <translation>Airmode-ის შესახებ</translation>
+    </message>
+    <message>
+      <source>About the thrust curve</source>
+      <translation>წევის მრუდის შესახებ</translation>
     </message>
   </context>
   <context>
     <name>PX4TuningComponentCopterVelocity</name>
-    <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml" line="+18"/>
-      <source>Position control mode (set this to 'simple' during tuning):</source>
-      <translation>პოზიციის კონტროლის რეჟიმი (დააყენეთ ეს „მარტივი“ რეგულირების დროს):</translation>
-    </message>
     <message>
       <location line="+16"/>
       <source>Horizontal</source>
@@ -20571,34 +20583,34 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (MPC_XY_VEL_P_ACC)</source>
-      <translation>პროპორციული მოგება (MPC_XY_VEL_P_ACC)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MPC_XY_VEL_P_ACC)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <source>Increase for more responsiveness, reduce if the velocity overshoots (and increasing D does not help).</source>
-      <translation>გაზარდეთ მეტი პასუხისმგებლობისთვის, შეამცირეთ თუ სიჩქარე გადაჭარბებულია (და D-ის გაზრდა არ დაეხმარება).</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ სიჩქარე დაყენებულ მნიშვნელობას გადაცდება და D-ის გაზრდა არ შველის.</translation>
     </message>
     <message>
       <location line="-26"/>
       <source>Integral gain (MPC_XY_VEL_I_ACC)</source>
-      <translation>ინტეგრალური მომატება (MPC_XY_VEL_I_ACC)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (MPC_XY_VEL_I_ACC)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increase to reduce steady-state error (e.g. wind)</source>
-      <translation>გაზრდა სტაბილური მდგომარეობის შეცდომის შესამცირებლად (მაგ. ქარი)</translation>
+      <translation>გაზარდეთ მუდმივი ცდომილების შესამცირებლად (მაგალითად, ქარში)</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Differential gain (MPC_XY_VEL_D_ACC)</source>
-      <translation>დიფერენციალური მომატება (MPC_XY_VEL_D_ACC)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (MPC_XY_VEL_D_ACC)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <source>Damping: increase to reduce overshoots and oscillations, but not higher than really needed.</source>
-      <translation>დემპინგი: გაზრდა გადაჭარბებისა და რხევების შესამცირებლად, მაგრამ არა იმაზე მეტი, ვიდრე რეალურად საჭიროა.</translation>
+      <translation>ჩაქრობა: გაზარდეთ გადაცდომისა და რხევის შესამცირებლად, მაგრამ საჭიროზე მეტად არა.</translation>
     </message>
     <message>
       <location line="-24"/>
@@ -20608,22 +20620,30 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (MPC_Z_VEL_P_ACC)</source>
-      <translation>პროპორციული მოგება (MPC_Z_VEL_P_ACC)</translation>
+      <translation>პროპორციული კოეფიციენტი P (MPC_Z_VEL_P_ACC)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Integral gain (MPC_Z_VEL_I_ACC)</source>
-      <translation>ინტეგრალური მომატება (MPC_Z_VEL_I_ACC)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (MPC_Z_VEL_I_ACC)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increase to reduce steady-state error</source>
-      <translation>გაზრდა სტაბილური მდგომარეობის შეცდომის შესამცირებლად</translation>
+      <translation>გაზარდეთ მუდმივი ცდომილების შესამცირებლად</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Differential gain (MPC_Z_VEL_D_ACC)</source>
-      <translation>დიფერენციალური მომატება (MPC_Z_VEL_D_ACC)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (MPC_Z_VEL_D_ACC)</translation>
+    </message>
+    <message>
+      <source>Position control mode</source>
+      <translation>პოზიციის მართვის რეჟიმი</translation>
+    </message>
+    <message>
+      <source>Set this to 'simple' during tuning</source>
+      <translation>გამართვისას აირჩიეთ „simple“</translation>
     </message>
   </context>
   <context>
@@ -20631,12 +20651,12 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentPlaneAll.qml" line="+11"/>
       <source>Rate Controller</source>
-      <translation>რეიტინგის კონტროლერი</translation>
+      <translation>კუთხური სიჩქარე (Rate)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Attitude Controller</source>
-      <translation>დამოკიდებულების კონტროლერი</translation>
+      <translation>დახრის კუთხე (Attitude)</translation>
     </message>
   </context>
   <context>
@@ -20654,7 +20674,7 @@ Is this really what you want?</source>
     <message>
       <location line="+1"/>
       <source>The latency between a roll step input and the achieved setpoint (inverse to a P gain)</source>
-      <translation>შეყოვნება როლურ საფეხურზე შეყვანასა და მიღწეულ დადგენის წერტილს შორის (შებრუნებული P მომატების მიმართ)</translation>
+      <translation>დრო roll-ის მკვეთრი ბრძანებიდან დაყენებული კუთხის მიღწევამდე (P კოეფიციენტის საპირისპირო)</translation>
     </message>
     <message>
       <location line="+9"/>
@@ -20669,7 +20689,7 @@ Is this really what you want?</source>
     <message>
       <location line="+1"/>
       <source>The latency between a pitch step input and the achieved setpoint (inverse to a P gain)</source>
-      <translation>შეყოვნება სიმაღლის ნაბიჯის შეყვანასა და მიღწეულ დანიშნულ წერტილს შორის (შებრუნებული P მომატების მიმართ)</translation>
+      <translation>დრო pitch-ის მკვეთრი ბრძანებიდან დაყენებული კუთხის მიღწევამდე (P კოეფიციენტის საპირისპირო)</translation>
     </message>
   </context>
   <context>
@@ -20682,7 +20702,7 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (FW_RR_P)</source>
-      <translation>პროპორციული კოეფიციენტი (FW_RR_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (FW_RR_P)</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -20692,31 +20712,31 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Differential Gain (FW_RR_D)</source>
-      <translation>დიფერენციალური მოგება (FW_RR_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (FW_RR_D)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+41"/>
       <location line="+41"/>
       <source>Damping: increase to reduce overshoots and oscillations, but not higher than really needed.</source>
-      <translation>დემპინგი: გაზრდა გადაჭარბებისა და რხევების შესამცირებლად, მაგრამ არა იმაზე მეტი, ვიდრე რეალურად საჭიროა.</translation>
+      <translation>ჩაქრობა: გაზარდეთ გადაცდომისა და რხევის შესამცირებლად, მაგრამ საჭიროზე მეტად არა.</translation>
     </message>
     <message>
       <location line="-75"/>
       <source>Integral Gain (FW_RR_I)</source>
-      <translation>ინტეგრალური მოგება (FW_RR_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (FW_RR_I)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+41"/>
       <location line="+41"/>
       <source>Generally does not need much adjustment, reduce this when seeing slow oscillations.</source>
-      <translation>ზოგადად არ სჭირდება დიდი კორექტირება, შეამცირეთ ეს ნელი რხევების ნახვისას.</translation>
+      <translation>ჩვეულებრივ დიდ ცვლილებას არ საჭიროებს. შეამცირეთ, თუ ნელ რხევას ხედავთ.</translation>
     </message>
     <message>
       <location line="-75"/>
       <source>Feedforward Gain (FW_RR_FF)</source>
-      <translation>მიწოდების მოგება (FW_RR_FF)</translation>
+      <translation>Feedforward კოეფიციენტი (FW_RR_FF)</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -20728,7 +20748,7 @@ Is this really what you want?</source>
     <message>
       <location line="-66"/>
       <source>Proportional Gain (FW_PR_P)</source>
-      <translation>პროპორციული კოეფიციენტი (FW_PR_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (FW_PR_P)</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -20739,12 +20759,12 @@ Is this really what you want?</source>
     <message>
       <location line="-1"/>
       <source>Proportional Gain (FW_YR_P)</source>
-      <translation>პროპორციული კოეფიციენტი (FW_YR_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (FW_YR_P)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Differential Gain (FW_YR_D)</source>
-      <translation>დიფერენციალური კოეფიციენტი (FW_YR_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (FW_YR_D)</translation>
     </message>
     <message>
       <location line="-56"/>
@@ -20754,17 +20774,17 @@ Is this really what you want?</source>
     <message>
       <location line="+15"/>
       <source>Differential Gain (FW_PR_D)</source>
-      <translation>დიფერენციალური მოგება (FW_PR_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (FW_PR_D)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Integral Gain (FW_PR_I)</source>
-      <translation>ინტეგრალური მოგება (FW_PR_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (FW_PR_I)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Feedforward Gain (FW_PR_FF)</source>
-      <translation>მიწოდების მოგება (FW_PR_FF)</translation>
+      <translation>Feedforward კოეფიციენტი (FW_PR_FF)</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -20774,22 +20794,22 @@ Is this really what you want?</source>
     <message>
       <location line="+23"/>
       <source>Integral Gain (FW_YR_I)</source>
-      <translation>ინტეგრალური მოგება (FW_YR_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (FW_YR_I)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Feedforward Gain (FW_YR_FF)</source>
-      <translation>მიწოდების მოგება (FW_YR_FF)</translation>
+      <translation>Feedforward კოეფიციენტი (FW_YR_FF)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Roll control to yaw feedforward (FW_RLL_TO_YAW_FF)</source>
-      <translation>გადაახვიეთ კონტროლი გადახვევის წინ (FW_RLL_TO_YAW_FF)</translation>
+      <translation>Feedforward roll-იდან yaw-ზე (FW_RLL_TO_YAW_FF)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Used to counteract the adverse yaw effect for fixed wings.</source>
-      <translation>გამოიყენება ფიქსირებული ფრთების არასასურველი ფრთების საწინააღმდეგო ეფექტის საწინააღმდეგოდ.</translation>
+      <translation>აკომპენსირებს თვითმფრინავის არასასურველ yaw-ს მოხვევისას.</translation>
     </message>
   </context>
   <context>
@@ -20802,7 +20822,7 @@ Is this really what you want?</source>
     <message>
       <location line="+9"/>
       <source>Height rate feed forward (FW_T_HRATE_FF)</source>
-      <translation>სიმაღლის სიჩქარის მიწოდება წინ (FW_T_HRATE_FF)</translation>
+      <translation>სიმაღლის ცვლის სიჩქარის feedforward (FW_T_HRATE_FF)</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -20815,22 +20835,22 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentSpacecraftAll.qml" line="+11"/>
       <source>Rate Controller</source>
-      <translation>რეიტინგის კონტროლერი</translation>
+      <translation>კუთხური სიჩქარე (Rate)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Attitude Controller</source>
-      <translation>დამოკიდებულების კონტროლერი</translation>
+      <translation>დახრის კუთხე (Attitude)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Velocity Controller</source>
-      <translation>სიჩქარის კონტროლერი</translation>
+      <translation>სიჩქარე (Velocity)</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Position Controller</source>
-      <translation>პოზიციის კონტროლერი</translation>
+      <translation>პოზიცია (Position)</translation>
     </message>
   </context>
   <context>
@@ -20843,13 +20863,13 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional Gain (SC_ROLL_P)</source>
-      <translation>პროპორციული კოეფიციენტი (SC_ROLL_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (SC_ROLL_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+17"/>
       <source>Increase for more responsiveness, reduce if the attitude overshoots.</source>
-      <translation>გაზარდეთ მეტი რეაგირებისთვის, შეამცირეთ თუ დამოკიდებულება გადაჭარბებულია.</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ კუთხე დაყენებულ მნიშვნელობას გადაცდება.</translation>
     </message>
     <message>
       <location line="-8"/>
@@ -20859,7 +20879,7 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional Gain (SC_PITCH_P)</source>
-      <translation>პროპორციული კოეფიციენტი (SC_PITCH_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (SC_PITCH_P)</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -20869,12 +20889,12 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional Gain (SC_YAW_P)</source>
-      <translation>პროპორციული კოეფიციენტი (SC_YAW_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (SC_YAW_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increase for more responsiveness, reduce if the attitude overshoots (there is only a setpoint when yaw is fixed, i.e. when centering the stick).</source>
-      <translation>გაზარდეთ მეტი პასუხისმგებლობისთვის, შეამცირეთ, თუ დამოკიდებულების გადაჭარბებაა (არსებობს მხოლოდ დაწესებული წერტილი, როდესაც იკეცება, ანუ ჯოხის ცენტრირებისას).</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ კუთხე დაყენებულ მნიშვნელობას გადაცდება. დაყენებული მნიშვნელობა მხოლოდ მაშინ არსებობს, როცა yaw ფიქსირებულია, ანუ სტიკი ცენტრშია.</translation>
     </message>
   </context>
   <context>
@@ -20892,18 +20912,18 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (SPC_POS_P)</source>
-      <translation>პროპორციული კოეფიციენტი (SPC_POS_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (SPC_POS_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+24"/>
       <source>Increase for more responsiveness, reduce if the position overshoots.</source>
-      <translation>გაზარდეთ მეტი რეაქტიულობისთვის, შეამცირეთ, თუ პოზიცია გადაჭარბებით გადადის.</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ პოზიცია დაყენებულ მნიშვნელობას გადაცდება.</translation>
     </message>
     <message>
       <location line="-17"/>
       <source>Integral gain (SPC_POS_I)</source>
-      <translation>ინტეგრალური კოეფიციენტი (SPC_POS_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (SPC_POS_I)</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -20931,12 +20951,12 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentSpacecraftRate.qml" line="+19"/>
       <source>Rate</source>
-      <translation>შეფასება</translation>
+      <translation>კუთხური სიჩქარე</translation>
     </message>
     <message>
       <location line="+2"/>
       <source>deg/s</source>
-      <translation>გრადუსი/წმ</translation>
+      <translation>°/წმ</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -20953,31 +20973,31 @@ Is this really what you want?</source>
       <location line="+33"/>
       <location line="+33"/>
       <source>Multiplier for P, I and D gains: increase for more responsiveness, reduce if the rates overshoot (and increasing D does not help).</source>
-      <translation>მულტიპლიკატორი P, I და D მიღწევებისთვის: გაზრდა მეტი პასუხისმგებლობისთვის, შემცირება, თუ მაჩვენებლები გადაჭარბებულია (და D-ის გაზრდა არ დაეხმარება).</translation>
+      <translation>P, I და D კოეფიციენტების საერთო მამრავლი. გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ კუთხური სიჩქარე დაყენებულ მნიშვნელობას გადაცდება და D-ის გაზრდა არ შველის.</translation>
     </message>
     <message>
       <location line="-59"/>
       <source>Differential Gain (SC_ROLLRATE_D)</source>
-      <translation>დიფერენციალური კოეფიციენტი (SC_ROLLRATE_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (SC_ROLLRATE_D)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <location line="+33"/>
       <source>Damping: increase to reduce overshoots and oscillations, but not higher than really needed.</source>
-      <translation>დემპინგი: გაზრდა გადაჭარბებისა და რხევების შესამცირებლად, მაგრამ არა იმაზე მეტი, ვიდრე რეალურად საჭიროა.</translation>
+      <translation>ჩაქრობა: გაზარდეთ გადაცდომისა და რხევის შესამცირებლად, მაგრამ საჭიროზე მეტად არა.</translation>
     </message>
     <message>
       <location line="-59"/>
       <source>Integral Gain (SC_ROLLRATE_I)</source>
-      <translation>ინტეგრალური კოეფიციენტი (SC_ROLLRATE_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (SC_ROLLRATE_I)</translation>
     </message>
     <message>
       <location line="+1"/>
       <location line="+33"/>
       <location line="+33"/>
       <source>Generally does not need much adjustment, reduce this when seeing slow oscillations.</source>
-      <translation>ზოგადად არ სჭირდება დიდი კორექტირება, შეამცირეთ ეს ნელი რხევების ნახვისას.</translation>
+      <translation>ჩვეულებრივ დიდ ცვლილებას არ საჭიროებს. შეამცირეთ, თუ ნელ რხევას ხედავთ.</translation>
     </message>
     <message>
       <location line="-57"/>
@@ -20992,12 +21012,12 @@ Is this really what you want?</source>
     <message>
       <location line="+8"/>
       <source>Differential Gain (SC_PITCHRATE_D)</source>
-      <translation>დიფერენციალური კოეფიციენტი (SC_PITCHRATE_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (SC_PITCHRATE_D)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Integral Gain (SC_PITCHRATE_I)</source>
-      <translation>ინტეგრალური კოეფიციენტი (SC_PITCHRATE_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (SC_PITCHRATE_I)</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -21012,12 +21032,12 @@ Is this really what you want?</source>
     <message>
       <location line="+8"/>
       <source>Derivative Gain (SC_YAWRATE_D)</source>
-      <translation>დიფერენციალური კოეფიციენტი (SC_YAWRATE_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (SC_YAWRATE_D)</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Integral Gain (SC_YAWRATE_I)</source>
-      <translation>ინტეგრალური კოეფიციენტი (SC_YAWRATE_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (SC_YAWRATE_I)</translation>
     </message>
     <message>
       <location line="+8"/>
@@ -21045,32 +21065,32 @@ Is this really what you want?</source>
     <message>
       <location line="+7"/>
       <source>Proportional gain (SPC_VEL_P)</source>
-      <translation>პროპორციული კოეფიციენტი (SPC_VEL_P)</translation>
+      <translation>პროპორციული კოეფიციენტი P (SPC_VEL_P)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increase for more responsiveness, reduce if the velocity overshoots (and increasing D does not help).</source>
-      <translation>გაზარდეთ მეტი პასუხისმგებლობისთვის, შეამცირეთ თუ სიჩქარე გადაჭარბებულია (და D-ის გაზრდა არ დაეხმარება).</translation>
+      <translation>გაზარდეთ, თუ რეაქცია ნელია; შეამცირეთ, თუ სიჩქარე დაყენებულ მნიშვნელობას გადაცდება და D-ის გაზრდა არ შველის.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Differential gain (SPC_VEL_D)</source>
-      <translation>დიფერენციალური კოეფიციენტი (SPC_VEL_D)</translation>
+      <translation>დიფერენციალური კოეფიციენტი D (SPC_VEL_D)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Damping: increase to reduce overshoots and oscillations, but not higher than really needed.</source>
-      <translation>დემპინგი: გაზრდა გადაჭარბებისა და რხევების შესამცირებლად, მაგრამ არა იმაზე მეტი, ვიდრე რეალურად საჭიროა.</translation>
+      <translation>ჩაქრობა: გაზარდეთ გადაცდომისა და რხევის შესამცირებლად, მაგრამ საჭიროზე მეტად არა.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Integral gain (SPC_VEL_I)</source>
-      <translation>ინტეგრალური კოეფიციენტი (SPC_VEL_I)</translation>
+      <translation>ინტეგრალური კოეფიციენტი I (SPC_VEL_I)</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Increase to reduce steady-state error (e.g. wind)</source>
-      <translation>გაზრდა სტაბილური მდგომარეობის შეცდომის შესამცირებლად (მაგ. ქარი)</translation>
+      <translation>გაზარდეთ მუდმივი ცდომილების შესამცირებლად (მაგალითად, ქარში)</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -27635,6 +27655,18 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Written before that: %1</source>
       <translation>მანამდე ჩაიწერა: %1</translation>
     </message>
+    <message>
+      <source>%1 is a suggestion of Claude: write it after the vehicle is disarmed</source>
+      <translation>%1 Claude-ის შეთავაზებაა: ჩაწერე ძრავების გამორთვის შემდეგ</translation>
+    </message>
+    <message>
+      <source>%1 is not a controller gain: write it after the vehicle is disarmed</source>
+      <translation>%1 PID კოეფიციენტი არ არის: ჩაწერე ძრავების გამორთვის შემდეგ</translation>
+    </message>
+    <message>
+      <source>%1: too large a step for a flying vehicle, at most double or half at a time</source>
+      <translation>%1: ფრენისას ერთ ჯერზე მაქსიმუმ ორჯერ გაზრდა ან განახევრება შეიძლება</translation>
+    </message>
   </context>
   <context>
     <name>ParamRow</name>
@@ -27691,6 +27723,14 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <message>
         <source>Claude suggests: %1</source>
         <translation>Claude გთავაზობთ: %1</translation>
+    </message>
+    <message>
+      <source>Hold to write</source>
+      <translation>დააჭირე და გეჭიროს</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed: hold the button for a second to write these gains now</source>
+      <translation>ძრავები ჩართულია: ამ კოეფიციენტების ახლავე ჩასაწერად ღილაკი ერთი წამი გეჭიროს</translation>
     </message>
 </context>
   <context>

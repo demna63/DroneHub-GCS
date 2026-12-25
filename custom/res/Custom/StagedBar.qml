@@ -11,6 +11,13 @@ import QGroundControl.Controls
 Rectangle {
     id: root
 
+    /// PID tuning pages: controller gains can be written in flight too, by holding the button
+    property bool allowInFlight:    false
+    readonly property var  _vehicle: QGroundControl.multiVehicleManager.activeVehicle
+    readonly property bool _armed:   _vehicle ? _vehicle.armed : false
+    /// The button must be held: a touch by mistake must not change a flying vehicle
+    readonly property bool _hold:    allowInFlight && _armed
+
     readonly property var  stage:   QGroundControl.corePlugin.stagedParameters
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
     function _plain(value) {
@@ -21,8 +28,24 @@ Rectangle {
 
     visible:        stage.count > 0 || stage.message !== ""
 
-    Component.onCompleted:      Theme.stagedBars++
-    Component.onDestruction:    Theme.stagedBars--
+    Component.onCompleted: {
+        Theme.stagedBars++
+        _reportHeight()
+    }
+    Component.onDestruction: {
+        Theme.stagedBars--
+        if (allowInFlight) {
+            Theme.stagedBarHeight = 0
+        }
+    }
+    onHeightChanged:            _reportHeight()
+    onVisibleChanged:           _reportHeight()
+    /// Only the tuning pages ask for it: their chart fills the page
+    function _reportHeight() {
+        if (allowInFlight) {
+            Theme.stagedBarHeight = visible ? height + ScreenTools.defaultFontPixelHeight : 0
+        }
+    }
 
     implicitHeight: layout.implicitHeight + layout.y * 2
     radius:         Math.round(18 * _k)
@@ -69,6 +92,16 @@ Rectangle {
                 wrapMode:           Text.WordWrap
                 maximumLineCount:   root._narrow ? 3 : 6
                 elide:              Text.ElideRight
+                font.family:        Theme.fontFamilyUi
+                font.pixelSize:     Math.round(13.5 * root._k)
+            }
+            Text {
+                Layout.fillWidth:   true
+                visible:            root._hold && root.stage.count > 0 && !root.stage.writing && text !== root.stage.message
+                text:               root.stage.flightObstacle !== "" ? root.stage.flightObstacle
+                                    : qsTr("The vehicle is armed: hold the button for a second to write these gains now")
+                color:              Theme.warning
+                wrapMode:           Text.WordWrap
                 font.family:        Theme.fontFamilyUi
                 font.pixelSize:     Math.round(13.5 * root._k)
             }
@@ -143,29 +176,57 @@ Rectangle {
                 Layout.fillWidth:       root._narrow
                 Layout.preferredWidth:  root._narrow ? 1 : -1
                 visible:        root.stage.count > 0
-                enabled:        root.stage.canWrite
+                enabled:        root.stage.canWrite && (!root._hold || root.stage.flightObstacle === "")
                 hoverEnabled:   !ScreenTools.isMobile
                 focusPolicy:    Qt.TabFocus
                 implicitHeight: Math.round(44 * root._k)
                 implicitWidth:  writeText.implicitWidth + Math.round(44 * root._k)
                 opacity:        enabled ? 1 : 0.45
-                text:           root.stage.failed ? qsTr("Try again") : qsTr("Write to vehicle")
-                onClicked: {
-                    // A number still being typed belongs to this write, or stops it when it is not valid
-                    const item = root.Window.activeFocusItem
-                    if (item && typeof item.commit === "function") {
-                        if (item._edited) {
-                            item.commit()
-                            return      // show the completed list first
+                text:           root._hold ? qsTr("Hold to write") : root.stage.failed ? qsTr("Try again") : qsTr("Write to vehicle")
+
+                property real held: 0   ///< 0..1 of the hold
+                NumberAnimation on held {
+                    id:         holding
+                    running:    root._hold && writeButton.pressed
+                    from:       0
+                    to:         1
+                    duration:   1000
+                    onRunningChanged: if (!running && writeButton.held < 1) { writeButton.held = 0 }
+                    onFinished: {
+                        writeButton.held = 0
+                        if (root._hold && !writeButton.typedNumberTaken()) {
+                            root.stage.writeInFlight()
                         }
                     }
-                    root.stage.write()
+                }
+                /// A number still being typed belongs to this write, or stops it when it is not valid.
+                /// True when there was one: the completed list is shown first.
+                function typedNumberTaken() {
+                    const item = root.Window.activeFocusItem
+                    if (item && typeof item.commit === "function" && item._edited) {
+                        item.commit()
+                        return true
+                    }
+                    return false
+                }
+                onClicked: {
+                    if (!root._hold && !typedNumberTaken()) {
+                        root.stage.write()
+                    }
                 }
                 background: Rectangle {
                     radius:         Math.round(15 * root._k)
                     color:          writeButton.pressed ? Qt.darker(Theme.brandPrimary, 1.2) : writeButton.hovered ? Qt.lighter(Theme.brandPrimary, 1.08) : Theme.brandPrimary
                     border.width:   writeButton.visualFocus ? 2 : 0
                     border.color:   Theme.telemetryAccent
+                    clip:           true
+                    Rectangle {
+                        width:      parent.width * writeButton.held
+                        height:     parent.height
+                        radius:     parent.radius
+                        visible:    writeButton.held > 0
+                        color:      "#66FFFFFF"
+                    }
                 }
                 contentItem: Text {
                     id:                     writeText
