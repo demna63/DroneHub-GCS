@@ -80,6 +80,8 @@ Popup {
         const guided = globals.guidedControllerFlyView
 
         // Flight commands
+        _command(list, "actionArm", "showArm", guided.armTitle, "arm motors შეიარაღება ძრავები", "/InstrumentValueIcons/lock-open.svg")
+        _command(list, "actionDisarm", "showDisarm", guided.disarmTitle, "disarm motors განიარაღება ძრავები", "/InstrumentValueIcons/lock-closed.svg")
         _command(list, "actionTakeoff", "showTakeoff", guided.takeoffTitle, "takeoff აფრენა", "/res/takeoff.svg")
         _command(list, "actionLand", "showLand", guided.landTitle, "land დაშვება", "/res/land.svg")
         _command(list, "actionRTL", "showRTL", guided.rtlTitle, "rtl return home დაბრუნება სახლი", "/res/rtl.svg")

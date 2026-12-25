@@ -22,6 +22,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - "Written and confirmed" goes away by itself after four seconds. A failure or a needed restart stays until closed.
 
 ### Added
+- Functions around the HUD: Arm and Disarm, with the same slide to confirm. "Armed" in the toolbar is orange.
 - Terrain heights where QGroundControl's server has none: Tbilisi, Rustavi, Armenia, Azerbaijan. The app then takes the
   height file of that square degree (about 10 MB) from terrain.ardupilot.org and keeps it, so it works offline later.
   The home altitude, the height profile and terrain following in surveys work there now.

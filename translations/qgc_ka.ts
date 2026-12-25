@@ -12089,6 +12089,14 @@ VTOL</translation>
         <source>Tap the point on the map</source>
         <translation>აირჩიე წერტილი რუკაზე</translation>
     </message>
+    <message>
+      <source>Arm</source>
+      <translation>დაქოქვა</translation>
+    </message>
+    <message>
+      <source>Disarm</source>
+      <translation>გათიშვა</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewGripperButton</name>

@@ -62,3 +62,26 @@ index 4527b4a..697efed 100644
          }
      }
  }
+diff --git a/src/Toolbar/MainStatusIndicator.qml b/src/Toolbar/MainStatusIndicator.qml
+index a75bf4f..d9a36a5 100644
+--- a/src/Toolbar/MainStatusIndicator.qml
++++ b/src/Toolbar/MainStatusIndicator.qml
+@@ -4,6 +4,8 @@ import QtQuick.Layouts
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++import Custom
++
+ RowLayout {
+     id:         control
+     spacing:    ScreenTools.defaultFontPixelWidth
+@@ -31,7 +33,8 @@ RowLayout {
+         Layout.preferredWidth: contentWidth + (vehicleMessagesIcon.visible ? vehicleMessagesIcon.width + control.spacing : 0)
+         verticalAlignment:  Text.AlignVCenter
+         text:               mainStatusText()
+-        color:              qgcPal.text
++        // DroneHub: armed motors must stand out, on the ground above all
++        color:              !_armed ? qgcPal.text : _vehicleInAir ? Theme.telemetryAccent : Theme.warning
+         font.pointSize:     ScreenTools.largeFontPointSize
+ 
+         property string _commLostText:      qsTr("Comms Lost")
