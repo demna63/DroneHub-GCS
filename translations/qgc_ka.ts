@@ -22332,6 +22332,10 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Upload the plan anyway?</source>
       <translation>მაინც ავტვირთო გეგმა?</translation>
     </message>
+    <message>
+      <source>Nothing can follow a landing or return. Select an item before it to add more</source>
+      <translation>დაშვების ან დაბრუნების შემდეგ ვეღარაფერს დაამატებ. აირჩიე მის წინ მდგომი item</translation>
+    </message>
 </context>
   <context>
     <name>PlanViewToolBar</name>

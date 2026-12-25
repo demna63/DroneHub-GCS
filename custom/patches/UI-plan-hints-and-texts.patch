@@ -348,21 +348,27 @@ index df79a72..0fee93f 100644
                  }
              }
 diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-index 8e48930..5a589eb 100644
+index 8e48930..4cc6999 100644
 --- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
 +++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-@@ -80,13 +80,34 @@ Item {
+@@ -80,13 +80,40 @@ Item {
      }
  
      /// Calculate the default/initial 4 sided polygon
 +    /// Home of the plan, set by the owner; the vehicle is added here
 +    property var keepClearCoordinate
++    /// DroneHub: function that returns the places to keep clear in map pixels, instead of keepClearCoordinate
++    property var keepClearRects
 +
-+    function _keepClearPoints() {
++    function _keepClear() {
++        if (keepClearRects) {
++            return keepClearRects()
++        }
 +        const vehicle = QGroundControl.multiVehicleManager.activeVehicle
 +        return [keepClearCoordinate, vehicle ? vehicle.homePosition : undefined, vehicle ? vehicle.coordinate : undefined]
 +            .filter(c => c && c.isValid)
 +            .map(c => mapControl.fromCoordinate(c, false /* clipToViewPort */))
++            .map(p => ({ left: p.x, right: p.x, top: p.y, bottom: p.y }))
 +    }
 +
      function defaultPolygonVertices() {
@@ -378,19 +384,60 @@ index 8e48930..5a589eb 100644
 +        rect.width *= part
 +        rect.height *= part
 +        const margin = view.width * 0.04
-+        const keepClear = _keepClearPoints()
++        const keepClear = _keepClear()
 +        // Middle first, then beside it, then the corners; the middle again when every place is taken
 +        for (const place of [[0.5, 0.5], [0.85, 0.5], [0.15, 0.5], [0.5, 0.15], [0.5, 0.85], [0.95, 0.05], [0.95, 0.95], [0.05, 0.05], [0.05, 0.95], [0.5, 0.5]]) {
 +            rect.x = view.x + (view.width - rect.width) * place[0]
 +            rect.y = view.y + (view.height - rect.height) * place[1]
-+            if (!keepClear.some(p => p.x > rect.x - margin && p.x < rect.x + rect.width + margin
-+                                  && p.y > rect.y - margin && p.y < rect.y + rect.height + margin)) {
++            if (!keepClear.some(p => p.right > rect.x - margin && p.left < rect.x + rect.width + margin
++                                  && p.bottom > rect.y - margin && p.top < rect.y + rect.height + margin)) {
 +                break
 +            }
 +        }
  
          var centerCoord =       mapControl.toCoordinate(Qt.point(rect.x + (rect.width / 2), rect.y + (rect.height / 2)),   false /* clipToViewPort */)
          var topLeftCoord =      mapControl.toCoordinate(Qt.point(rect.x, rect.y),                                          false /* clipToViewPort */)
+diff --git a/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml b/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml
+index c14db2b..18f5ef0 100644
+--- a/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml
++++ b/src/FlightMap/MapItems/QGCMapPolylineVisuals.qml
+@@ -19,6 +19,9 @@ Item {
+     property int    lineWidth:      3
+     property color  lineColor:      "#be781c"
+ 
++    /// DroneHub: function that returns the places a new line should not cross, in map pixels
++    property var    keepClearRects
++
+     property var    _dragHandlesComponent
+     property var    _splitHandlesComponent
+     property string _instructionText:       _corridorToolsText
+@@ -45,10 +48,22 @@ Item {
+ 
+     /// Calculate the default/initial polyline
+     function _defaultPolylineVertices() {
+-        var x = mapControl.centerViewport.x + (mapControl.centerViewport.width / 2)
+-        var yInset = mapControl.centerViewport.height / 4
+-        var topPointCoord =     mapControl.toCoordinate(Qt.point(x, mapControl.centerViewport.y + yInset),                                false /* clipToViewPort */)
+-        var bottomPointCoord =  mapControl.toCoordinate(Qt.point(x, mapControl.centerViewport.y + mapControl.centerViewport.height - yInset),    false /* clipToViewPort */)
++        // DroneHub: beside home, the vehicle and the areas of the other items. Upright first, then level, the middle when every place is taken
++        const view = mapControl.centerViewport
++        const margin = view.width * 0.04
++        const keepClear = keepClearRects ? keepClearRects() : []
++        let from, to
++        for (const place of [[0.5, true], [0.65, true], [0.35, true], [0.8, true], [0.2, true], [0.92, true], [0.08, true],
++                             [0.2, false], [0.8, false], [0.08, false], [0.92, false], [0.5, true]]) {
++            const upright = place[1]
++            from = upright ? Qt.point(view.x + view.width * place[0], view.y + view.height * 0.25) : Qt.point(view.x + view.width * 0.25, view.y + view.height * place[0])
++            to = upright ? Qt.point(from.x, view.y + view.height * 0.75) : Qt.point(view.x + view.width * 0.75, from.y)
++            if (!keepClear.some(p => p.right > from.x - margin && p.left < to.x + margin && p.bottom > from.y - margin && p.top < to.y + margin)) {
++                break
++            }
++        }
++        const topPointCoord =       mapControl.toCoordinate(from, false /* clipToViewPort */)
++        const bottomPointCoord =    mapControl.toCoordinate(to, false /* clipToViewPort */)
+         return [ topPointCoord, bottomPointCoord ]
+     }
+ 
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
 index cd3b03b..9736354 100644
 --- a/src/FlyView/GuidedActionsController.qml
@@ -1504,6 +1551,18 @@ index 7887c9d..f2810fd 100644
          emit isIncompleteChanged();
      }
  
+diff --git a/src/PlanView/CorridorScanMapVisual.qml b/src/PlanView/CorridorScanMapVisual.qml
+index 0c32d1d..20ffde6 100644
+--- a/src/PlanView/CorridorScanMapVisual.qml
++++ b/src/PlanView/CorridorScanMapVisual.qml
+@@ -18,6 +18,7 @@ TransectStyleMapVisuals {
+         id:             mapPolylineVisuals
+         mapControl:     map
+         mapPolyline:    object.corridorPolyline
++        keepClearRects: parent.keepClearRects
+         interactive:    _currentItem && parent.interactive
+         lineWidth:      3
+         lineColor:      "#be781c"
 diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
 index 53b8c4e..6902f13 100644
 --- a/src/PlanView/PlanInfoEditor.qml
@@ -1742,7 +1801,7 @@ index 29454ef..61e0678 100644
                          Rectangle {
                              id:         simpleItem
 diff --git a/src/PlanView/TransectStyleComplexItemStats.qml b/src/PlanView/TransectStyleComplexItemStats.qml
-index c1cb4c8..a4f87a2 100644
+index c1cb4c8..24a257e 100644
 --- a/src/PlanView/TransectStyleComplexItemStats.qml
 +++ b/src/PlanView/TransectStyleComplexItemStats.qml
 @@ -13,7 +13,15 @@ Grid {
@@ -1754,8 +1813,8 @@ index c1cb4c8..a4f87a2 100644
 +        text: {
 +            const units = QGroundControl.unitsConversion.appSettingsAreaUnitsString
 +            const area = Number(QGroundControl.unitsConversion.squareMetersToAppSettingsAreaUnits(missionItem.coveredArea))
-+            // DroneHub: 13.7 ha says more than 136841.84 m^2
-+            return units === "m^2" && area >= 10000 ? (area / 10000).toFixed(area < 100000 ? 2 : 1) + " ha"
++            // DroneHub: 13.7 ha says more than 136841.84 m^2. From 0.1 ha on, so that two items can be compared.
++            return units === "m^2" && area >= 1000 ? (area / 10000).toFixed(area < 100000 ? 2 : 1) + " ha"
 +                                                    : area.toFixed(area < 100 ? 2 : 0) + " " + units.replace("^2", "²")
 +        }
 +    }
@@ -1763,17 +1822,81 @@ index c1cb4c8..a4f87a2 100644
      QGCLabel { text: qsTr("Photo Count") }
      QGCLabel { text: missionItem.cameraShots }
 diff --git a/src/PlanView/TransectStyleMapVisuals.qml b/src/PlanView/TransectStyleMapVisuals.qml
-index ce6ddf1..ab891b2 100644
+index ce6ddf1..9c24264 100644
 --- a/src/PlanView/TransectStyleMapVisuals.qml
 +++ b/src/PlanView/TransectStyleMapVisuals.qml
-@@ -70,6 +70,7 @@ Item {
+@@ -27,7 +27,7 @@ Item {
+     property int    _firstTrueTransectIndex:    _hasTurnaround ? 1 : 0
+     property int    _lastTrueTransectIndex:     _transectPoints.length - (_hasTurnaround ? 2 : 1)
+     property int    _lastPointIndex:            _transectPoints.length - 1
+-    property bool   _showPartialEntryExit:      !_currentItem && _hasTurnaround &&_transectPoints.length >= 2
++    property bool   _showPartialEntryExit:      false   // DroneHub: the whole route stays on the map, see fullTransectsComponent
+     property var    _fullTransectsComponent:    null
+     property var    _entryTransectsComponent:   null
+     property var    _exitTransectsComponent:    null
+@@ -36,6 +36,37 @@ Item {
+ 
+     signal clicked(int sequenceNumber)
+ 
++    /// DroneHub: what a new area or line should not lie on: home, vehicle and the areas of the other items, in map pixels
++    function keepClearRects() {
++        const mission = _missionItem.masterController.missionController
++        const active = QGroundControl.multiVehicleManager.activeVehicle
++        const places = [[mission.plannedHomePosition], active ? [active.homePosition] : [], active ? [active.coordinate] : []]
++        for (let i = 1; i < mission.visualItems.count; i++) {
++            const item = mission.visualItems.get(i)
++            const area = item === _missionItem ? null : item.surveyAreaPolygon ?? item.structurePolygon
++            if (area) {
++                places.push(area.path)
++            }
++        }
++        const rects = []
++        for (const place of places) {
++            let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
++            for (const coordinate of place) {
++                if (coordinate.isValid) {
++                    const p = map.fromCoordinate(coordinate, false /* clipToViewPort */)
++                    left = Math.min(left, p.x)
++                    right = Math.max(right, p.x)
++                    top = Math.min(top, p.y)
++                    bottom = Math.max(bottom, p.y)
++                }
++            }
++            if (right >= left) {
++                rects.push({ left: left, right: right, top: top, bottom: bottom })
++            }
++        }
++        return rects
++    }
++
+     function _addVisualElements() {
+         var toAdd = [ fullTransectsComponent, entryTransectComponent, exitTransectComponent, entryPointComponent, exitPointComponent,
+                      entryArrow1Component, entryArrow2Component, exitArrow1Component, exitArrow2Component ]
+@@ -70,18 +101,20 @@ Item {
          altColor:           QGroundControl.globalPalette.surveyPolygonTerrainCollision
          interiorOpacity:    0.5 * _root.opacity
          visible:            !hideMapPolygon
-+        keepClearCoordinate: _missionItem.masterController.missionController.plannedHomePosition
++        keepClearRects:     _root.keepClearRects
      }
  
-     // Full set of transects lines. Shown when item is selected.
+-    // Full set of transects lines. Shown when item is selected.
++    // Full set of transects lines. DroneHub: thin and dimmed when another item is selected. Upstream hides them,
++    // and a survey without turnarounds then looks as if it had lost its route.
+     Component {
+         id: fullTransectsComponent
+ 
+         MapPolyline {
+             line.color: "white"
+-            line.width: 2
++            line.width: _currentItem ? 2 : 1
+             path:       _transectPoints
+-            visible:    _currentItem && !_vertexDrag
+-            opacity:    _root.opacity
++            visible:    !_vertexDrag
++            opacity:    _root.opacity * (_currentItem ? 1 : 0.65)
+         }
+     }
+ 
 diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
 index 4527b4a..697efed 100644
 --- a/src/QmlControls/QGCSimpleMessageDialog.qml

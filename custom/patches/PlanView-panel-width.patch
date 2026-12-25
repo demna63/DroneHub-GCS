@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..c46f98e 100644
+index 257a99c..5490703 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -160,7 +160,7 @@ index 257a99c..c46f98e 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +587,82 @@ Item {
+@@ -531,13 +587,85 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -217,6 +217,9 @@ index 257a99c..c46f98e 100644
 +                            : takeoff ? qsTr("Start with \"%1\" on the left, or choose a template on the right").arg(qsTr("Takeoff"))
 +                                      : qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template"))
 +                }
++                if (_planMasterController.containsItems && _missionController.homePositionSet && !_missionController.flyThroughCommandsAllowed) {
++                    return qsTr("Nothing can follow a landing or return. Select an item before it to add more")
++                }
 +                // An empty plan without a template: waypoints come only after the takeoff
 +                return !_planMasterController.containsItems && takeoff && !_missionController.flyThroughCommandsAllowed
 +                        ? qsTr("Add \"%1\" on the left first, then waypoints").arg(qsTr("Takeoff")) : ""
@@ -243,7 +246,7 @@ index 257a99c..c46f98e 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +678,12 @@ Item {
+@@ -553,11 +681,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -258,7 +261,7 @@ index 257a99c..c46f98e 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +791,7 @@ Item {
+@@ -665,7 +794,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0
