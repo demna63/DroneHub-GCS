@@ -73,6 +73,10 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Remote ID: a warning when Basic ID or Operator ID is broadcast but empty.
 - 3D view: buildings come from two more OpenStreetMap servers when the first one fails.
 - Warnings that filled the app log: NMEA port held by another copy of the app, pinch area, font sizes.
+- Plan: the height chart marks the end of the takeoff with its altitude.
+- Terrain: a region that the elevation server lacks is asked for once, not at every start.
+- Settings: App Log Viewer takes the whole width, a cut cell shows its text under the pointer; a baud rate in the NMEA UDP
+  port field is pointed out.
 
 ## [1.4.0] - 2026-12-24
 

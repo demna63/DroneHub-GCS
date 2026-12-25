@@ -791,7 +791,7 @@ index 53b8c4e..6902f13 100644
  
          // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..8055b3a 100644
+index 29454ef..c411934 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
 @@ -31,7 +31,7 @@ Rectangle {
@@ -832,7 +832,40 @@ index 29454ef..8055b3a 100644
                  }
  
                  // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
-@@ -139,7 +140,7 @@ Rectangle {
+@@ -133,13 +134,40 @@ Rectangle {
+ 
+                 onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
+ 
++                // The climb itself lies on the axis, under the mark of the home position
++                Item {
++                    readonly property real _range: terrainProfile.maxAMSLAlt - terrainProfile.minAMSLAlt
++
++                    visible:    !isNaN(terrainProfile.takeoffAMSLAlt) && _range > 0 && root.missionController.missionTotalDistance > 0
++                    y:          visible ? terrainProfile.height * (1 - (terrainProfile.takeoffAMSLAlt - terrainProfile.minAMSLAlt) / _range) : 0
++
++                    Rectangle {
++                        id:             takeoffMark
++                        x:              -width / 2
++                        y:              -height / 2
++                        width:          Math.round(ScreenTools.defaultFontPixelHeight * 0.5)
++                        height:         width
++                        radius:         width / 2
++                        color:          flightSeries.color
++                    }
++                    QGCLabel {
++                        x:              takeoffMark.width
++                        y:              parent.y > implicitHeight * 1.2 ? -implicitHeight : takeoffMark.height / 2
++                        font.pointSize: ScreenTools.smallFontPointSize
++                        color:          flightSeries.color
++                        text:           parent.visible ? qsTr("Takeoff") + " " + _unitsConversion.metersToAppSettingsVerticalDistanceUnits(
++                                                             terrainProfile.takeoffAMSLAlt - root.missionController.plannedHomePosition.altitude).toFixed(0)
++                                                         + " " + _unitsConversion.appSettingsVerticalDistanceUnitsString : ""
++                    }
++                }
++
+                 Repeater {
+                     model: missionController.visualItems
+ 
                      Item {
                          id:             topLevelItem
                          anchors.fill:   parent
@@ -875,7 +908,7 @@ index 4527b4a..697efed 100644
      }
  }
 diff --git a/src/QmlControls/TerrainProfile.cc b/src/QmlControls/TerrainProfile.cc
-index d84692b..228990e 100644
+index d84692b..c7c4c34 100644
 --- a/src/QmlControls/TerrainProfile.cc
 +++ b/src/QmlControls/TerrainProfile.cc
 @@ -180,7 +180,15 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
@@ -886,7 +919,7 @@ index d84692b..228990e 100644
              _addFlightPoints    (segment, currentDistance, flightPoints);
 +            // The way from home goes straight up to the takeoff altitude first
 +            if (viIndex == 0 && flightPoints.count() > firstPoint) {
-+                const double takeoffAlt = _takeoffAMSLAlt();
++                const double takeoffAlt = takeoffAMSLAlt();
 +                if (!qIsNaN(takeoffAlt)) {
 +                    flightPoints.insert(firstPoint + 1, QPointF(flightPoints[firstPoint].x(), takeoffAlt * _verticalScale));
 +                }
@@ -894,12 +927,15 @@ index d84692b..228990e 100644
              _addMissingPoints   (segment, currentDistance, missingPoints);
              _addCollisionPoints (segment, currentDistance, collisionPoints);
  
-@@ -210,6 +218,20 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
+@@ -210,6 +218,23 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
          .arg(terrainPoints.count()).arg(flightPoints.count()).arg(missingPoints.count()).arg(collisionPoints.count());
  }
  
-+double TerrainProfile::_takeoffAMSLAlt(void) const
++double TerrainProfile::takeoffAMSLAlt(void) const
 +{
++    if (!_visualItems) {
++        return qQNaN();
++    }
 +    for (int i=1; i<_visualItems->count(); i++) {
 +        const VisualMissionItem* const item = _visualItems->value<VisualMissionItem*>(i);
 +        if (item->specifiesCoordinate() && !item->isStandaloneCoordinate()) {
@@ -916,18 +952,24 @@ index d84692b..228990e 100644
  {
      if (_shouldAddMissingTerrainSegment(segment)) {
 diff --git a/src/QmlControls/TerrainProfile.h b/src/QmlControls/TerrainProfile.h
-index 4a41573..8fa25cd 100644
+index 4a41573..061c088 100644
 --- a/src/QmlControls/TerrainProfile.h
 +++ b/src/QmlControls/TerrainProfile.h
-@@ -57,6 +57,8 @@ private slots:
-     void    _addTerrainPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-     void    _addFlightPoints                (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-     void    _addMissingPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-+    /// DroneHub: where a takeoff without a place of its own (ArduCopter) ends; NaN without one
-+    double  _takeoffAMSLAlt                 (void) const;
-     void    _addCollisionPoints             (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
-     bool    _shouldAddFlightProfileSegment  (FlightPathSegment* segment);
-     bool    _shouldAddMissingTerrainSegment (FlightPathSegment* segment);
+@@ -23,11 +23,14 @@ class TerrainProfile : public QQuickItem
+     Q_PROPERTY(double               pixelsPerMeter      MEMBER _pixelsPerMeter                              NOTIFY pixelsPerMeterChanged)
+     Q_PROPERTY(double               minAMSLAlt          MEMBER _minAMSLAlt                                  NOTIFY minAMSLAltChanged)
+     Q_PROPERTY(double               maxAMSLAlt          MEMBER _maxAMSLAlt                                  NOTIFY maxAMSLAltChanged)
++    /// DroneHub: end of a takeoff that has no place of its own (ArduCopter), NaN without one
++    Q_PROPERTY(double               takeoffAMSLAlt      READ takeoffAMSLAlt                                 NOTIFY profileChanged)
+     Q_PROPERTY(double               horizontalScale     MEMBER _horizontalScale)
+     Q_PROPERTY(double               verticalScale       MEMBER _verticalScale)
+ 
+     MissionController*  missionController(void) { return _missionController; }
+     double              visibleWidth(void) const { return _visibleWidth; }
++    double              takeoffAMSLAlt(void) const;
+ 
+     void setMissionController(MissionController* missionController);
+     void setVisibleWidth(double visibleWidth);
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
 index a75d90a..0ecdab3 100644
 --- a/src/Settings/FlyView.SettingsGroup.json

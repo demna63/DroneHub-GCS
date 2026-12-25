@@ -123,6 +123,8 @@ void CustomOsmAutoLoader::_request()
                       .arg(version.isEmpty() ? QStringLiteral("unknown") : version));
 
     req.setTransferTimeout(20000);
+    // Qt 6.11.1 logs a warning when a server closes an idle HTTP/2 connection
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     _reply = _nam->post(req, QByteArray("data=") + QUrl::toPercentEncoding(_query));
     connect(_reply, &QNetworkReply::finished, this, &CustomOsmAutoLoader::_onReplyFinished);
 }

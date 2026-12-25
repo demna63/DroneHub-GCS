@@ -27,7 +27,9 @@ Item {
     /// The compact instrument cluster needs about 540 px
     readonly property real _flightWidth: Math.round(556 * _k)
     readonly property var  _map:        globals.settingsGlassSource
-    readonly property bool _split:      !!_map && globals.settingsOverFlyView && width - _edge - _navWidth - _gap - _flightWidth >= 540 * _k
+    /// Tables of long lines take the whole width; the flight is not shown beside them
+    readonly property bool _widePage:   _selectedPageIndex >= 0 && String(settingsPagesModel.get(_selectedPageIndex).url).endsWith("AppLogging.qml")
+    readonly property bool _split:      !_widePage && !!_map && globals.settingsOverFlyView && width - _edge - _navWidth - _gap - _flightWidth >= 540 * _k
     readonly property var  _vehicle:    QGroundControl.multiVehicleManager.activeVehicle
 
     /// Pages by what the operator is doing. Pages missing here land in the last group.

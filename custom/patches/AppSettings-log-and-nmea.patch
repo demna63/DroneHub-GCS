@@ -1,0 +1,47 @@
+diff --git a/src/AppSettings/AppLogging.qml b/src/AppSettings/AppLogging.qml
+index d9b193f..47362ed 100644
+--- a/src/AppSettings/AppLogging.qml
++++ b/src/AppSettings/AppLogging.qml
+@@ -188,6 +188,12 @@ Item {
+                     font.family: ScreenTools.fixedFontFamily
+                     font.pointSize: ScreenTools.defaultFontPointSize
+                     text: parent.display ?? ""
++
++                    // DroneHub: the whole text of a cell that is cut
++                    HoverHandler { id: cellHover }
++                    ToolTip.visible: cellHover.hovered && truncated
++                    ToolTip.delay: 400
++                    ToolTip.text: text
+                 }
+             }
+ 
+diff --git a/src/AppSettings/NmeaGpsSettings.qml b/src/AppSettings/NmeaGpsSettings.qml
+index c80197b..4f03c39 100644
+--- a/src/AppSettings/NmeaGpsSettings.qml
++++ b/src/AppSettings/NmeaGpsSettings.qml
+@@ -103,4 +103,25 @@ SettingsGroupLayout {
+         label: qsTr("NMEA stream UDP port")
+         fact: _autoConnectSettings.nmeaUdpPort
+     }
++
++    // DroneHub: 57600 in this field is a baud rate that went into the wrong place
++    RowLayout {
++        readonly property Fact _port: _autoConnectSettings.nmeaUdpPort
++
++        visible: _autoConnectSettings.nmeaSource.rawValue === AutoConnectSettings.NmeaSourceUdp
++                 && [4800, 9600, 19200, 38400, 57600].includes(Number(_port.rawValue))
++        spacing: ScreenTools.defaultFontPixelWidth * 2
++
++        QGCLabel {
++            Layout.fillWidth:       true
++            Layout.preferredWidth:  1
++            wrapMode:               Text.WordWrap
++            color:                  QGroundControl.globalPalette.colorOrange
++            text:                   qsTr("%1 looks like a baud rate, not a network port. Keep it only if your GPS app really sends to this port.").arg(parent._port.valueString)
++        }
++        QGCButton {
++            text:       qsTr("Use %1").arg(parent._port.defaultValueString)
++            onClicked:  parent._port.rawValue = parent._port.defaultValue
++        }
++    }
+ }
