@@ -10,6 +10,278 @@ index b11b228..7607bfa 100644
          visible:            _currentPage && _currentPage.requiresVehicle && !_activeVehicle
      }
  }
+diff --git a/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc b/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
+index c35dcd9..d816ebf 100644
+--- a/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
++++ b/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
+@@ -315,11 +315,26 @@ LogParseResult parseFile(const QString &filePath, const ProgressCallback &progre
+     static const QString kGPS  = QStringLiteral("GPS");
+     static const QString kGPS2 = QStringLiteral("GPS2");
+ 
++    // DroneHub: the first flight mode is written before the message that names the vehicle, and stayed "Mode 4"
++    APMDataFlashUtility::iterateMessages(bytes.constData(), bytes.size(), formats,
++        [&](uint8_t, const char *payload, int, const APMDataFlashUtility::MessageFormat &fmt) {
++        if (fmt.name == kMSG) {
++            const QString text = APMDataFlashUtility::parseMessage(payload, fmt).value(QStringLiteral("Message")).toString();
++            result.detectedVehicleType = _vehicleTypeFromMessageText(text);
++            if (!result.detectedVehicleType.isEmpty()) {
++                _parseFirmwareVersionFromMessageText(text, result.firmwareMajorVersion, result.firmwareMinorVersion);
++            }
++        }
++        return result.detectedVehicleType.isEmpty() && (!cancelToken || !cancelToken->load(std::memory_order_relaxed));
++    });
++
+     APMDataFlashUtility::iterateMessages(bytes.constData(), bytes.size(), formats,
+         [&](uint8_t msgType, const char *payload, int, const APMDataFlashUtility::MessageFormat &fmt) {
+         const QMap<QString, QVariant> values = APMDataFlashUtility::parseMessage(payload, fmt);
+         const double timestampSecs = _extractTimestampSeconds(values);
+-        if (timestampSecs >= 0.0) {
++        // DroneHub: after the flight ArduPilot goes on writing single parameters (STAT_RUNTIME every 30 s). They are no part of
++        // the flight, and with them a flight of a minute was drawn on an axis of half an hour.
++        if (timestampSecs >= 0.0 && fmt.name != kPARM) {
+             if (minTimestampSecs < 0.0 || timestampSecs < minTimestampSecs) { minTimestampSecs = timestampSecs; }
+             maxTimestampSecs = std::max(maxTimestampSecs, timestampSecs);
+         }
+@@ -359,11 +374,6 @@ LogParseResult parseFile(const QString &filePath, const ProgressCallback &progre
+             }
+         } else if (fmt.name == kMSG) {
+             const QString text = values.value(QStringLiteral("Message")).toString();
+-            const QString detected = _vehicleTypeFromMessageText(text);
+-            if (result.detectedVehicleType.isEmpty() && !detected.isEmpty()) {
+-                result.detectedVehicleType = detected;
+-                _parseFirmwareVersionFromMessageText(text, result.firmwareMajorVersion, result.firmwareMinorVersion);
+-            }
+             if (!text.isEmpty()) {
+                 QVariantMap row;
+                 row[QStringLiteral("time")] = timestampSecs;
+diff --git a/src/AnalyzeView/LogViewer/LogViewerPage.qml b/src/AnalyzeView/LogViewer/LogViewerPage.qml
+index 8423a1e..dde1ecc 100644
+--- a/src/AnalyzeView/LogViewer/LogViewerPage.qml
++++ b/src/AnalyzeView/LogViewer/LogViewerPage.qml
+@@ -163,9 +163,12 @@ AnalyzePage {
+                                                           && !isNaN(logParser.startTime.getTime())
+                                                           && logParser.startTime.getTime() > 0
+                     visible: logViewerController.hasLoadedLog
+-                    text: _hasStartTime
+-                             ? Qt.formatDateTime(logParser.startTime, Qt.locale().dateTimeFormat(Locale.ShortFormat))
+-                             : qsTr("N/A")
++                    // DroneHub: startTime is when the autopilot was switched on, the log starts at its first record
++                    readonly property real _seconds: Math.max(0, Math.round(logParser.maxTimestamp - logParser.minTimestamp))
++                    text: (_hasStartTime
++                             ? Qt.formatDateTime(new Date(logParser.startTime.getTime() + Math.max(0, logParser.minTimestamp) * 1000), Qt.locale().dateTimeFormat(Locale.ShortFormat))
++                             : qsTr("N/A"))
++                          + (logParser.parseComplete ? " (" + qsTr("%1 min %2 s").arg(Math.floor(_seconds / 60)).arg(_seconds % 60) + ")" : "")
+                 }
+ 
+                 QGCLabel {
+@@ -415,6 +418,11 @@ AnalyzePage {
+                                     setVisibleRegion(QtPositioning.rectangle(
+                                         QtPositioning.coordinate(maxLat, minLon),
+                                         QtPositioning.coordinate(minLat, maxLon)))
++                                    // DroneHub: a flight on the spot is a few centimeters wide, and so close there are no map pictures
++                                    if (zoomLevel > 18) {
++                                        zoomLevel = 18
++                                        center = QtPositioning.coordinate((minLat + maxLat) / 2, (minLon + maxLon) / 2)
++                                    }
+                                 }
+ 
+                                 Connections {
+diff --git a/src/AnalyzeView/OnboardLogs/OnboardLogController.cc b/src/AnalyzeView/OnboardLogs/OnboardLogController.cc
+index aab8899..6196551 100644
+--- a/src/AnalyzeView/OnboardLogs/OnboardLogController.cc
++++ b/src/AnalyzeView/OnboardLogs/OnboardLogController.cc
+@@ -15,6 +15,7 @@
+ 
+ #include <algorithm>
+ 
++#include <QtCore/QFileInfo>
+ #include <QtCore/QApplicationStatic>
+ #include <QtCore/QDir>
+ #include <QtCore/QTimeZone>
+@@ -50,6 +51,12 @@ OnboardLogController::~OnboardLogController()
+ }
+ 
+ void OnboardLogController::download(const QString &path)
++{
++    _downloadName.clear();
++    _startDownload(path);
++}
++
++void OnboardLogController::_startDownload(const QString &path)
+ {
+     const QString dir = path.isEmpty() ? SettingsManager::instance()->appSettings()->logSavePath() : path;
+     if (_transport == Transport::Ftp) {
+@@ -436,6 +443,42 @@ void OnboardLogController::_receivedAllData()
+     _setDownloading(false);
+ }
+ 
++QString OnboardLogController::_localFileName(const QGCOnboardLogEntry *entry) const
++{
++    if (_transport == Transport::Ftp) {
++        // The name on the vehicle
++        const QString name = entry->ftpPath().section(QLatin1Char('/'), -1);
++        return name.isEmpty() ? QStringLiteral("log_") + QString::number(entry->id()) + QStringLiteral(".ulg") : name;
++    }
++
++    const QString ftime = (entry->time().date().year() >= 2010) ? entry->time().toString(QStringLiteral("yyyy-M-d-hh-mm-ss")) : QStringLiteral("UnknownDate");
++    const QString name = QStringLiteral("log_") + QString::number(entry->id()) + QStringLiteral("_") + ftime;
++
++    if (_vehicle->firmwareType() == MAV_AUTOPILOT_PX4) {
++        const QString loggerParam = QStringLiteral("SYS_LOGGER");
++        ParameterManager *const parameterManager = _vehicle->parameterManager();
++        Fact *const loggerFact = parameterManager->parameterExists(ParameterManager::defaultComponentId, loggerParam) ? parameterManager->getParameter(ParameterManager::defaultComponentId, loggerParam) : nullptr;
++        return name + ((loggerFact && (loggerFact->rawValue().toInt() == 0)) ? QStringLiteral(".px4log") : QStringLiteral(".ulg"));
++    }
++    return name + QStringLiteral(".bin");
++}
++
++QString OnboardLogController::selectedFileName() const
++{
++    const QGCOnboardLogEntry *const entry = _vehicle ? _getNextSelected() : nullptr;
++    return entry ? _localFileName(entry) : QString();
++}
++
++void OnboardLogController::downloadAs(const QString &file)
++{
++    const QFileInfo info(file);
++    if (info.fileName().isEmpty()) {
++        return;
++    }
++    _downloadName = info.fileName();
++    _startDownload(info.absolutePath());
++}
++
+ bool OnboardLogController::_prepareLogDownload()
+ {
+     _downloadData.reset();
+@@ -448,27 +491,15 @@ bool OnboardLogController::_prepareLogDownload()
+     entry->setSelected(false);
+     emit selectionChanged();
+ 
+-    const QString ftime = (entry->time().date().year() >= 2010) ? entry->time().toString(QStringLiteral("yyyy-M-d-hh-mm-ss")) : QStringLiteral("UnknownDate");
+-
+     _downloadData = std::make_unique<OnboardLogDownloadData>(entry);
+-    _downloadData->filename = QStringLiteral("log_") + QString::number(entry->id()) + "_" + ftime;
+-
+-    if (_vehicle->firmwareType() == MAV_AUTOPILOT_PX4) {
+-        const QString loggerParam = QStringLiteral("SYS_LOGGER");
+-        ParameterManager *const parameterManager = _vehicle->parameterManager();
+-        Fact *const loggerFact = parameterManager->parameterExists(ParameterManager::defaultComponentId, loggerParam) ? parameterManager->getParameter(ParameterManager::defaultComponentId, loggerParam) : nullptr;
+-        if (loggerFact && (loggerFact->rawValue().toInt() == 0)) {
+-            _downloadData->filename += ".px4log";
+-        } else {
+-            _downloadData->filename += ".ulg";
+-        }
+-    } else {
+-        _downloadData->filename += ".bin";
+-    }
++    const bool chosen = !_downloadName.isEmpty();
++    _downloadData->filename = chosen ? _downloadName : _localFileName(entry);
++    _downloadName.clear();
+ 
+     _downloadData->file.setFileName(_downloadPath + _downloadData->filename);
+ 
+-    if (_downloadData->file.exists()) {
++    // The save dialog has already asked about a chosen name
++    if (!chosen && _downloadData->file.exists()) {
+         uint32_t numDups = 0;
+         const QStringList filename_spl = _downloadData->filename.split('.');
+         do {
+@@ -1206,13 +1237,12 @@ void OnboardLogController::_ftpDownloadEntry(QGCOnboardLogEntry *entry)
+ 
+     entry->setStatus(tr("Downloading"));
+ 
+-    // Save under the remote log file name
+-    QString localFilename = entry->ftpPath().section(QLatin1Char('/'), -1);
+-    if (localFilename.isEmpty()) {
+-        localFilename = QStringLiteral("log_") + QString::number(entry->id()) + QStringLiteral(".ulg");
+-    }
++    const bool chosen = !_downloadName.isEmpty();
++    QString localFilename = chosen ? _downloadName : _localFileName(entry);
++    _downloadName.clear();
+ 
+-    if (QFile::exists(_downloadPath + localFilename)) {
++    // The save dialog has already asked about a chosen name
++    if (!chosen && QFile::exists(_downloadPath + localFilename)) {
+         const int dotIdx = localFilename.lastIndexOf(QLatin1Char('.'));
+         const QString base = (dotIdx > 0) ? localFilename.left(dotIdx) : localFilename;
+         const QString ext = (dotIdx > 0) ? localFilename.mid(dotIdx) : QString();
+diff --git a/src/AnalyzeView/OnboardLogs/OnboardLogController.h b/src/AnalyzeView/OnboardLogs/OnboardLogController.h
+index b3bbf77..6ae3d41 100644
+--- a/src/AnalyzeView/OnboardLogs/OnboardLogController.h
++++ b/src/AnalyzeView/OnboardLogs/OnboardLogController.h
+@@ -44,6 +44,10 @@ class OnboardLogController : public QObject
+ 
+     Q_INVOKABLE void refresh();
+     Q_INVOKABLE void download(const QString &path = QString());
++    /// DroneHub: name that the first selected log gets by itself
++    Q_INVOKABLE QString selectedFileName() const;
++    /// DroneHub: the one selected log under the name that the user chose in a save dialog
++    Q_INVOKABLE void downloadAs(const QString &file);
+     Q_INVOKABLE void eraseAll();
+     Q_INVOKABLE void eraseSelected();
+     Q_INVOKABLE void cancel();
+@@ -143,6 +147,9 @@ private slots:
+     int _retries = 0;
+     std::unique_ptr<OnboardLogDownloadData> _downloadData;
+     QString _downloadPath;
++    QString _downloadName;          ///< chosen by the user, for one log
++    void _startDownload(const QString &path);
++    QString _localFileName(const QGCOnboardLogEntry *entry) const;
+     Vehicle *_vehicle = nullptr;
+     bool _compressLogs = false;
+     bool _compressing = false;
+diff --git a/src/AnalyzeView/OnboardLogs/OnboardLogPage.qml b/src/AnalyzeView/OnboardLogs/OnboardLogPage.qml
+index f4d890b..169479f 100644
+--- a/src/AnalyzeView/OnboardLogs/OnboardLogPage.qml
++++ b/src/AnalyzeView/OnboardLogs/OnboardLogPage.qml
+@@ -73,7 +73,11 @@ AnalyzePage {
+                         QGCLabel { text: object.id }
+                     }
+ 
+-                    QGCLabel { text: qsTr("Date") }
++                    QGCLabel {
++                        // DroneHub: ArduPilot reports when it last wrote to the file, which goes on after the flight
++                        readonly property var _vehicle: QGroundControl.multiVehicleManager.activeVehicle
++                        text: _vehicle && _vehicle.apmFirmware ? qsTr("Last written") : qsTr("Date")
++                    }
+ 
+                     Repeater {
+                         model: OnboardLogController.model
+@@ -159,12 +163,33 @@ AnalyzePage {
+                             return
+                         }
+ 
++                        // DroneHub: one log can get a name, several go into a folder
++                        if (OnboardLogController.selectedCount === 1) {
++                            const name = OnboardLogController.selectedFileName()
++                            const suffix = name.split(".").pop()
++                            saveDialog.folder = QGroundControl.settingsManager.appSettings.logSavePath
++                            saveDialog.nameFilters = [qsTr("Logs") + " (*." + suffix + ")"]
++                            saveDialog.defaultSuffix = suffix
++                            saveDialog.defaultFileName = name
++                            saveDialog.openForSave()
++                            return
++                        }
++
+                         fileDialog.title = qsTr("Select save directory")
+                         fileDialog.folder = QGroundControl.settingsManager.appSettings.logSavePath
+                         fileDialog.selectFolder = true
+                         fileDialog.openForLoad()
+                     }
+ 
++                    QGCFileDialog {
++                        id: saveDialog
++                        title: qsTr("Save the log")
++                        onAcceptedForSave: (file) => {
++                            OnboardLogController.downloadAs(file)
++                            close()
++                        }
++                    }
++
+                     QGCFileDialog {
+                         id: fileDialog
+                         onAcceptedForLoad: (file) => {
 diff --git a/src/AnalyzeView/Vibration/VibrationPage.qml b/src/AnalyzeView/Vibration/VibrationPage.qml
 index 5ca6e55..4fe1ac8 100644
 --- a/src/AnalyzeView/Vibration/VibrationPage.qml
@@ -348,29 +620,48 @@ index df79a72..0fee93f 100644
                  }
              }
 diff --git a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-index 8e48930..4cc6999 100644
+index 8e48930..049fa73 100644
 --- a/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
 +++ b/src/FlightMap/MapItems/QGCMapPolygonVisuals.qml
-@@ -80,13 +80,40 @@ Item {
+@@ -79,14 +79,59 @@ Item {
+         }
      }
  
-     /// Calculate the default/initial 4 sided polygon
-+    /// Home of the plan, set by the owner; the vehicle is added here
-+    property var keepClearCoordinate
-+    /// DroneHub: function that returns the places to keep clear in map pixels, instead of keepClearCoordinate
-+    property var keepClearRects
++    /// DroneHub: mission item of this area. A new area then starts beside home, the vehicle and the areas of the other items.
++    property var keepClearItem
 +
-+    function _keepClear() {
-+        if (keepClearRects) {
-+            return keepClearRects()
++    /// DroneHub: what a new area or line should not lie on: home, vehicle and the areas of the other items, in map pixels
++    function keepClearRects() {
++        const mission = keepClearItem.masterController.missionController
++        const active = QGroundControl.multiVehicleManager.activeVehicle
++        const places = [[mission.plannedHomePosition], active ? [active.homePosition] : [], active ? [active.coordinate] : []]
++        for (let i = 1; i < mission.visualItems.count; i++) {
++            const item = mission.visualItems.get(i)
++            const area = item === keepClearItem ? null : item.surveyAreaPolygon ?? item.structurePolygon
++            if (area) {
++                places.push(area.path)
++            }
 +        }
-+        const vehicle = QGroundControl.multiVehicleManager.activeVehicle
-+        return [keepClearCoordinate, vehicle ? vehicle.homePosition : undefined, vehicle ? vehicle.coordinate : undefined]
-+            .filter(c => c && c.isValid)
-+            .map(c => mapControl.fromCoordinate(c, false /* clipToViewPort */))
-+            .map(p => ({ left: p.x, right: p.x, top: p.y, bottom: p.y }))
++        const rects = []
++        for (const place of places) {
++            let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
++            for (const coordinate of place) {
++                if (coordinate.isValid) {
++                    const p = mapControl.fromCoordinate(coordinate, false /* clipToViewPort */)
++                    left = Math.min(left, p.x)
++                    right = Math.max(right, p.x)
++                    top = Math.min(top, p.y)
++                    bottom = Math.max(bottom, p.y)
++                }
++            }
++            if (right >= left) {
++                rects.push({ left: left, right: right, top: top, bottom: bottom })
++            }
++        }
++        return rects
 +    }
 +
+     /// Calculate the default/initial 4 sided polygon
      function defaultPolygonVertices() {
 -        // Initial polygon is inset to take 2/3rds space
 +        // DroneHub: a small area, easy to see and to drag, that does not lie over the vehicle or the home position
@@ -384,7 +675,7 @@ index 8e48930..4cc6999 100644
 +        rect.width *= part
 +        rect.height *= part
 +        const margin = view.width * 0.04
-+        const keepClear = _keepClear()
++        const keepClear = keepClearItem ? keepClearRects() : []
 +        // Middle first, then beside it, then the corners; the middle again when every place is taken
 +        for (const place of [[0.5, 0.5], [0.85, 0.5], [0.15, 0.5], [0.5, 0.15], [0.5, 0.85], [0.95, 0.05], [0.95, 0.95], [0.05, 0.05], [0.05, 0.95], [0.5, 0.5]]) {
 +            rect.x = view.x + (view.width - rect.width) * place[0]
@@ -1630,15 +1921,35 @@ index 7bcb0f4..4386fb4 100644
                  }
              }
          }
+diff --git a/src/PlanView/StructureScanEditor.qml b/src/PlanView/StructureScanEditor.qml
+index 787b1f8..00a2bcf 100644
+--- a/src/PlanView/StructureScanEditor.qml
++++ b/src/PlanView/StructureScanEditor.qml
+@@ -178,6 +178,15 @@ Rectangle {
+                     text:           qsTr("Statistics")
+                 }
+ 
++                QGCLabel {
++                    Layout.fillWidth:   true
++                    visible:            statsHeader.checked
++                    wrapMode:           Text.WordWrap
++                    font.pointSize:     ScreenTools.smallFontPointSize
++                    // DroneHub: why the top layer is lower than the structure
++                    text:               qsTr("The vehicle flies at the middle of each layer. The camera covers half a layer above and below.")
++                }
++
+                 Grid {
+                     columns:        2
+                     columnSpacing:  ScreenTools.defaultFontPixelWidth
 diff --git a/src/PlanView/StructureScanMapVisual.qml b/src/PlanView/StructureScanMapVisual.qml
-index a38300e..47f0abb 100644
+index a38300e..239a911 100644
 --- a/src/PlanView/StructureScanMapVisual.qml
 +++ b/src/PlanView/StructureScanMapVisual.qml
 @@ -35,6 +35,7 @@ Item {
          mapControl:         map
          mapPolygon:         _structurePolygon
          interactive:        _missionItem.isCurrentItem && _root.interactive
-+        keepClearCoordinate: _missionItem.masterController.missionController.plannedHomePosition
++        keepClearItem:      _missionItem
          borderWidth:        1
          borderColor:        "black"
          interiorColor:      "green"
@@ -1833,7 +2144,7 @@ index c1cb4c8..24a257e 100644
      QGCLabel { text: qsTr("Photo Count") }
      QGCLabel { text: missionItem.cameraShots }
 diff --git a/src/PlanView/TransectStyleMapVisuals.qml b/src/PlanView/TransectStyleMapVisuals.qml
-index ce6ddf1..9c24264 100644
+index ce6ddf1..de5a3b8 100644
 --- a/src/PlanView/TransectStyleMapVisuals.qml
 +++ b/src/PlanView/TransectStyleMapVisuals.qml
 @@ -27,7 +27,7 @@ Item {
@@ -1845,49 +2156,22 @@ index ce6ddf1..9c24264 100644
      property var    _fullTransectsComponent:    null
      property var    _entryTransectsComponent:   null
      property var    _exitTransectsComponent:    null
-@@ -36,6 +36,37 @@ Item {
+@@ -36,6 +36,10 @@ Item {
  
      signal clicked(int sequenceNumber)
  
-+    /// DroneHub: what a new area or line should not lie on: home, vehicle and the areas of the other items, in map pixels
 +    function keepClearRects() {
-+        const mission = _missionItem.masterController.missionController
-+        const active = QGroundControl.multiVehicleManager.activeVehicle
-+        const places = [[mission.plannedHomePosition], active ? [active.homePosition] : [], active ? [active.coordinate] : []]
-+        for (let i = 1; i < mission.visualItems.count; i++) {
-+            const item = mission.visualItems.get(i)
-+            const area = item === _missionItem ? null : item.surveyAreaPolygon ?? item.structurePolygon
-+            if (area) {
-+                places.push(area.path)
-+            }
-+        }
-+        const rects = []
-+        for (const place of places) {
-+            let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
-+            for (const coordinate of place) {
-+                if (coordinate.isValid) {
-+                    const p = map.fromCoordinate(coordinate, false /* clipToViewPort */)
-+                    left = Math.min(left, p.x)
-+                    right = Math.max(right, p.x)
-+                    top = Math.min(top, p.y)
-+                    bottom = Math.max(bottom, p.y)
-+                }
-+            }
-+            if (right >= left) {
-+                rects.push({ left: left, right: right, top: top, bottom: bottom })
-+            }
-+        }
-+        return rects
++        return mapPolygonVisuals.keepClearRects()
 +    }
 +
      function _addVisualElements() {
          var toAdd = [ fullTransectsComponent, entryTransectComponent, exitTransectComponent, entryPointComponent, exitPointComponent,
                       entryArrow1Component, entryArrow2Component, exitArrow1Component, exitArrow2Component ]
-@@ -70,18 +101,20 @@ Item {
+@@ -70,18 +74,20 @@ Item {
          altColor:           QGroundControl.globalPalette.surveyPolygonTerrainCollision
          interiorOpacity:    0.5 * _root.opacity
          visible:            !hideMapPolygon
-+        keepClearRects:     _root.keepClearRects
++        keepClearItem:      _missionItem
      }
  
 -    // Full set of transects lines. Shown when item is selected.
@@ -1908,6 +2192,70 @@ index ce6ddf1..9c24264 100644
          }
      }
  
+diff --git a/src/QmlControls/ParameterEditor.qml b/src/QmlControls/ParameterEditor.qml
+index 4537d4e..6f16d94 100644
+--- a/src/QmlControls/ParameterEditor.qml
++++ b/src/QmlControls/ParameterEditor.qml
+@@ -340,6 +340,20 @@ Item {
+         contentWidth:       width
+         clip:               true
+ 
++        // DroneHub: the description takes the rest of the window
++        columnWidthProvider: function(column) {
++            const width = implicitColumnWidth(column)
++            if (column !== 3) {
++                return width
++            }
++            let taken = 0
++            for (let i = 0; i < 3; i++) {
++                taken += Math.max(0, implicitColumnWidth(i))
++            }
++            return Math.max(ScreenTools.defaultFontPixelWidth * 20, tableView.width - taken)
++        }
++        onWidthChanged: Qt.callLater(forceLayout)
++
+         // Qt is supposed to adjust column widths automatically when larger widths come into view.
+         // But it doesn't work. So we have to do it force a layout manually when we scroll.
+         Timer {
+@@ -428,12 +442,13 @@ Item {
+                 anchors.left:       parent.left
+                 anchors.leftMargin: ScreenTools.defaultFontPixelWidth / 2
+                 anchors.verticalCenter: parent.verticalCenter
+-                width:              column == 2 ? ScreenTools.defaultFontPixelWidth * 15 : implicitWidth
++                width:              column == 2 ? ScreenTools.defaultFontPixelWidth * 15 : parent.width - ScreenTools.defaultFontPixelWidth
+                 text:               column == 2 ? col1String() : display
+                 color:              column == 2 && fact.defaultValueAvailable && !fact.valueEqualsDefault ? qgcPal.modifiedParamValue : qgcPal.text
+                 font.bold:          column == 2 && fact.defaultValueAvailable && !fact.valueEqualsDefault
+-                maximumLineCount:   1
+-                elide:              column == 2 ? Text.ElideRight : Text.ElideNone
++                maximumLineCount:   column == 2 ? 1 : 2
++                wrapMode:           column == 2 ? Text.NoWrap : Text.Wrap
++                elide:              Text.ElideRight
+ 
+                 function col1String() {
+                     if (fact.enumStrings.length === 0) {
+diff --git a/src/QmlControls/QGCFileDialog.qml b/src/QmlControls/QGCFileDialog.qml
+index 1bdbca3..7642ca2 100644
+--- a/src/QmlControls/QGCFileDialog.qml
++++ b/src/QmlControls/QGCFileDialog.qml
+@@ -17,6 +17,7 @@ Item {
+     property string title
+     property bool   selectFolder:   false
+     property string defaultSuffix:  ""
++    property string defaultFileName: "" // DroneHub: proposed in the desktop save dialog
+ 
+     signal acceptedForLoad(string file)
+     signal acceptedForSave(string file)
+@@ -57,6 +58,9 @@ Item {
+             mobileFileSaveDialogFactory.open()
+         } else {
+             fullFileDialog.fileMode = FileDialog.SaveFile
++            if (defaultFileName !== "") {
++                fullFileDialog.selectedFile = QGCFileDialogController.localFileToUrl(folder + "/" + defaultFileName)
++            }
+             fullFileDialog.open()
+         }
+     }
 diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
 index 4527b4a..697efed 100644
 --- a/src/QmlControls/QGCSimpleMessageDialog.qml
