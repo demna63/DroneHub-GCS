@@ -95,6 +95,7 @@ Item {
         readonly property color glassTintStrong:    darkMap ? "#8C0C1113" : "#CC0C1113"   // expanded telemetry card
         readonly property real  glassDim:           darkMap ? -0.20 : -0.10
         readonly property color glassEdge:          "#40FFFFFF"   // hairline highlight edge
+        readonly property color toastFill:          "#F0121A1C"   // plate with text over anything, as in Theme.qml
         readonly property color glassSheen:         "#1FFFFFFF"   // top reflection
         readonly property color glassButton:        "#A60E1416"
         readonly property color glassButtonHover:   "#CC1B2427"
@@ -2063,7 +2064,7 @@ Item {
             width:          Math.min(reasonText.implicitWidth + 28, _root.width - 24)
             height:         reasonText.height + 14
             radius:         Math.min(height / 2, 18)
-            color:          Theme.toastFill
+            color:          _t.toastFill
             border.width:   1
             border.color:   _t.glassEdge
             visible:        _root._functionsOpen && _reason !== ""
