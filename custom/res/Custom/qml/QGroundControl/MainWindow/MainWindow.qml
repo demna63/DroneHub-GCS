@@ -667,6 +667,8 @@ ApplicationWindow {
         }
     }
 
+    BatteryAlertCard { }
+
     PlanDraftCard {
         id:             planDraftCard
         planController: planView._planMasterController

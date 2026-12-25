@@ -28397,4 +28397,50 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>Operator ID გადაიცემა, მაგრამ ცარიელია. ჩაწერე, ან გამორთე გადაცემა.</translation>
     </message>
   </context>
+  <context>
+    <name>BatteryWatch</name>
+    <message>
+      <source>Battery critical: %1</source>
+      <translation>ბატარეა კრიტიკულია: %1</translation>
+    </message>
+    <message>
+      <source>Battery low: %1</source>
+      <translation>ბატარეა იწურება: %1</translation>
+    </message>
+    <message>
+      <source>%1 does not fit %2: the pack looks nearly full. Check the battery capacity and the current sensor.</source>
+      <translation>%1 არ შეესაბამება %2-ს: ძაბვით ბატარეა თითქმის სავსეა. შეამოწმე ბატარეის ტევადობა და დენის სენსორი.</translation>
+    </message>
+    <message>
+      <source>%1 does not fit %2: the pack looks nearly empty. Do not trust the percentage.</source>
+      <translation>%1 არ შეესაბამება %2-ს: ძაბვით ბატარეა თითქმის ცარიელია. პროცენტს ნუ ენდობი.</translation>
+    </message>
+    <message>
+      <source>Battery critical. Return now.</source>
+      <translation>ბატარეა კრიტიკულია. დაბრუნდი ახლავე.</translation>
+    </message>
+    <message>
+      <source>Battery low</source>
+      <translation>ბატარეა იწურება</translation>
+    </message>
+    <message>
+      <source>Vehicle %1</source>
+      <translation>აპარატი %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>BatteryAlertCard</name>
+    <message>
+      <source>The battery failsafe of the vehicle is off: it will not return by itself.</source>
+      <translation>აპარატის ბატარეის failsafe გამორთულია: თავისით არ დაბრუნდება.</translation>
+    </message>
+    <message>
+      <source>Understood</source>
+      <translation>გასაგებია</translation>
+    </message>
+    <message>
+      <source>Return…</source>
+      <translation>დაბრუნება…</translation>
+    </message>
+  </context>
 </TS>

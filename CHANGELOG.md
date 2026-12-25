@@ -88,6 +88,9 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - 3D view: the mission is drawn with lines and marks of a constant size on screen, also for ArduCopter. The takeoff has no coordinate there, and one such point hid the whole mission.
 - 3D view: zoom works with a trackpad and is faster with a wheel.
 - Fly: the line from home to the first waypoint also appears when the vehicle reports its home after the mission.
+- Battery: the app warns by itself at 25, 10, 5 and 1 % while armed (voice and a card over every view with "Return…"), also when the failsafe of the vehicle is off. The card says so.
+- Battery: a percentage that contradicts the voltage is reported in the card, the battery popup and the status light.
+- Plan templates: the takeoff of a multirotor climbs to 20 m, not to the height of the scan.
 - 3D view: the ground reaches 500 m around the home position, also when the building file covers less.
 - Plan: the height chart waits for the altitude of home instead of starting with an axis from 0 m; no numbers for an empty plan.
 - Terrain: a region that the elevation server lacks is asked for once, not at every start.

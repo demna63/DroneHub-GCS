@@ -73,6 +73,7 @@
         <file alias="SegmentSwitch.qml">res/Custom/SegmentSwitch.qml</file>
         <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
         <file alias="SearchPalette.qml">res/Custom/SearchPalette.qml</file>
+        <file alias="BatteryAlertCard.qml">res/Custom/BatteryAlertCard.qml</file>
         <file alias="PlanDraftCard.qml">res/Custom/PlanDraftCard.qml</file>
         <file alias="SearchButton.qml">res/Custom/SearchButton.qml</file>
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>

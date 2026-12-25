@@ -487,8 +487,21 @@ index 4630d38..3dd58b1 100644
              ctx.fillStyle = _qgcPal.window
              ctx.lineWidth = 1
              ctx.beginPath()
+diff --git a/src/MissionManager/CorridorScanPlanCreator.cc b/src/MissionManager/CorridorScanPlanCreator.cc
+index cad22c0..0b9e621 100644
+--- a/src/MissionManager/CorridorScanPlanCreator.cc
++++ b/src/MissionManager/CorridorScanPlanCreator.cc
+@@ -12,7 +12,7 @@ CorridorScanPlanCreator::CorridorScanPlanCreator(PlanMasterController* planMaste
+ void CorridorScanPlanCreator::createPlan(const QGeoCoordinate& mapCenterCoord)
+ {
+     _planMasterController->removeAll();
+-    VisualMissionItem* takeoffItem = _missionController->insertTakeoffItem(mapCenterCoord, -1);
++    VisualMissionItem* takeoffItem = _insertTakeoff(mapCenterCoord);
+     _missionController->insertComplexMissionItem(CorridorScanComplexItem::canonicalName, mapCenterCoord, -1);
+     _missionController->insertLandItem(mapCenterCoord, -1);
+     _missionController->setCurrentPlanViewSeqNum(takeoffItem->sequenceNumber(), true);
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
-index 57af9b5..bc724a1 100644
+index 57af9b5..23566b9 100644
 --- a/src/MissionManager/MissionController.cc
 +++ b/src/MissionManager/MissionController.cc
 @@ -989,9 +989,10 @@ void MissionController::_recalcFlightPathSegments(void)
@@ -596,7 +609,19 @@ index 57af9b5..bc724a1 100644
  
      emit complexMissionItemsChanged();
      emit resumeMissionIndexChanged();
-@@ -1736,6 +1764,11 @@ int MissionController::currentMissionIndex(void) const
+@@ -1657,6 +1685,11 @@ bool MissionController::_findPreviousAltitude(int newIndex, double* prevAltitude
+     for (int i=newIndex; i>0; i--) {
+         VisualMissionItem* visualItem = qobject_cast<VisualMissionItem*>(_visualItems->get(i));
+ 
++        // DroneHub: a multirotor takes off to a low, safe height. The route does not go on at it.
++        if (visualItem->isTakeoffItem() && _controllerVehicle->multiRotor()) {
++            continue;
++        }
++
+         if (visualItem->specifiesCoordinate() && !visualItem->isStandaloneCoordinate()) {
+             if (visualItem->isSimpleItem()) {
+                 SimpleMissionItem* simpleItem = qobject_cast<SimpleMissionItem*>(visualItem);
+@@ -1736,6 +1769,11 @@ int MissionController::currentMissionIndex(void) const
      }
  }
  
@@ -608,7 +633,7 @@ index 57af9b5..bc724a1 100644
  void MissionController::_currentMissionIndexChanged(int sequenceNumber)
  {
      if (_flyView) {
-@@ -1941,6 +1974,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -1941,6 +1979,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
          bool    onlyInsertTakeoffValid = false;
          int     takeoffSeqNum =         -1;
          int     landSeqNum =            -1;
@@ -616,7 +641,7 @@ index 57af9b5..bc724a1 100644
          int     lastFlyThroughSeqNum =  -1;
  
          _splitSegment =                 nullptr;
-@@ -1986,6 +2020,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -1986,6 +2025,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
                      case MAV_CMD_NAV_RETURN_TO_LAUNCH:
                          foundLand = true;
                          landSeqNum = currentSeqNumber;
@@ -624,7 +649,7 @@ index 57af9b5..bc724a1 100644
                          break;
                      default:
                          break;
-@@ -1995,6 +2030,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -1995,6 +2035,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
                      if (fwLanding) {
                          foundLand = true;
                          landSeqNum = currentSeqNumber;
@@ -632,7 +657,7 @@ index 57af9b5..bc724a1 100644
                      }
                  }
              }
-@@ -2065,7 +2101,12 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -2065,7 +2106,12 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
              }
          }
  
@@ -646,7 +671,7 @@ index 57af9b5..bc724a1 100644
              // Takeoff item was found which means mission starts from ground
              if (sequenceNumber < takeoffSeqNum) {
                  // Land is only valid after the takeoff item.
-@@ -2075,14 +2116,14 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+@@ -2075,14 +2121,14 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
              }
          }
  
@@ -796,6 +821,61 @@ index 654a89d..2b0727f 100644
      int _cachedLastCurrentIndex;
 +    bool _missionComplete = false;
  };
+diff --git a/src/MissionManager/PlanCreator.cc b/src/MissionManager/PlanCreator.cc
+index bc5255f..0b11325 100644
+--- a/src/MissionManager/PlanCreator.cc
++++ b/src/MissionManager/PlanCreator.cc
+@@ -1,5 +1,10 @@
+ #include "PlanCreator.h"
+ #include "PlanMasterController.h"
++#include "MissionController.h"
++#include "SimpleMissionItem.h"
++#include "Vehicle.h"
++
++#include <algorithm>
+ 
+ PlanCreator::PlanCreator(PlanMasterController* planMasterController, QString name, QString imageResource, QList<QGCMAVLinkTypes::VehicleClass_t> supportedVehicleClasses, bool blankPlan)
+     : QObject                   (planMasterController)
+@@ -17,3 +22,17 @@ bool PlanCreator::supportsVehicleClass(QGCMAVLinkTypes::VehicleClass_t vehicleCl
+ {
+     return _supportedVehicleClasses.contains(vehicleClass);
+ }
++
++VisualMissionItem* PlanCreator::_insertTakeoff(const QGeoCoordinate& mapCenterCoord)
++{
++    static constexpr double kSafeHeight = 20.; // meters above home
++
++    VisualMissionItem* const item = _missionController->insertTakeoffItem(mapCenterCoord, -1);
++    SimpleMissionItem* const takeoffItem = qobject_cast<SimpleMissionItem*>(item);
++    // Fixed wing and VTOL keep the full height, they need it. An altitude above sea level has nothing to do with home.
++    if (takeoffItem && _planMasterController->controllerVehicle()->multiRotor() && takeoffItem->specifiesAltitude()
++            && (takeoffItem->altitudeFrame() == QGroundControlQmlGlobal::AltitudeFrameRelative)) {
++        takeoffItem->altitude()->setRawValue(std::min(takeoffItem->altitude()->rawValue().toDouble(), kSafeHeight));
++    }
++    return item;
++}
+diff --git a/src/MissionManager/PlanCreator.h b/src/MissionManager/PlanCreator.h
+index e6bfacd..96d41eb 100644
+--- a/src/MissionManager/PlanCreator.h
++++ b/src/MissionManager/PlanCreator.h
+@@ -9,6 +9,7 @@
+ 
+ class PlanMasterController;
+ class MissionController;
++class VisualMissionItem;
+ 
+ /// \brief Base class for PlanCreator objects which are used to create a full plan in a single step.
+ ///
+@@ -30,6 +31,9 @@ class PlanCreator : public QObject
+     bool supportsVehicleClass(QGCMAVLinkTypes::VehicleClass_t vehicleClass) const;
+ 
+ protected:
++    /// DroneHub: the takeoff of a template for a multirotor. It climbs to a safe height only, the way to the scan does the rest.
++    VisualMissionItem* _insertTakeoff(const QGeoCoordinate& mapCenterCoord);
++
+     PlanMasterController* _planMasterController;
+     MissionController* _missionController;
+ 
 diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
 index 78b15fd..52f6816 100644
 --- a/src/MissionManager/PlanMasterController.cc
@@ -943,6 +1023,32 @@ index 296d45e..a86f98d 100644
  
          enumStrings.clear();
          enumValues.clear();
+diff --git a/src/MissionManager/StructureScanPlanCreator.cc b/src/MissionManager/StructureScanPlanCreator.cc
+index 519c7da..17e5137 100644
+--- a/src/MissionManager/StructureScanPlanCreator.cc
++++ b/src/MissionManager/StructureScanPlanCreator.cc
+@@ -12,7 +12,7 @@ StructureScanPlanCreator::StructureScanPlanCreator(PlanMasterController* planMas
+ void StructureScanPlanCreator::createPlan(const QGeoCoordinate& mapCenterCoord)
+ {
+     _planMasterController->removeAll();
+-    VisualMissionItem* takeoffItem = _missionController->insertTakeoffItem(mapCenterCoord, -1);
++    VisualMissionItem* takeoffItem = _insertTakeoff(mapCenterCoord);
+     _missionController->insertComplexMissionItem(StructureScanComplexItem::canonicalName, mapCenterCoord, -1)->setWizardMode(true);
+     _missionController->insertLandItem(mapCenterCoord, -1);
+     _missionController->setCurrentPlanViewSeqNum(takeoffItem->sequenceNumber(), true);
+diff --git a/src/MissionManager/SurveyPlanCreator.cc b/src/MissionManager/SurveyPlanCreator.cc
+index bbb7184..954562f 100644
+--- a/src/MissionManager/SurveyPlanCreator.cc
++++ b/src/MissionManager/SurveyPlanCreator.cc
+@@ -12,7 +12,7 @@ SurveyPlanCreator::SurveyPlanCreator(PlanMasterController* planMasterController)
+ void SurveyPlanCreator::createPlan(const QGeoCoordinate& mapCenterCoord)
+ {
+     _planMasterController->removeAll();
+-    VisualMissionItem* takeoffItem = _missionController->insertTakeoffItem(mapCenterCoord, -1);
++    VisualMissionItem* takeoffItem = _insertTakeoff(mapCenterCoord);
+     _missionController->insertComplexMissionItem(SurveyComplexItem::canonicalName, mapCenterCoord, -1);
+     _missionController->insertLandItem(mapCenterCoord, -1);
+     _missionController->setCurrentPlanViewSeqNum(takeoffItem->sequenceNumber(), true);
 diff --git a/src/MissionManager/TransectStyleComplexItem.cc b/src/MissionManager/TransectStyleComplexItem.cc
 index 7887c9d..f2810fd 100644
 --- a/src/MissionManager/TransectStyleComplexItem.cc

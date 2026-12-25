@@ -396,6 +396,15 @@ Item {
                 }
             }
 
+            QGCLabel {
+                Layout.fillWidth:       true
+                Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 45
+                visible:                text !== ""
+                text:                   QGroundControl.corePlugin.batteryWatch.mismatchText
+                color:                  qgcPal.colorOrange
+                wrapMode:               Text.WordWrap
+            }
+
             Repeater {
                 model: _activeVehicle ? _activeVehicle.batteries : 0
 

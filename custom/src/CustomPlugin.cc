@@ -9,6 +9,7 @@
 #include "McpTools.h"
 #include "SearchMatch.h"
 #include "PlanDraft.h"
+#include "BatteryWatch.h"
 #include "StagedParameters.h"
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
@@ -66,6 +67,7 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _cotForwarder(new CotForwarder(this))
     , _stagedParameters(new StagedParameters(this))
     , _planDraft(new PlanDraft(this))
+    , _batteryWatch(new BatteryWatch(this))
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
     // DhgmSettings/DroneHubCloudSettings extend SettingsGroup, whose ctor calls QGCCorePlugin::instance().
@@ -157,6 +159,7 @@ void CustomPlugin::init()
     });
 
     _roundStoredAltitudes();
+    _batteryWatch->init();
 
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
@@ -619,6 +622,11 @@ QObject* CustomPlugin::stagedParameters() const
     // First read by QML, when the vehicle list exists; init() is safe to repeat
     _stagedParameters->init();
     return _stagedParameters;
+}
+
+QObject* CustomPlugin::batteryWatch() const
+{
+    return _batteryWatch;
 }
 
 QObject* CustomPlugin::planDraft() const
