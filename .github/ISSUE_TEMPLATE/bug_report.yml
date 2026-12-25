@@ -1,36 +1,36 @@
 name: ბაგის შეტყობინება / Bug report
-description: რაღაც არ მუშაობს DroneHub GCS-ში
+description: რაღაც არ მუშაობს / Something does not work
 labels: [bug]
 body:
   - type: dropdown
     id: platform
     attributes:
-      label: პლატფორმა
+      label: პლატფორმა / System
       options: [macOS, Windows, Linux, Android]
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: ვერსია
-      description: Settings → About (მაგ. v1.0.0) ან CI run-ის ნომერი
+      label: ვერსია / Version
+      description: მაგ. / for example 1.4.1
     validations:
       required: true
   - type: dropdown
     id: autopilot
     attributes:
-      label: ავტოპილოტი
-      options: [PX4, ArduPilot, SITL / სიმულატორი, არ არის დაკავშირებული]
+      label: ავტოპილოტი / Autopilot
+      options: [PX4, ArduPilot, SITL / Simulator, არ არის დაკავშირებული / None]
   - type: textarea
     id: what
     attributes:
-      label: რა მოხდა და რას ელოდი
-      description: ნაბიჯები რეპროდუქციისთვის; screenshot სასურველია
+      label: რა მოხდა და რას ელოდი / What happened, what did you expect
+      description: ნაბიჯები გასამეორებლად, სასურველია სურათით / Steps to repeat it, a screenshot helps
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: ლოგი
+      label: ლოგი / Log
       description: "macOS: ~/Documents/DroneHubGCS*/Logs · Android: adb logcat | grep -i qgc"
       render: text
