@@ -13,13 +13,38 @@ AbstractButton {
     focusPolicy:    Qt.TabFocus
     opacity:        enabled ? 1 : 0.45
 
+    /// For a command to a flying vehicle: held() comes after one second, clicked() has no meaning then
+    property bool   needsHold:  false
+    signal held()
+
     readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
+    property real   _progress:  0
+    NumberAnimation on _progress {
+        running:    root.needsHold && root.pressed
+        from:       0
+        to:         1
+        duration:   1000
+        onRunningChanged: if (!running && root._progress < 1) { root._progress = 0 }
+        onFinished: {
+            root._progress = 0
+            if (root.needsHold) {
+                root.held()
+            }
+        }
+    }
 
     background: Rectangle {
         radius:         Math.round(13 * root._k)
         color:          root.pressed ? Theme.brandPrimary : root.hovered ? Theme.fieldHover : Theme.fieldFill
         border.width:   1
         border.color:   root.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
+        Rectangle {
+            width:      parent.width * root._progress
+            height:     parent.height
+            radius:     parent.radius
+            visible:    root._progress > 0
+            color:      "#66FFFFFF"
+        }
     }
     contentItem: Text {
         id:                     caption

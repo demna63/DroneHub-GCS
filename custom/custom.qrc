@@ -68,6 +68,9 @@
         <file alias="ParamChip.qml">res/Custom/ParamChip.qml</file>
         <file alias="StagedSetupPage.qml">res/Custom/StagedSetupPage.qml</file>
         <file alias="ParamSlider.qml">res/Custom/ParamSlider.qml</file>
+        <file alias="GainRow.qml">res/Custom/GainRow.qml</file>
+        <file alias="ParamNowChip.qml">res/Custom/ParamNowChip.qml</file>
+        <file alias="SegmentSwitch.qml">res/Custom/SegmentSwitch.qml</file>
         <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
         <file alias="SearchPalette.qml">res/Custom/SearchPalette.qml</file>
         <file alias="PlanDraftCard.qml">res/Custom/PlanDraftCard.qml</file>

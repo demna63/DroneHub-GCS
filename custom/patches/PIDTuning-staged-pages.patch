@@ -92,10 +92,10 @@ index 225f653..f7ba258 100644
  
      PIDTuning {
 diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
-index 627e868..c82e895 100644
+index 627e868..fb60108 100644
 --- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
 +++ b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterRate.qml
-@@ -6,40 +6,46 @@ import QGroundControl
+@@ -6,41 +6,45 @@ import QGroundControl
  import QGroundControl.Controls
  import QGroundControl.FactControls
  
@@ -107,11 +107,11 @@ index 627e868..c82e895 100644
      property Fact _airmode:             controller.getParameterFact(-1, "MC_AIRMODE", false)
      property Fact _thrustModelFactor:   controller.getParameterFact(-1, "THR_MDL_FAC", false)
  
-+    // DroneHub: these two wait in the list of changes like the gains
++    // DroneHub: these two wait in the list of changes like the gains. "?" opens the guide of PX4.
      RowLayout {
 -        spacing: ScreenTools.defaultFontPixelWidth
-+        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 130
-+        spacing:                ScreenTools.defaultFontPixelWidth * 4
++        Layout.preferredWidth:  _availableWidth - ScreenTools.defaultFontPixelWidth * 2
++        spacing:                ScreenTools.defaultFontPixelWidth * 5
  
 -        QGCLabel {
 -            textFormat:         Text.RichText
@@ -127,40 +127,44 @@ index 627e868..c82e895 100644
              fact:               _airmode
 -            indexModel:         false
 -            visible:            _airmode
-         }
+-        }
 -
 -        Item {
 -            width: 1
 -            height: 1
+-        }
+-
+-        QGCLabel {
+-            textFormat:         Text.RichText
+-            text:               qsTr("Thrust curve <b><a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">?</a></b>")
+-            onLinkActivated:    (link) => Qt.openUrlExternally(link)
+-            visible:            _thrustModelFactor
++            QGCLabel {
++                text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation\">?</a>"
++                textFormat:         Text.StyledText
++                linkColor:          Theme.telemetryAccent
++                font.pointSize:     ScreenTools.mediumFontPointSize
++                onLinkActivated:    (link) => Qt.openUrlExternally(link)
++                Accessible.name:    qsTr("About airmode")
++            }
+         }
+-        FactTextField {
 +        ParamNumber {
 +            Layout.fillWidth:   true
 +            label:              qsTr("Thrust curve")
-+            fact:               _thrustModelFactor
-         }
-+    }
-+    RowLayout {
-+        spacing: ScreenTools.defaultFontPixelWidth * 4
- 
-         QGCLabel {
--            textFormat:         Text.RichText
--            text:               qsTr("Thrust curve <b><a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">?</a></b>")
-+            textFormat:         Text.StyledText
-+            linkColor:          Theme.telemetryAccent
-+            text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#airmode-mixer-saturation\">" + qsTr("About airmode") + "</a>"
-             onLinkActivated:    (link) => Qt.openUrlExternally(link)
+             fact:               _thrustModelFactor
 -            visible:            _thrustModelFactor
-+            visible:            _airmode
-         }
--        FactTextField {
--            fact:               _thrustModelFactor
-+        QGCLabel {
-+            textFormat:         Text.StyledText
-+            linkColor:          Theme.telemetryAccent
-+            text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">" + qsTr("About the thrust curve") + "</a>"
-+            onLinkActivated:    (link) => Qt.openUrlExternally(link)
-             visible:            _thrustModelFactor
++            QGCLabel {
++                text:               "<a href=\"https://docs.px4.io/main/en/config_mc/pid_tuning_guide_multicopter.html#thrust-curve\">?</a>"
++                textFormat:         Text.StyledText
++                linkColor:          Theme.telemetryAccent
++                font.pointSize:     ScreenTools.mediumFontPointSize
++                onLinkActivated:    (link) => Qt.openUrlExternally(link)
++                Accessible.name:    qsTr("About the thrust curve")
++            }
          }
      }
+ 
 diff --git a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml b/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml
 index 8e1a3a5..f29fa46 100644
 --- a/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterVelocity.qml

@@ -36,6 +36,9 @@ ParamAssign 1.0 ParamAssign.qml
 ParamChip 1.0 ParamChip.qml
 StagedSetupPage 1.0 StagedSetupPage.qml
 ParamSlider 1.0 ParamSlider.qml
+GainRow 1.0 GainRow.qml
+ParamNowChip 1.0 ParamNowChip.qml
+SegmentSwitch 1.0 SegmentSwitch.qml
 ThresholdScale 1.0 ThresholdScale.qml
 SearchPalette 1.0 SearchPalette.qml
 PlanDraftCard 1.0 PlanDraftCard.qml
