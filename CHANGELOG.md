@@ -98,6 +98,10 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Plan: with a landing or return selected it says why nothing can be added.
 - "Continue mission" is never offered by itself, like "Start mission": after a plain takeoff the space bar would have started the mission. It stays in the functions.
 - Functions: a dimmed function says why it is not possible, on hover or on a tap.
+- Log Viewer: the time axis covers the flight only (ArduPilot goes on writing single parameters afterwards), the start is that of the log and not of the autopilot, with the duration; the first flight mode has its name; the map has pictures for a flight on the spot.
+- Onboard Logs: a single log can get a name; the date of ArduPilot logs says what it is, "Last written".
+- Parameters: the description takes the rest of the window, two lines at most.
+- Structure Scan starts beside home and the other areas, and says why the top layer is lower than the structure.
 - Pause: no altitude is sent unless the pilot moves the altitude slider (it held the altitude from the moment when the slide opened and sent a climbing vehicle back down).
 - Functions: every button keeps its place on the ground and in the air.
 - Battery: a percentage that contradicts the voltage is reported in the card, the battery popup and the status light.

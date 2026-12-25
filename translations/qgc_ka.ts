@@ -16207,6 +16207,10 @@ VTOL</translation>
         <source>Choose the type of the file above: .bin is ArduPilot, .ulg is PX4, .tlog is recorded by this app</source>
         <translation>ფაილის ტიპი ზემოთ აირჩიეთ: .bin არის ArduPilot, .ulg არის PX4, .tlog კი ამ აპის ჩანაწერია</translation>
     </message>
+    <message>
+      <source>%1 min %2 s</source>
+      <translation>%1 წთ %2 წმ</translation>
+    </message>
 </context>
   <context>
     <name>LogViewerParametersTab</name>
@@ -19703,6 +19707,18 @@ Is this really what you want?</source>
       <location line="+9"/>
       <source>Cancel</source>
       <translation>გაუქმება</translation>
+    </message>
+    <message>
+      <source>Last written</source>
+      <translation>ბოლო ჩანაწერი</translation>
+    </message>
+    <message>
+      <source>Logs</source>
+      <translation>ლოგები</translation>
+    </message>
+    <message>
+      <source>Save the log</source>
+      <translation>ლოგის შენახვა</translation>
     </message>
   </context>
   <context>
@@ -25384,6 +25400,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location line="+1"/>
       <source>secs</source>
       <translation>წმ</translation>
+    </message>
+    <message>
+      <source>The vehicle flies at the middle of each layer. The camera covers half a layer above and below.</source>
+      <translation>აპარატი თითო ფენის შუაში ფრინავს. კამერა ნახევარ ფენას ზემოთ და ნახევარს ქვემოთ ფარავს.</translation>
     </message>
   </context>
   <context>

@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..5490703 100644
+index 257a99c..0e8c742 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -160,7 +160,7 @@ index 257a99c..5490703 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +587,85 @@ Item {
+@@ -531,13 +587,86 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -174,7 +174,8 @@ index 257a99c..5490703 100644
 +            id: firstStepHint
 +            readonly property real _left: toolStrip.x + toolStrip.width
 +            x: _left + (rightPanel.x - _left - width) / 2
-+            y: mainPlanViewArea._toolsTop + _margin
++            // A warning stays while an area is edited, below the tools of the area
++            y: mainPlanViewArea._toolsTop + _margin + (_warns ? ScreenTools.defaultFontPixelHeight * 4.4 : 0)
 +            z: QGroundControl.zOrderWidgets
 +            width: Math.min(hintText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2.4, rightPanel.x - _left - _margin * 4)
 +            height: hintText.height + ScreenTools.defaultFontPixelHeight * 1.2
@@ -246,7 +247,7 @@ index 257a99c..5490703 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +681,12 @@ Item {
+@@ -553,11 +682,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -261,7 +262,7 @@ index 257a99c..5490703 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +794,7 @@ Item {
+@@ -665,7 +795,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0
