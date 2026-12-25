@@ -168,6 +168,14 @@ Item {
             contentComponent: SettingsGroupLayout {
                 heading: qsTr("Vehicle health")
 
+                // It dims the flight behind it: forgotten, it goes away by itself
+                HoverHandler { id: healthHover }
+                Timer {
+                    interval:       20000
+                    running:        !healthHover.hovered
+                    onTriggered:    mainWindow.closeIndicatorDrawer()
+                }
+
                 QGCLabel {
                     Layout.fillWidth:   true
                     visible:            text !== ""

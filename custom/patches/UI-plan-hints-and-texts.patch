@@ -467,7 +467,7 @@ index 4630d38..3dd58b1 100644
              ctx.lineWidth = 1
              ctx.beginPath()
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
-index 57af9b5..1fbc9c0 100644
+index 57af9b5..f9d83be 100644
 --- a/src/MissionManager/MissionController.cc
 +++ b/src/MissionManager/MissionController.cc
 @@ -989,7 +989,6 @@ void MissionController::_recalcFlightPathSegments(void)
@@ -558,11 +558,66 @@ index 57af9b5..1fbc9c0 100644
  void MissionController::_currentMissionIndexChanged(int sequenceNumber)
  {
      if (_flyView) {
+@@ -1941,6 +1961,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+         bool    onlyInsertTakeoffValid = false;
+         int     takeoffSeqNum =         -1;
+         int     landSeqNum =            -1;
++        int     landVIIndex =           -1;
+         int     lastFlyThroughSeqNum =  -1;
+ 
+         _splitSegment =                 nullptr;
+@@ -1986,6 +2007,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+                     case MAV_CMD_NAV_RETURN_TO_LAUNCH:
+                         foundLand = true;
+                         landSeqNum = currentSeqNumber;
++                        landVIIndex = viIndex;
+                         break;
+                     default:
+                         break;
+@@ -1995,6 +2017,7 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+                     if (fwLanding) {
+                         foundLand = true;
+                         landSeqNum = currentSeqNumber;
++                        landVIIndex = viIndex;
+                     }
+                 }
+             }
+@@ -2065,7 +2088,12 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+             }
+         }
+ 
+-        if (takeoffSeqNum != -1) {
++        // DroneHub: a plan just read from the vehicle or a file has its start selected. New items then go to the end of the
++        // flight, before a landing or return, instead of every tool being disabled.
++        const bool appendToFlight = (sequenceNumber == 0) && (takeoffSeqNum != -1);
++        _planViewInsertIndex = appendToFlight ? ((landVIIndex != -1) ? landVIIndex : _visualItems->count()) : (_currentPlanViewVIIndex + 1);
++
++        if ((takeoffSeqNum != -1) && !appendToFlight) {
+             // Takeoff item was found which means mission starts from ground
+             if (sequenceNumber < takeoffSeqNum) {
+                 // Land is only valid after the takeoff item.
+@@ -2075,14 +2103,14 @@ void MissionController::setCurrentPlanViewSeqNum(int sequenceNumber, bool force)
+             }
+         }
+ 
+-        if (lastFlyThroughSeqNum != -1) {
++        if ((lastFlyThroughSeqNum != -1) && !appendToFlight) {
+             // Land item must be after any fly through coordinates
+             if (sequenceNumber < lastFlyThroughSeqNum) {
+                 _isInsertLandValid = false;
+             }
+         }
+ 
+-        if (foundLand && !multipleLandPatternsAllowed()) {
++        if (foundLand && (appendToFlight || !multipleLandPatternsAllowed())) {
+             _isInsertLandValid = false;
+             if (sequenceNumber >= landSeqNum) {
+                 // Can't have fly through commands after a land item
 diff --git a/src/MissionManager/MissionController.h b/src/MissionManager/MissionController.h
-index 61ad9a6..ca63bda 100644
+index 61ad9a6..416dd36 100644
 --- a/src/MissionManager/MissionController.h
 +++ b/src/MissionManager/MissionController.h
-@@ -65,6 +65,7 @@ class MissionController : public PlanElementController
+@@ -65,9 +65,12 @@ class MissionController : public PlanElementController
      Q_PROPERTY(QGeoCoordinate       previousCoordinate              MEMBER _previousCoordinate          NOTIFY planViewStateChanged)
      Q_PROPERTY(FlightPathSegment*   splitSegment                    MEMBER _splitSegment                NOTIFY splitSegmentChanged)             ///< Segment which show show + split ui element
      Q_PROPERTY(double               progressPct                     READ progressPct                    NOTIFY progressPctChanged)
@@ -570,7 +625,12 @@ index 61ad9a6..ca63bda 100644
      Q_PROPERTY(int                  currentMissionIndex             READ currentMissionIndex            NOTIFY currentMissionIndexChanged)
      Q_PROPERTY(int                  resumeMissionIndex              READ resumeMissionIndex             NOTIFY resumeMissionIndexChanged)       ///< Returns the item index two which a mission should be resumed. -1 indicates resume mission not available.
      Q_PROPERTY(int                  currentPlanViewSeqNum           READ currentPlanViewSeqNum          NOTIFY planViewStateChanged)
-@@ -271,6 +272,7 @@ class MissionController : public PlanElementController
++    /// DroneHub: where a new item goes. After the current one; with nothing but the start selected, at the end of the flight.
++    Q_PROPERTY(int                  planViewInsertIndex             READ planViewInsertIndex            NOTIFY planViewStateChanged)
+     Q_PROPERTY(int                  currentPlanViewVIIndex          READ currentPlanViewVIIndex         NOTIFY planViewStateChanged)
+     Q_PROPERTY(VisualMissionItem*   currentPlanViewItem             READ currentPlanViewItem            NOTIFY planViewStateChanged)
+     Q_PROPERTY(TakeoffMissionItem*  takeoffMissionItem              READ takeoffMissionItem             NOTIFY takeoffMissionItemChanged)
+@@ -271,9 +274,11 @@ class MissionController : public PlanElementController
      double              maxAMSLAltitude             (void) const { return _maxAMSLAltitude; }
  
      int currentMissionIndex         (void) const;
@@ -578,7 +638,11 @@ index 61ad9a6..ca63bda 100644
      int resumeMissionIndex          (void) const;
      int currentPlanViewSeqNum       (void) const { return _currentPlanViewSeqNum; }
      int currentPlanViewVIIndex      (void) const { return _currentPlanViewVIIndex; }
-@@ -325,6 +327,7 @@ class MissionController : public PlanElementController
++    int planViewInsertIndex         (void) const { return _planViewInsertIndex; }
+ 
+     double  missionTotalDistance    (void) const { return _missionFlightStatus.totalDistance; }
+     double  missionPlannedDistance  (void) const { return _missionFlightStatus.plannedDistance; }
+@@ -325,6 +330,7 @@ class MissionController : public PlanElementController
      void homePositionSetChanged              (void);
      void progressPctChanged                 (double progressPct);
      void currentMissionIndexChanged         (int currentMissionIndex);
@@ -586,7 +650,7 @@ index 61ad9a6..ca63bda 100644
      void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
      void takeoffMissionItemChanged          (void);
      void missionBoundingCubeChanged         (void);
-@@ -381,6 +384,7 @@ private slots:
+@@ -381,6 +387,7 @@ private slots:
      int                     _nextSequenceNumber                 (void);
      void                    _scanForAdditionalSettings          (QmlObjectListModel* visualItems, PlanMasterController* masterController);
      void                    _setPlannedHomePositionFromFirstCoordinate(const QGeoCoordinate& clickCoordinate);
@@ -594,7 +658,7 @@ index 61ad9a6..ca63bda 100644
      void                    _resetMissionFlightStatus           (void);
      void                    _initLoadedVisualItems              (QmlObjectListModel* loadedVisualItems);
      FlightPathSegment*      _addFlightPathSegment               (FlightPathSegmentHashTable& prevItemPairHashTable, VisualItemPair& pair, bool mavlinkTerrainFrame);
-@@ -420,6 +424,7 @@ private slots:
+@@ -420,6 +427,7 @@ private slots:
      QObject                     _transformEditorMarker;          ///< Marker child for TransformEditor delegate
      QmlObjectTreeModel          _visualItemsTree;               // Must be declared after group nodes so it's destroyed first
      MissionSettingsItem*        _settingsItem =                 nullptr;
@@ -602,6 +666,14 @@ index 61ad9a6..ca63bda 100644
      PlanViewSettings*           _planViewSettings =             nullptr;
      QmlObjectListModel          _simpleFlightPathSegments;
      QmlObjectListModel          _directionArrows;
+@@ -433,6 +441,7 @@ private slots:
+     double                      _progressPct =                  0;
+     int                         _currentPlanViewSeqNum =        -1;
+     int                         _currentPlanViewVIIndex =       -1;
++    int                         _planViewInsertIndex =          0;
+     VisualMissionItem*          _currentPlanViewItem =          nullptr;
+     TakeoffMissionItem*         _takeoffMissionItem =           nullptr;
+     QTimer                      _updateTimer;
 diff --git a/src/MissionManager/MissionFlightStatusCalculator.cc b/src/MissionManager/MissionFlightStatusCalculator.cc
 index 99ebeda..4e2feb2 100644
 --- a/src/MissionManager/MissionFlightStatusCalculator.cc

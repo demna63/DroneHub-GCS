@@ -48,6 +48,51 @@ index 591e0be..4c08703 100644
 +        anchors.bottom: parent.bottom
 +    }
  }
+diff --git a/src/AutoPilotPlugins/APM/APMAirframeComponent.qml b/src/AutoPilotPlugins/APM/APMAirframeComponent.qml
+index 891835f..8cc31f7 100644
+--- a/src/AutoPilotPlugins/APM/APMAirframeComponent.qml
++++ b/src/AutoPilotPlugins/APM/APMAirframeComponent.qml
+@@ -7,6 +7,8 @@ import QGroundControl
+ import QGroundControl.FactControls
+ import QGroundControl.Controls
+ 
++import Custom
++
+ SetupPage {
+     id:             airframePage
+     pageComponent:  pageComponent
+@@ -106,8 +108,12 @@ SetupPage {
+                         }
+ 
+                         QGCLabel {
+-                            id:     title
+-                            text:   object.name
++                            id:                 title
++                            width:              parent.width
++                            text:               object.name.replace("_", " ")
++                            elide:              Text.ElideRight
++                            fontSizeMode:       Text.HorizontalFit
++                            minimumPointSize:   ScreenTools.defaultFontPointSize * 0.7
+                         }
+ 
+                         Rectangle {
+@@ -125,8 +131,16 @@ SetupPage {
+                                 anchors.fill:       parent
+                                 spacing:            innerMargin
+ 
++                                FrameSketch {
++                                    Layout.fillWidth:   true
++                                    Layout.fillHeight:  true
++                                    visible:            !image.visible
++                                    frameClass:         object.frameClass
++                                }
++
+                                 Image {
+                                     id:                 image
++                                    visible:            !_frameTypeAvailable || !String(object.imageResourceDefault).includes("AirframeUnknown")
+                                     Layout.fillWidth:   true
+                                     Layout.fillHeight:  true
+                                     fillMode:           Image.PreserveAspectFit
 diff --git a/src/AutoPilotPlugins/APM/APMSensorsComponent.qml b/src/AutoPilotPlugins/APM/APMSensorsComponent.qml
 index 4572f3c..bae1952 100644
 --- a/src/AutoPilotPlugins/APM/APMSensorsComponent.qml
