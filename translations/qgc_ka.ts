@@ -19609,16 +19609,6 @@ Is this really what you want?</source>
       <translation>ფრენის რეჟიმის ავტომატური გადართვა</translation>
     </message>
     <message>
-      <location line="+10"/>
-      <source>Switches to 'Stabilized' when you click Start.</source>
-      <translation>„დაწყებაზე“ დაჭერისას რთავს Stabilized-ს.</translation>
-    </message>
-    <message>
-      <location line="+5"/>
-      <source>Switches to '%1' when you click Stop.</source>
-      <translation>„გაჩერებაზე“ დაჭერისას რთავს %1-ს.</translation>
-    </message>
-    <message>
       <location line="+16"/>
       <source>Use auto-tuning</source>
       <translation>ავტომატური გამართვა</translation>
