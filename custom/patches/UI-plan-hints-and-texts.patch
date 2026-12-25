@@ -899,6 +899,23 @@ index 6c0cd7f..661f734 100644
      bool _userSelectedManualCreation = false;
 +    bool _sendFailed = false;                                       ///< a part of the running upload was refused
  };
+diff --git a/src/MissionManager/TransectStyleComplexItem.cc b/src/MissionManager/TransectStyleComplexItem.cc
+index 7887c9d..f2810fd 100644
+--- a/src/MissionManager/TransectStyleComplexItem.cc
++++ b/src/MissionManager/TransectStyleComplexItem.cc
+@@ -462,8 +462,10 @@ void TransectStyleComplexItem::_rebuildTransects(void)
+     _exitCoordinate = _visualTransectPoints.count() ? _visualTransectPoints.last().value<QGeoCoordinate>() : QGeoCoordinate();
+     _updateCoordinateAltitudes();
+ 
+-    if (_isIncomplete) {
+-        _isIncomplete = false;
++    // DroneHub: a rebuild also runs without an area, a change of the altitude is enough. The item is no part of the flight until it has points.
++    const bool incomplete = _visualTransectPoints.isEmpty();
++    if (_isIncomplete != incomplete) {
++        _isIncomplete = incomplete;
+         emit isIncompleteChanged();
+     }
+ 
 diff --git a/src/PlanView/PlanInfoEditor.qml b/src/PlanView/PlanInfoEditor.qml
 index 53b8c4e..6902f13 100644
 --- a/src/PlanView/PlanInfoEditor.qml

@@ -79,7 +79,6 @@ QGCCorePlugin* CustomPlugin::instance()
     return _customPluginInstance();
 }
 
-/// The plan counts its flight time with the speed that the connected multirotor really flies in a mission
 /// The altitude slider used to store what the mouse happened to hit, 100.23346 m, and every new plan began with it.
 /// In feet a whole number is no round number of meters, so only metric values are touched.
 static void _roundStoredAltitudes()
@@ -103,6 +102,7 @@ static void _roundStoredAltitudes()
     }
 }
 
+/// The plan counts its flight time with the speed that the connected multirotor really flies in a mission
 static void _takeMissionSpeed(Vehicle* vehicle)
 {
     if (!vehicle || !vehicle->multiRotor()) {

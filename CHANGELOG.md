@@ -79,6 +79,9 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
   before a landing or return. Until now every tool was disabled there without a word.
 - ArduCopter frame page: pictures for the classes that only had a question mark; long names are not cut.
 - Vehicle health: the panel closes by itself after 20 seconds without the pointer.
+- Plan: a survey without an area no longer breaks the route when it stands between waypoints or its settings change.
+- Plan: the first survey area lies beside the home position and the vehicle, not over them.
+- Plan: the altitude slider ends at 120 m (was 121.92 m, 400 ft); stored defaults such as 100.23346 m are rounded once.
 - Terrain: a region that the elevation server lacks is asked for once, not at every start.
 - Settings: App Log Viewer takes the whole width, a cut cell shows its text under the pointer; a baud rate in the NMEA UDP
   port field is pointed out.
