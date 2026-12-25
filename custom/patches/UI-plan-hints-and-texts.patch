@@ -851,10 +851,16 @@ index 53b8c4e..6902f13 100644
  
          // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..4e2db70 100644
+index 29454ef..e382119 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
-@@ -31,7 +31,7 @@ Rectangle {
+@@ -1,4 +1,5 @@
+ import QtQuick
++import QtQuick.Shapes
+ import QtGraphs
+ 
+ import QGroundControl
+@@ -31,7 +32,7 @@ Rectangle {
          anchors.top:            parent.bottom
          width:                  parent.height
          font.pointSize:         ScreenTools.smallFontPointSize
@@ -863,7 +869,7 @@ index 29454ef..4e2db70 100644
          horizontalAlignment:    Text.AlignHCenter
          rotation:               -90
          transformOrigin:        Item.TopLeft
-@@ -54,7 +54,7 @@ Rectangle {
+@@ -54,7 +55,7 @@ Rectangle {
                  id:                 chart
                  anchors.fill:       parent
                  marginTop:          ScreenTools.defaultFontPixelHeight / 2  // Fixes top clipping problem
@@ -872,7 +878,7 @@ index 29454ef..4e2db70 100644
                  marginBottom:       -ScreenTools.defaultFontPixelHeight / 2 // For some reason you can't get rid of bottom margin by setting to 0
                  marginLeft:         0
  
-@@ -79,8 +79,9 @@ Rectangle {
+@@ -79,8 +80,9 @@ Rectangle {
                      min:                        0
                      max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
                      lineVisible:                true
@@ -883,7 +889,7 @@ index 29454ef..4e2db70 100644
                  }
  
                  axisY: ValueAxis {
-@@ -89,7 +90,7 @@ Rectangle {
+@@ -89,36 +91,11 @@ Rectangle {
                      max:                        _unitsConversion.metersToAppSettingsVerticalDistanceUnits(_maxAMSLAltitude)
                      lineVisible:                true
                      tickInterval:               (max - min) > 0 ? (max - min) / 3 : 1
@@ -891,34 +897,66 @@ index 29454ef..4e2db70 100644
 +                    labelDecimals:              (max - min) < 10 ? 1 : 0
                  }
  
-                 // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
-@@ -131,7 +132,56 @@ Rectangle {
+-                // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
+-                // terrain and flight first you end up with cases where flight doesn't display no matter what other sorts of workarounds you try.
+-                // Putting missing and collision first seems to prevent the problem.
+-
+-                LineSeries {
+-                    id:         missingSeries
+-                    color:      "yellow"
+-                    width:      2
+-                }
+-
+-                LineSeries {
+-                    id:         collisionSeries
+-                    color:      "red"
+-                    width:      flightSeries.width * 3
+-                }
+-
+-                LineSeries {
+-                    id:         terrainSeries
+-                    color:      "green"
+-                    width:      2
+-                }
+-
+-                LineSeries {
+-                    id:         flightSeries
+-                    color:      "orange"
+-                    width:      2
+-                }
++                // Only the axes and the grid come from here, see TerrainProfile::lines()
++                LineSeries { }
+             }
+ 
+             TerrainProfile {
+@@ -131,7 +108,57 @@ Rectangle {
                  horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1)
                  verticalScale:      _unitsConversion.metersToAppSettingsVerticalDistanceUnits(1)
  
 -                onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
-+                onProfileChanged: {
-+                    refresh()
-+                    settledTimer.restart()
++                onProfileChanged:   _lines = lines()
++                onHeightChanged:    _lines = lines()
++
++                property var            _lines:         ({})
++                readonly property color _flightColor:   "orange"
++
++                component Polylines: ShapePath {
++                    property alias lines: multiline.paths
++                    strokeWidth:    2
++                    fillColor:      "transparent"
++                    joinStyle:      ShapePath.RoundJoin
++                    capStyle:       ShapePath.FlatCap
++                    PathMultiline { id: multiline }
 +                }
 +
-+                function refresh() { updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries) }
++                Shape {
++                    anchors.fill:           parent
++                    preferredRendererType:  Shape.CurveRenderer
 +
-+                // QtGraphs can leave the line of an earlier altitude range behind. One frame with empty series removes it.
-+                Timer {
-+                    id:             settledTimer
-+                    interval:       250
-+                    onTriggered: {
-+                        for (const series of [terrainSeries, flightSeries, missingSeries, collisionSeries]) {
-+                            series.clear()
-+                        }
-+                        refillTimer.restart()
-+                    }
-+                }
-+                Timer {
-+                    id:             refillTimer
-+                    interval:       40
-+                    onTriggered:    terrainProfile.refresh()
++                    Polylines { strokeColor: "yellow";  lines: terrainProfile._lines.missing ?? [] }
++                    Polylines { strokeColor: "red";     lines: terrainProfile._lines.collision ?? []; strokeWidth: 6 }
++                    Polylines { strokeColor: "green";   lines: terrainProfile._lines.terrain ?? [] }
++                    Polylines { strokeColor: terrainProfile._flightColor; lines: terrainProfile._lines.flight ?? [] }
 +                }
 +
 +                // The climb itself lies on the axis, under the mark of the home position
@@ -935,13 +973,13 @@ index 29454ef..4e2db70 100644
 +                        width:          Math.round(ScreenTools.defaultFontPixelHeight * 0.5)
 +                        height:         width
 +                        radius:         width / 2
-+                        color:          flightSeries.color
++                        color:          terrainProfile._flightColor
 +                    }
 +                    QGCLabel {
 +                        x:              takeoffMark.width
 +                        y:              parent.y > implicitHeight * 1.2 ? -implicitHeight : takeoffMark.height / 2
 +                        font.pointSize: ScreenTools.smallFontPointSize
-+                        color:          flightSeries.color
++                        color:          terrainProfile._flightColor
 +                        text:           parent.visible ? qsTr("Takeoff") + " " + _unitsConversion.metersToAppSettingsVerticalDistanceUnits(
 +                                                             terrainProfile.takeoffAMSLAlt - root.missionController.plannedHomePosition.altitude).toFixed(0)
 +                                                         + " " + _unitsConversion.appSettingsVerticalDistanceUnitsString : ""
@@ -950,7 +988,7 @@ index 29454ef..4e2db70 100644
  
                  Repeater {
                      model: missionController.visualItems
-@@ -139,7 +189,7 @@ Rectangle {
+@@ -139,7 +166,7 @@ Rectangle {
                      Item {
                          id:             topLevelItem
                          anchors.fill:   parent
@@ -993,10 +1031,29 @@ index 4527b4a..697efed 100644
      }
  }
 diff --git a/src/QmlControls/TerrainProfile.cc b/src/QmlControls/TerrainProfile.cc
-index d84692b..c7c4c34 100644
+index d84692b..54c80e7 100644
 --- a/src/QmlControls/TerrainProfile.cc
 +++ b/src/QmlControls/TerrainProfile.cc
-@@ -180,7 +180,15 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
+@@ -142,17 +142,8 @@ void TerrainProfile::_updateProfile(void)
+     emit profileChanged();
+ }
+ 
+-void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSeries, QXYSeries* missingSeries, QXYSeries* collisionSeries)
++void TerrainProfile::_buildPoints(QList<QPointF>& terrainPoints, QList<QPointF>& flightPoints, QList<QPointF>& missingPoints, QList<QPointF>& collisionPoints)
+ {
+-    if (!_missionController || !_visualItems) {
+-        return;
+-    }
+-
+-    QList<QPointF> terrainPoints;
+-    QList<QPointF> flightPoints;
+-    QList<QPointF> missingPoints;
+-    QList<QPointF> collisionPoints;
+-
+     double currentDistance = 0;
+ 
+     for (int viIndex=0; viIndex<_visualItems->count(); viIndex++) {
+@@ -180,34 +171,80 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
              FlightPathSegment* segment = visualItem->simpleFlightPathSegment();
  
              _addTerrainPoints   (segment, currentDistance, terrainPoints);
@@ -1012,15 +1069,72 @@ index d84692b..c7c4c34 100644
              _addMissingPoints   (segment, currentDistance, missingPoints);
              _addCollisionPoints (segment, currentDistance, collisionPoints);
  
-@@ -210,6 +218,23 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
-         .arg(terrainPoints.count()).arg(flightPoints.count()).arg(missingPoints.count()).arg(collisionPoints.count());
- }
+             currentDistance += segment->totalDistance();
+         }
+     }
++}
  
+-    // Using clear/append instead of replace works around bugs in QtGraphs where you end up with parts of old series data showing.
+-    if (terrainSeries) {
+-        terrainSeries->clear();
+-        terrainSeries->append(terrainPoints);
+-    }
+-    if (flightSeries) {
+-        flightSeries->clear();
+-        flightSeries->append(flightPoints);
++QVariantMap TerrainProfile::lines(void)
++{
++    const double range = _maxAMSLAlt - _minAMSLAlt;
++    if (!_missionController || !_visualItems || !(range > 0) || !(_pixelsPerMeter > 0)) {
++        return {};
+     }
+-    if (missingSeries) {
+-        missingSeries->clear();
+-        missingSeries->append(missingPoints);
++
++    QList<QPointF> terrainPoints;
++    QList<QPointF> flightPoints;
++    QList<QPointF> missingPoints;
++    QList<QPointF> collisionPoints;
++    _buildPoints(terrainPoints, flightPoints, missingPoints, collisionPoints);
++
++    // A NaN is a gap: the line goes on as the next one
++    const auto toPixels = [this, range](const QList<QPointF>& points) {
++        QList<QPolygonF> polylines;
++        QPolygonF polyline;
++        for (const QPointF& point : points) {
++            if (qIsNaN(point.x()) || qIsNaN(point.y())) {
++                if (polyline.count() > 1) {
++                    polylines.append(polyline);
++                }
++                polyline.clear();
++            } else {
++                polyline.append(QPointF(point.x() / _horizontalScale * _pixelsPerMeter,
++                                        height() * (1.0 - ((point.y() / _verticalScale) - _minAMSLAlt) / range)));
++            }
++        }
++        if (polyline.count() > 1) {
++            polylines.append(polyline);
++        }
++        return QVariant::fromValue(polylines);
++    };
++
++    return {
++        { QStringLiteral("terrain"),    toPixels(terrainPoints) },
++        { QStringLiteral("flight"),     toPixels(flightPoints) },
++        { QStringLiteral("missing"),    toPixels(missingPoints) },
++        { QStringLiteral("collision"),  toPixels(collisionPoints) },
++    };
++}
++
 +double TerrainProfile::takeoffAMSLAlt(void) const
 +{
 +    if (!_visualItems) {
 +        return qQNaN();
-+    }
+     }
+-    if (collisionSeries) {
+-        collisionSeries->clear();
+-        collisionSeries->append(collisionPoints);
 +    for (int i=1; i<_visualItems->count(); i++) {
 +        const VisualMissionItem* const item = _visualItems->value<VisualMissionItem*>(i);
 +        if (item->specifiesCoordinate() && !item->isStandaloneCoordinate()) {
@@ -1029,18 +1143,28 @@ index d84692b..c7c4c34 100644
 +        if (item->isTakeoffItem()) {
 +            return item->amslEntryAlt();
 +        }
-+    }
+     }
+-
+-    qCDebug(TerrainProfileLog).noquote() << QStringLiteral("updateSeries terrainPoints:%1 flightPoints:%2 missingPoints:%3 collisionPoints:%4")
+-        .arg(terrainPoints.count()).arg(flightPoints.count()).arg(missingPoints.count()).arg(collisionPoints.count());
 +    return qQNaN();
-+}
-+
+ }
+ 
  void TerrainProfile::_addTerrainPoints(FlightPathSegment* segment, double currentDistance, QList<QPointF>& points)
- {
-     if (_shouldAddMissingTerrainSegment(segment)) {
 diff --git a/src/QmlControls/TerrainProfile.h b/src/QmlControls/TerrainProfile.h
-index 4a41573..061c088 100644
+index 4a41573..206897e 100644
 --- a/src/QmlControls/TerrainProfile.h
 +++ b/src/QmlControls/TerrainProfile.h
-@@ -23,11 +23,14 @@ class TerrainProfile : public QQuickItem
+@@ -2,7 +2,7 @@
+ 
+ #include <QtQuick/QQuickItem>
+ #include <QtQmlIntegration/QtQmlIntegration>
+-#include <QtGraphs/QXYSeries>
++#include <QtGui/QPolygonF>
+ 
+ class MissionController;
+ class QmlObjectListModel;
+@@ -23,18 +23,21 @@ class TerrainProfile : public QQuickItem
      Q_PROPERTY(double               pixelsPerMeter      MEMBER _pixelsPerMeter                              NOTIFY pixelsPerMeterChanged)
      Q_PROPERTY(double               minAMSLAlt          MEMBER _minAMSLAlt                                  NOTIFY minAMSLAltChanged)
      Q_PROPERTY(double               maxAMSLAlt          MEMBER _maxAMSLAlt                                  NOTIFY maxAMSLAltChanged)
@@ -1055,6 +1179,24 @@ index 4a41573..061c088 100644
  
      void setMissionController(MissionController* missionController);
      void setVisibleWidth(double visibleWidth);
+ 
+-    /// Populates the given series with terrain/flight profile data.
+-    /// Call this from QML when profileChanged is emitted.
+-    Q_INVOKABLE void updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSeries, QXYSeries* missingSeries, QXYSeries* collisionSeries);
++    /// DroneHub: the lines in pixels of this item, a list of polylines for each of terrain, flight, missing and collision.
++    /// Drawn with Shape: the line series of QtGraphs kept drawing the line of an earlier altitude range.
++    Q_INVOKABLE QVariantMap lines(void);
+ 
+     // Override from QQmlParserStatus
+     void componentComplete(void) final;
+@@ -53,6 +56,7 @@ private slots:
+     void _updateProfile             (void);
+ 
+ private:
++    void    _buildPoints                    (QList<QPointF>& terrainPoints, QList<QPointF>& flightPoints, QList<QPointF>& missingPoints, QList<QPointF>& collisionPoints);
+     void    _updateSegmentCounts            (FlightPathSegment* segment, int& cFlightProfileSegments, int& cTerrainPoints, int& cMissingTerrainSegments, int& cTerrainCollisionSegments, double& minTerrainHeight, double& maxTerrainHeight);
+     void    _addTerrainPoints               (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
+     void    _addFlightPoints                (FlightPathSegment* segment, double currentDistance, QList<QPointF>& points);
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
 index a75d90a..0ecdab3 100644
 --- a/src/Settings/FlyView.SettingsGroup.json
