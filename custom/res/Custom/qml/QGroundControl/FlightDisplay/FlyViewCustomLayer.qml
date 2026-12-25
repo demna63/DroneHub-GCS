@@ -2063,7 +2063,7 @@ Item {
             width:          Math.min(reasonText.implicitWidth + 28, _root.width - 24)
             height:         reasonText.height + 14
             radius:         Math.min(height / 2, 18)
-            color:          _t.toastFill
+            color:          Theme.toastFill
             border.width:   1
             border.color:   _t.glassEdge
             visible:        _root._functionsOpen && _reason !== ""
