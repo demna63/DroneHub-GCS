@@ -467,7 +467,7 @@ index 4630d38..3dd58b1 100644
              ctx.lineWidth = 1
              ctx.beginPath()
 diff --git a/src/MissionManager/MissionController.cc b/src/MissionManager/MissionController.cc
-index 57af9b5..e452698 100644
+index 57af9b5..1fbc9c0 100644
 --- a/src/MissionManager/MissionController.cc
 +++ b/src/MissionManager/MissionController.cc
 @@ -989,7 +989,6 @@ void MissionController::_recalcFlightPathSegments(void)
@@ -494,7 +494,44 @@ index 57af9b5..e452698 100644
              } else {
                  if (lastFlyThroughVI != _settingsItem || (homePositionValid && linkStartToHome)) {
                      bool addDirectionArrow = false;
-@@ -1627,6 +1621,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
+@@ -1421,6 +1415,12 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
+         return;
+     }
+ 
++    // DroneHub: a vehicle that knows its home needs no guess
++    if (!_masterController->offline() && _managerVehicle && _managerVehicle->homePosition().isValid()) {
++        _settingsItem->setCoordinate(_managerVehicle->homePosition());
++        return;
++    }
++
+     // Set the planned home position to be a delta from first coordinate
+     for (int i=1; i<_visualItems->count(); i++) {
+         VisualMissionItem* item = _visualItems->value<VisualMissionItem*>(i);
+@@ -1440,10 +1440,23 @@ void MissionController::_setPlannedHomePositionFromFirstCoordinate(const QGeoCoo
+     if (firstCoordinate.isValid()) {
+         QGeoCoordinate plannedHomeCoord = firstCoordinate.atDistanceAndAzimuth(30, 0);
+         plannedHomeCoord.setAltitude(0);
++        _guessedHome = plannedHomeCoord;
+         _settingsItem->setCoordinate(plannedHomeCoord);
+     }
+ }
+ 
++/// A mission read before the vehicle had GPS got a made-up home next to its first waypoint.
++/// The real one takes its place, unless somebody has moved it since.
++void MissionController::_vehicleHomeForGuessedHome(void)
++{
++    if (_guessedHome.isValid() && _settingsItem && _managerVehicle->homePosition().isValid() && !_masterController->offline()) {
++        if (_settingsItem->coordinate().isValid() && _settingsItem->coordinate().distanceTo(_guessedHome) < 0.1) {
++            _settingsItem->setCoordinate(_managerVehicle->homePosition());
++        }
++        _guessedHome = QGeoCoordinate();
++    }
++}
++
+ void MissionController::_recalcAllWithCoordinate(const QGeoCoordinate& coordinate)
+ {
+     if (!_flyView) {
+@@ -1627,12 +1640,14 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
      connect(_missionManager, &MissionManager::inProgressChanged,        this, &MissionController::_inProgressChanged);
      connect(_missionManager, &MissionManager::progressPctChanged,       this, &MissionController::_progressPctChanged);
      connect(_missionManager, &MissionManager::currentIndexChanged,      this, &MissionController::_currentMissionIndexChanged);
@@ -502,7 +539,14 @@ index 57af9b5..e452698 100644
      connect(_missionManager, &MissionManager::lastCurrentIndexChanged,  this, &MissionController::resumeMissionIndexChanged);
      connect(_missionManager, &MissionManager::resumeMissionReady,       this, &MissionController::resumeMissionReady);
      connect(_missionManager, &MissionManager::resumeMissionUploadFail,  this, &MissionController::resumeMissionUploadFail);
-@@ -1736,6 +1731,11 @@ int MissionController::currentMissionIndex(void) const
+     connect(_managerVehicle, &Vehicle::defaultCruiseSpeedChanged,       this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
+     connect(_managerVehicle, &Vehicle::defaultHoverSpeedChanged,        this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
+     connect(_managerVehicle, &Vehicle::vehicleTypeChanged,              this, &MissionController::complexMissionItemsChanged);
++    connect(_managerVehicle, &Vehicle::homePositionChanged,             this, &MissionController::_vehicleHomeForGuessedHome);
+ 
+     emit complexMissionItemsChanged();
+     emit resumeMissionIndexChanged();
+@@ -1736,6 +1751,11 @@ int MissionController::currentMissionIndex(void) const
      }
  }
  
@@ -515,7 +559,7 @@ index 57af9b5..e452698 100644
  {
      if (_flyView) {
 diff --git a/src/MissionManager/MissionController.h b/src/MissionManager/MissionController.h
-index 61ad9a6..a764a4a 100644
+index 61ad9a6..ca63bda 100644
 --- a/src/MissionManager/MissionController.h
 +++ b/src/MissionManager/MissionController.h
 @@ -65,6 +65,7 @@ class MissionController : public PlanElementController
@@ -542,6 +586,22 @@ index 61ad9a6..a764a4a 100644
      void planViewStateChanged               (void);  ///< All plan-view properties are recomputed together in setCurrentPlanViewSeqNum, so one signal covers them all
      void takeoffMissionItemChanged          (void);
      void missionBoundingCubeChanged         (void);
+@@ -381,6 +384,7 @@ private slots:
+     int                     _nextSequenceNumber                 (void);
+     void                    _scanForAdditionalSettings          (QmlObjectListModel* visualItems, PlanMasterController* masterController);
+     void                    _setPlannedHomePositionFromFirstCoordinate(const QGeoCoordinate& clickCoordinate);
++    void                    _vehicleHomeForGuessedHome  (void);
+     void                    _resetMissionFlightStatus           (void);
+     void                    _initLoadedVisualItems              (QmlObjectListModel* loadedVisualItems);
+     FlightPathSegment*      _addFlightPathSegment               (FlightPathSegmentHashTable& prevItemPairHashTable, VisualItemPair& pair, bool mavlinkTerrainFrame);
+@@ -420,6 +424,7 @@ private slots:
+     QObject                     _transformEditorMarker;          ///< Marker child for TransformEditor delegate
+     QmlObjectTreeModel          _visualItemsTree;               // Must be declared after group nodes so it's destroyed first
+     MissionSettingsItem*        _settingsItem =                 nullptr;
++    QGeoCoordinate              _guessedHome;                           ///< DroneHub: home that no one gave, see _vehicleHomeForGuessedHome
+     PlanViewSettings*           _planViewSettings =             nullptr;
+     QmlObjectListModel          _simpleFlightPathSegments;
+     QmlObjectListModel          _directionArrows;
 diff --git a/src/MissionManager/MissionFlightStatusCalculator.cc b/src/MissionManager/MissionFlightStatusCalculator.cc
 index 99ebeda..4e2feb2 100644
 --- a/src/MissionManager/MissionFlightStatusCalculator.cc
@@ -791,7 +851,7 @@ index 53b8c4e..6902f13 100644
  
          // ── Plan Templates ──
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..c411934 100644
+index 29454ef..4e2db70 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
 @@ -31,7 +31,7 @@ Rectangle {
@@ -832,10 +892,35 @@ index 29454ef..c411934 100644
                  }
  
                  // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
-@@ -133,13 +134,40 @@ Rectangle {
+@@ -131,7 +132,56 @@ Rectangle {
+                 horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1)
+                 verticalScale:      _unitsConversion.metersToAppSettingsVerticalDistanceUnits(1)
  
-                 onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
- 
+-                onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
++                onProfileChanged: {
++                    refresh()
++                    settledTimer.restart()
++                }
++
++                function refresh() { updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries) }
++
++                // QtGraphs can leave the line of an earlier altitude range behind. One frame with empty series removes it.
++                Timer {
++                    id:             settledTimer
++                    interval:       250
++                    onTriggered: {
++                        for (const series of [terrainSeries, flightSeries, missingSeries, collisionSeries]) {
++                            series.clear()
++                        }
++                        refillTimer.restart()
++                    }
++                }
++                Timer {
++                    id:             refillTimer
++                    interval:       40
++                    onTriggered:    terrainProfile.refresh()
++                }
++
 +                // The climb itself lies on the axis, under the mark of the home position
 +                Item {
 +                    readonly property real _range: terrainProfile.maxAMSLAlt - terrainProfile.minAMSLAlt
@@ -862,10 +947,10 @@ index 29454ef..c411934 100644
 +                                                         + " " + _unitsConversion.appSettingsVerticalDistanceUnitsString : ""
 +                    }
 +                }
-+
+ 
                  Repeater {
                      model: missionController.visualItems
- 
+@@ -139,7 +189,7 @@ Rectangle {
                      Item {
                          id:             topLevelItem
                          anchors.fill:   parent
