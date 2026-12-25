@@ -439,7 +439,7 @@ index c14db2b..18f5ef0 100644
      }
  
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
-index cd3b03b..9736354 100644
+index cd3b03b..fef964c 100644
 --- a/src/FlyView/GuidedActionsController.qml
 +++ b/src/FlyView/GuidedActionsController.qml
 @@ -151,6 +151,26 @@ Item {
@@ -469,7 +469,7 @@ index cd3b03b..9736354 100644
      property var    _corePlugin:            QGroundControl.corePlugin
      property var    _corePluginOptions:     QGroundControl.corePlugin.options
      property bool   _guidedActionsEnabled:  (!ScreenTools.isDebug && _corePluginOptions.guidedActionsRequireRCRSSI && _activeVehicle) ? _rcRSSIAvailable : _activeVehicle
-@@ -270,10 +290,7 @@ Item {
+@@ -270,20 +290,14 @@ Item {
              console.log("showStartMission", showStartMission)
          }
          _outputState()
@@ -481,7 +481,18 @@ index cd3b03b..9736354 100644
      }
      onShowContinueMissionChanged: {
          if (_isGuidedActionsControllerLogEnabled()) {
-@@ -551,6 +568,10 @@ Item {
+             console.log("showContinueMission", showContinueMission)
+         }
+         _outputState()
+-        if (showContinueMission &&
+-            _flyViewSettings.enableAutomaticMissionPopups.rawValue) {
+-            confirmAction(actionContinueMission)
+-        }
++        // DroneHub: never offered by itself either. After a plain takeoff the space bar would have started the mission.
+     }
+     onShowRTLChanged: {
+         if (_isGuidedActionsControllerLogEnabled()) {
+@@ -551,6 +565,10 @@ Item {
      function executeAction(actionCode, actionData, sliderOutputValue, optionChecked) {
          var i;
          var selectedVehicles;
@@ -492,7 +503,7 @@ index cd3b03b..9736354 100644
          switch (actionCode) {
          case actionRTL:
              _activeVehicle.guidedModeRTL(optionChecked)
-@@ -589,7 +610,9 @@ Item {
+@@ -589,7 +607,9 @@ Item {
          case actionMVArm:
              selectedVehicles = QGroundControl.multiVehicleManager.selectedVehicles
              for (i = 0; i < selectedVehicles.count; i++) {
@@ -503,7 +514,7 @@ index cd3b03b..9736354 100644
              }
              break
          case actionForceArm:
-@@ -608,6 +631,9 @@ Item {
+@@ -608,6 +628,9 @@ Item {
              _activeVehicle.emergencyStop()
              break
          case actionChangeAlt:
@@ -513,7 +524,7 @@ index cd3b03b..9736354 100644
              var valueInMeters = _unitsConversion.appSettingsVerticalDistanceUnitsToMeters(sliderOutputValue)
              var altitudeChangeInMeters = valueInMeters - _activeVehicle.altitudeRelative.rawValue
              _activeVehicle.guidedModeChangeAltitude(altitudeChangeInMeters, false /* pauseVehicle */)
-@@ -642,6 +668,10 @@ Item {
+@@ -642,6 +665,10 @@ Item {
              _activeVehicle.abortLanding(50)     // hardcoded value for climbOutAltitude that is currently ignored
              break
          case actionPause:

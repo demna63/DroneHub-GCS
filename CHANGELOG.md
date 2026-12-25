@@ -96,6 +96,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Rally points start at the return altitude of the vehicle (upstream: 0 m), without a known one at the default altitude; one below 5 m is reported. The coordinate fields show all digits.
 - Plan: the route of a survey or corridor stays on the map when another item is selected (upstream hides it). A new area or corridor starts beside home, the vehicle and the other areas; areas from 0.1 ha are in hectares.
 - Plan: with a landing or return selected it says why nothing can be added.
+- "Continue mission" is never offered by itself, like "Start mission": after a plain takeoff the space bar would have started the mission. It stays in the functions.
+- Functions: a dimmed function says why it is not possible, on hover or on a tap.
 - Pause: no altitude is sent unless the pilot moves the altitude slider (it held the altitude from the moment when the slide opened and sent a climbing vehicle back down).
 - Functions: every button keeps its place on the ground and in the air.
 - Battery: a percentage that contradicts the voltage is reported in the card, the battery popup and the status light.

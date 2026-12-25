@@ -12113,6 +12113,62 @@ VTOL</translation>
       <source>Disarm</source>
       <translation>გათიშვა</translation>
     </message>
+    <message>
+      <source>The vehicle is already flying</source>
+      <translation>აპარატი უკვე ჰაერშია</translation>
+    </message>
+    <message>
+      <source>The vehicle or the checklist does not allow it yet, see the status menu</source>
+      <translation>აპარატი ან Checklist ჯერ არ უშვებს, ნახე სტატუსის მენიუ</translation>
+    </message>
+    <message>
+      <source>Not while flying</source>
+      <translation>ფრენისას არ შეიძლება</translation>
+    </message>
+    <message>
+      <source>Only before the motors start</source>
+      <translation>მხოლოდ ძრავების ჩართვამდე</translation>
+    </message>
+    <message>
+      <source>There is no mission in the vehicle</source>
+      <translation>აპარატში მისია არ არის</translation>
+    </message>
+    <message>
+      <source>The mission or the return is already running</source>
+      <translation>მისია ან დაბრუნება უკვე მიმდინარეობს</translation>
+    </message>
+    <message>
+      <source>The mission is finished</source>
+      <translation>მისია დასრულებულია</translation>
+    </message>
+    <message>
+      <source>ArduPilot has no orbit command. Its Circle flight mode flies a circle</source>
+      <translation>ArduPilot-ს orbit ბრძანება არ აქვს. წრეზე ფრენს მისი Circle რეჟიმი</translation>
+    </message>
+    <message>
+      <source>This vehicle has no orbit command</source>
+      <translation>ამ აპარატს orbit ბრძანება არ აქვს</translation>
+    </message>
+    <message>
+      <source>Only in flight</source>
+      <translation>მხოლოდ ფრენისას</translation>
+    </message>
+    <message>
+      <source>Needs the map in the main view</source>
+      <translation>მთავარ ხედში რუკა უნდა იყოს</translation>
+    </message>
+    <message>
+      <source>Pause the mission first</source>
+      <translation>ჯერ მისია შეაჩერე</translation>
+    </message>
+    <message>
+      <source>Already on</source>
+      <translation>უკვე ჩართულია</translation>
+    </message>
+    <message>
+      <source>Not available for this vehicle right now</source>
+      <translation>ამ აპარატისთვის ახლა მიუწვდომელია</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewGripperButton</name>

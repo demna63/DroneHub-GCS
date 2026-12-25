@@ -244,6 +244,11 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
 {
     QGCCorePlugin::adjustSettingMetaData(settingsGroup, metaData, userVisible);
 
+    // Missions are never offered by themselves (GuidedActionsController), nothing reads this one any more
+    if (metaData.name() == QLatin1String("enableAutomaticMissionPopups")) {
+        userVisible = false;
+    }
+
     // Localize enum display strings using DroneHub dictionary — Georgian UI only. QGC builds the
     // settings metadata after QGCApplication::setLanguage(), so the active language is known here.
     const bool georgianUi = _isGeorgianUi();

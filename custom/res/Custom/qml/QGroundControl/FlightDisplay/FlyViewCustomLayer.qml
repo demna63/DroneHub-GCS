@@ -503,7 +503,49 @@ Item {
         }
     }
 
+    /// Why a dimmed function is not possible right now; empty when it is
+    function _functionReason(key) {
+        const g = _guided
+        if (!g || !_activeVehicle || _functionState(key).enabled) {
+            return ""
+        }
+        const inAir = g._vehicleFlying
+        switch (key) {
+        case "arm":
+        case "takeoff":
+            return inAir ? qsTr("The vehicle is already flying") : qsTr("The vehicle or the checklist does not allow it yet, see the status menu")
+        case "disarm":
+            return qsTr("Not while flying")
+        case "checklist":
+            return qsTr("Only before the motors start")
+        case "mission":
+            return !g._missionAvailable ? qsTr("There is no mission in the vehicle")
+                 : g._missionActive ? qsTr("The mission or the return is already running")
+                 : inAir ? qsTr("The mission is finished") : qsTr("The vehicle or the checklist does not allow it yet, see the status menu")
+        case "orbit":
+            if (!_activeVehicle.supports.orbitMode) {
+                return _activeVehicle.apmFirmware && _activeVehicle.multiRotor
+                        ? qsTr("ArduPilot has no orbit command. Its Circle flight mode flies a circle") : qsTr("This vehicle has no orbit command")
+            }
+            break
+        }
+        if (!inAir) {
+            return qsTr("Only in flight")
+        }
+        if ((key === "goto" || key === "orbit") && !_mapIsMain) {
+            return qsTr("Needs the map in the main view")
+        }
+        if (g._missionActive && ["orbit", "altitude", "speed"].includes(key)) {
+            return qsTr("Pause the mission first")
+        }
+        return key === "return" || key === "land" || key === "pause" ? qsTr("Already on") : qsTr("Not available for this vehicle right now")
+    }
+    /// The dimmed function that the pointer is on or that was tapped
+    property string _askedFunction: ""
+    Timer { id: askedTimer; interval: 5000; onTriggered: _root._askedFunction = "" }
+
     function _setFunctionsOpen(open) {
+        _askedFunction = ""
         if (open && !_functionsAvailable) {
             return
         }
@@ -1312,6 +1354,7 @@ Item {
         Keys.onRightPressed:        nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
         Accessible.role:            Accessible.Button
         Accessible.name:            _state.name
+        Accessible.description:     _root._functionReason(functionKey)
         Accessible.onPressAction:   _root._runFunction(functionKey)
 
         Rectangle {
@@ -1320,7 +1363,7 @@ Item {
             width:              _c.fanButton
             height:             width
             radius:             width / 2
-            color:              fb._selected ? _t.brandPrimary : Qt.rgba(1, 1, 1, fbMouse.containsMouse ? 0.24 : 0.13)
+            color:              fb._selected ? _t.brandPrimary : Qt.rgba(1, 1, 1, fbMouse.containsMouse && fb._state.enabled ? 0.24 : 0.13)
             border.width:       fb.activeFocus ? 2 : 1
             border.color:       fb.activeFocus || fb._selected ? _t.telemetryAccent : Qt.rgba(1, 1, 1, 0.18)
             Behavior on color { ColorAnimation { duration: 100 } }
@@ -1356,10 +1399,24 @@ Item {
         MouseArea {
             id:             fbMouse
             anchors.fill:   parent
-            enabled:        fb._state.enabled
-            hoverEnabled:   enabled
-            cursorShape:    Qt.PointingHandCursor
-            onClicked:      _root._runFunction(fb.functionKey)
+            hoverEnabled:   true
+            cursorShape:    fb._state.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onContainsMouseChanged: {
+                if (containsMouse) {
+                    askedTimer.stop()
+                    _root._askedFunction = fb.functionKey
+                } else if (_root._askedFunction === fb.functionKey && !askedTimer.running) {
+                    _root._askedFunction = ""
+                }
+            }
+            onClicked: {
+                if (fb._state.enabled) {
+                    _root._runFunction(fb.functionKey)
+                } else {
+                    _root._askedFunction = fb.functionKey   // there is no hover on a touch screen
+                    askedTimer.restart()
+                }
+            }
         }
     }
 
@@ -1994,6 +2051,32 @@ Item {
                     x:              functionFan.outer + Math.sin(_angle) * _radius - width / 2
                     y:              functionFan.outer - Math.cos(_angle) * _radius - height / 2
                 }
+            }
+        }
+
+        // Why the dimmed function under the pointer is not possible
+        Rectangle {
+            readonly property string _reason: _root._askedFunction === "" ? "" : _root._functionReason(_root._askedFunction)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y:              functionFan.y - height - _t.spacingUnit
+            z:              4
+            width:          Math.min(reasonText.implicitWidth + 28, _root.width - 24)
+            height:         reasonText.height + 14
+            radius:         Math.min(height / 2, 18)
+            color:          _t.toastFill
+            border.width:   1
+            border.color:   _t.glassEdge
+            visible:        _root._functionsOpen && _reason !== ""
+            Text {
+                id:                     reasonText
+                anchors.centerIn:       parent
+                width:                  Math.min(implicitWidth, _root.width - 52)
+                text:                   parent._reason
+                color:                  _t.textPrimary
+                horizontalAlignment:    Text.AlignHCenter
+                wrapMode:               Text.WordWrap
+                font.family:            _t.fontFamily
+                font.pixelSize:         _t.fontCaption
             }
         }
 
