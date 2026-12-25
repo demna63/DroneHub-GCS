@@ -68,7 +68,7 @@ index 257a99c..fb69532 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +548,45 @@ Item {
+@@ -531,13 +548,46 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -96,7 +96,8 @@ index 257a99c..fb69532 100644
 +                id: hintText
 +                anchors.centerIn: parent
 +                width: Math.min(implicitWidth, parent.width - ScreenTools.defaultFontPixelHeight * 2)
-+                text: _missionController.homePositionSet ? qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template"))
++                text: _missionController.homePositionSet ? (_missionController.isInsertTakeoffValid ? qsTr("Start with \"%1\" on the left, or choose a template on the right").arg(qsTr("Takeoff"))
++                                                                                                                : qsTr("Now choose a template on the right. \"%1\" starts empty").arg(qsTranslate("BlankPlanCreator", "No Template")))
 +                                                         : qsTr("First click the map where the vehicle takes off")
 +                color: Theme.textPrimary
 +                horizontalAlignment: Text.AlignHCenter
