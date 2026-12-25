@@ -13898,12 +13898,12 @@ VTOL</translation>
       <translation>შიდა შეცდომა: უცნობი actionCode</translation>
     </message>
     <message>
-      <source>%1. Takeoff is blocked at 5 % and less. If the battery is full, allow Force Arm in the status menu.</source>
-      <translation>%1. 5 %-ზე და ქვემოთ აფრენა დაბლოკილია. თუ ბატარეა სავსეა, სტატუსის მენიუში დართე Force Arm.</translation>
-    </message>
-    <message>
       <source>Battery</source>
       <translation>ბატარეა</translation>
+    </message>
+    <message>
+      <source>%1. Takeoff needs at least %2 %. If the battery is full, allow Force Arm in the status menu.</source>
+      <translation>%1. აფრენას მინიმუმ %2 % სჭირდება. თუ ბატარეა სავსეა, სტატუსის მენიუში დართე Force Arm.</translation>
     </message>
   </context>
   <context>
@@ -22320,6 +22320,14 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>The vehicle did not take the plan</source>
       <translation>დრონმა გეგმა არ მიიღო</translation>
     </message>
+    <message>
+      <source>The vehicle now has the resumed mission (%1 items), not this plan. "%2" in the menu shows it, "%3" replaces it with this plan</source>
+      <translation>აპარატში ახლა განახლებული მისიაა (%1 item), ეს გეგმა კი არა. მენიუში „%2“ მას გაჩვენებს, „%3“ ამ გეგმით ჩაანაცვლებს</translation>
+    </message>
+    <message>
+      <source>Download</source>
+      <translation>ჩამოტვირთვა</translation>
+    </message>
 </context>
   <context>
     <name>PlanViewToolBar</name>
@@ -22512,6 +22520,18 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location line="+1"/>
       <source>No signal or invalid autopilot-RC config. Check RC and console.</source>
       <translation>არ არის სიგნალი ან არასწორი autopilot-RC კონფიგურაცია. შეამოწმეთ RC და კონსოლი.</translation>
+    </message>
+    <message>
+      <source>Receiving signal (%1 %). Perform range test &amp; confirm.</source>
+      <translation>სიგნალი მოდის (%1 %). შეამოწმე მანძილზე და დაადასტურე.</translation>
+    </message>
+    <message>
+      <source>The vehicle reports no signal strength. Move the sticks to check that the radio is connected, then confirm.</source>
+      <translation>აპარატი სიგნალის სიძლიერეს არ გვაწვდის. აამოძრავე სტიკები, დარწმუნდი, რომ პულტი მიერთებულია, და დაადასტურე.</translation>
+    </message>
+    <message>
+      <source>No RC signal. Click to go on only if you fly without a radio.</source>
+      <translation>RC სიგნალი არ არის. გააგრძელე მხოლოდ მაშინ, თუ პულტის გარეშე ფრენ.</translation>
     </message>
   </context>
   <context>
@@ -28438,6 +28458,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Vehicle %1</source>
       <translation>აპარატი %1</translation>
+    </message>
+    <message>
+      <source>Battery: %1</source>
+      <translation>ბატარეა: %1</translation>
     </message>
   </context>
   <context>

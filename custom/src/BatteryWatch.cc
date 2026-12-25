@@ -1,5 +1,6 @@
 #include "BatteryWatch.h"
 
+#include "AppSettings.h"
 #include "AudioOutput.h"
 #include "BatteryFactGroupListModel.h"
 #include "Fact.h"
@@ -7,6 +8,7 @@
 #include "ParameterManager.h"
 #include "QGCMAVLink.h"
 #include "QmlObjectListModel.h"
+#include "SettingsManager.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 
@@ -20,6 +22,7 @@ using DroneHub::BatteryState;
 namespace {
 constexpr int kIntervalMs = 1000;
 constexpr qint64 kRepeatMs = 30000;
+constexpr int kChecklistPercent = 40;   // PreFlightBatteryCheck.qml: "Please recharge", no way past it
 
 int stageFromVehicle(int chargeState)
 {
@@ -144,6 +147,7 @@ BatteryWatch::Shown BatteryWatch::_checkVehicle(Vehicle *vehicle, double seconds
     QmlObjectListModel *const batteries = vehicle->batteries();
     Shown shown;
     bool vehicleSaysSo = false;
+    double lowestPercent = 100.;
 
     for (int i = 0; i < batteries->count(); i++) {
         BatteryFactGroup *const battery = batteries->value<BatteryFactGroup *>(i);
@@ -171,17 +175,25 @@ BatteryWatch::Shown BatteryWatch::_checkVehicle(Vehicle *vehicle, double seconds
                 ? tr("%1 does not fit %2: the pack looks nearly full. Check the battery capacity and the current sensor.").arg(percent, voltage)
                 : tr("%1 does not fit %2: the pack looks nearly empty. Do not trust the percentage.").arg(percent, voltage);
         }
+        if (!qIsNaN(sample.percent)) {
+            lowestPercent = std::min(lowestPercent, sample.percent);
+        }
+        const QString value = percent.isEmpty() ? voltage : voltage.isEmpty() ? percent : percent + QStringLiteral(" · ") + voltage;
+        if (shown.title.isEmpty()) {
+            shown.title = tr("Battery: %1").arg(value);
+        }
         if (state.stage() > shown.stage) {
             shown.stage = state.stage();
             shown.failsafeOff = _failsafeOff(vehicle, id);
             vehicleSaysSo = sample.vehicleStage >= state.stage();
-            const QString value = percent.isEmpty() ? voltage : voltage.isEmpty() ? percent : percent + QStringLiteral(" · ") + voltage;
             shown.title = (state.stage() >= BatteryState::Critical ? tr("Battery critical: %1") : tr("Battery low: %1")).arg(value);
         }
     }
 
     // Force Arm is the way out when the percentage is wrong: once armed nothing is blocked
-    watched.startBlocked = !vehicle->armed() && shown.stage >= BatteryState::Dangerous;
+    const bool checklist = SettingsManager::instance()->appSettings()->useChecklist()->rawValue().toBool();
+    shown.startLimit = checklist ? kChecklistPercent : static_cast<int>(BatteryState::kDangerousPercent) + 1;
+    watched.startBlocked = !vehicle->armed() && (shown.stage >= BatteryState::Dangerous || (checklist && lowestPercent < kChecklistPercent));
     shown.startBlocked = watched.startBlocked;
 
     if (!vehicle->armed()) {

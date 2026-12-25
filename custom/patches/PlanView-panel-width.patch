@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..d420849 100644
+index 257a99c..8754a20 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -142,7 +142,7 @@ index 257a99c..d420849 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +576,66 @@ Item {
+@@ -531,13 +576,70 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -173,6 +173,10 @@ index 257a99c..d420849 100644
 +                }
 +                if (_uploadResult !== "") {
 +                    return _uploadResult
++                }
++                if (_planMasterController.resumedItemCount > 0) {
++                    return qsTr("The vehicle now has the resumed mission (%1 items), not this plan. \"%2\" in the menu shows it, \"%3\" replaces it with this plan")
++                            .arg(_planMasterController.resumedItemCount).arg(qsTr("Download")).arg(qsTr("Upload"))
 +                }
 +                if (!_onMissionLayer) {
 +                    return ""
@@ -209,7 +213,7 @@ index 257a99c..d420849 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +651,12 @@ Item {
+@@ -553,11 +655,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -224,7 +228,7 @@ index 257a99c..d420849 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +764,7 @@ Item {
+@@ -665,7 +768,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0

@@ -392,7 +392,7 @@ index 8e48930..5a589eb 100644
          var centerCoord =       mapControl.toCoordinate(Qt.point(rect.x + (rect.width / 2), rect.y + (rect.height / 2)),   false /* clipToViewPort */)
          var topLeftCoord =      mapControl.toCoordinate(Qt.point(rect.x, rect.y),                                          false /* clipToViewPort */)
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
-index cd3b03b..38eee36 100644
+index cd3b03b..9736354 100644
 --- a/src/FlyView/GuidedActionsController.qml
 +++ b/src/FlyView/GuidedActionsController.qml
 @@ -151,6 +151,26 @@ Item {
@@ -403,7 +403,7 @@ index cd3b03b..38eee36 100644
 +    // "Force Arm" in the status menu stays, for a percentage that is wrong.
 +    readonly property var    _batteryWatch: QGroundControl.corePlugin.batteryWatch
 +    readonly property string batteryBlockText: _batteryWatch.startBlocked
-+                                                    ? qsTr("%1. Takeoff is blocked at 5 % and less. If the battery is full, allow Force Arm in the status menu.").arg(_batteryWatch.title) : ""
++                                                    ? qsTr("%1. Takeoff needs at least %2 %. If the battery is full, allow Force Arm in the status menu.").arg(_batteryWatch.title).arg(_batteryWatch.startLimit) : ""
 +
 +    function startsFlight(actionCode) {
 +        return actionCode === actionArm || actionCode === actionTakeoff || actionCode === actionStartMission
@@ -598,6 +598,36 @@ index 4630d38..6282389 100644
              }
          }
      }
+diff --git a/src/FlyView/PreFlightRCCheck.qml b/src/FlyView/PreFlightRCCheck.qml
+index 17cc166..cfcb42a 100644
+--- a/src/FlyView/PreFlightRCCheck.qml
++++ b/src/FlyView/PreFlightRCCheck.qml
+@@ -3,11 +3,20 @@ import QtQuick
+ import QGroundControl
+ import QGroundControl.Controls
+ 
++/// DroneHub: says "receiving" only when the vehicle reports it. The strength (RSSI) is the same value as in the toolbar;
++/// many receivers do not send it, so without it the pilot is asked to look instead of being told that all is well.
+ PreFlightCheckButton {
+-    name:                   qsTr("Radio Control")
+-    manualText:             qsTr("Receiving signal. Perform range test & confirm.")
+-    telemetryTextFailure:   qsTr("No signal or invalid autopilot-RC config. Check RC and console.")
+-    telemetryFailure:       false//_unhealthySensors & MAVLinkEnums.MAV_SYS_STATUS_SENSOR_RC_RECEIVER
++    name:                           qsTr("Radio Control")
++    manualText:                     _strengthKnown
++                                        ? qsTr("Receiving signal (%1 %). Perform range test & confirm.").arg(_strength)
++                                        : qsTr("The vehicle reports no signal strength. Move the sticks to check that the radio is connected, then confirm.")
++    telemetryTextFailure:           qsTr("No RC signal. Click to go on only if you fly without a radio.")
++    telemetryFailure:               !_strengthKnown && _receiverFailed
++    allowTelemetryFailureOverride:  true
+ 
+-    property int _unhealthySensors: globals.activeVehicle ? globals.activeVehicle.sensorsUnhealthyBits : 0
++    readonly property var   _vehicle:           globals.activeVehicle
++    readonly property real  _strength:          _vehicle ? _vehicle.rcRSSI.rawValue : 255     // 255: unknown
++    readonly property bool  _strengthKnown:     _strength > 0 && _strength <= 100
++    readonly property bool  _receiverFailed:    !!_vehicle && ((_vehicle.sensorsUnhealthyBits & MAVLinkEnums.MAV_SYS_STATUS_SENSOR_RC_RECEIVER) !== 0
++                                                    || (_vehicle.sensorsPresentBits & MAVLinkEnums.MAV_SYS_STATUS_SENSOR_RC_RECEIVER) === 0)
+ }
 diff --git a/src/MissionManager/CorridorScanPlanCreator.cc b/src/MissionManager/CorridorScanPlanCreator.cc
 index cad22c0..0b9e621 100644
 --- a/src/MissionManager/CorridorScanPlanCreator.cc
@@ -988,10 +1018,28 @@ index e6bfacd..96d41eb 100644
      MissionController* _missionController;
  
 diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
-index 78b15fd..52f6816 100644
+index 78b15fd..493d4c3 100644
 --- a/src/MissionManager/PlanMasterController.cc
 +++ b/src/MissionManager/PlanMasterController.cc
-@@ -112,7 +112,11 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+@@ -12,6 +12,8 @@
+ #include "PlanCreator.h"
+ #include "QmlObjectListModel.h"
+ #include "GeoFenceManager.h"
++#include "FirmwarePlugin.h"
++#include "MissionItem.h"
+ #include "RallyPointManager.h"
+ #include "QGCLoggingCategory.h"
+ 
+@@ -103,6 +105,8 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+ 
+     qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged" << activeVehicle;
+ 
++    _setResumedItemCount(0);
++
+     if (_managerVehicle) {
+         // Disconnect old vehicle. Be careful of wildcarding disconnect too much since _managerVehicle may equal _controllerVehicle
+         disconnect(_managerVehicle,                         &Vehicle::initialPlanRequestCompleteChanged, this, nullptr);
+@@ -112,7 +116,11 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
  
          // Any in-flight transfer chain can never complete against the new vehicle's managers
          _loadSequence = SyncSequence::Idle;
@@ -1004,7 +1052,15 @@ index 78b15fd..52f6816 100644
      }
  
      bool newOffline = false;
-@@ -169,8 +173,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+@@ -132,6 +140,7 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+         // We use these signals to sequence upload and download to the multiple controller/managers
+         connect(_managerVehicle,                        &Vehicle::initialPlanRequestCompleteChanged, this, &PlanMasterController::_initialPlanRequestCompleteChanged);
+         connect(_managerVehicle->missionManager(),      &MissionManager::newMissionItemsAvailable,  this, &PlanMasterController::_loadMissionComplete);
++        connect(_managerVehicle->missionManager(),      &MissionManager::resumeMissionReady,        this, &PlanMasterController::_resumedMissionOnVehicle);
+         connect(_managerVehicle->geoFenceManager(),     &GeoFenceManager::loadComplete,             this, &PlanMasterController::_loadGeoFenceComplete);
+         connect(_managerVehicle->rallyPointManager(),   &RallyPointManager::loadComplete,           this, &PlanMasterController::_loadRallyPointsComplete);
+         connect(_managerVehicle->missionManager(),      &MissionManager::sendComplete,              this, &PlanMasterController::_sendMissionComplete);
+@@ -169,8 +178,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
                  // Plan is not dirty
                  if (newOffline) {
                      // The active vehicle went away with no new active vehicle
@@ -1016,7 +1072,32 @@ index 78b15fd..52f6816 100644
                  } else {
                      // We are transitioning from one active vehicle to another. Show the plan from the new vehicle.
                      qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, new active vehicle, loading from new manager vehicle";
-@@ -273,11 +278,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
+@@ -227,6 +237,24 @@ void PlanMasterController::loadFromVehicle(void)
+ }
+ 
+ 
++void PlanMasterController::_resumedMissionOnVehicle()
++{
++    // The Fly view shows what is on the vehicle. The Plan view keeps the plan of the user, which the vehicle no longer has.
++    if (!_flyView && containsItems()) {
++        const bool fakeHome = _managerVehicle->firmwarePlugin()->sendHomePositionToVehicle();
++        _setResumedItemCount(static_cast<int>(_managerVehicle->missionManager()->missionItems().count()) - (fakeHome ? 1 : 0));
++        _setDirtyForUpload(true);
++    }
++}
++
++void PlanMasterController::_setResumedItemCount(int count)
++{
++    if (count != _resumedItemCount) {
++        _resumedItemCount = count;
++        emit resumedItemCountChanged();
++    }
++}
++
+ void PlanMasterController::_loadMissionComplete(void)
+ {
+     if (_loadSequence != SyncSequence::Mission) {
+@@ -273,11 +301,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
      _setDirtyStates(false /* dirtyForSave */, false /* dirtyForUpload */);
  }
  
@@ -1030,7 +1111,7 @@ index 78b15fd..52f6816 100644
      _sendSequence = SyncSequence::GeoFence;
      if (_geoFenceController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start GeoFence sendToVehicle";
-@@ -288,11 +294,12 @@ void PlanMasterController::_sendMissionComplete(void)
+@@ -288,11 +317,12 @@ void PlanMasterController::_sendMissionComplete(void)
      }
  }
  
@@ -1044,7 +1125,7 @@ index 78b15fd..52f6816 100644
      _sendSequence = SyncSequence::RallyPoints;
      if (_rallyPointController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start rally sendToVehicle";
-@@ -303,14 +310,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
+@@ -303,14 +333,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
      }
  }
  
@@ -1064,7 +1145,7 @@ index 78b15fd..52f6816 100644
      if (_deleteWhenSendCompleted) {
          this->deleteLater();
      }
-@@ -336,6 +346,8 @@ void PlanMasterController::sendToVehicle(void)
+@@ -336,6 +369,8 @@ void PlanMasterController::sendToVehicle(void)
      } else {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start mission sendToVehicle";
          _sendSequence = SyncSequence::Mission;
@@ -1073,37 +1154,65 @@ index 78b15fd..52f6816 100644
          _missionController.sendToVehicle();
      }
  }
+@@ -685,6 +720,9 @@ void PlanMasterController::_setDirtyForSave(bool dirtyForSave)
+ 
+ void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
+ {
++    if (!dirtyForUpload) {
++        _setResumedItemCount(0);
++    }
+     if (_dirtyForUpload != dirtyForUpload) {
+         _dirtyForUpload = dirtyForUpload;
+         emit dirtyForUploadChanged(_dirtyForUpload);
+@@ -693,6 +731,9 @@ void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
+ 
+ void PlanMasterController::_setDirtyStates(bool dirtyForSave, bool dirtyForUpload)
+ {
++    if (!dirtyForUpload) {
++        _setResumedItemCount(0);
++    }
+     const bool saveChanged = (_dirtyForSave != dirtyForSave);
+     const bool uploadChanged = (_dirtyForUpload != dirtyForUpload);
+ 
 diff --git a/src/MissionManager/PlanMasterController.h b/src/MissionManager/PlanMasterController.h
-index 6c0cd7f..661f734 100644
+index 6c0cd7f..1da0eeb 100644
 --- a/src/MissionManager/PlanMasterController.h
 +++ b/src/MissionManager/PlanMasterController.h
-@@ -46,6 +46,7 @@ class PlanMasterController : public QObject
+@@ -46,6 +46,8 @@ class PlanMasterController : public QObject
      Q_PROPERTY(bool                     offline                 READ offline                                NOTIFY offlineChanged)                  ///< true: controller is not connected to an active vehicle
      Q_PROPERTY(bool                     containsItems           READ containsItems                          NOTIFY containsItemsChanged)            ///< true: Elemement is non-empty
      Q_PROPERTY(bool                     showCreateFromTemplate  READ showCreateFromTemplate                 NOTIFY showCreateFromTemplateChanged)   ///< true: No plan items and not in manual-creation mode; UI should show "create new plan" template selection
 +    Q_PROPERTY(bool                     uploading               READ uploading                              NOTIFY uploadingChanged)                ///< DroneHub: true while a plan goes to the vehicle
++    Q_PROPERTY(int                      resumedItemCount        READ resumedItemCount                       NOTIFY resumedItemCountChanged)         ///< DroneHub: items of the resumed mission that replaced this plan on the vehicle, 0: none did
      Q_PROPERTY(bool                     syncInProgress          READ syncInProgress                         NOTIFY syncInProgressChanged)           ///< true: Information is currently being saved/sent, false: no active save/send in progress
      Q_PROPERTY(bool                     dirtyForSave            READ dirtyForSave                           NOTIFY dirtyForSaveChanged)             ///< true: Unsaved changes to disk are present, false: no changes since last save to disk
      Q_PROPERTY(bool                     dirtyForUpload          READ dirtyForUpload                         NOTIFY dirtyForUploadChanged)           ///< true: Unsent changes are present, false: no changes since last upload/download sync
-@@ -96,6 +97,7 @@ class PlanMasterController : public QObject
+@@ -96,8 +98,10 @@ class PlanMasterController : public QObject
      bool containsItems(void) const;
      bool showCreateFromTemplate(void) const { return !containsItems() && !_userSelectedManualCreation; }
      bool syncInProgress(void) const;
 +    bool uploading(void) const { return _sendSequence != SyncSequence::Idle; }
      bool dirtyForSave(void) const { return _dirtyForSave; }
      bool dirtyForUpload(void) const { return _dirtyForUpload; }
++    int resumedItemCount() const { return _resumedItemCount; }
      QString fileExtension(void) const;
-@@ -126,6 +128,8 @@ class PlanMasterController : public QObject
+     QString kmlFileExtension(void) const;
+     QString currentPlanFile(void) const { return _currentPlanFile; }
+@@ -126,6 +130,9 @@ class PlanMasterController : public QObject
      void containsItemsChanged();
      void showCreateFromTemplateChanged();
      void syncInProgressChanged(void);
 +    void uploadingChanged();
++    void resumedItemCountChanged();
 +    void uploadFinished(bool success);
      void dirtyForSaveChanged(bool dirtyForSave);
      void dirtyForUploadChanged(bool dirtyForUpload);
      void offlineChanged(bool offlineEditing);
-@@ -140,9 +144,9 @@ private slots:
+@@ -138,11 +145,12 @@ class PlanMasterController : public QObject
+ private slots:
+     void _activeVehicleChanged(Vehicle* activeVehicle);
      void _loadMissionComplete(void);
++    void _resumedMissionOnVehicle();
      void _loadGeoFenceComplete(void);
      void _loadRallyPointsComplete(void);
 -    void _sendMissionComplete(void);
@@ -1115,7 +1224,21 @@ index 6c0cd7f..661f734 100644
      void _updateOverallDirty(void);
      void _updateShowCreateFromTemplate(void);
      void _updatePlanCreatorsList(void);
-@@ -195,4 +199,5 @@ private slots:
+@@ -166,6 +174,7 @@ private slots:
+     void _initialPlanRequestCompleteChanged(bool initialPlanRequestComplete);
+     void _setDirtyForSave(bool dirtyForSave);
+     void _setDirtyForUpload(bool dirtyForUpload);
++    void _setResumedItemCount(int count);
+     void _setDirtyStates(bool dirtyForSave, bool dirtyForUpload);
+     void _clearCurrentPlanFile();
+     bool _loadPlanJson(const QByteArray& bytes, QString& errorString);
+@@ -190,9 +199,11 @@ private slots:
+     bool _deleteWhenSendCompleted = false;
+     bool _dirtyForSave = false;
+     bool _dirtyForUpload = false;
++    int _resumedItemCount = 0;
+     bool _showCreateFromTemplate = true;
+     bool _suppressOverallDirtyUpdate = false;
      QmlObjectListModel* _planCreators = nullptr;
      QGCMAVLinkTypes::VehicleClass_t _planCreatorsVehicleClass = -1;
      bool _userSelectedManualCreation = false;
