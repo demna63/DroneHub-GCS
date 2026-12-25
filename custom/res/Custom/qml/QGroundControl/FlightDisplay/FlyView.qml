@@ -271,6 +271,12 @@ Item {
             visible:      _is3DMode
         }
 
+        // The 3D view puts the vehicle and its mission into the part that the panels leave free
+        Binding { target: viewer3DLoader.item; when: !!viewer3DLoader.item; property: "leftInset";   value: customOverlay.totalToolInsets.leftEdgeCenterInset }
+        Binding { target: viewer3DLoader.item; when: !!viewer3DLoader.item; property: "rightInset";  value: customOverlay.totalToolInsets.rightEdgeCenterInset }
+        Binding { target: viewer3DLoader.item; when: !!viewer3DLoader.item; property: "topInset";    value: toolbar.height }
+        Binding { target: viewer3DLoader.item; when: !!viewer3DLoader.item; property: "bottomInset"; value: customOverlay.visible ? customOverlay.hudFootprint : 0 }
+
         Connections {
             target: QGCViewer3DManager
             function onDisplayModeChanged() {

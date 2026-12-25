@@ -82,11 +82,14 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Plan: a survey without an area no longer breaks the route when it stands between waypoints or its settings change.
 - Plan: the first survey area lies beside the home position and the vehicle, not over them.
 - Plan: the altitude slider ends at 120 m (was 121.92 m, 400 ft); stored defaults such as 100.23346 m are rounded once.
-- 3D view: opens over the vehicle, not over the middle of the building file; an arrow shows the vehicle where its model is too
+- 3D view: opens on the vehicle and its whole mission, tilted and clear of the panels, with a stem from every waypoint to the ground.
+  Without a mission it opens over the vehicle, not over the middle of the building file; an arrow shows the vehicle where its model is too
   small to see; the white spot that looked like a vehicle was the reflection of a light and is gone.
-- 3D view: missions of ArduCopter are drawn. The takeoff has no coordinate there, and one such point hid the whole mission.
+- 3D view: the mission is drawn with lines and marks of a constant size on screen, also for ArduCopter. The takeoff has no coordinate there, and one such point hid the whole mission.
 - 3D view: zoom works with a trackpad and is faster with a wheel.
 - Fly: the line from home to the first waypoint also appears when the vehicle reports its home after the mission.
+- 3D view: the ground reaches 500 m around the home position, also when the building file covers less.
+- Plan: the height chart waits for the altitude of home instead of starting with an axis from 0 m; no numbers for an empty plan.
 - Terrain: a region that the elevation server lacks is asked for once, not at every start.
 - Settings: App Log Viewer takes the whole width, a cut cell shows its text under the pointer; a baud rate in the NMEA UDP
   port field is pointed out.
