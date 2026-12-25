@@ -88,6 +88,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - 3D view: the mission is drawn with lines and marks of a constant size on screen, also for ArduCopter. The takeoff has no coordinate there, and one such point hid the whole mission.
 - 3D view: zoom works with a trackpad and is faster with a wheel.
 - Fly: the line from home to the first waypoint also appears when the vehicle reports its home after the mission.
+- 3D view: the ground reaches 500 m around the home position, also when the building file covers less.
+- Plan: the height chart waits for the altitude of home instead of starting with an axis from 0 m; no numbers for an empty plan.
 - Terrain: a region that the elevation server lacks is asked for once, not at every start.
 - Settings: App Log Viewer takes the whole width, a cut cell shows its text under the pointer; a baud rate in the NMEA UDP
   port field is pointed out.

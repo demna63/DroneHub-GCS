@@ -1017,7 +1017,7 @@ index a38300e..47f0abb 100644
          borderColor:        "black"
          interiorColor:      "green"
 diff --git a/src/PlanView/TerrainStatus.qml b/src/PlanView/TerrainStatus.qml
-index 29454ef..e382119 100644
+index 29454ef..61e0678 100644
 --- a/src/PlanView/TerrainStatus.qml
 +++ b/src/PlanView/TerrainStatus.qml
 @@ -1,4 +1,5 @@
@@ -1026,7 +1026,27 @@ index 29454ef..e382119 100644
  import QtGraphs
  
  import QGroundControl
-@@ -31,7 +32,7 @@ Rectangle {
+@@ -17,6 +18,19 @@ Rectangle {
+ 
+     property real _margins:                 ScreenTools.defaultFontPixelWidth / 2
+     property var  _visualItems:             missionController.visualItems
++    /// The altitude of home comes from the terrain server a moment after the first item. Until then it is 0 and the axis would start at the sea.
++    readonly property var  _home:           missionController.plannedHomePosition
++    readonly property bool _homeAltitudeMissing: _home.isValid && _home.altitude === 0
++    property bool _waitedForHome:           false
++    readonly property bool _heightsKnown:   !_homeAltitudeMissing || _waitedForHome
++    on_HomeAltitudeMissingChanged:          _waitedForHome = false
++    on_HeightsKnownChanged:                 terrainProfile._lines = _heightsKnown ? terrainProfile.lines() : ({})
++    Timer {
++        interval:       4000    // no server and no file: show what there is
++        running:        root._homeAltitudeMissing && !root._waitedForHome
++        onTriggered:    root._waitedForHome = true
++    }
++
+     property real _altRange:                _maxAMSLAltitude - _minAMSLAltitude
+     property real _indicatorSpacing:        5
+     property real _minAMSLAltitude:         isNaN(terrainProfile.minAMSLAlt) ? 0 : terrainProfile.minAMSLAlt
+@@ -31,7 +45,7 @@ Rectangle {
          anchors.top:            parent.bottom
          width:                  parent.height
          font.pointSize:         ScreenTools.smallFontPointSize
@@ -1035,7 +1055,7 @@ index 29454ef..e382119 100644
          horizontalAlignment:    Text.AlignHCenter
          rotation:               -90
          transformOrigin:        Item.TopLeft
-@@ -54,7 +55,7 @@ Rectangle {
+@@ -54,7 +68,7 @@ Rectangle {
                  id:                 chart
                  anchors.fill:       parent
                  marginTop:          ScreenTools.defaultFontPixelHeight / 2  // Fixes top clipping problem
@@ -1044,25 +1064,26 @@ index 29454ef..e382119 100644
                  marginBottom:       -ScreenTools.defaultFontPixelHeight / 2 // For some reason you can't get rid of bottom margin by setting to 0
                  marginLeft:         0
  
-@@ -79,8 +80,9 @@ Rectangle {
+@@ -79,46 +93,23 @@ Rectangle {
                      min:                        0
                      max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
                      lineVisible:                true
-+                    labelsVisible:              root.missionController.missionTotalDistance > 0  // an empty plan has no distances
++                    labelsVisible:              root.missionController.missionTotalDistance > 0 && root._heightsKnown  // an empty plan has no distances
                      tickInterval:               max > 0 ? max / 4 : 1
 -                    labelDecimals:              1
 +                    labelFormat:                "%.0f " + _unitsConversion.appSettingsHorizontalDistanceUnitsString
                  }
  
                  axisY: ValueAxis {
-@@ -89,36 +91,11 @@ Rectangle {
+                     id:                         axisY
+                     min:                        _unitsConversion.metersToAppSettingsVerticalDistanceUnits(_minAMSLAltitude)
                      max:                        _unitsConversion.metersToAppSettingsVerticalDistanceUnits(_maxAMSLAltitude)
++                    labelsVisible:              root.missionController.missionTotalDistance > 0 && root._heightsKnown
                      lineVisible:                true
                      tickInterval:               (max - min) > 0 ? (max - min) / 3 : 1
 -                    labelDecimals:              1
-+                    labelDecimals:              (max - min) < 10 ? 1 : 0
-                 }
- 
+-                }
+-
 -                // The order of the LineSeries is important to work around nasty bugs in QtGraphs where series just don't display. If you put
 -                // terrain and flight first you end up with cases where flight doesn't display no matter what other sorts of workarounds you try.
 -                // Putting missing and collision first seems to prevent the problem.
@@ -1071,8 +1092,9 @@ index 29454ef..e382119 100644
 -                    id:         missingSeries
 -                    color:      "yellow"
 -                    width:      2
--                }
--
++                    labelDecimals:              (max - min) < 10 ? 1 : 0
+                 }
+ 
 -                LineSeries {
 -                    id:         collisionSeries
 -                    color:      "red"
@@ -1095,13 +1117,13 @@ index 29454ef..e382119 100644
              }
  
              TerrainProfile {
-@@ -131,7 +108,57 @@ Rectangle {
+@@ -131,7 +122,57 @@ Rectangle {
                  horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1)
                  verticalScale:      _unitsConversion.metersToAppSettingsVerticalDistanceUnits(1)
  
 -                onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
-+                onProfileChanged:   _lines = lines()
-+                onHeightChanged:    _lines = lines()
++                onProfileChanged:   _lines = root._heightsKnown ? lines() : ({})
++                onHeightChanged:    _lines = root._heightsKnown ? lines() : ({})
 +
 +                property var            _lines:         ({})
 +                readonly property color _flightColor:   "orange"
@@ -1129,7 +1151,7 @@ index 29454ef..e382119 100644
 +                Item {
 +                    readonly property real _range: terrainProfile.maxAMSLAlt - terrainProfile.minAMSLAlt
 +
-+                    visible:    !isNaN(terrainProfile.takeoffAMSLAlt) && _range > 0 && root.missionController.missionTotalDistance > 0
++                    visible:    root._heightsKnown && !isNaN(terrainProfile.takeoffAMSLAlt) && _range > 0 && root.missionController.missionTotalDistance > 0
 +                    y:          visible ? terrainProfile.height * (1 - (terrainProfile.takeoffAMSLAlt - terrainProfile.minAMSLAlt) / _range) : 0
 +
 +                    Rectangle {
@@ -1154,7 +1176,7 @@ index 29454ef..e382119 100644
  
                  Repeater {
                      model: missionController.visualItems
-@@ -139,7 +166,7 @@ Rectangle {
+@@ -139,7 +180,7 @@ Rectangle {
                      Item {
                          id:             topLevelItem
                          anchors.fill:   parent
@@ -1906,3 +1928,48 @@ index c2e910e..fd7fa17 100644
          }
  
          enabled: target !== null
+diff --git a/src/Viewer3D/Viewer3DTerrainTexture.cc b/src/Viewer3D/Viewer3DTerrainTexture.cc
+index eddd4d8..c731bf7 100644
+--- a/src/Viewer3D/Viewer3DTerrainTexture.cc
++++ b/src/Viewer3D/Viewer3DTerrainTexture.cc
+@@ -1,5 +1,6 @@
+ #include "Viewer3DTerrainTexture.h"
+ 
++#include <algorithm>
+ #include <tuple>
+ 
+ #include "Fact.h"
+@@ -32,6 +33,12 @@ void Viewer3DTerrainTexture::loadTexture()
+ 
+     if (_mapProvider && _mapProvider->mapLoaded()) {
+         std::tie(bbMin, bbMax) = _mapProvider->mapBoundingBox();
++        if (_fallbackCenter.isValid()) {
++            // DroneHub: the box of the file is the box of its buildings. The ground around the vehicle belongs to the view too.
++            const auto [nearMin, nearMax] = _fallbackBoundingBox(_fallbackCenter);
++            bbMin = QGeoCoordinate(std::min(bbMin.latitude(), nearMin.latitude()), std::min(bbMin.longitude(), nearMin.longitude()), 0);
++            bbMax = QGeoCoordinate(std::max(bbMax.latitude(), nearMax.latitude()), std::max(bbMax.longitude(), nearMax.longitude()), 0);
++        }
+     } else if (_fallbackCenter.isValid()) {
+         // No OSM map loaded: load a small default tile area around the
+         // fallback center (vehicle home position).
+@@ -67,6 +74,11 @@ void Viewer3DTerrainTexture::setFallbackCenter(const QGeoCoordinate &newFallback
+     if (_fallbackCenter == newFallbackCenter) {
+         return;
+     }
++    // DroneHub: with a building file the ground is loaded again only when the home appears or has moved far
++    const bool reloadWithMap = newFallbackCenter.isValid() && (!_fallbackCenter.isValid() || (_fallbackCenter.distanceTo(newFallbackCenter) > 100.0));
++    if (_fallbackCenter.isValid() && newFallbackCenter.isValid() && !reloadWithMap && _mapProvider && _mapProvider->mapLoaded()) {
++        return;
++    }
+     _fallbackCenter = newFallbackCenter;
+     emit fallbackCenterChanged();
+ 
+@@ -85,6 +97,8 @@ void Viewer3DTerrainTexture::setFallbackCenter(const QGeoCoordinate &newFallback
+         } else {
+             loadTexture();
+         }
++    } else if (reloadWithMap) {
++        loadTexture();
+     }
+ }
+ 
