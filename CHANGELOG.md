@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-26
+
 ### Added
 - Video that stops for more than 2.5 seconds: a short message, the map returns to the main view, and a spoken warning while armed.
   The picture that comes back is reported, but does not take the main view by itself.
