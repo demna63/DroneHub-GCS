@@ -142,7 +142,9 @@ ColumnLayout {
             return v.gimbalController.gimbals.count === 0 && (px4 ? _isOff("MNT_MODE_IN", -1) : _isOff("MNT1_TYPE", 0))
         }
         if (label.startsWith("Photo") || label.startsWith("Video") || label.startsWith("Camera")) {
-            return v.cameraManager.cameras.count === 0 && (px4 ? _isOff("TRIG_MODE", 0) || !paramController.parameterExists(-1, "TRIG_MODE") : _isOff("CAM1_TYPE", 0))
+            // Without a real camera the list holds a stand-in of QGC itself
+            const cameras = v.cameraManager.cameras
+            return (cameras.count === 0 || cameras.get(0).vendor === "QGroundControl") && (px4 ? _isOff("TRIG_MODE", 0) || !paramController.parameterExists(-1, "TRIG_MODE") : _isOff("CAM1_TYPE", 0))
         }
         if (label.startsWith("Gripper")) {
             return px4 ? _isOff("PD_GRIPPER_EN", 0) : _isOff("GRIP_ENABLE", 0)
