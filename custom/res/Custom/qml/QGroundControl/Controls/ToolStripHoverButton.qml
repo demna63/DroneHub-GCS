@@ -25,6 +25,10 @@ Button {
     checked:        toolStripAction ? toolStripAction.checked : false
     checkable:      toolStripAction ? (toolStripAction.dropPanelComponent || (modelData && modelData.checkable)) : false
 
+    // A screen reader says the name that is on the screen; the full one is the description
+    Accessible.name:        innerText.text
+    Accessible.description: text !== innerText.text ? text : ""
+
     property var    toolStripAction:    undefined
     property var    dropPanel:          undefined
     property alias  radius:             buttonBkRect.radius
@@ -72,8 +76,6 @@ Button {
 
     // Icon-only buttons carry no visible label — expose name/role to assistive tech.
     Accessible.role:        Accessible.Button
-    Accessible.name:        control.text
-    Accessible.description: control.text
     Accessible.checkable:   control.checkable
     Accessible.checked:     control.checked
     Accessible.onPressAction: control.clicked()
