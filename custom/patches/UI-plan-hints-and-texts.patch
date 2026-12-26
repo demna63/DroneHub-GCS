@@ -156,32 +156,35 @@ index b6df01c..5da86d0 100644
  
      // Processing state
 diff --git a/src/AnalyzeView/GeoTag/GeoTagPage.qml b/src/AnalyzeView/GeoTag/GeoTagPage.qml
-index 709973a..895697e 100644
+index 709973a..ed71412 100644
 --- a/src/AnalyzeView/GeoTag/GeoTagPage.qml
 +++ b/src/AnalyzeView/GeoTag/GeoTagPage.qml
-@@ -28,7 +28,7 @@ AnalyzePage {
+@@ -24,11 +24,15 @@ AnalyzePage {
+ 
+             // Status Card
+             Rectangle {
++                /// DroneHub: only a run that writes files replaces anything
++                readonly property bool _willReplace: GeoTagController.outputHasImages && !GeoTagController.previewMode && !GeoTagController.inProgress &&
++                                                     !(GeoTagController.taggedCount > 0 && !GeoTagController.resultIsPreview)
++                id:                     statusCard
+                 Layout.fillWidth:       true
                  Layout.preferredHeight: statusColumn.height + _margin * 2
                  color:                  qgcPal.windowShade
                  radius:                 ScreenTools.defaultFontPixelWidth / 2
 -                visible:                GeoTagController.inProgress || GeoTagController.errorMessage || GeoTagController.taggedCount > 0
-+                visible:                GeoTagController.inProgress || GeoTagController.errorMessage || GeoTagController.taggedCount > 0 || replaceNotice.visible
++                visible:                GeoTagController.inProgress || GeoTagController.errorMessage || GeoTagController.taggedCount > 0 || statusCard._willReplace
  
                  ColumnLayout {
                      id:                 statusColumn
-@@ -77,11 +77,25 @@ AnalyzePage {
-                         visible:                GeoTagController.errorMessage && !GeoTagController.inProgress
-                     }
+@@ -79,9 +83,20 @@ AnalyzePage {
  
-+                    // DroneHub: only a run that writes files replaces anything
                      QGCLabel {
-+                        id:                     replaceNotice
                          Layout.fillWidth:       true
 +                        text:                   qsTr("The output folder already has images. Those with the same name will be replaced.")
 +                        color:                  qgcPal.colorOrange
 +                        wrapMode:               Text.WordWrap
 +                        horizontalAlignment:    Text.AlignHCenter
-+                        visible:                GeoTagController.outputHasImages && !GeoTagController.previewMode && !GeoTagController.inProgress &&
-+                                                !(GeoTagController.taggedCount > 0 && !GeoTagController.resultIsPreview)
++                        visible:                statusCard._willReplace
 +                    }
 +
 +                    QGCLabel {
@@ -195,7 +198,7 @@ index 709973a..895697e 100644
                                  let details = []
                                  if (GeoTagController.skippedCount > 0) {
                                      details.push(qsTr("%1 skipped").arg(GeoTagController.skippedCount))
-@@ -541,8 +555,11 @@ AnalyzePage {
+@@ -541,8 +556,11 @@ AnalyzePage {
  
                                  // Status text or error
                                  QGCLabel {
