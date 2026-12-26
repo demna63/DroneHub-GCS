@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..0e8c742 100644
+index 257a99c..7b818aa 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -28,20 +28,24 @@ index 257a99c..0e8c742 100644
  
      property var    _planMasterController: planMasterController
      property var    _missionController: _planMasterController.missionController
-@@ -46,6 +57,34 @@ Item {
+@@ -46,6 +57,38 @@ Item {
          }
      }
  
 +    // DroneHub: how the last upload ended, shown for a moment
 +    property string _uploadResult: ""
++    property bool   _uploadFailed: false
++    readonly property bool _linkLost: !_planMasterController.offline && !!_planMasterController.managerVehicle
++                                      && _planMasterController.managerVehicle.vehicleLinkManager.communicationLost
 +    Timer {
 +        id: uploadResultTimer
-+        interval: 5000
++        interval: 8000
 +        onTriggered: _uploadResult = ""
 +    }
 +    Connections {
 +        target: planMasterController
 +        function onUploadFinished(success) {
++            _uploadFailed = !success
 +            _uploadResult = success ? qsTr("The plan is in the vehicle") : qsTr("The vehicle did not take the plan")
 +            uploadResultTimer.restart()
 +        }
@@ -63,7 +67,7 @@ index 257a99c..0e8c742 100644
      Connections {
          target: planToolBar
          function onToolbarButtonClicked() {
-@@ -110,6 +149,17 @@ Item {
+@@ -110,6 +153,17 @@ Item {
              if (!checkReadyForSaveUpload(false /* save */)) {
                  return
              }
@@ -81,7 +85,7 @@ index 257a99c..0e8c742 100644
              switch (_missionController.sendToVehiclePreCheck()) {
                  case MissionController.SendToVehiclePreCheckStateOk: sendToVehicle()
                      break
-@@ -170,32 +220,32 @@ Item {
+@@ -170,32 +224,32 @@ Item {
      }
  
      function insertSimpleItemAfterCurrent(coordinate) {
@@ -120,7 +124,7 @@ index 257a99c..0e8c742 100644
          _missionController.insertLandItem(mapCenter(), nextIndex, true /* makeCurrentItem */)
      }
  
-@@ -237,6 +287,9 @@ Item {
+@@ -237,6 +291,9 @@ Item {
  
      PlanViewToolBar {
          id: planToolBar
@@ -130,7 +134,7 @@ index 257a99c..0e8c742 100644
          planMasterController: _planMasterController
          showRallyPointsHelp: _editingLayer === _layerRally
      }
-@@ -245,9 +298,11 @@ Item {
+@@ -245,9 +302,11 @@ Item {
          id: mainPlanViewArea
          anchors.left: parent.left
          anchors.right: parent.right
@@ -143,7 +147,7 @@ index 257a99c..0e8c742 100644
          FlightMap {
              id: editorMap
              objectName: "planView_map"
-@@ -261,7 +316,7 @@ Item {
+@@ -261,7 +320,7 @@ Item {
              center: QGroundControl.flightMapPosition
  
              // This is the center rectangle of the map which is not obscured by tools
@@ -152,7 +156,7 @@ index 257a99c..0e8c742 100644
  
              property real _leftToolWidth: toolStrip.x + toolStrip.width
              property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
-@@ -427,6 +482,7 @@ Item {
+@@ -427,6 +486,7 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: parent.left
              anchors.top: parent.top
@@ -160,7 +164,7 @@ index 257a99c..0e8c742 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +587,86 @@ Item {
+@@ -531,13 +591,93 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -180,9 +184,9 @@ index 257a99c..0e8c742 100644
 +            width: Math.min(hintText.implicitWidth + ScreenTools.defaultFontPixelHeight * 2.4, rightPanel.x - _left - _margin * 4)
 +            height: hintText.height + ScreenTools.defaultFontPixelHeight * 1.2
 +            radius: ScreenTools.defaultFontPixelHeight * 1.2
-+            color: Theme.toastFill
++            color: _shownResult && !_uploadFailed ? Theme.brandPrimary : Theme.toastFill
 +            border.width: 1
-+            border.color: _warns ? Theme.warning : Theme.telemetryAccent
++            border.color: _warns || _failed ? Theme.warning : Theme.telemetryAccent
 +            visible: text !== "" && !_narrowPanelCoversMap && width > 0
 +
 +            readonly property bool _onMissionLayer: _editingLayer === _layerMission
@@ -194,6 +198,10 @@ index 257a99c..0e8c742 100644
 +                running: _root.visible
 +                onTriggered: firstStepHint._warning = QGroundControl.corePlugin.planWarning(_planMasterController)
 +            }
++            /// The result of an upload stands out: it is on the screen for a moment only
++            readonly property bool _shownResult: _uploadResult !== "" && text === _uploadResult
++            readonly property bool _failed: (_shownResult && _uploadFailed) || (text !== "" && _linkLost && text === _linkText)
++            readonly property string _linkText: qsTr("No link to the vehicle. The plan can be uploaded when it is back")
 +            readonly property bool _warns: _warning !== "" && text === _warning
 +            readonly property string text: {
 +                if (_planMasterController.uploading) {
@@ -201,6 +209,9 @@ index 257a99c..0e8c742 100644
 +                }
 +                if (_uploadResult !== "") {
 +                    return _uploadResult
++                }
++                if (_linkLost && _planMasterController.containsItems) {
++                    return _linkText
 +                }
 +                if (_planMasterController.resumedItemCount > 0) {
 +                    return qsTr("The vehicle now has the resumed mission (%1 items), not this plan. \"%2\" in the menu shows it, \"%3\" replaces it with this plan")
@@ -247,7 +258,7 @@ index 257a99c..0e8c742 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +682,12 @@ Item {
+@@ -553,11 +693,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -262,7 +273,7 @@ index 257a99c..0e8c742 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +795,7 @@ Item {
+@@ -665,7 +806,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0

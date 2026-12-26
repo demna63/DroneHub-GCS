@@ -1,5 +1,5 @@
 diff --git a/src/AutoPilotPlugins/Common/RadioComponent.qml b/src/AutoPilotPlugins/Common/RadioComponent.qml
-index 8dcb4f2..898cfc9 100644
+index 8dcb4f2..2b38ed7 100644
 --- a/src/AutoPilotPlugins/Common/RadioComponent.qml
 +++ b/src/AutoPilotPlugins/Common/RadioComponent.qml
 @@ -8,6 +8,8 @@ import QGroundControl.FactControls
@@ -11,7 +11,16 @@ index 8dcb4f2..898cfc9 100644
  SetupPage {
      id: radioPage
      pageComponent: pageComponent
-@@ -32,6 +34,7 @@ SetupPage {
+@@ -19,6 +21,8 @@ SetupPage {
+             id: remoteControlCalibration
+ 
+             useDeadband: false
++            // DroneHub: the page is as wide as the plate, up to a length that the eye can follow
++            width: Math.max(implicitWidth, Math.min(radioPage.availableWidth, ScreenTools.defaultFontPixelWidth * 130))
+ 
+             controller: RadioComponentController {
+                 statusText: remoteControlCalibration.statusText
+@@ -32,6 +36,7 @@ SetupPage {
              Component.onCompleted: controller.start()
  
              additionalSetupComponent: ColumnLayout {
@@ -19,7 +28,7 @@ index 8dcb4f2..898cfc9 100644
                  spacing: ScreenTools.defaultFontPixelHeight / 2
  
                  ColumnLayout {
-@@ -45,10 +48,10 @@ SetupPage {
+@@ -45,16 +50,17 @@ SetupPage {
                                          [ "RC_MAP_FLAPS", "RC_MAP_AUX1", "RC_MAP_AUX2", "RC_MAP_PARAM1", "RC_MAP_PARAM2", "RC_MAP_PARAM3", "RC_MAP_PAY_SW"]) :
                                      0
  
@@ -33,7 +42,14 @@ index 8dcb4f2..898cfc9 100644
                          }
                      }
                  }
-@@ -139,4 +142,13 @@ SetupPage {
+ 
+                 Rectangle {
+                     Layout.fillWidth: true
++                    visible: QGroundControl.multiVehicleManager.activeVehicle.px4Firmware  // the settings above are of PX4
+                     implicitHeight: 1
+                     color: qgcPal.text
+                 }
+@@ -139,4 +145,13 @@ SetupPage {
              }
          }
      }

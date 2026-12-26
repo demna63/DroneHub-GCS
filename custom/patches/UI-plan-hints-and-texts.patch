@@ -603,6 +603,22 @@ index 5ca6e55..4fe1ac8 100644
                  }
              }
          }
+diff --git a/src/FactSystem/Fact.cc b/src/FactSystem/Fact.cc
+index de9ada7..fea2c41 100644
+--- a/src/FactSystem/Fact.cc
++++ b/src/FactSystem/Fact.cc
+@@ -944,7 +944,10 @@ void Fact::_checkForRebootMessaging()
+         if (vehicleRebootRequired()) {
+             QGC::showRebootVehicleMessage(tr("Reboot vehicle for changes to take effect."));
+         } else if (qgcRebootRequired()) {
+-            QGC::showRebootAppMessage(tr("Restart application for changes to take effect."));
++            // DroneHub: the app's own numbers change at once, a connected vehicle keeps the units that it was set up with
++            QGC::showRebootAppMessage(name().endsWith(QLatin1String("Units"))
++                                      ? tr("The map and the plan use the new unit now. Values of the connected vehicle change after the app is restarted.")
++                                      : tr("Restart application for changes to take effect."));
+         }
+     }
+ }
 diff --git a/src/FactSystem/FactControls/FactTextFieldSlider.qml b/src/FactSystem/FactControls/FactTextFieldSlider.qml
 index df79a72..0fee93f 100644
 --- a/src/FactSystem/FactControls/FactTextFieldSlider.qml
@@ -733,11 +749,129 @@ index c14db2b..18f5ef0 100644
          return [ topPointCoord, bottomPointCoord ]
      }
  
+diff --git a/src/FlyView/FlyViewAdditionalActionsList.qml b/src/FlyView/FlyViewAdditionalActionsList.qml
+index 1c70fba..ca2e2d8 100644
+--- a/src/FlyView/FlyViewAdditionalActionsList.qml
++++ b/src/FlyView/FlyViewAdditionalActionsList.qml
+@@ -20,8 +20,8 @@ QtObject {
+             visible:    guidedController.showStartMission
+         },
+         {
+-            title:      guidedController.continueMissionTitle,
+-            text:       guidedController.continueMissionMessage,
++            title:      guidedController.missionInFlightTitle,
++            text:       guidedController.missionInFlightMessage,
+             action:     guidedController.actionContinueMission,
+             visible:    guidedController.showContinueMission
+         },
+diff --git a/src/FlyView/FlyViewMissionCompleteDialog.qml b/src/FlyView/FlyViewMissionCompleteDialog.qml
+index 5378ade..181ff58 100644
+--- a/src/FlyView/FlyViewMissionCompleteDialog.qml
++++ b/src/FlyView/FlyViewMissionCompleteDialog.qml
+@@ -25,12 +25,37 @@ Item {
+                                                     (missionController.containsItems || geoFenceController.containsItems || rallyPointController.containsItems ||
+                                                      (_activeVehicle ? _activeVehicle.cameraTriggerPoints.count !== 0 : false))
+ 
++    // DroneHub: a flight that a return or the pilot ended is not a completed plan
++    property int  _lastItem:        missionController && missionController.visualItems && missionController.visualItems.count > 1
++                                    ? missionController.visualItems.get(missionController.visualItems.count - 1).lastSequenceNumber : 0
++    property int  _currentItem:     missionController ? missionController.currentMissionIndex : -1
++    property bool _reportsComplete: missionController ? missionController.missionComplete : false
++    property int  _reachedItem:     0
++    property bool _planComplete:    false
++    function _noteProgress() {
++        if (_vehicleArmed && _vehicleInMissionFlightMode) {
++            _reachedItem = Math.max(_reachedItem, _currentItem)
++            _planComplete = _planComplete || _reportsComplete
++        }
++    }
++    on_CurrentItemChanged:      _noteProgress()
++    on_ReportsCompleteChanged:  {
++        // PX4 leaves the mission mode at the end of the plan, the report may come after the mode
++        if (_reportsComplete && _vehicleArmed && _vehicleWasInMissionFlightMode) {
++            _planComplete = true
++        }
++    }
++
+     on_VehicleArmedChanged: {
+         if (_vehicleArmed) {
++            _reachedItem = 0
++            _planComplete = false
+             _vehicleWasArmed = true
+             _vehicleWasInMissionFlightMode = _vehicleInMissionFlightMode
+         } else {
+             if (_showMissionCompleteDialog) {
++                // The last item was still running when the vehicle landed and disarmed: a landing or a return ends the plan
++                _planComplete = _planComplete || (_vehicleInMissionFlightMode && _lastItem > 0 && _reachedItem >= _lastItem)
+                 missionCompleteDialogFactory.open()
+             }
+             _vehicleWasArmed = false
+@@ -41,6 +66,7 @@ Item {
+     on_VehicleInMissionFlightModeChanged: {
+         if (_vehicleInMissionFlightMode && _vehicleArmed) {
+             _vehicleWasInMissionFlightMode = true
++            _noteProgress()
+         }
+     }
+ 
+@@ -55,7 +81,7 @@ Item {
+ 
+         QGCPopupDialog {
+             id:         missionCompleteDialog
+-            title:      qsTr("Flight Plan complete")
++            title:      _planComplete ? qsTr("Flight Plan complete") : qsTr("Flight ended before the plan was complete")
+             buttons:    Dialog.Close
+ 
+             property var activeVehicleCopy: _activeVehicle
+@@ -69,6 +95,14 @@ Item {
+                 width:      40 * ScreenTools.defaultFontPixelWidth
+                 spacing:    ScreenTools.defaultFontPixelHeight
+ 
++                QGCLabel {
++                    Layout.fillWidth:       true
++                    horizontalAlignment:    Text.AlignHCenter
++                    wrapMode:               Text.WordWrap
++                    text:                   qsTr("The mission got to waypoint %1 of %2").arg(_reachedItem).arg(_lastItem)
++                    visible:                !_planComplete && _reachedItem > 0 && _lastItem > 0
++                }
++
+                 QGCLabel {
+                     Layout.fillWidth:       true
+                     text:                   qsTr("%1 Images Taken").arg(_activeVehicle.cameraTriggerPoints.count)
+@@ -79,7 +113,7 @@ Item {
+                 QGCButton {
+                     Layout.fillWidth:   true
+                     text:               qsTr("Remove plan from vehicle")
+-                    visible:            !_activeVehicle.communicationLost// && !_activeVehicle.apmFirmware  // ArduPilot has a bug somewhere with mission clear
++                    visible:            !_activeVehicle.vehicleLinkManager.communicationLost// && !_activeVehicle.apmFirmware  // ArduPilot has a bug somewhere with mission clear
+                     onClicked: {
+                         _planController.removeAllFromVehicle()
+                         missionCompleteDialog.close()
+@@ -103,7 +137,7 @@ Item {
+                 ColumnLayout {
+                     Layout.fillWidth:   true
+                     spacing:            ScreenTools.defaultFontPixelHeight
+-                    visible:            !_activeVehicle.communicationLost && globals.guidedControllerFlyView.showResumeMission
++                    visible:            !_activeVehicle.vehicleLinkManager.communicationLost && globals.guidedControllerFlyView.showResumeMission
+ 
+                     QGCButton {
+                         Layout.fillWidth:   true
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
-index cd3b03b..fef964c 100644
+index cd3b03b..92d4151 100644
 --- a/src/FlyView/GuidedActionsController.qml
 +++ b/src/FlyView/GuidedActionsController.qml
-@@ -151,6 +151,26 @@ Item {
+@@ -33,6 +33,10 @@ Item {
+     readonly property string startMissionTitle:             qsTr("Start Mission")
+     readonly property string mvStartMissionTitle:           qsTr("Start Mission (MV)")
+     readonly property string continueMissionTitle:          qsTr("Continue Mission")
++    /// DroneHub: in the air after a takeoff the mission has not begun yet, there is nothing to continue
++    readonly property bool   _missionBegun:                 _missionRan || _currentMissionIndex > 1
++    readonly property string missionInFlightTitle:          _missionBegun ? continueMissionTitle : startMissionTitle
++    readonly property string missionInFlightMessage:        _missionBegun ? continueMissionMessage : qsTr("Start the mission from the first waypoint")
+     readonly property string resumeMissionUploadFailTitle:  qsTr("Resume FAILED")
+     readonly property string pauseTitle:                    qsTr("Pause")
+     readonly property string mvPauseTitle:                  qsTr("Pause (MV)")
+@@ -151,6 +155,26 @@ Item {
  
      property bool guidedUIVisible:          confirmDialog.visible
  
@@ -764,7 +898,29 @@ index cd3b03b..fef964c 100644
      property var    _corePlugin:            QGroundControl.corePlugin
      property var    _corePluginOptions:     QGroundControl.corePlugin.options
      property bool   _guidedActionsEnabled:  (!ScreenTools.isDebug && _corePluginOptions.guidedActionsRequireRCRSSI && _activeVehicle) ? _rcRSSIAvailable : _activeVehicle
-@@ -270,20 +290,14 @@ Item {
+@@ -162,6 +186,8 @@ Item {
+     property bool   _vehicleLanding:        _activeVehicle ? _activeVehicle.landing  : false
+     property bool   _vehiclePaused:         false
+     property bool   _vehicleInMissionMode:  false
++    property bool   _missionRan:            false   ///< DroneHub: the mission mode was on since the motors started
++    on_VehicleInMissionModeChanged:         if (_vehicleInMissionMode && _vehicleArmed) { _missionRan = true }
+     property bool   _vehicleInRTLMode:      false
+     property bool   _vehicleInLandMode:     false
+     property int    _visualItemsCount:      missionController.visualItems ? missionController.visualItems.count : 0
+@@ -235,10 +261,10 @@ Item {
+         }
+     }
+ 
+-    on_ActiveVehicleChanged: _outputState()
++    on_ActiveVehicleChanged:            { _missionRan = _vehicleArmed && _vehicleInMissionMode; _outputState() }
+ 
+     Component.onCompleted:              _outputState()
+-    on_VehicleArmedChanged:             _outputState()
++    on_VehicleArmedChanged:             { _missionRan = _vehicleArmed && _vehicleInMissionMode; _outputState() }
+     on_VehicleInRTLModeChanged:         _outputState()
+     on_VehiclePausedChanged:            _outputState()
+     on__FlightModeChanged:              _outputState()
+@@ -270,20 +296,14 @@ Item {
              console.log("showStartMission", showStartMission)
          }
          _outputState()
@@ -787,7 +943,18 @@ index cd3b03b..fef964c 100644
      }
      onShowRTLChanged: {
          if (_isGuidedActionsControllerLogEnabled()) {
-@@ -551,6 +565,10 @@ Item {
+@@ -441,8 +461,8 @@ Item {
+             break;
+         case actionContinueMission:
+             showImmediate = false
+-            confirmDialog.title = continueMissionTitle
+-            confirmDialog.message = continueMissionMessage
++            confirmDialog.title = missionInFlightTitle
++            confirmDialog.message = missionInFlightMessage
+             confirmDialog.hideTrigger = Qt.binding(function() { return !showContinueMission })
+             break;
+         case actionResumeMission:
+@@ -551,6 +571,10 @@ Item {
      function executeAction(actionCode, actionData, sliderOutputValue, optionChecked) {
          var i;
          var selectedVehicles;
@@ -798,7 +965,7 @@ index cd3b03b..fef964c 100644
          switch (actionCode) {
          case actionRTL:
              _activeVehicle.guidedModeRTL(optionChecked)
-@@ -589,7 +607,9 @@ Item {
+@@ -589,7 +613,9 @@ Item {
          case actionMVArm:
              selectedVehicles = QGroundControl.multiVehicleManager.selectedVehicles
              for (i = 0; i < selectedVehicles.count; i++) {
@@ -809,7 +976,7 @@ index cd3b03b..fef964c 100644
              }
              break
          case actionForceArm:
-@@ -608,6 +628,9 @@ Item {
+@@ -608,6 +634,9 @@ Item {
              _activeVehicle.emergencyStop()
              break
          case actionChangeAlt:
@@ -819,7 +986,7 @@ index cd3b03b..fef964c 100644
              var valueInMeters = _unitsConversion.appSettingsVerticalDistanceUnitsToMeters(sliderOutputValue)
              var altitudeChangeInMeters = valueInMeters - _activeVehicle.altitudeRelative.rawValue
              _activeVehicle.guidedModeChangeAltitude(altitudeChangeInMeters, false /* pauseVehicle */)
-@@ -642,6 +665,10 @@ Item {
+@@ -642,6 +671,10 @@ Item {
              _activeVehicle.abortLanding(50)     // hardcoded value for climbOutAltitude that is currently ignored
              break
          case actionPause:
@@ -1506,7 +1673,7 @@ index e6bfacd..96d41eb 100644
      MissionController* _missionController;
  
 diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
-index 78b15fd..493d4c3 100644
+index 78b15fd..c496667 100644
 --- a/src/MissionManager/PlanMasterController.cc
 +++ b/src/MissionManager/PlanMasterController.cc
 @@ -12,6 +12,8 @@
@@ -1585,7 +1752,7 @@ index 78b15fd..493d4c3 100644
  void PlanMasterController::_loadMissionComplete(void)
  {
      if (_loadSequence != SyncSequence::Mission) {
-@@ -273,11 +301,12 @@ void PlanMasterController::_loadRallyPointsComplete(void)
+@@ -273,11 +301,15 @@ void PlanMasterController::_loadRallyPointsComplete(void)
      _setDirtyStates(false /* dirtyForSave */, false /* dirtyForUpload */);
  }
  
@@ -1595,11 +1762,14 @@ index 78b15fd..493d4c3 100644
      if (_sendSequence != SyncSequence::Mission) {
          return;
      }
-+    _sendFailed = _sendFailed || error;
++    if (error) {
++        _finishSend(false);     // DroneHub: the parts after a failed one would only add their own error messages
++        return;
++    }
      _sendSequence = SyncSequence::GeoFence;
      if (_geoFenceController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start GeoFence sendToVehicle";
-@@ -288,11 +317,12 @@ void PlanMasterController::_sendMissionComplete(void)
+@@ -288,11 +320,15 @@ void PlanMasterController::_sendMissionComplete(void)
      }
  }
  
@@ -1609,11 +1779,14 @@ index 78b15fd..493d4c3 100644
      if (_sendSequence != SyncSequence::GeoFence) {
          return;
      }
-+    _sendFailed = _sendFailed || error;
++    if (error) {
++        _finishSend(false);     // DroneHub: the parts after a failed one would only add their own error messages
++        return;
++    }
      _sendSequence = SyncSequence::RallyPoints;
      if (_rallyPointController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start rally sendToVehicle";
-@@ -303,14 +333,17 @@ void PlanMasterController::_sendGeoFenceComplete(void)
+@@ -303,14 +339,21 @@ void PlanMasterController::_sendGeoFenceComplete(void)
      }
  }
  
@@ -1623,26 +1796,38 @@ index 78b15fd..493d4c3 100644
      if (_sendSequence != SyncSequence::RallyPoints) {
          return;
      }
-+    _sendFailed = _sendFailed || error;
-     _sendSequence = SyncSequence::Idle;
+-    _sendSequence = SyncSequence::Idle;
      qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle Rally Point send complete";
 -    _setDirtyForUpload(false);
-+    _setDirtyForUpload(_sendFailed);    // DroneHub: a refused plan still has to go to the vehicle
++    _finishSend(!error);
++}
++
++void PlanMasterController::_finishSend(bool success)
++{
++    _sendSequence = SyncSequence::Idle;
++    _setDirtyForUpload(!success);       // DroneHub: a refused plan still has to go to the vehicle
 +    emit uploadingChanged();
-+    emit uploadFinished(!_sendFailed);
++    emit uploadFinished(success);
      if (_deleteWhenSendCompleted) {
          this->deleteLater();
      }
-@@ -336,6 +369,8 @@ void PlanMasterController::sendToVehicle(void)
+@@ -333,9 +376,15 @@ void PlanMasterController::sendToVehicle(void)
+         qCCritical(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle called while offline";
+     } else if (syncInProgress()) {
+         qCCritical(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle called while syncInProgress";
++    } else if (_managerVehicle->vehicleLinkManager()->communicationLost()) {
++        QGC::showAppMessage(tr("There is no link to the vehicle. Upload the plan when it is back."));
++        if (_deleteWhenSendCompleted) {
++            this->deleteLater();
++        }
      } else {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start mission sendToVehicle";
          _sendSequence = SyncSequence::Mission;
-+        _sendFailed = false;
 +        emit uploadingChanged();
          _missionController.sendToVehicle();
      }
  }
-@@ -685,6 +720,9 @@ void PlanMasterController::_setDirtyForSave(bool dirtyForSave)
+@@ -685,6 +734,9 @@ void PlanMasterController::_setDirtyForSave(bool dirtyForSave)
  
  void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
  {
@@ -1652,7 +1837,7 @@ index 78b15fd..493d4c3 100644
      if (_dirtyForUpload != dirtyForUpload) {
          _dirtyForUpload = dirtyForUpload;
          emit dirtyForUploadChanged(_dirtyForUpload);
-@@ -693,6 +731,9 @@ void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
+@@ -693,6 +745,9 @@ void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
  
  void PlanMasterController::_setDirtyStates(bool dirtyForSave, bool dirtyForUpload)
  {
@@ -1663,7 +1848,7 @@ index 78b15fd..493d4c3 100644
      const bool uploadChanged = (_dirtyForUpload != dirtyForUpload);
  
 diff --git a/src/MissionManager/PlanMasterController.h b/src/MissionManager/PlanMasterController.h
-index 6c0cd7f..1da0eeb 100644
+index 6c0cd7f..919d1f6 100644
 --- a/src/MissionManager/PlanMasterController.h
 +++ b/src/MissionManager/PlanMasterController.h
 @@ -46,6 +46,8 @@ class PlanMasterController : public QObject
@@ -1712,15 +1897,16 @@ index 6c0cd7f..1da0eeb 100644
      void _updateOverallDirty(void);
      void _updateShowCreateFromTemplate(void);
      void _updatePlanCreatorsList(void);
-@@ -166,6 +174,7 @@ private slots:
+@@ -166,6 +174,8 @@ private slots:
      void _initialPlanRequestCompleteChanged(bool initialPlanRequestComplete);
      void _setDirtyForSave(bool dirtyForSave);
      void _setDirtyForUpload(bool dirtyForUpload);
++    void _finishSend(bool success);
 +    void _setResumedItemCount(int count);
      void _setDirtyStates(bool dirtyForSave, bool dirtyForUpload);
      void _clearCurrentPlanFile();
      bool _loadPlanJson(const QByteArray& bytes, QString& errorString);
-@@ -190,9 +199,11 @@ private slots:
+@@ -190,6 +200,7 @@ private slots:
      bool _deleteWhenSendCompleted = false;
      bool _dirtyForSave = false;
      bool _dirtyForUpload = false;
@@ -1728,10 +1914,6 @@ index 6c0cd7f..1da0eeb 100644
      bool _showCreateFromTemplate = true;
      bool _suppressOverallDirtyUpdate = false;
      QmlObjectListModel* _planCreators = nullptr;
-     QGCMAVLinkTypes::VehicleClass_t _planCreatorsVehicleClass = -1;
-     bool _userSelectedManualCreation = false;
-+    bool _sendFailed = false;                                       ///< a part of the running upload was refused
- };
 diff --git a/src/MissionManager/RallyPointController.cc b/src/MissionManager/RallyPointController.cc
 index 1cbe393..a6d5afb 100644
 --- a/src/MissionManager/RallyPointController.cc
@@ -1913,6 +2095,50 @@ index 53b8c4e..6902f13 100644
          }
  
          // ── Plan Templates ──
+diff --git a/src/PlanView/PlanToolBarIndicators.qml b/src/PlanView/PlanToolBarIndicators.qml
+index 5438310..e29bd91 100644
+--- a/src/PlanView/PlanToolBarIndicators.qml
++++ b/src/PlanView/PlanToolBarIndicators.qml
+@@ -22,6 +22,9 @@ RowLayout {
+     property var _geoFenceController: _planMasterController.geoFenceController
+     property var _rallyPointController: _planMasterController.rallyPointController
+     property bool _controllerOffline: _planMasterController.offline
++    /// DroneHub: the vehicle is known, but its link is gone
++    readonly property bool _linkLost: !_controllerOffline && !!_planMasterController.managerVehicle && _planMasterController.managerVehicle.vehicleLinkManager.communicationLost
++    readonly property bool _canSync: !_controllerOffline && !_linkLost
+     property var _saveDirty: _planMasterController.dirtyForSave
+     property var _uploadDirty: _planMasterController.dirtyForUpload
+     property var _syncInProgress: _planMasterController.syncInProgress
+@@ -99,7 +102,7 @@ RowLayout {
+     }
+ 
+     function _clearClicked() {
+-        if (_planMasterController.offline) {
++        if (!_canSync) {
+             _storageClearButtonClicked();
+         } else {
+             _vehicleClearButtonClicked();
+@@ -130,9 +133,9 @@ RowLayout {
+         objectName: "planToolbar_uploadButton"
+         text: qsTr("Upload")
+         iconSource: "/res/UploadToVehicle.svg"
+-        enabled: !_syncInProgress && _hasPlanItems && !_controllerOffline
++        enabled: !_syncInProgress && _hasPlanItems && _canSync
+         visible: !_syncInProgress
+-        primary: _uploadDirty && !_controllerOffline
++        primary: _uploadDirty && _canSync
+         onClicked: { toolbarButtonClicked(); _uploadClicked() }
+     }
+ 
+@@ -199,7 +202,7 @@ RowLayout {
+                     QGCButton {
+                         Layout.fillWidth: true
+                         text: qsTr("Download")
+-                        enabled: !_syncInProgress && !_controllerOffline
++                        enabled: !_syncInProgress && _canSync
+                         visible: !_syncInProgress
+ 
+                         onClicked: {
 diff --git a/src/PlanView/RallyPointItemEditor.qml b/src/PlanView/RallyPointItemEditor.qml
 index 7bcb0f4..4386fb4 100644
 --- a/src/PlanView/RallyPointItemEditor.qml
@@ -2261,6 +2487,19 @@ index 1bdbca3..7642ca2 100644
              fullFileDialog.open()
          }
      }
+diff --git a/src/QmlControls/QGCFlickable.qml b/src/QmlControls/QGCFlickable.qml
+index f235454..c037f93 100644
+--- a/src/QmlControls/QGCFlickable.qml
++++ b/src/QmlControls/QGCFlickable.qml
+@@ -9,7 +9,7 @@ Flickable {
+     id:                     root
+     boundsBehavior:         Flickable.StopAtBounds
+     clip:                   true
+-    maximumFlickVelocity:   (ScreenTools.realPixelDensity * 25.4) * 8   // About two inches per second
++    maximumFlickVelocity:   Math.max((ScreenTools.realPixelDensity * 25.4) * 8, 3000)   // DroneHub: a mouse wheel moves the list no faster than this
+ 
+     property color indicatorColor: qgcPal.text
+ 
 diff --git a/src/QmlControls/QGCSimpleMessageDialog.qml b/src/QmlControls/QGCSimpleMessageDialog.qml
 index 4527b4a..697efed 100644
 --- a/src/QmlControls/QGCSimpleMessageDialog.qml
@@ -2454,9 +2693,18 @@ index 7497b8c..dc69599 100644
              "keywords": "mission altitude,default altitude"
          },
 diff --git a/src/Settings/FlyView.SettingsGroup.json b/src/Settings/FlyView.SettingsGroup.json
-index a75d90a..0ecdab3 100644
+index a75d90a..f2a4f12 100644
 --- a/src/Settings/FlyView.SettingsGroup.json
 +++ b/src/Settings/FlyView.SettingsGroup.json
+@@ -97,7 +97,7 @@
+         },
+         {
+             "name": "updateHomePosition",
+-            "shortDesc": "Automatically update the vehicle return-to-home position from the GCS GPS location.",
++            "shortDesc": "Automatically update the vehicle return-to-home position from the GCS GPS location. Only a position with an altitude and an error of at most 10 m is sent.",
+             "type": "bool",
+             "default": false,
+             "label": "Update return to home position based on device location",
 @@ -131,10 +131,10 @@
          },
          {

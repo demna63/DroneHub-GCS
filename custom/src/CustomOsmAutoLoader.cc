@@ -129,15 +129,23 @@ void CustomOsmAutoLoader::_request()
     connect(_reply, &QNetworkReply::finished, this, &CustomOsmAutoLoader::_onReplyFinished);
 }
 
+/// Outlives a restart of the computer, unlike the temporary folder: without the internet the buildings of the last place still show
+QString CustomOsmAutoLoader::_directory()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/osm");
+}
+
 void CustomOsmAutoLoader::_cleanupTempFiles(const QString& keepFile)
 {
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QDir tempDir(dir);
-    const QStringList files = tempDir.entryList(QStringList() << (kTempPrefix + QStringLiteral("*.osm")), QDir::Files);
-    for (const QString& f : files) {
-        const QString fullPath = tempDir.filePath(f);
-        if (fullPath != keepFile) {
-            QFile::remove(fullPath);
+    // Versions up to 1.4.1 wrote to the temporary folder
+    for (const QString& dir : { _directory(), QStandardPaths::writableLocation(QStandardPaths::TempLocation) }) {
+        const QDir osmDir(dir);
+        const QStringList files = osmDir.entryList({ kTempPrefix + QStringLiteral("*.osm") }, QDir::Files);
+        for (const QString& f : files) {
+            const QString fullPath = osmDir.filePath(f);
+            if (fullPath != keepFile) {
+                QFile::remove(fullPath);
+            }
         }
     }
 }
@@ -177,16 +185,25 @@ void CustomOsmAutoLoader::_onReplyFinished()
         return;
     }
 
-    const QString dir  = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    const QString dir = _directory();
+    if (!QDir().mkpath(dir)) {
+        qWarning() << "DroneHub Viewer3D: cannot create" << dir;
+        return;
+    }
     const QString file = QDir(dir).filePath(
         QStringLiteral("%1%2.osm").arg(kTempPrefix).arg(QDateTime::currentMSecsSinceEpoch()));
 
     QFile f(file);
     if (!f.open(QIODevice::WriteOnly)) {
-        qWarning() << "DroneHub Viewer3D: cannot write temp OSM file" << file;
+        qWarning() << "DroneHub Viewer3D: cannot write the OSM file" << file;
         return;
     }
-    f.write(data);
+    if (f.write(data) != data.size() || !f.flush()) {
+        qWarning() << "DroneHub Viewer3D: cannot write the OSM file" << file << f.errorString();
+        f.close();
+        QFile::remove(file);
+        return;
+    }
     f.close();
 
     _currentTempFile = file;

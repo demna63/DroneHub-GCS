@@ -384,17 +384,18 @@ Item {
                 }
 
                 // On the ground the last mode (often RTL) would read as if the vehicle still flew
+                readonly property bool _linkLost: !!settingsView._vehicle && settingsView._vehicle.vehicleLinkManager.communicationLost
                 readonly property bool _flying: !!settingsView._vehicle && settingsView._vehicle.flying
 
                 StatusText {
-                    visible:        !statusRow._flying
-                    text:           settingsView._vehicle && settingsView._vehicle.armed ? qsTr("Armed") : qsTr("Disarmed")
-                    color:          settingsView._vehicle && settingsView._vehicle.armed ? Theme.warning : Theme.textPrimary
+                    visible:        !statusRow._flying || statusRow._linkLost
+                    text:           statusRow._linkLost ? qsTr("Comms Lost") : settingsView._vehicle && settingsView._vehicle.armed ? qsTr("Armed") : qsTr("Disarmed")
+                    color:          statusRow._linkLost ? Theme.danger : settingsView._vehicle && settingsView._vehicle.armed ? Theme.warning : Theme.textPrimary
                     font.weight:    Font.DemiBold
                 }
                 StatusText {
                     text:           settingsView._vehicle ? qsTranslate("FlightModeName", settingsView._vehicle.flightMode) : ""
-                    color:          statusRow._flying ? Theme.telemetryAccent : Theme.textOnGlassQuiet
+                    color:          statusRow._flying && !statusRow._linkLost ? Theme.telemetryAccent : Theme.textOnGlassQuiet
                     font.weight:    statusRow._flying ? Font.DemiBold : Font.Medium
                 }
                 StatusText {

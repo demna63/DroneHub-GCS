@@ -133,7 +133,7 @@ index 4572f3c..bae1952 100644
                      anchors.right:  parent.right
                  }
 diff --git a/src/AutoPilotPlugins/Common/MotorComponent.qml b/src/AutoPilotPlugins/Common/MotorComponent.qml
-index 38d7fe5..c7f4467 100644
+index 38d7fe5..a152fea 100644
 --- a/src/AutoPilotPlugins/Common/MotorComponent.qml
 +++ b/src/AutoPilotPlugins/Common/MotorComponent.qml
 @@ -1,28 +1,24 @@
@@ -172,7 +172,7 @@ index 38d7fe5..c7f4467 100644
      }
  
      FactPanelController {
-@@ -32,97 +28,119 @@ SetupPage {
+@@ -32,97 +28,174 @@ SetupPage {
      Component {
          id: pageComponent
  
@@ -303,31 +303,36 @@ index 38d7fe5..c7f4467 100644
                      }
                  }
 -            } // Row
- 
+-
 -            Row {
 -                spacing: ScreenTools.defaultFontPixelWidth
-+                Flow {
-+                    Layout.fillWidth:   true
-+                    enabled:            safetySwitch.checked
-+                    spacing:            Math.round(12 * _k)
  
 -                Switch {
 -                    id: safetySwitch
 -                    onClicked: {
 -                        if (!checked) {
 -                            sliderThrottle.setValue(0);
++                Flow {
++                    Layout.fillWidth:   true
++                    enabled:            safetySwitch.checked
++                    spacing:            Math.round(12 * _k)
++
 +                    Repeater {
 +                        id:     buttonRepeater
 +                        model:  controller.vehicle.motorCount === -1 ? 8 : controller.vehicle.motorCount
 +
 +                        QGCButton {
 +                            text:       motorIndexToString(index)
-+                            onClicked:  _spin(index, Math.round(throttle.value))
++                            onClicked: {
++                                _announce(qsTr("Motor %1").arg(motorIndexToString(index)), Math.round(throttle.value))
++                                _spin(index, Math.round(throttle.value))
++                            }
 +                        }
 +                    }
 +                    QGCButton {
 +                        text:       qsTr("All")
 +                        onClicked: {
++                            _announce(qsTr("All motors"), Math.round(throttle.value))
 +                            for (let i = 0; i < buttonRepeater.count; i++) {
 +                                _spin(i, Math.round(throttle.value))
 +                            }
@@ -336,6 +341,7 @@ index 38d7fe5..c7f4467 100644
 +                    QGCButton {
 +                        text:       qsTr("Stop")
 +                        onClicked: {
++                            _announce(qsTr("All motors"), 0)
 +                            for (let i = 0; i < buttonRepeater.count; i++) {
 +                                _spin(i, 0)
 +                            }
@@ -343,23 +349,73 @@ index 38d7fe5..c7f4467 100644
                      }
                  }
  
++                // Always there, so that the page does not jump
                  QGCLabel {
 -                    anchors.verticalCenter:     parent.verticalCenter
 -                    color:  qgcPal.warningText
 -                    text:   safetySwitch.checked ? qsTr("Careful : Motors are enabled") : qsTr("Propellers are removed - Enable slider and motors")
 +                    Layout.fillWidth:   true
 +                    wrapMode:           Text.WordWrap
-+                    color:              Theme.textOnGlassQuiet
-+                    text:               motorPage.userLetterMotorIndices
-+                                        ? qsTr("The letters are the order of the test: A is the first motor clockwise from the nose. M1, M2 are the outputs. If another motor turns than the picture says, the wiring or the frame type is wrong.")
-+                                        : qsTr("Make sure you remove all props.")
++                    color:              _testFailed ? Theme.warning : Theme.telemetryAccent
++                    text:               _testText !== "" ? _testText
++                                        : safetySwitch.checked && Math.round(throttle.value) === 0 ? qsTr("The throttle is at 0 %: the motors will not turn") : " "
                  }
 -            } // Row
 -        } // Column
 -    } // Component
 -} // SetupPage
++
++                QGCLabel {
++                    Layout.fillWidth:   true
++                    wrapMode:           Text.WordWrap
++                    color:              Theme.textOnGlassQuiet
++                    text:               motorPage.userLetterMotorIndices
++                                        ? qsTr("The letters are the order of the test: A is the first motor clockwise from the nose. M1, M2 are the outputs. If another motor turns than the picture says, the wiring or the frame type is wrong.")
++                                        : qsTr("Make sure you remove all props.")
++                }
 +            }
 +        }
++    }
++
++    // ---- What the vehicle answered
++
++    readonly property int _cmdMotorTest: 209   // MAV_CMD_DO_MOTOR_TEST
++    property string _testText:      ""
++    property bool   _testFailed:    false
++    property string _testName:      ""
++    property int    _testPercent:   0
++
++    Connections {
++        target: controller.vehicle
++        function onMavCommandResult(vehicleId, targetComponent, command, ackResult, failureCode) {
++            if (command !== _cmdMotorTest || _testName === "") {
++                return
++            }
++            const accepted = ackResult === 0 && failureCode === 0
++            // Several motors answer one by one: a refusal of one of them must stay on the screen
++            if (accepted && _testFailed) {
++                return
++            }
++            _testFailed = !accepted
++            _testText = failureCode !== 0 ? qsTr("%1: the vehicle did not answer").arg(_testName)
++                      : !accepted ? qsTr("%1: the vehicle refused the test. Its message is in the status menu").arg(_testName)
++                      : _testPercent === 0 ? qsTr("Stop: the vehicle accepted")
++                      : qsTr("%1, %2 %: the vehicle accepted, %3 s").arg(_testName).arg(_testPercent).arg(_motorTimeoutSecs)
++            testTimer.restart()
++        }
++    }
++    Timer {
++        id:             testTimer
++        interval:       8000
++        onTriggered:    _testText = ""
++    }
++
++    function _announce(name, percent) {
++        _testName = name
++        _testPercent = percent
++        _testFailed = false
++        _testText = percent === 0 ? qsTr("Stop: sent, waiting for the answer") : qsTr("%1, %2 %: sent, waiting for the answer").arg(name).arg(percent)
++        testTimer.restart()
 +    }
 +
 +    function _spin(index, percent) {

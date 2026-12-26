@@ -104,7 +104,8 @@ Item {
         readonly property color ballGround:         "#6E17120D"
         readonly property real  glassBlurPad:       24            // px sampled outside the plate (no dark blur edges)
         readonly property color glassDockFallback:  "#B3151820"   // dock over video / no live blur
-        readonly property color textPrimary:        "#FFFFFF"
+        /// Without a link every number is the last known one: quiet, never in the colour of a live reading
+        readonly property color textPrimary:        _root._linkLost ? textDisabled : "#FFFFFF"
         readonly property color textSecondary:      "#E0E6E8"
         readonly property color textDisabled:       "#9AA6B8"
         readonly property color safeOk:             "#30D158"
@@ -158,6 +159,7 @@ Item {
     }
 
     property var  _activeVehicle:   QGroundControl.multiVehicleManager.activeVehicle
+    readonly property bool _linkLost: !!_activeVehicle && _activeVehicle.vehicleLinkManager.communicationLost
     property var  _battery:         (_activeVehicle && _activeVehicle.batteries.count > 0)
                                         ? _activeVehicle.batteries.get(0) : null
     property var  _missionController: globals.planMasterControllerFlyView
@@ -370,10 +372,10 @@ Item {
 
     function _batteryColor() {
         var pct = _batteryPercent()
-        if (_hasVehicle && _battery && _battery.voltage.rawValue < 0.5) {
+        if (_hasVehicle && !_linkLost && _battery && _battery.voltage.rawValue < 0.5) {
             return _t.safeCrit      // no pack connected; NaN (unknown voltage) compares false
         }
-        if (!_hasVehicle || isNaN(pct)) {
+        if (!_hasVehicle || _linkLost || isNaN(pct)) {
             return _t.textDisabled
         }
         if (_battery.chargeState && !isNaN(_battery.chargeState.rawValue)) {
@@ -493,7 +495,7 @@ Item {
         case "land":        return g.showLandAbort ? entry(qsTr("Go around"), g.landAbortTitle, g.actionLandAbort, true, "takeoff")
                                                    : entry(qsTr("Land"), g.landTitle, g.actionLand, g.showLand)
         case "pause":       return entry(qsTr("Pause"), g.pauseTitle, g.actionPause, g.showPause)
-        case "mission":     return g._vehicleFlying ? entry(qsTr("Mission"), g.continueMissionTitle, g.actionContinueMission, g.showContinueMission)
+        case "mission":     return g._vehicleFlying ? entry(qsTr("Mission"), g.missionInFlightTitle, g.actionContinueMission, g.showContinueMission)
                                                     : entry(qsTr("Mission"), g.startMissionTitle, g.actionStartMission, g.showStartMission)
         case "goto":        return entry(qsTr("Go to"), g.gotoTitle, g.actionGoto, g.showGotoLocation && _mapIsMain, "", true)
         case "orbit":       return entry(qsTr("Orbit"), g.orbitTitle, g.actionOrbit, g.showOrbit && _mapIsMain, "", true)
@@ -690,6 +692,9 @@ Item {
         if (!_hasReading(_metricValue(key))) {
             // No pack connected reads as a fault, any other missing value as "no data"
             return (key === "battery" && _batteryColor() == _t.safeCrit) ? _t.safeCrit : _t.textDisabled
+        }
+        if (_linkLost) {
+            return _t.textDisabled
         }
         switch (key) {
         case "battery":
@@ -2208,7 +2213,7 @@ Item {
                     fallbackTint:   _t.glassDockFallback
                     // The glass warms up only when it is time to come back, not from the first amber digit
                     glow:           _root._batteryColor() == _t.safeCrit ? _t.safeCrit
-                                    : _root._batteryPercent() <= 30 ? _t.safeWarn : "transparent"
+                                    : !_root._linkLost && _root._batteryPercent() <= 30 ? _t.safeWarn : "transparent"
                 }
 
                 FlightLens {

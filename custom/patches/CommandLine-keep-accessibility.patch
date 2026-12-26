@@ -1,0 +1,58 @@
+diff --git a/src/Utilities/QGCCommandLineParser.cc b/src/Utilities/QGCCommandLineParser.cc
+index 998054c..dc0559b 100644
+--- a/src/Utilities/QGCCommandLineParser.cc
++++ b/src/Utilities/QGCCommandLineParser.cc
+@@ -108,7 +108,7 @@ static QStringList normalizeArgs(const QStringList &args)
+ // Command Line Parsing
+ // ============================================================================
+ 
+-CommandLineParseResult parseCommandLine()
++CommandLineParseResult parseCommandLine(int argc, char* argv[])
+ {
+     // Set application info (needed for --help and --version)
+     QCoreApplication::setApplicationName(QLatin1String(QGC_APP_NAME));
+@@ -226,8 +226,18 @@ CommandLineParseResult parseCommandLine()
+ #endif
+ 
+     // --- Parse arguments ---
+-    const QStringList normalizedArgs = normalizeArgs(QCoreApplication::arguments());
+-    parser.process(normalizedArgs);
++    QStringList arguments;
++    for (int i = 0; i < argc; ++i) {
++        arguments.append(QString::fromLocal8Bit(argv[i]));
++    }
++    const QStringList normalizedArgs = normalizeArgs(arguments);
++    if (!parser.parse(normalizedArgs) || parser.isSet(helpOption) || parser.isSet(versionOption)) {
++        // DroneHub: only these need an application object, and process() ends the program after them. The destructor of
++        // such an object before the real one takes the accessibility factory of Qt Quick away for good: a screen reader
++        // then finds an empty window.
++        const QCoreApplication app(argc, argv);
++        parser.process(normalizedArgs);
++    }
+ 
+     // --- Validate unknown options ---
+     out.unknownOptions = parser.unknownOptionNames();
+@@ -424,8 +434,7 @@ CommandLineParseResult parse(int argc, char* argv[])
+ #ifdef QGC_UNITTEST_BUILD
+     overrideCommandLine(argc, argv);
+ #endif
+-    const QCoreApplication app(argc, argv);
+-    return parseCommandLine();
++    return parseCommandLine(argc, argv);
+ }
+ 
+ std::optional<int> handleParseResult(const CommandLineParseResult& result)
+diff --git a/src/Utilities/QGCCommandLineParser.h b/src/Utilities/QGCCommandLineParser.h
+index fb3aef1..1cc0523 100644
+--- a/src/Utilities/QGCCommandLineParser.h
++++ b/src/Utilities/QGCCommandLineParser.h
+@@ -59,8 +59,7 @@ struct CommandLineParseResult
+ 
+ /// @brief Parse command-line arguments (requires existing QCoreApplication)
+ /// @return Parsed result with status and option values
+-/// @note Prefer using parse() which manages the QCoreApplication lifecycle
+-CommandLineParseResult parseCommandLine();
++CommandLineParseResult parseCommandLine(int argc, char* argv[]);
+ 
+ /// @brief Parse command-line arguments with automatic QCoreApplication management
+ /// @param argc Argument count from main()

@@ -16,6 +16,7 @@ Item {
     implicitWidth: mainLayout.width + _widthMargin
 
     property var  _activeVehicle:           QGroundControl.multiVehicleManager.activeVehicle
+    readonly property bool _linkLost:       !!_activeVehicle && _activeVehicle.vehicleLinkManager.communicationLost
     property real _toolIndicatorMargins:    ScreenTools.defaultFontPixelHeight * 0.66
     property real _widthMargin:             _toolIndicatorMargins * 2
 
@@ -58,6 +59,7 @@ Item {
             id:     primaryIndicatorsRepeater
             model:  _activeVehicle ? _primaryVehicleIndicators : []
             Loader {
+                opacity:            _linkLost && !modelData.includes("Video") && !modelData.includes("Joystick") ? 0.4 : 1    // the last known values
                 anchors.top:        parent.top
                 anchors.bottom:     parent.bottom
                 source:             modelData

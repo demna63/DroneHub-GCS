@@ -42,6 +42,7 @@ private:
     explicit CustomOsmAutoLoader(QObject* parent = nullptr);
     bool _shouldAutoLoad(const QGeoCoordinate& center) const;
     void _request();                                ///< Asks the current server for _query
+    static QString _directory();                    ///< Where the downloaded buildings are kept
     void _cleanupTempFiles(const QString& keepFile);
 
     QNetworkAccessManager* _nam    = nullptr;

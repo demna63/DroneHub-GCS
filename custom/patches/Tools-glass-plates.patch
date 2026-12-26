@@ -179,7 +179,7 @@ index b3de0eb..0188ad0 100644
      }
  }
 diff --git a/src/Vehicle/VehicleSetup/VehicleConfigView.qml b/src/Vehicle/VehicleSetup/VehicleConfigView.qml
-index 88e74b7..a3ff49a 100644
+index 88e74b7..073ea0d 100644
 --- a/src/Vehicle/VehicleSetup/VehicleConfigView.qml
 +++ b/src/Vehicle/VehicleSetup/VehicleConfigView.qml
 @@ -5,10 +5,12 @@ import QtQuick.Layouts
@@ -207,7 +207,20 @@ index 88e74b7..a3ff49a 100644
      readonly property real      _buttonWidth:       _defaultTextWidth * 18
      readonly property string    _armedVehicleText:  qsTr("This operation cannot be performed while the vehicle is armed.")
  
-@@ -346,13 +352,47 @@ Rectangle {
+@@ -136,6 +142,12 @@ Rectangle {
+         return _searchQuery.trim() === "" || _componentMatchesSearch(component)
+     }
+ 
++    /// Pages that are not vehicle components: found by their name in both languages and by a few words
++    function _pageMatchesSearch(title, words) {
++        const query = _searchQuery.toLowerCase().trim()
++        return query === "" || (title + " " + words).toLowerCase().indexOf(query) !== -1
++    }
++
+     function _anyComponentVisible() {
+         if (!_fullParameterVehicleAvailable) {
+             return false
+@@ -346,13 +358,47 @@ Rectangle {
          }
      }
  
@@ -258,7 +271,7 @@ index 88e74b7..a3ff49a 100644
          anchors.left:       parent.left
          spacing:            _verticalMargin / 2
  
-@@ -361,6 +401,7 @@ Rectangle {
+@@ -361,6 +407,7 @@ Rectangle {
              objectName:         "vehicleConfig_searchField"
              Layout.fillWidth:   true
              placeholderText:    qsTr("Search configuration...")
@@ -266,7 +279,16 @@ index 88e74b7..a3ff49a 100644
              visible:            _fullParameterVehicleAvailable
  
              onTextChanged: {
-@@ -466,7 +507,7 @@ Rectangle {
+@@ -389,7 +436,7 @@ Rectangle {
+                     checked:            vehicleConfigView._selectedSpecial === "summary"
+                     text:               qsTr("Summary")
+                     Layout.fillWidth:   true
+-                    visible:            vehicleConfigView._searchQuery.trim() === ""
++                    visible:            vehicleConfigView._pageMatchesSearch(text, "Summary Overview")
+ 
+                     onClicked: showSummaryPanel()
+                 }
+@@ -466,7 +513,7 @@ Rectangle {
                                  objectName:     "vehicleConfig_section_" + modelData.replace(/ /g, "")
                                  Layout.fillWidth: true
                                  padding:        ScreenTools.defaultFontPixelWidth * 0.75
@@ -275,7 +297,7 @@ index 88e74b7..a3ff49a 100644
                                  hoverEnabled:   !ScreenTools.isMobile
  
                                  property int sectionIndex: index
-@@ -493,13 +534,12 @@ Rectangle {
+@@ -493,13 +540,12 @@ Rectangle {
                                      if (typeof panelLoader.item.sectionVisible !== "function") return true
                                      return panelLoader.item.sectionVisible(modelData)
                                  }
@@ -292,7 +314,7 @@ index 88e74b7..a3ff49a 100644
                                  }
  
                                  contentItem: RowLayout {
-@@ -516,7 +556,7 @@ Rectangle {
+@@ -516,7 +562,7 @@ Rectangle {
                                      QGCLabel {
                                          text:  vehicleConfigView._sectionDisplayName(compColumn.comp, modelData)
                                          color: sectionBtn.textColor
@@ -301,7 +323,51 @@ index 88e74b7..a3ff49a 100644
                                          horizontalAlignment: Text.AlignLeft
                                          Layout.fillWidth: true
                                      }
-@@ -585,17 +625,17 @@ Rectangle {
+@@ -533,7 +579,7 @@ Rectangle {
+                 // Optical Flow (special)
+                 ConfigButton {
+                     id:                 opticalFlowButton
+-                    visible:            _activeVehicle ? _activeVehicle.flowImageIndex > 0 : false
++                    visible:            _activeVehicle && _activeVehicle.flowImageIndex > 0 && vehicleConfigView._pageMatchesSearch(text, "Optical Flow")
+                     text:               qsTr("Optical Flow")
+                     Layout.fillWidth:   true
+                     checked:            vehicleConfigView._selectedSpecial === "opticalflow"
+@@ -552,7 +598,7 @@ Rectangle {
+                     visible:            QGroundControl.multiVehicleManager.parameterReadyVehicleAvailable &&
+                                         !_activeVehicle.usingHighLatencyLink &&
+                                         _corePlugin.showAdvancedUI &&
+-                                        vehicleConfigView._searchQuery.trim() === ""
++                                        vehicleConfigView._pageMatchesSearch(text, "Parameters Params All")
+                     text:               qsTr("Parameters")
+                     Layout.fillWidth:   true
+                     icon.source:        "/qmlimages/subMenuButtonImage.png"
+@@ -565,13 +611,24 @@ Rectangle {
+                     objectName:         "vehicleConfig_firmwareButton"
+                     icon.source:        "/qmlimages/FirmwareUpgradeIcon.png"
+                     visible:            !ScreenTools.isMobile && _corePlugin.options.showFirmwareUpgrade &&
+-                                        vehicleConfigView._searchQuery.trim() === ""
++                                        vehicleConfigView._pageMatchesSearch(text, "Firmware Upgrade Flash")
+                     text:               qsTr("Firmware")
+                     Layout.fillWidth:   true
+                     checked:            vehicleConfigView._selectedSpecial === "firmware"
+ 
+                     onClicked: showPanel("firmware", "qrc:/qml/QGroundControl/VehicleSetup/FirmwareUpgrade.qml")
+                 }
++
++                QGCLabel {
++                    Layout.fillWidth:   true
++                    Layout.preferredWidth: 1    // the text wraps; it must not widen the list
++                    Layout.margins:     _defaultTextHeight / 2
++                    wrapMode:           Text.WordWrap
++                    color:              Theme.textOnGlassQuiet
++                    text:               qsTr("No page has this name. A single parameter is found on the Parameters page")
++                    visible:            vehicleConfigView._searchQuery.trim() !== "" && !summaryButton.visible && !vehicleConfigView._anyComponentVisible() &&
++                                        !opticalFlowButton.visible && !parametersButton.visible && !firmwareButton.visible
++                }
+             }
+         }
+     }
+@@ -585,17 +642,17 @@ Rectangle {
          anchors.top:            parent.top
          anchors.bottom:         parent.bottom
          width:                  1

@@ -36,6 +36,11 @@ Item {
 
     property var    _activeVehicle:     QGroundControl.multiVehicleManager.activeVehicle
     property bool   _communicationLost: _activeVehicle ? _activeVehicle.vehicleLinkManager.communicationLost : false
+    /// When the link went quiet. What is on the screen after that is the last known state
+    property string _lostSince: ""
+    function _noteLink() { _lostSince = _communicationLost ? Qt.formatTime(new Date(), "HH:mm:ss") : "" }
+    on_CommunicationLostChanged:    _noteLink()
+    Component.onCompleted:          _noteLink()
     property color  _mainStatusBGColor: Theme.bgElevated
     property real   _leftRightMargin:   ScreenTools.defaultFontPixelWidth * 0.75
     property var    _guidedController:  globals.guidedControllerFlyView
@@ -165,7 +170,15 @@ Item {
                             id:             modeLoader
                             height:         parent.height
                             source:         control._activeVehicle ? "qrc:/qml/QGroundControl/Toolbar/FlightModeIndicator.qml" : ""
-                            onLoaded:       item.accentColor = Theme.telemetryAccent
+                            onLoaded:       item.accentColor = Qt.binding(() => control._communicationLost ? Theme.textDisabled : Theme.telemetryAccent)
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible:        control._communicationLost
+                            text:           qsTr("last data %1").arg(control._lostSince)
+                            color:          Theme.warning
+                            font.family:    Theme.fontFamilyUi
+                            font.pixelSize: Theme.fontBody
                         }
                         Text {
                             readonly property var  _mission:    control._guidedController ? control._guidedController.missionController : null
@@ -174,7 +187,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             readonly property int  _count:      _mission && _mission.visualItems && _mission.visualItems.count > 1
                                                                 ? _mission.visualItems.get(_mission.visualItems.count - 1).lastSequenceNumber : 0
-                            visible:        _onMission && _count > 0 && _mission.currentMissionIndex >= 0
+                            visible:        !control._communicationLost && _onMission && _count > 0 && _mission.currentMissionIndex >= 0
                             text:           !visible ? "" : _mission.missionComplete ? qsTr("Mission complete")
                                                           : "WP " + Math.min(_mission.currentMissionIndex, _count) + " / " + _count
                             color:          Theme.textPrimary
