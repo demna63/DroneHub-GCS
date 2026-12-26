@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-26
+
 ### Added
 - Motor test: the page says whether the vehicle accepted the command, refused it or did not answer, and that nothing turns at 0 %.
 - Radio page: live PWM numbers beside visible bars, the full width of the page, and the stick picture shows the real sticks
