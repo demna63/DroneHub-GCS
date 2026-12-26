@@ -6830,6 +6830,10 @@ Click Ok to start the auto-tuning process.
       <source>Restart application for changes to take effect.</source>
       <translation>გადატვირთეთ აპლიკაცია ცვლილებების ძალაში შესვლისთვის.</translation>
     </message>
+    <message>
+      <source>The map and the plan use the new unit now. Values of the connected vehicle change after the app is restarted.</source>
+      <translation>რუკა და გეგმა ახალ ერთეულს უკვე იყენებს. დაკავშირებული დრონის მნიშვნელობები აპის გადატვირთვის შემდეგ შეიცვლება.</translation>
+    </message>
   </context>
   <context>
     <name>FactEnum</name>

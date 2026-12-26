@@ -22,6 +22,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Mission in the air: "Start Mission" until the mission has begun, "Continue Mission" after that.
 - A flight that a return or the pilot ended early is no longer called a complete flight plan; the dialog names the waypoint it got to.
 - More menu: ready-made commands for a gimbal, camera, gripper, parachute or relay are hidden when the vehicle says it has none.
+- Changing a unit says what changes at once and what needs a restart.
 - Lists scroll faster with a mouse wheel.
 - 3D View: the buildings of the last place stay after the computer restarts.
 
@@ -29,7 +30,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Screen readers (VoiceOver) and automation tools found an empty window; they now see the buttons and texts of the app.
 - "Update return to home position based on device location" sends only a position with an altitude and an error of at most 10 m. A computer without GPS
   could move the home of the vehicle to a guess from the network.
-- PID tuning chart: a new chart starts at zero instead of showing empty time before it.
+- PID tuning chart: a new chart starts at zero instead of showing empty time before it, and in a narrow window the
+  chart gets half of the page; its newest seconds were cut off on the right.
 
 ## [1.4.1] - 2026-12-25
 

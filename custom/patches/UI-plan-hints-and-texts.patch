@@ -603,6 +603,22 @@ index 5ca6e55..4fe1ac8 100644
                  }
              }
          }
+diff --git a/src/FactSystem/Fact.cc b/src/FactSystem/Fact.cc
+index de9ada7..fea2c41 100644
+--- a/src/FactSystem/Fact.cc
++++ b/src/FactSystem/Fact.cc
+@@ -944,7 +944,10 @@ void Fact::_checkForRebootMessaging()
+         if (vehicleRebootRequired()) {
+             QGC::showRebootVehicleMessage(tr("Reboot vehicle for changes to take effect."));
+         } else if (qgcRebootRequired()) {
+-            QGC::showRebootAppMessage(tr("Restart application for changes to take effect."));
++            // DroneHub: the app's own numbers change at once, a connected vehicle keeps the units that it was set up with
++            QGC::showRebootAppMessage(name().endsWith(QLatin1String("Units"))
++                                      ? tr("The map and the plan use the new unit now. Values of the connected vehicle change after the app is restarted.")
++                                      : tr("Restart application for changes to take effect."));
+         }
+     }
+ }
 diff --git a/src/FactSystem/FactControls/FactTextFieldSlider.qml b/src/FactSystem/FactControls/FactTextFieldSlider.qml
 index df79a72..0fee93f 100644
 --- a/src/FactSystem/FactControls/FactTextFieldSlider.qml

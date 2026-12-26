@@ -12,7 +12,7 @@ index b17f793..ec62877 100644
      required property Fact fact
  
 diff --git a/src/QmlControls/PIDTuning.qml b/src/QmlControls/PIDTuning.qml
-index 2a91fb9..4ca4e3c 100644
+index 2a91fb9..2432ca3 100644
 --- a/src/QmlControls/PIDTuning.qml
 +++ b/src/QmlControls/PIDTuning.qml
 @@ -7,6 +7,8 @@ import QGroundControl
@@ -38,7 +38,7 @@ index 2a91fb9..4ca4e3c 100644
      property var _legendModel:          []
  
      Component {
-@@ -43,22 +44,80 @@ RowLayout {
+@@ -43,22 +44,83 @@ RowLayout {
          LineSeries { }
      }
  
@@ -64,6 +64,9 @@ index 2a91fb9..4ca4e3c 100644
 +            _buckets.shift()
 +        }
 +    }
++
++    /// The gains leave at least half of the page to the chart
++    readonly property real _gainWidth: Math.max(ScreenTools.defaultFontPixelWidth * 40, Math.min(ScreenTools.defaultFontPixelWidth * 62, availableWidth * 0.48))
 +
 +    function _niceStep(value) {
 +        const power = Math.pow(10, Math.floor(Math.log10(value)))
@@ -131,7 +134,7 @@ index 2a91fb9..4ca4e3c 100644
      }
  
      function resetGraphs() {
-@@ -67,8 +126,9 @@ RowLayout {
+@@ -67,8 +129,9 @@ RowLayout {
          }
          _xAxis.min = 0
          _xAxis.max = 0
@@ -143,7 +146,7 @@ index 2a91fb9..4ca4e3c 100644
          _msecs = 0
          _last_t = 0
      }
-@@ -78,7 +138,8 @@ RowLayout {
+@@ -78,7 +141,8 @@ RowLayout {
          _savedTuningParamValues = [ ]
          for (var i=0; i<axis[_currentAxis].params.count; i++) {
              var currentTuneParam = controller.getParameterFact(-1, axis[_currentAxis].params.get(i).param)
@@ -153,7 +156,7 @@ index 2a91fb9..4ca4e3c 100644
          }
          savedRepeater.model = _savedTuningParamValues
      }
-@@ -87,7 +148,8 @@ RowLayout {
+@@ -87,7 +151,8 @@ RowLayout {
          for (var i=0; i<axis[_currentAxis].params.count; i++) {
              var currentTuneParam = controller.getParameterFact(-1,
                  axis[_currentAxis].params.get(i).param)
@@ -163,7 +166,7 @@ index 2a91fb9..4ca4e3c 100644
          }
      }
  
-@@ -104,9 +166,12 @@ RowLayout {
+@@ -104,9 +169,12 @@ RowLayout {
          var legendItems = []
          axis[_currentAxis].plot.forEach(function(e, idx) {
              var color = _seriesColors[idx % _seriesColors.length]
@@ -178,7 +181,7 @@ index 2a91fb9..4ca4e3c 100644
          })
          _legendModel = legendItems
          var chartTitle = axis[_currentAxis].plotTitle
-@@ -133,23 +198,16 @@ RowLayout {
+@@ -133,23 +201,16 @@ RowLayout {
          repeat:     true
  
          onTriggered: {
@@ -206,7 +209,7 @@ index 2a91fb9..4ca4e3c 100644
                      // limit history
                      var minSec = _msecs/1000 - 3*60
                      while (chart.seriesList[i].count > 0 && chart.seriesList[i].at(0).x < minSec) {
-@@ -167,6 +225,13 @@ RowLayout {
+@@ -167,6 +228,13 @@ RowLayout {
          property int _maxPointCount:    10000 / interval
      }
  
@@ -220,7 +223,7 @@ index 2a91fb9..4ca4e3c 100644
      Column {
          id:                 leftPanel
          Layout.fillWidth:   true
-@@ -174,27 +239,52 @@ RowLayout {
+@@ -174,27 +242,51 @@ RowLayout {
          spacing:            ScreenTools.defaultFontPixelHeight / 4
          clip:               true // chart has redraw problems
  
@@ -264,12 +267,12 @@ index 2a91fb9..4ca4e3c 100644
  
          GraphsView {
              id:                     chart
-             width:                  Math.max(_minChartWidth, availableWidth - rightPanel.width - parent.spacing - _margins)
+-            width:                  Math.max(_minChartWidth, availableWidth - rightPanel.width - parent.spacing - _margins)
 -            height:                 Math.max(_minChartHeight, availableHeight - leftPanelBottomColumn.height - chartTitleLabel.height - legendRow.height - parent.spacing * 3 - _margins)
++            width:                  parent.width    // DroneHub: never wider than what is on the screen, the newest data is at the right edge
 +            height:                 Math.max(_minChartHeight, availableHeight - Theme.stagedBarHeight - leftPanelBottomColumn.height - chartTitleRow.height - parent.spacing * 2 - _margins)
  
 -            property real _minChartWidth:   ScreenTools.defaultFontPixelWidth * 40
-+            property real _minChartWidth:   ScreenTools.defaultFontPixelWidth * 62
              property real _minChartHeight:  ScreenTools.defaultFontPixelHeight * 15
  
              theme: GraphsTheme {
@@ -284,7 +287,7 @@ index 2a91fb9..4ca4e3c 100644
                  grid.mainWidth:         1
                  labelBackgroundVisible: false
                  labelTextColor:         qgcPal.text
-@@ -212,10 +302,9 @@ RowLayout {
+@@ -212,10 +304,9 @@ RowLayout {
  
              axisY: ValueAxis {
                  id:                     yAxis
@@ -297,7 +300,7 @@ index 2a91fb9..4ca4e3c 100644
                  titleFont.pointSize:    ScreenTools.defaultFontPointSize
                  titleFont.family:       ScreenTools.normalFontFamily
              }
-@@ -239,6 +328,7 @@ RowLayout {
+@@ -239,6 +330,7 @@ RowLayout {
                      else
                          chartDisplaySec *= 1.2
                      _xAxis.min = _xAxis.max - chartDisplaySec
@@ -305,7 +308,7 @@ index 2a91fb9..4ca4e3c 100644
                  }
                  onPositionChanged: (mouse) => {
                      if(_startPoint != undefined) {
-@@ -248,6 +338,7 @@ RowLayout {
+@@ -248,6 +340,7 @@ RowLayout {
                          _startPoint = cp
                          _xAxis.max -= dx
                          _xAxis.min -= dx
@@ -313,7 +316,7 @@ index 2a91fb9..4ca4e3c 100644
                      }
                  }
  
-@@ -257,29 +348,6 @@ RowLayout {
+@@ -257,29 +350,6 @@ RowLayout {
              }
          }
  
@@ -343,7 +346,7 @@ index 2a91fb9..4ca4e3c 100644
          Column {
              id:         leftPanelBottomColumn
              spacing:    ScreenTools.defaultFontPixelHeight / 4
-@@ -287,20 +355,22 @@ RowLayout {
+@@ -287,20 +357,22 @@ RowLayout {
              RowLayout {
                  spacing: _margins
  
@@ -376,7 +379,7 @@ index 2a91fb9..4ca4e3c 100644
                  }
                  Connections {
                      target: globals.activeVehicle
-@@ -322,19 +392,6 @@ RowLayout {
+@@ -322,19 +394,6 @@ RowLayout {
                          dataTimer.running = false
                  }
              }
@@ -396,7 +399,7 @@ index 2a91fb9..4ca4e3c 100644
          }
      }
  
-@@ -342,47 +399,26 @@ RowLayout {
+@@ -342,47 +401,26 @@ RowLayout {
          id:                 rightPanel
          Layout.alignment:   Qt.AlignTop
  
@@ -458,7 +461,7 @@ index 2a91fb9..4ca4e3c 100644
              }
  
              // Instantiate all sliders (instead of switching the model), so that
-@@ -396,20 +432,18 @@ RowLayout {
+@@ -396,20 +434,18 @@ RowLayout {
  
                      property int axisIndex: index
  
@@ -480,8 +483,8 @@ index 2a91fb9..4ca4e3c 100644
 +                    GainRow {
 +                        objectName:             "pidTuning_param_" + param
 +                        visible:                _currentAxis === paramRepeater.axisIndex && !!fact
-+                        Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 62
-+                        Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 62
++                        Layout.preferredWidth:  _gainWidth
++                        Layout.maximumWidth:    _gainWidth
 +                        // The row shows the name of the parameter itself
 +                        label:                  title.replace(" (" + param + ")", "")
 +                        description:            model.description
@@ -491,7 +494,7 @@ index 2a91fb9..4ca4e3c 100644
                      }
                  }
              }
-@@ -440,16 +474,22 @@ RowLayout {
+@@ -440,16 +476,22 @@ RowLayout {
              RowLayout {
                  spacing: _margins
  
