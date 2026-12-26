@@ -9,6 +9,14 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- Video that stops for more than 2.5 seconds: a short message, the map returns to the main view, and a spoken warning while armed.
+  The picture that comes back is reported, but does not take the main view by itself.
+
+### Fixed
+- The small video window opens when a stream starts, unless it was folded away by hand since the app was started.
+- GeoTag: the reason for a skipped picture is shown in full, and the output folder without a double slash.
+
 ## [1.4.2] - 2026-12-26
 
 ### Added

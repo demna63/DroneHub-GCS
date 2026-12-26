@@ -19,6 +19,7 @@ import QGroundControl.FlyView
 import QGroundControl.FlightMap
 import QGroundControl.Toolbar
 import QGroundControl.Viewer3D
+import Custom
 
 Item {
     id: _root
@@ -166,6 +167,92 @@ Item {
                 maskSource:         pipCornerMask
                 maskThresholdMin:   0.5
                 maskSpreadAtMin:    1.0
+            }
+        }
+
+        // The picture stopped: a pilot needs the map then, not an empty screen. The picture that comes back does not take
+        // the main view by itself, the pilot may be looking at the map.
+        QtObject {
+            id: videoWatch
+            readonly property bool decoding:    QGroundControl.videoManager.decoding
+            readonly property bool wanted:      QGroundControl.videoManager.hasVideo
+            property bool   had:                false   ///< there was a picture since the source was set up
+            property bool   lost:               false
+            property string message:            ""
+
+            onDecodingChanged: {
+                if (decoding) {
+                    lostTimer.stop()
+                    if (!had && !_pipView._isExpanded && !_pipView.collapsedByHand) {
+                        _pipView._isExpanded = true     // for this run only, the saved choice stays
+                    }
+                    had = true
+                    if (lost) {
+                        lost = false
+                        show(qsTr("The video is back"))
+                    }
+                } else if (had && !popOutTimer.running) {
+                    lostTimer.restart()
+                }
+            }
+            // Another source, or none: that is no loss
+            onWantedChanged: { lostTimer.stop(); had = decoding; lost = false; message = "" }
+
+            function show(text) {
+                message = text
+                messageTimer.restart()
+            }
+            function pictureLost() {
+                if (decoding || !wanted) {
+                    return
+                }
+                lost = true
+                const videoWasMain = videoControl.pipState.state === videoControl.pipState.fullState
+                if (videoWasMain) {
+                    QGroundControl.videoManager.fullScreen = false
+                    _pipView._swapPip()
+                }
+                show(videoWasMain ? qsTr("Video lost. The map is in the main view") : qsTr("Video lost"))
+                if (_activeVehicle && _activeVehicle.armed) {
+                    QGroundControl.corePlugin.speak(qsTr("Video lost"))
+                }
+            }
+        }
+        Timer { id: lostTimer;      interval: 2500; onTriggered: videoWatch.pictureLost() }
+        Timer { id: messageTimer;   interval: 8000; onTriggered: videoWatch.message = "" }
+        // Moving the video to a window of its own and back starts the stream anew
+        Timer { id: popOutTimer;    interval: 10000; onTriggered: if (videoWatch.had && !videoWatch.decoding) { videoWatch.pictureLost() } }
+        Connections {
+            target: videoControl.pipState
+            function onWindowAboutToOpen()  { lostTimer.stop(); popOutTimer.restart() }
+            function onWindowAboutToClose() { lostTimer.stop(); popOutTimer.restart() }
+        }
+
+        Rectangle {
+            objectName:         "flyView_videoMessage"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top:        parent.top
+            anchors.topMargin:  toolbar.height + _widgetMargin * 2
+            z:                  _fullItemZorder + 5
+            width:              videoMessageText.width + ScreenTools.defaultFontPixelHeight * 2
+            height:             videoMessageText.height + ScreenTools.defaultFontPixelHeight
+            radius:             Theme.toastRadius
+            color:              Theme.toastFill
+            border.width:       1
+            border.color:       videoWatch.lost ? Theme.warning : Theme.telemetryAccent
+            visible:            videoWatch.message !== "" && !_root.settingsOpen
+
+            Accessible.role:    Accessible.AlertMessage
+            Accessible.name:    videoWatch.message
+
+            Text {
+                id:                 videoMessageText
+                anchors.centerIn:   parent
+                text:               videoWatch.message
+                color:              Theme.textPrimary
+                font.family:        Theme.fontFamilyUi
+                font.pixelSize:     Theme.fontBody
+                font.weight:        Font.Medium
             }
         }
 

@@ -10,6 +10,60 @@ index b11b228..7607bfa 100644
          visible:            _currentPage && _currentPage.requiresVehicle && !_activeVehicle
      }
  }
+diff --git a/src/AnalyzeView/GeoTag/GeoTagController.cc b/src/AnalyzeView/GeoTag/GeoTagController.cc
+index 77f593a..e58ded1 100644
+--- a/src/AnalyzeView/GeoTag/GeoTagController.cc
++++ b/src/AnalyzeView/GeoTag/GeoTagController.cc
+@@ -228,7 +228,11 @@ void GeoTagController::setLogFile(const QString &file)
+ 
+ void GeoTagController::setImageDirectory(const QString &dir)
+ {
+-    const QString path = QGCFileHelper::toLocalPath(dir);
++    QString path = QGCFileHelper::toLocalPath(dir);
++    // DroneHub: the dialog ends a folder with a slash, "photos//TAGGED" was shown
++    if (!path.isEmpty()) {
++        path = QDir::cleanPath(path);
++    }
+ 
+     if (path.isEmpty()) {
+         _setErrorMessage(tr("Invalid Directory."));
+@@ -259,7 +263,11 @@ void GeoTagController::setImageDirectory(const QString &dir)
+ 
+ void GeoTagController::setSaveDirectory(const QString &dir)
+ {
+-    const QString path = QGCFileHelper::toLocalPath(dir);
++    QString path = QGCFileHelper::toLocalPath(dir);
++    // DroneHub: the dialog ends a folder with a slash, "photos//TAGGED" was shown
++    if (!path.isEmpty()) {
++        path = QDir::cleanPath(path);
++    }
+ 
+     if (path.isEmpty()) {
+         _setErrorMessage(tr("Invalid Directory."));
+@@ -867,7 +875,7 @@ bool GeoTagController::_calibrate(QString &errorMsg)
+     // Mark unmatched images as Skipped in the model
+     if (!calibration.unmatchedImages.isEmpty()) {
+         for (int idx : calibration.unmatchedImages) {
+-            _imageModel->setStatus(idx, GeoTagImageModel::Skipped, tr("No matching trigger"));
++            _imageModel->setStatus(idx, GeoTagImageModel::Skipped, tr("The log has no photo at this time"));
+         }
+         _state.skippedCount += calibration.unmatchedImages.count();
+     }
+diff --git a/src/AnalyzeView/GeoTag/GeoTagPage.qml b/src/AnalyzeView/GeoTag/GeoTagPage.qml
+index 709973a..63e64a4 100644
+--- a/src/AnalyzeView/GeoTag/GeoTagPage.qml
++++ b/src/AnalyzeView/GeoTag/GeoTagPage.qml
+@@ -541,7 +541,9 @@ AnalyzePage {
+ 
+                                 // Status text or error
+                                 QGCLabel {
+-                                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 12
++                                    // DroneHub: a reason is longer than a state, and it was cut
++                                    Layout.minimumWidth: ScreenTools.defaultFontPixelWidth * 12
++                                    Layout.maximumWidth: imageListView.width * 0.6
+                                     text:               model.errorMessage ? model.errorMessage : model.statusString
+                                     font.pointSize:     ScreenTools.smallFontPointSize
+                                     color:              model.status === 4 ? qgcPal.colorRed : (model.status === 3 ? qgcPal.colorOrange : qgcPal.text)
 diff --git a/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc b/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
 index c35dcd9..d816ebf 100644
 --- a/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
@@ -2465,6 +2519,30 @@ index 4537d4e..6f16d94 100644
  
                  function col1String() {
                      if (fact.enumStrings.length === 0) {
+diff --git a/src/QmlControls/PipView.qml b/src/QmlControls/PipView.qml
+index 6df889d..1054d91 100644
+--- a/src/QmlControls/PipView.qml
++++ b/src/QmlControls/PipView.qml
+@@ -14,6 +14,7 @@ Item {
+     property var    item2:                  null    // Optional, may come and go
+     property string item1IsFullSettingsKey          // Settings key to save whether item1 was saved in full mode
+     property bool   show:                   true
++    property bool   collapsedByHand:        false   ///< DroneHub: folded away since the start of the app
+ 
+     readonly property string _pipExpandedSettingsKey: "IsPIPVisible"
+ 
+@@ -201,7 +202,10 @@ Item {
+         sourceSize.height:  height
+         MouseArea {
+             anchors.fill:   parent
+-            onClicked:      _root._setPipIsExpanded(false)
++            onClicked: {
++                _root.collapsedByHand = true
++                _root._setPipIsExpanded(false)
++            }
+         }
+     }
+ 
 diff --git a/src/QmlControls/QGCFileDialog.qml b/src/QmlControls/QGCFileDialog.qml
 index 1bdbca3..7642ca2 100644
 --- a/src/QmlControls/QGCFileDialog.qml
