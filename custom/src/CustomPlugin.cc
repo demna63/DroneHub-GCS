@@ -411,6 +411,11 @@ void CustomPlugin::paletteOverride(const QString& colorName, QGCPalette::Palette
     // დანარჩენი palette tokens — QGC default-ზე რჩება.
 }
 
+void CustomPlugin::speak(const QString& text) const
+{
+    AudioOutput::instance()->say(text);
+}
+
 double CustomPlugin::magneticDeclination(double latitude, double longitude) const
 {
     if (!qIsFinite(latitude) || !qIsFinite(longitude)) {

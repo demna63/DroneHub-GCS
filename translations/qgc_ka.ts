@@ -13245,11 +13245,6 @@ VTOL</translation>
       <translation>კალიბრაცია ვერ მოხერხდა: ტრიგერები ან სურათები არ არის ხელმისაწვდომი.</translation>
     </message>
     <message>
-      <location line="+23"/>
-      <source>No matching trigger</source>
-      <translation>შესაბამისი trigger არ არის</translation>
-    </message>
-    <message>
       <location line="+6"/>
       <source>Calibration failed: No matching triggers found for images.</source>
       <translation>კალიბრაცია ვერ მოხერხდა: სურათებისთვის შესატყვისი ტრიგერები ვერ მოიძებნა.</translation>
@@ -13288,6 +13283,10 @@ VTOL</translation>
       <location line="-606"/>
       <source>Cannot find the save directory.</source>
       <translation>შენახვის დირექტორია ვერ პოულობს.</translation>
+    </message>
+    <message>
+      <source>The log has no photo at this time</source>
+      <translation>ლოგში ამ დროს ფოტო არ არის</translation>
     </message>
   </context>
   <context>
@@ -28656,6 +28655,21 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Rally point lower than %1 %2: %3</source>
       <translation>Rally point %1 %2-ზე დაბლა: %3</translation>
+    </message>
+  </context>
+  <context>
+    <name>FlyView</name>
+    <message>
+      <source>The video is back</source>
+      <translation>ვიდეო დაბრუნდა</translation>
+    </message>
+    <message>
+      <source>Video lost. The map is in the main view</source>
+      <translation>ვიდეო გაწყდა. მთავარ ეკრანზე რუკაა</translation>
+    </message>
+    <message>
+      <source>Video lost</source>
+      <translation>ვიდეო გაწყდა</translation>
     </message>
   </context>
 </TS>

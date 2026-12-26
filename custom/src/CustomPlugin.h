@@ -61,6 +61,8 @@ public:
 
     /// WMM declination (degrees, east positive) — PX4 world_magnetic_model lookup, same as FC geo_lookup.
     Q_INVOKABLE double magneticDeclination(double latitude, double longitude) const;
+    /// Says a short text aloud, when the voice is on in the settings
+    Q_INVOKABLE void speak(const QString& text) const;
 
     /// DHGM forwarding პარამეტრები (Settings → Telemetry).
     Q_PROPERTY(DhgmSettings* dhgmSettings READ dhgmSettings CONSTANT)
