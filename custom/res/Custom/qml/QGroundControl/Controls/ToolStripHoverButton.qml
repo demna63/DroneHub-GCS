@@ -25,6 +25,10 @@ Button {
     checked:        toolStripAction ? toolStripAction.checked : false
     checkable:      toolStripAction ? (toolStripAction.dropPanelComponent || (modelData && modelData.checkable)) : false
 
+    // A screen reader says the name that is on the screen; the full one is the description
+    Accessible.name:        innerText.text
+    Accessible.description: text !== innerText.text ? text : ""
+
     property var    toolStripAction:    undefined
     property var    dropPanel:          undefined
     property alias  radius:             buttonBkRect.radius

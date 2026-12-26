@@ -12177,6 +12177,10 @@ VTOL</translation>
       <source>Not available for this vehicle right now</source>
       <translation>ამ აპარატისთვის ახლა მიუწვდომელია</translation>
     </message>
+    <message>
+      <source>last data %1</source>
+      <translation>ბოლო მონაცემი %1</translation>
+    </message>
 </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -12328,8 +12332,12 @@ VTOL</translation>
       <translation>ფრენა გეგმის დასრულებამდე დამთავრდა</translation>
     </message>
     <message>
-      <source>The mission got to waypoint %1 of %2</source>
-      <translation>მისია მივიდა წერტილამდე %1, სულ %2</translation>
+      <source>The mission stopped on the way to waypoint %1 of %2</source>
+      <translation>მისია შეწყდა წერტილისკენ %1 მიმავალ გზაზე, სულ %2</translation>
+    </message>
+    <message>
+      <source>The next flight starts at waypoint %1, the last one that was passed, so that the interrupted leg is flown again. The rebuilt mission is uploaded to the vehicle.</source>
+      <translation>შემდეგი ფრენა დაიწყება წერტილიდან %1, რომელიც ბოლოს გაიარა, რომ შეწყვეტილი მონაკვეთი თავიდან გაიფრინოს. განახლებული მისია დრონში აიტვირთება.</translation>
     </message>
   </context>
   <context>
@@ -13148,16 +13156,6 @@ VTOL</translation>
       <translation>არასწორი დირექტორია.</translation>
     </message>
     <message>
-      <location line="-19"/>
-      <source>Images have already been tagged. Existing images will be removed.</source>
-      <translation>სურათები უკვე მონიშნულია. არსებული სურათები წაიშლება.</translation>
-    </message>
-    <message>
-      <location line="+33"/>
-      <source>The save folder already contains images.</source>
-      <translation>შენახვის საქაღალდე უკვე შეიცავს სურათებს.</translation>
-    </message>
-    <message>
       <location line="+76"/>
       <source>Please select an image directory.</source>
       <translation>აირჩიეთ სურათების დირექტორია.</translation>
@@ -13477,6 +13475,18 @@ VTOL</translation>
       <location line="-65"/>
       <source>Start Tagging</source>
       <translation>დაიწყეთ მონიშვნა</translation>
+    </message>
+    <message>
+      <source>The output folder already has images. Those with the same name will be replaced.</source>
+      <translation>საქაღალდეში სურათები უკვე არის. იმავე სახელისანი ჩანაცვლდება.</translation>
+    </message>
+    <message>
+      <source>Preview: %1 images have a place in the log, nothing was written</source>
+      <translation>წინასწარი ნახვა: ლოგში %1 სურათის ადგილი მოიძებნა, არაფერი ჩაწერილა</translation>
+    </message>
+    <message>
+      <source>Place found</source>
+      <translation>ადგილი ნაპოვნია</translation>
     </message>
   </context>
   <context>

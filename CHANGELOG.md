@@ -15,6 +15,10 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ### Fixed
 - The small video window opens when a stream starts, unless it was folded away by hand since the app was started.
+- GeoTag preview says that nothing was written, and no longer warns about replaced files. The warning itself said "removed", files of the same name are replaced.
+- After an interrupted mission the dialog explains why it resumes one waypoint before the one that the vehicle was flying to.
+- The HUD shows the time of the last data beside the numbers while the link is lost.
+- Screen readers say "Options", as on the screen, not "Settings"; the same for the other short names in the tool strip.
 - GeoTag: the reason for a skipped picture is shown in full, and the output folder without a double slash.
 
 ## [1.4.2] - 2026-12-26

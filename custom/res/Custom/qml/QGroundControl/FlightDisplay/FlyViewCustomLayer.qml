@@ -160,6 +160,10 @@ Item {
 
     property var  _activeVehicle:   QGroundControl.multiVehicleManager.activeVehicle
     readonly property bool _linkLost: !!_activeVehicle && _activeVehicle.vehicleLinkManager.communicationLost
+    /// The time of the last data, while the link is lost
+    property string _lostSince: ""
+    function _noteLink() { _lostSince = _linkLost ? Qt.formatTime(new Date(), "HH:mm:ss") : "" }
+    on_LinkLostChanged: _noteLink()
     property var  _battery:         (_activeVehicle && _activeVehicle.batteries.count > 0)
                                         ? _activeVehicle.batteries.get(0) : null
     property var  _missionController: globals.planMasterControllerFlyView
@@ -1451,6 +1455,7 @@ Item {
         Keys.onSpacePressed:        _toggle()
         Accessible.role:            Accessible.Button
         Accessible.name:            _root._metricLabel(metricKey) + ": " + (_root._hasReading(_text) ? _text : qsTr("no data"))
+                                    + (_root._linkLost ? ", " + qsTr("last data %1").arg(_root._lostSince) : "")
         Accessible.onPressAction:   _toggle()
 
         function _toggle() {
@@ -2214,6 +2219,29 @@ Item {
                     // The glass warms up only when it is time to come back, not from the first amber digit
                     glow:           _root._batteryColor() == _t.safeCrit ? _t.safeCrit
                                     : !_root._linkLost && _root._batteryPercent() <= 30 ? _t.safeWarn : "transparent"
+                }
+
+                // Without a link the numbers below are old ones: say how old, beside them
+                Rectangle {
+                    objectName:     "hud_lastData"
+                    x:              _c.corner
+                    y:              clusterBox.slabTop - height - _t.spacingUnit
+                    width:          lastDataText.implicitWidth + 20
+                    height:         lastDataText.implicitHeight + 10
+                    radius:         height / 2
+                    color:          _t.glassButton
+                    border.width:   1
+                    border.color:   _t.safeWarn
+                    visible:        _root._linkLost && !_root._functionsOpen && !_root._hudEditMode
+                    Text {
+                        id:                 lastDataText
+                        anchors.centerIn:   parent
+                        text:               qsTr("last data %1").arg(_root._lostSince)
+                        color:              _t.safeWarn
+                        font.family:        _t.fontFamily
+                        font.pixelSize:     _t.fontCaption
+                        font.weight:        Font.Medium
+                    }
                 }
 
                 FlightLens {

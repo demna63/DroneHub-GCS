@@ -11,10 +11,21 @@ index b11b228..7607bfa 100644
      }
  }
 diff --git a/src/AnalyzeView/GeoTag/GeoTagController.cc b/src/AnalyzeView/GeoTag/GeoTagController.cc
-index 77f593a..e58ded1 100644
+index 77f593a..c1ada66 100644
 --- a/src/AnalyzeView/GeoTag/GeoTagController.cc
 +++ b/src/AnalyzeView/GeoTag/GeoTagController.cc
-@@ -228,7 +228,11 @@ void GeoTagController::setLogFile(const QString &file)
+@@ -178,6 +178,10 @@ GeoTagController::GeoTagController(QObject *parent)
+     : QObject(parent)
+     , _imageModel(new GeoTagImageModel(this))
+ {
++    (void) connect(this, &GeoTagController::imageDirectoryChanged, this, &GeoTagController::outputHasImagesChanged);
++    (void) connect(this, &GeoTagController::saveDirectoryChanged, this, &GeoTagController::outputHasImagesChanged);
++    (void) connect(this, &GeoTagController::taggingCompleteChanged, this, &GeoTagController::outputHasImagesChanged);
++
+     qCDebug(GeoTagControllerLog) << this;
+ 
+     // Connect EXIF parsing watcher signals
+@@ -228,7 +232,11 @@ void GeoTagController::setLogFile(const QString &file)
  
  void GeoTagController::setImageDirectory(const QString &dir)
  {
@@ -27,7 +38,20 @@ index 77f593a..e58ded1 100644
  
      if (path.isEmpty()) {
          _setErrorMessage(tr("Invalid Directory."));
-@@ -259,7 +263,11 @@ void GeoTagController::setImageDirectory(const QString &dir)
+@@ -246,20 +254,16 @@ void GeoTagController::setImageDirectory(const QString &dir)
+         emit imageDirectoryChanged(_imageDirectory);
+     }
+ 
+-    if (_saveDirectory.isEmpty()) {
+-        const QString taggedPath = QGCFileHelper::joinPath(_imageDirectory, QStringLiteral("TAGGED"));
+-        if (QGCFileHelper::exists(taggedPath)) {
+-            _setErrorMessage(tr("Images have already been tagged. Existing images will be removed."));
+-            return;
+-        }
+-    }
+-
+     _setErrorMessage(QString());
+ }
  
  void GeoTagController::setSaveDirectory(const QString &dir)
  {
@@ -40,7 +64,49 @@ index 77f593a..e58ded1 100644
  
      if (path.isEmpty()) {
          _setErrorMessage(tr("Invalid Directory."));
-@@ -867,7 +875,7 @@ bool GeoTagController::_calibrate(QString &errorMsg)
+@@ -277,16 +281,16 @@ void GeoTagController::setSaveDirectory(const QString &dir)
+         emit saveDirectoryChanged(_saveDirectory);
+     }
+ 
+-    QDir saveDir(path);
+-    saveDir.setFilter(QDir::Files | QDir::Readable | QDir::NoSymLinks | QDir::Writable);
+-    saveDir.setNameFilters(kImageExtensionFilters);
++    _setErrorMessage(QString());
++}
+ 
+-    if (!saveDir.entryList().isEmpty()) {
+-        _setErrorMessage(tr("The save folder already contains images."));
+-        return;
++bool GeoTagController::outputHasImages() const
++{
++    if (_saveDirectory.isEmpty() && _imageDirectory.isEmpty()) {
++        return false;
+     }
+-
+-    _setErrorMessage(QString());
++    const QDir output(_saveDirectory.isEmpty() ? QGCFileHelper::joinPath(_imageDirectory, QStringLiteral("TAGGED")) : _saveDirectory);
++    return output.exists() && !output.entryList(kImageExtensionFilters, QDir::Files | QDir::NoSymLinks).isEmpty();
+ }
+ 
+ void GeoTagController::setTimeOffsetSecs(double offset)
+@@ -355,6 +359,7 @@ void GeoTagController::startTagging()
+     _taggedCount = 0;
+     _skippedCount = 0;
+     _failedCount = 0;
++    _resultIsPreview = _previewMode;
+     emit taggingCompleteChanged();
+ 
+     if (_imageDirectory.isEmpty()) {
+@@ -591,7 +596,7 @@ void GeoTagController::_startCalibrate()
+ 
+ void GeoTagController::_startTagImages()
+ {
+-    const bool preview = _previewMode;
++    const bool preview = _resultIsPreview;     // the checkbox may have changed since the start
+     const QString outputDir = _saveDirectory.isEmpty()
+         ? QGCFileHelper::joinPath(_imageDirectory, QStringLiteral("TAGGED"))
+         : _saveDirectory;
+@@ -867,7 +872,7 @@ bool GeoTagController::_calibrate(QString &errorMsg)
      // Mark unmatched images as Skipped in the model
      if (!calibration.unmatchedImages.isEmpty()) {
          for (int idx : calibration.unmatchedImages) {
@@ -49,21 +115,100 @@ index 77f593a..e58ded1 100644
          }
          _state.skippedCount += calibration.unmatchedImages.count();
      }
+diff --git a/src/AnalyzeView/GeoTag/GeoTagController.h b/src/AnalyzeView/GeoTag/GeoTagController.h
+index b6df01c..5da86d0 100644
+--- a/src/AnalyzeView/GeoTag/GeoTagController.h
++++ b/src/AnalyzeView/GeoTag/GeoTagController.h
+@@ -61,6 +61,10 @@ class GeoTagController : public QObject
+     Q_PROPERTY(int               taggedCount     READ taggedCount                            NOTIFY taggingCompleteChanged)
+     Q_PROPERTY(int               skippedCount    READ skippedCount                           NOTIFY taggingCompleteChanged)
+     Q_PROPERTY(int               failedCount     READ failedCount                            NOTIFY taggingCompleteChanged)
++    /// DroneHub: the counts are of a preview, nothing was written
++    Q_PROPERTY(bool              resultIsPreview READ resultIsPreview                        NOTIFY taggingCompleteChanged)
++    /// DroneHub: the output folder holds images already; those of the same name will be replaced
++    Q_PROPERTY(bool              outputHasImages READ outputHasImages                        NOTIFY outputHasImagesChanged)
+     Q_PROPERTY(double            timeOffsetSecs  READ timeOffsetSecs  WRITE setTimeOffsetSecs  NOTIFY timeOffsetSecsChanged)
+     Q_PROPERTY(double            toleranceSecs   READ toleranceSecs   WRITE setToleranceSecs   NOTIFY toleranceSecsChanged)
+     Q_PROPERTY(bool              previewMode     READ previewMode     WRITE setPreviewMode     NOTIFY previewModeChanged)
+@@ -81,6 +85,8 @@ class GeoTagController : public QObject
+     bool inProgress() const { return _stage != Stage::Idle; }
+     QString errorMessage() const { return _errorMessage; }
+     int taggedCount() const { return _taggedCount; }
++    bool resultIsPreview() const { return _resultIsPreview; }
++    bool outputHasImages() const;
+     int skippedCount() const { return _skippedCount; }
+     int failedCount() const { return _failedCount; }
+     double timeOffsetSecs() const { return _timeOffsetSecs; }
+@@ -105,6 +111,7 @@ class GeoTagController : public QObject
+     void inProgressChanged();
+     void errorMessageChanged(const QString &errorMessage);
+     void taggingCompleteChanged();
++    void outputHasImagesChanged();
+     void timeOffsetSecsChanged(double timeOffsetSecs);
+     void toleranceSecsChanged(double toleranceSecs);
+     void previewModeChanged(bool previewMode);
+@@ -194,6 +201,7 @@ class GeoTagController : public QObject
+     double _timeOffsetSecs = 0.0;
+     double _toleranceSecs = 2.0;
+     bool _previewMode = false;
++    bool _resultIsPreview = false;
+     bool _recursiveScan = false;
+ 
+     // Processing state
 diff --git a/src/AnalyzeView/GeoTag/GeoTagPage.qml b/src/AnalyzeView/GeoTag/GeoTagPage.qml
-index 709973a..63e64a4 100644
+index 709973a..895697e 100644
 --- a/src/AnalyzeView/GeoTag/GeoTagPage.qml
 +++ b/src/AnalyzeView/GeoTag/GeoTagPage.qml
-@@ -541,7 +541,9 @@ AnalyzePage {
+@@ -28,7 +28,7 @@ AnalyzePage {
+                 Layout.preferredHeight: statusColumn.height + _margin * 2
+                 color:                  qgcPal.windowShade
+                 radius:                 ScreenTools.defaultFontPixelWidth / 2
+-                visible:                GeoTagController.inProgress || GeoTagController.errorMessage || GeoTagController.taggedCount > 0
++                visible:                GeoTagController.inProgress || GeoTagController.errorMessage || GeoTagController.taggedCount > 0 || replaceNotice.visible
+ 
+                 ColumnLayout {
+                     id:                 statusColumn
+@@ -77,11 +77,25 @@ AnalyzePage {
+                         visible:                GeoTagController.errorMessage && !GeoTagController.inProgress
+                     }
+ 
++                    // DroneHub: only a run that writes files replaces anything
+                     QGCLabel {
++                        id:                     replaceNotice
+                         Layout.fillWidth:       true
++                        text:                   qsTr("The output folder already has images. Those with the same name will be replaced.")
++                        color:                  qgcPal.colorOrange
++                        wrapMode:               Text.WordWrap
++                        horizontalAlignment:    Text.AlignHCenter
++                        visible:                GeoTagController.outputHasImages && !GeoTagController.previewMode && !GeoTagController.inProgress &&
++                                                !(GeoTagController.taggedCount > 0 && !GeoTagController.resultIsPreview)
++                    }
++
++                    QGCLabel {
++                        Layout.fillWidth:       true
++                        wrapMode:               Text.WordWrap
+                         text: {
+                             if (GeoTagController.taggedCount > 0 && !GeoTagController.inProgress) {
+-                                let msg = qsTr("Successfully tagged %1 images").arg(GeoTagController.taggedCount)
++                                let msg = (GeoTagController.resultIsPreview ? qsTr("Preview: %1 images have a place in the log, nothing was written")
++                                                                          : qsTr("Successfully tagged %1 images")).arg(GeoTagController.taggedCount)
+                                 let details = []
+                                 if (GeoTagController.skippedCount > 0) {
+                                     details.push(qsTr("%1 skipped").arg(GeoTagController.skippedCount))
+@@ -541,8 +555,11 @@ AnalyzePage {
  
                                  // Status text or error
                                  QGCLabel {
 -                                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 12
+-                                    text:               model.errorMessage ? model.errorMessage : model.statusString
 +                                    // DroneHub: a reason is longer than a state, and it was cut
 +                                    Layout.minimumWidth: ScreenTools.defaultFontPixelWidth * 12
 +                                    Layout.maximumWidth: imageListView.width * 0.6
-                                     text:               model.errorMessage ? model.errorMessage : model.statusString
++                                    text:               model.errorMessage ? model.errorMessage
++                                                        : model.status === 2 && GeoTagController.resultIsPreview ? qsTr("Place found") : model.statusString
                                      font.pointSize:     ScreenTools.smallFontPointSize
                                      color:              model.status === 4 ? qgcPal.colorRed : (model.status === 3 ? qgcPal.colorOrange : qgcPal.text)
+                                     elide:              Text.ElideRight
 diff --git a/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc b/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
 index c35dcd9..d816ebf 100644
 --- a/src/AnalyzeView/LogViewer/APMDataFlash/LogViewerDataFlashParser.cc
@@ -819,7 +964,7 @@ index 1c70fba..ca2e2d8 100644
              visible:    guidedController.showContinueMission
          },
 diff --git a/src/FlyView/FlyViewMissionCompleteDialog.qml b/src/FlyView/FlyViewMissionCompleteDialog.qml
-index 5378ade..181ff58 100644
+index 5378ade..2815d9a 100644
 --- a/src/FlyView/FlyViewMissionCompleteDialog.qml
 +++ b/src/FlyView/FlyViewMissionCompleteDialog.qml
 @@ -25,12 +25,37 @@ Item {
@@ -885,7 +1030,7 @@ index 5378ade..181ff58 100644
 +                    Layout.fillWidth:       true
 +                    horizontalAlignment:    Text.AlignHCenter
 +                    wrapMode:               Text.WordWrap
-+                    text:                   qsTr("The mission got to waypoint %1 of %2").arg(_reachedItem).arg(_lastItem)
++                    text:                   qsTr("The mission stopped on the way to waypoint %1 of %2").arg(_reachedItem).arg(_lastItem)
 +                    visible:                !_planComplete && _reachedItem > 0 && _lastItem > 0
 +                }
 +
@@ -910,6 +1055,15 @@ index 5378ade..181ff58 100644
  
                      QGCButton {
                          Layout.fillWidth:   true
+@@ -119,7 +153,7 @@ Item {
+                     QGCLabel {
+                         Layout.fillWidth:   true
+                         wrapMode:           Text.WordWrap
+-                        text:               qsTr("Resume Mission will rebuild the current mission from the last flown waypoint and upload it to the vehicle for the next flight.")
++                        text:               qsTr("The next flight starts at waypoint %1, the last one that was passed, so that the interrupted leg is flown again. The rebuilt mission is uploaded to the vehicle.").arg(globals.guidedControllerFlyView._resumeMissionIndex)
+                     }
+                 }
+ 
 diff --git a/src/FlyView/GuidedActionsController.qml b/src/FlyView/GuidedActionsController.qml
 index cd3b03b..92d4151 100644
 --- a/src/FlyView/GuidedActionsController.qml
