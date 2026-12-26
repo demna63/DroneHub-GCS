@@ -16,7 +16,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - Setup search finds Summary, Parameters and Firmware too, and says so when nothing has that name.
 
 ### Changed
-- Upload, Download and Clear do not start without a link; the plan view says why. An upload that fails halfway stops there with one message
+- Upload and Download are off while the link is lost, and the plan view says why; Clear then empties the editor only. An upload that fails halfway stops there with one message
   instead of three. The result of an upload is shown larger and longer.
 - Without a link the flight mode, the indicators and the numbers of the HUD are dimmed, with the time of the last data.
 - Mission in the air: "Start Mission" until the mission has begun, "Continue Mission" after that.
@@ -26,6 +26,7 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 - 3D View: the buildings of the last place stay after the computer restarts.
 
 ### Fixed
+- Screen readers (VoiceOver) and automation tools found an empty window; they now see the buttons and texts of the app.
 - "Update return to home position based on device location" sends only a position with an altitude and an error of at most 10 m. A computer without GPS
   could move the home of the vehicle to a guess from the network.
 - PID tuning chart: a new chart starts at zero instead of showing empty time before it.
