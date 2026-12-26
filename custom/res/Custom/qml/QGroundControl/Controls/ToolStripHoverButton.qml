@@ -76,8 +76,6 @@ Button {
 
     // Icon-only buttons carry no visible label — expose name/role to assistive tech.
     Accessible.role:        Accessible.Button
-    Accessible.name:        control.text
-    Accessible.description: control.text
     Accessible.checkable:   control.checkable
     Accessible.checked:     control.checked
     Accessible.onPressAction: control.clicked()
