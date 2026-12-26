@@ -6525,8 +6525,8 @@
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[updateHomePosition].shortDesc</extracomment>
-            <source>Automatically update the vehicle return-to-home position from the GCS GPS location.</source>
-            <translation>აპარატის სახლში დაბრუნების პოზიციის ავტომატური განახლება GCS-ის GPS მდებარეობით.</translation>
+            <source>Automatically update the vehicle return-to-home position from the GCS GPS location. Only a position with an altitude and an error of at most 10 m is sent.</source>
+            <translation>აპარატის სახლში დაბრუნების პოზიციის ავტომატური განახლება GCS-ის GPS მდებარეობით. იგზავნება მხოლოდ პოზიცია სიმაღლით და არაუმეტეს 10 მ ცდომილებით.</translation>
         </message>
         <message>
             <extracomment>.QGC.MetaData.Facts[updateHomePosition].label</extracomment>

@@ -1,0 +1,301 @@
+diff --git a/src/Vehicle/VehicleSetup/RemoteControlCalibration.qml b/src/Vehicle/VehicleSetup/RemoteControlCalibration.qml
+index f9701d0..9e60959 100644
+--- a/src/Vehicle/VehicleSetup/RemoteControlCalibration.qml
++++ b/src/Vehicle/VehicleSetup/RemoteControlCalibration.qml
+@@ -24,13 +24,40 @@ ColumnLayout {
+     property bool useDeadband: false
+ 
+     property real _channelValueDisplayWidth: ScreenTools.defaultFontPixelWidth * 30
++    property real _channelNameWidth: ScreenTools.defaultFontPixelWidth * 12
+     property bool _deadbandActive: useDeadband
++    property bool _receiving: controller.channelCount > 0
++
++    /// DroneHub: between calibrations the picture shows the real sticks, not the middle.
++    /// Returns [left horizontal, left vertical, right horizontal, right vertical], each from -1 to 1, up and right positive
++    readonly property var _stickPositions: {
++        if (controller.calibrating) {
++            return controller.stickDisplayPositions
++        }
++        const middle = (controller.channelValueMin + controller.channelValueMax) / 2
++        const half = Math.max(1, (controller.channelValueMax - controller.channelValueMin) / 2)
++        const position = (mapped, value) => mapped && _receiving ? Math.max(-1, Math.min(1, (value - middle) / half)) : 0
++        const roll = position(controller.rollChannelMapped, controller.adjustedRollChannelValue)
++        const pitch = position(controller.pitchChannelMapped, controller.adjustedPitchChannelValue)
++        const yaw = position(controller.yawChannelMapped, controller.adjustedYawChannelValue)
++        const throttle = position(controller.throttleChannelMapped, controller.adjustedThrottleChannelValue)
++        switch (transmitterModeComboBox.currentIndex) {
++        case 0:     return [yaw, pitch, roll, throttle]
++        case 2:     return [roll, pitch, yaw, throttle]
++        case 3:     return [roll, throttle, yaw, pitch]
++        default:    return [yaw, throttle, roll, pitch]
++        }
++    }
+ 
+     QGCPalette { id: qgcPal; colorGroupEnabled: root.enabled }
+ 
+     RowLayout {
++        Layout.fillWidth: true
++        spacing: ScreenTools.defaultFontPixelWidth * 4
++
+         // Left Column - Attitude Controls display
+         ColumnLayout {
++            Layout.fillWidth: true
+             Layout.alignment: Qt.AlignTop
+             spacing: ScreenTools.defaultFontPixelHeight
+ 
+@@ -53,12 +80,13 @@ ColumnLayout {
+                         Layout.fillWidth: true
+ 
+                         QGCLabel {
+-                            Layout.fillWidth: true
++                            Layout.preferredWidth: root._channelNameWidth
+                             text: modelData.name
+                         }
+ 
+                         RemoteControlChannelValueDisplay {
+-                            Layout.preferredWidth: root._channelValueDisplayWidth
++                            Layout.fillWidth: true
++                            Layout.minimumWidth: root._channelValueDisplayWidth
+                             mode: RemoteControlChannelValueDisplay.MappedValue
+                             channelValueMin: controller.channelValueMin
+                             channelValueMax: controller.channelValueMax
+@@ -66,6 +94,7 @@ ColumnLayout {
+                             channelValue: modelData.value
+                             deadbandValue: modelData.deadband
+                             deadbandEnabled: root._deadbandActive
++                            valueText: modelData.mapped && root._receiving ? modelData.value : ""
+                         }
+                     }
+                 }
+@@ -86,12 +115,13 @@ ColumnLayout {
+                         visible: modelData.extensionEnabled
+ 
+                         QGCLabel {
+-                            Layout.fillWidth: true
++                            Layout.preferredWidth: root._channelNameWidth
+                             text: modelData.name
+                         }
+ 
+                         RemoteControlChannelValueDisplay {
+-                            Layout.preferredWidth: root._channelValueDisplayWidth
++                            Layout.fillWidth: true
++                            Layout.minimumWidth: root._channelValueDisplayWidth
+                             mode: RemoteControlChannelValueDisplay.MappedValue
+                             channelValueMin: controller.channelValueMin
+                             channelValueMax: controller.channelValueMax
+@@ -99,6 +129,7 @@ ColumnLayout {
+                             channelValue: modelData.value
+                             deadbandValue: modelData.deadband
+                             deadbandEnabled: root._deadbandActive
++                            valueText: modelData.mapped && root._receiving ? modelData.value : ""
+                         }
+                     }
+                 }
+@@ -124,12 +155,13 @@ ColumnLayout {
+                         visible: modelData.extensionEnabled
+ 
+                         QGCLabel {
+-                            Layout.fillWidth: true
++                            Layout.preferredWidth: root._channelNameWidth
+                             text: modelData.name
+                         }
+ 
+                         RemoteControlChannelValueDisplay {
+-                            Layout.preferredWidth: root._channelValueDisplayWidth
++                            Layout.fillWidth: true
++                            Layout.minimumWidth: root._channelValueDisplayWidth
+                             mode: RemoteControlChannelValueDisplay.MappedValue
+                             channelValueMin: controller.channelValueMin
+                             channelValueMax: controller.channelValueMax
+@@ -137,6 +169,7 @@ ColumnLayout {
+                             channelValue: modelData.value
+                             deadbandValue: modelData.deadband
+                             deadbandEnabled: root._deadbandActive
++                            valueText: modelData.mapped && root._receiving ? modelData.value : ""
+                         }
+                     }
+                 }
+@@ -212,8 +245,8 @@ ColumnLayout {
+                             color: qgcPal.window
+ 
+                             Rectangle {
+-                                x: parent.width / 2 + stickDisplayContainer._stickAdjust * controller.stickDisplayPositions[0] - width / 2
+-                                y: parent.height / 2 + stickDisplayContainer._stickAdjust * -controller.stickDisplayPositions[1] - height / 2
++                                x: parent.width / 2 + stickDisplayContainer._stickAdjust * root._stickPositions[0] - width / 2
++                                y: parent.height / 2 + stickDisplayContainer._stickAdjust * -root._stickPositions[1] - height / 2
+                                 width: ScreenTools.defaultFontPixelHeight
+                                 height: width
+                                 radius: width / 2
+@@ -232,8 +265,8 @@ ColumnLayout {
+                             visible: !controller.singleStickDisplay
+ 
+                             Rectangle {
+-                                x: parent.width / 2 + stickDisplayContainer._stickAdjust * controller.stickDisplayPositions[2] - width / 2
+-                                y: parent.height / 2 + stickDisplayContainer._stickAdjust * -controller.stickDisplayPositions[3] - height / 2
++                                x: parent.width / 2 + stickDisplayContainer._stickAdjust * root._stickPositions[2] - width / 2
++                                y: parent.height / 2 + stickDisplayContainer._stickAdjust * -root._stickPositions[3] - height / 2
+                                 width: ScreenTools.defaultFontPixelHeight
+                                 height: width
+                                 radius: width / 2
+diff --git a/src/Vehicle/VehicleSetup/RemoteControlChannelMonitor.qml b/src/Vehicle/VehicleSetup/RemoteControlChannelMonitor.qml
+index acd2e5a..3b7ec5b 100644
+--- a/src/Vehicle/VehicleSetup/RemoteControlChannelMonitor.qml
++++ b/src/Vehicle/VehicleSetup/RemoteControlChannelMonitor.qml
+@@ -32,13 +32,14 @@ GridLayout {
+             let channelValueDisplayItem = channelMonitorRepeater.itemAt(channel)._channelValueDisplayLoader.item
+             let filteredChannelValue = Math.min(Math.max(channelValue, channelValueMin), channelValueMax)
+             channelValueDisplayItem.channelValue = filteredChannelValue
++            channelValueDisplayItem.valueText = channelValue
+         }
+     }
+ 
+     id: control
+     columns: control.twoColumn ? 2 : 1
+     columnSpacing: ScreenTools.defaultFontPixelWidth / 2
+-    rowSpacing: 0
++    rowSpacing: ScreenTools.defaultFontPixelHeight / 4
+ 
+     QGCPalette { id: qgcPal; colorGroupEnabled: control.enabled }
+ 
+@@ -58,6 +59,7 @@ GridLayout {
+             property var _channelValueDisplayLoader: channelValueDisplayLoader
+ 
+             QGCLabel {
++                Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 3
+                 text: index + 1
+             }
+ 
+diff --git a/src/Vehicle/VehicleSetup/RemoteControlChannelValueDisplay.qml b/src/Vehicle/VehicleSetup/RemoteControlChannelValueDisplay.qml
+index 697e2ea..421b276 100644
+--- a/src/Vehicle/VehicleSetup/RemoteControlChannelValueDisplay.qml
++++ b/src/Vehicle/VehicleSetup/RemoteControlChannelValueDisplay.qml
+@@ -18,6 +18,8 @@ Item {
+     property int channelValue: _valueBarRange / 2 + _valueBarMin
+     property int deadbandValue: 0
+     property bool deadbandEnabled: false
++    /// DroneHub: the number beside the bar; empty until the first value comes
++    property string valueText: ""
+ 
+     id: control
+     implicitHeight: ScreenTools.defaultFontPixelHeight
+@@ -39,57 +41,76 @@ Item {
+ 
+     QGCPalette { id: qgcPal; colorGroupEnabled: control.enabled }
+ 
+-    Rectangle {
+-        id: fullValueRangeBar
++    QGCLabel {
++        id: valueLabel
++        anchors.right: parent.right
+         anchors.verticalCenter: parent.verticalCenter
+-        width: parent.width
+-        height: parent.height / 2
+-        color: qgcPal.windowShade
++        width: ScreenTools.defaultFontPixelWidth * 7
++        horizontalAlignment: Text.AlignRight
++        text: control.valueText === "" ? "–" : control.valueText
++        font.family: ScreenTools.fixedFontFamily
+     }
+ 
+-    Rectangle {
+-        id: deadbandRange
+-        anchors.verticalCenter: parent.verticalCenter
++    Item {
++        id: track
++        anchors.left: parent.left
++        anchors.right: valueLabel.left
+         height: parent.height
+-        width: _deadbandWidth
+-        x: _deadbandOffset
+-        radius: ScreenTools.defaultFontPixelHeight / 4
+-        color: qgcPal.buttonHighlight
+-        opacity: 0.35
+-        visible: control.deadbandEnabled && control.deadbandValue > 0
+-        readonly property real _rangeSpan: Math.max(1, control.channelValueMax - control.channelValueMin)
+-        readonly property real _usableWidth: parent.width / (1 + control._valueRangeBarOvershootPercent)
+-        readonly property real _deadbandWidth: Math.min(1, (control.deadbandValue * 2) / _rangeSpan) * _usableWidth
+-        readonly property real _deadbandOffset: (parent.width - _usableWidth) / 2 + (_usableWidth - _deadbandWidth) / 2
+-    }
+ 
+-    Rectangle {
+-        id: centerPointDisplay
+-        anchors.horizontalCenter: parent.horizontalCenter
+-        width: 1
+-        height: parent.height
+-        color: qgcPal.window
+-    }
++        Rectangle {
++            id: fullValueRangeBar
++            anchors.verticalCenter: parent.verticalCenter
++            width: parent.width
++            height: parent.height / 2
++            radius: height / 2
++            color: Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.2)
++        }
+ 
+-    QGCLabel {
+-        id: notMappedLabel
+-        anchors.centerIn: parent
+-        text: qsTr("Not Mapped")
+-        visible: control.mode === RemoteControlChannelValueDisplay.MappedValue && !control.channelMapped
+-    }
++        Rectangle {
++            id: deadbandRange
++            anchors.verticalCenter: parent.verticalCenter
++            height: parent.height
++            width: _deadbandWidth
++            x: _deadbandOffset
++            radius: ScreenTools.defaultFontPixelHeight / 4
++            color: qgcPal.buttonHighlight
++            opacity: 0.35
++            visible: control.deadbandEnabled && control.deadbandValue > 0
++            readonly property real _rangeSpan: Math.max(1, control.channelValueMax - control.channelValueMin)
++            readonly property real _usableWidth: parent.width / (1 + control._valueRangeBarOvershootPercent)
++            readonly property real _deadbandWidth: Math.min(1, (control.deadbandValue * 2) / _rangeSpan) * _usableWidth
++            readonly property real _deadbandOffset: (parent.width - _usableWidth) / 2 + (_usableWidth - _deadbandWidth) / 2
++        }
+ 
+-    // Indicator
+-    Rectangle {
+-        anchors.verticalCenter: parent.verticalCenter
+-        width: parent.height * 0.75
+-        height: width
+-        x: {
+-            const clampedValue = Math.max(control._valueBarMin, Math.min(control._valueBarMax, control.channelValue))
+-            const normalized = (clampedValue - control._valueBarMin) / control._valueBarRange
+-            return (normalized * parent.width) - (width / 2)
++        Rectangle {
++            id: centerPointDisplay
++            anchors.horizontalCenter: parent.horizontalCenter
++            width: 1
++            height: parent.height
++            color: qgcPal.text
++            opacity: 0.6
++        }
++
++        QGCLabel {
++            id: notMappedLabel
++            anchors.centerIn: parent
++            text: qsTr("Not Mapped")
++            visible: control.mode === RemoteControlChannelValueDisplay.MappedValue && !control.channelMapped
++        }
++
++        // Indicator
++        Rectangle {
++            anchors.verticalCenter: parent.verticalCenter
++            width: parent.height * 0.75
++            height: width
++            x: {
++                const clampedValue = Math.max(control._valueBarMin, Math.min(control._valueBarMax, control.channelValue))
++                const normalized = (clampedValue - control._valueBarMin) / control._valueBarRange
++                return (normalized * parent.width) - (width / 2)
++            }
++            radius: width / 2
++            color: qgcPal.buttonHighlight
++            visible: control.mode === RemoteControlChannelValueDisplay.RawValue || control.channelMapped
+         }
+-        radius: width / 2
+-        color: qgcPal.text
+-        visible: control.mode === RemoteControlChannelValueDisplay.RawValue || control.channelMapped
+     }
+ }

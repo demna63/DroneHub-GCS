@@ -7,6 +7,7 @@ import QtQuick.Layouts
 
 import QGroundControl
 import QGroundControl.Controls
+import QGroundControl.FactControls
 
 ColumnLayout {
     property var additionalActions
@@ -123,6 +124,38 @@ ColumnLayout {
     /// Bundled actions that the ring of functions around the HUD lens offers, with its own checks
     readonly property var _inRing: ["Arm", "Disarm", "Land", "Return to Launch", "Start Mission"]
 
+    FactPanelController { id: paramController }
+
+    /// True when the vehicle says that this part is not set up
+    function _isOff(name, offValue) {
+        return paramController.parameterExists(-1, name) && paramController.getParameterFact(-1, name).rawValue === offValue
+    }
+
+    /// Bundled commands for hardware that this vehicle does not have. A gimbal or a camera that reports itself over MAVLink counts.
+    function _missingHardware(label) {
+        const v = _activeVehicle
+        if (!v || !v.parameterManager.parametersReady) {
+            return false
+        }
+        const px4 = v.px4Firmware
+        if (label.startsWith("Gimbal")) {
+            return v.gimbalController.gimbals.count === 0 && (px4 ? _isOff("MNT_MODE_IN", -1) : _isOff("MNT1_TYPE", 0))
+        }
+        if (label.startsWith("Photo") || label.startsWith("Video") || label.startsWith("Camera")) {
+            return v.cameraManager.cameras.count === 0 && (px4 ? _isOff("TRIG_MODE", 0) || !paramController.parameterExists(-1, "TRIG_MODE") : _isOff("CAM1_TYPE", 0))
+        }
+        if (label.startsWith("Gripper")) {
+            return px4 ? _isOff("PD_GRIPPER_EN", 0) : _isOff("GRIP_ENABLE", 0)
+        }
+        if (label.startsWith("Parachute")) {
+            return !px4 && _isOff("CHUTE_ENABLED", 0)
+        }
+        if (label.startsWith("Relay 1")) {
+            return !px4 && _isOff("RELAY1_FUNCTION", 0)
+        }
+        return false
+    }
+
     function _sortedMavlinkActions() {
         if (!mavlinkActions) {
             return []
@@ -135,7 +168,7 @@ ColumnLayout {
                 if (!isPx4 && action.label && action.label.indexOf("PX4 —") === 0) {
                     continue
                 }
-                if (_inRing.includes(action.label)) {
+                if (_inRing.includes(action.label) || (_translatableActionText.includes(action.label) && _missingHardware(action.label))) {
                     continue
                 }
                 items.push(action)

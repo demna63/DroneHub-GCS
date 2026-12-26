@@ -4439,6 +4439,10 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <source>Disarmed</source>
       <translation>გათიშული</translation>
     </message>
+    <message>
+      <source>Comms Lost</source>
+      <translation>კავშირი დაკარგული</translation>
+    </message>
   </context>
   <context>
     <name>ArmedIndicator</name>
@@ -12315,6 +12319,14 @@ VTOL</translation>
       <source>If you are changing batteries for Resume Mission do not disconnect from the vehicle.</source>
       <translation>თუ თქვენ ცვლით ბატარეებს Resume Mission-ისთვის, არ გათიშოთ აპარატი.</translation>
     </message>
+    <message>
+      <source>Flight ended before the plan was complete</source>
+      <translation>ფრენა გეგმის დასრულებამდე დამთავრდა</translation>
+    </message>
+    <message>
+      <source>The mission got to waypoint %1 of %2</source>
+      <translation>მისია მივიდა წერტილამდე %1, სულ %2</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewPreFlightChecklistPopup</name>
@@ -12462,6 +12474,10 @@ VTOL</translation>
     <message>
       <source>Mission complete</source>
       <translation>მისია დასრულდა</translation>
+    </message>
+    <message>
+      <source>last data %1</source>
+      <translation>ბოლო მონაცემი %1</translation>
     </message>
   </context>
   <context>
@@ -13960,6 +13976,10 @@ VTOL</translation>
     <message>
       <source>%1. Takeoff needs at least %2 %. If the battery is full, allow Force Arm in the status menu.</source>
       <translation>%1. აფრენას მინიმუმ %2 % სჭირდება. თუ ბატარეა სავსეა, სტატუსის მენიუში დართე Force Arm.</translation>
+    </message>
+    <message>
+      <source>Start the mission from the first waypoint</source>
+      <translation>მისიის დაწყება პირველი წერტილიდან</translation>
     </message>
   </context>
   <context>
@@ -18822,6 +18842,42 @@ Do you wish to proceed?</source>
       <source>The letters are the order of the test: A is the first motor clockwise from the nose. M1, M2 are the outputs. If another motor turns than the picture says, the wiring or the frame type is wrong.</source>
       <translation>ასოები შემოწმების რიგია: A არის პირველი ძრავა ცხვირიდან საათის ისრის მიმართულებით. M1, M2 გამოსასვლელებია. თუ სხვა ძრავა დატრიალდა, ვიდრე სურათზეა, შეერთება ან ჩარჩოს ტიპი არასწორია.</translation>
     </message>
+    <message>
+      <source>%1: the vehicle did not answer</source>
+      <translation>%1: დრონმა არ უპასუხა</translation>
+    </message>
+    <message>
+      <source>%1: the vehicle refused the test. Its message is in the status menu</source>
+      <translation>%1: დრონმა ტესტი უარყო. მიზეზი სტატუსის მენიუშია</translation>
+    </message>
+    <message>
+      <source>Stop: the vehicle accepted</source>
+      <translation>გაჩერება: დრონმა მიიღო</translation>
+    </message>
+    <message>
+      <source>%1, %2 %: the vehicle accepted, %3 s</source>
+      <translation>%1, %2 %: დრონმა მიიღო, %3 წმ</translation>
+    </message>
+    <message>
+      <source>Stop: sent, waiting for the answer</source>
+      <translation>გაჩერება: გაიგზავნა, პასუხს ველოდებით</translation>
+    </message>
+    <message>
+      <source>%1, %2 %: sent, waiting for the answer</source>
+      <translation>%1, %2 %: გაიგზავნა, პასუხს ველოდებით</translation>
+    </message>
+    <message>
+      <source>Motor %1</source>
+      <translation>ძრავა %1</translation>
+    </message>
+    <message>
+      <source>All motors</source>
+      <translation>ყველა ძრავა</translation>
+    </message>
+    <message>
+      <source>The throttle is at 0 %: the motors will not turn</source>
+      <translation>დროსელი 0 %-ზეა: ძრავები არ დატრიალდება</translation>
+    </message>
   </context>
   <context>
     <name>MultiRotorChecklist</name>
@@ -22090,6 +22146,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <source>Plan Files (*.%1)</source>
       <translation>გეგმის ფაილები (*.%1)</translation>
     </message>
+    <message>
+      <source>There is no link to the vehicle. Upload the plan when it is back.</source>
+      <translation>დრონთან კავშირი არ არის. გეგმა ატვირთეთ, როცა კავშირი დაბრუნდება.</translation>
+    </message>
   </context>
   <context>
     <name>PlanToolBarIndicators</name>
@@ -22407,6 +22467,10 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <source>Nothing can follow a landing or return. Select an item before it to add more</source>
       <translation>დაშვების ან დაბრუნების შემდეგ ვეღარაფერს დაამატებ. აირჩიე მის წინ მდგომი item</translation>
+    </message>
+    <message>
+      <source>No link to the vehicle. The plan can be uploaded when it is back</source>
+      <translation>დრონთან კავშირი არ არის. გეგმა აიტვირთება, როცა კავშირი დაბრუნდება</translation>
     </message>
 </context>
   <context>
@@ -26988,6 +27052,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location line="+13"/>
       <source>Firmware</source>
       <translation>პროგრამული უზრუნველყოფა</translation>
+    </message>
+    <message>
+      <source>No page has this name. A single parameter is found on the Parameters page</source>
+      <translation>ასეთი სახელის გვერდი არ არის. ცალკეულ პარამეტრს გვერდზე „პარამეტრები“ იპოვით</translation>
     </message>
   </context>
   <context>

@@ -1,0 +1,17 @@
+diff --git a/src/Vehicle/Vehicle.cc b/src/Vehicle/Vehicle.cc
+index f9ffe2e..cdae1ad 100644
+--- a/src/Vehicle/Vehicle.cc
++++ b/src/Vehicle/Vehicle.cc
+@@ -2674,7 +2674,11 @@ void Vehicle::_updateHomepoint()
+     const bool updateHomeActivated = SettingsManager::instance()->flyViewSettings()->updateHomePosition()->rawValue().toBool();
+     if(setHomeCmdSupported && updateHomeActivated){
+         QGeoCoordinate gcsPosition = QGCPositionManager::instance()->gcsPosition();
+-        if (coordinate().isValid() && gcsPosition.isValid()) {
++        // DroneHub: a computer without GPS knows its place from Wi-Fi or the internet address only, often without an
++        // altitude. The vehicle would return and land there.
++        constexpr qreal kMaxHomeErrorMeters = 10.;
++        const bool accurate = QGCPositionManager::instance()->gcsPositionHorizontalAccuracy() <= kMaxHomeErrorMeters && qIsFinite(gcsPosition.altitude());
++        if (coordinate().isValid() && gcsPosition.isValid() && accurate) {
+             sendMavCommand(defaultComponentId(),
+                            MAV_CMD_DO_SET_HOME, false,
+                            0,
