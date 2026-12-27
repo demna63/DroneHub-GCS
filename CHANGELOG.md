@@ -9,6 +9,8 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-27
+
 ### Added
 - When the connection closes while a vehicle is armed (cable, radio or TCP server gone), its last position, height and time stay on the map,
   with a card to copy the coordinates. Until now the vehicle vanished from the map at once.
