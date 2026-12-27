@@ -109,8 +109,10 @@ jobs:
       # build.yml and android.yml trust this script: it must refuse a build that has the driver
       - name: The release check sees this driver
         run: |
-          if tools/check-no-test-driver.sh qgroundcontrol/build/Release/DroneHubGCS; then
-            echo "::error::check-no-test-driver.sh passed an app that has the test driver"
+          # The reason counts: a script that fails for another one has not seen the driver
+          if said="$(tools/check-no-test-driver.sh qgroundcontrol/build/Release/DroneHubGCS 2>&1)" \
+              || ! grep -q 'has the test driver' <<<"$said"; then
+            echo "::error::check-no-test-driver.sh did not find the test driver: $said"
             exit 1
           fi
 

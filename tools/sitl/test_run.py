@@ -1,0 +1,65 @@
+"""python3 -m unittest discover tools/sitl: the checks of run.py must fail when the app or the vehicle is wrong"""
+import unittest
+from collections import Counter
+
+from proxy import Loss
+from run import MOST_SENDS, check_others, check_set_params
+
+STEP = {'values': {'A': 2.0, 'B': 5.0}}
+BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
+
+
+def answer(written=('A', 'B'), not_written=()):
+    return {'ok': not not_written, 'written': list(written), 'not_written': list(not_written)}
+
+
+def check(answer, after, seen=None, lost=None, **step):
+    loss = Loss()
+    loss.seen = Counter({f'PARAM_SET:{n}': c for n, c in (seen or {'A': 1, 'B': 1}).items()})
+    loss.lost = Counter({f'PARAM_SET:{n}': c for n, c in (lost or {}).items()})
+    return check_set_params({**STEP, **step}, answer, loss, BEFORE, {**BEFORE, **after})
+
+
+class CheckTest(unittest.TestCase):
+    def assertWrong(self, text, problems):
+        self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_right(self):
+        self.assertEqual(check(answer(), {'A': 2.0, 'B': 5.0}), [])
+        self.assertEqual(check(answer(), {'A': 2.0, 'B': 5.0}, {'A': 2, 'B': 1}, {'A': 1}), [])
+
+    def test_the_vehicle_has_another_value(self):
+        self.assertWrong('A: reported as written', check(answer(), {'A': 1.0, 'B': 5.0}))
+        self.assertWrong('A: reported as written', check(answer(), {'A': 2.00001, 'B': 5.0}))
+
+    def test_a_loss_is_not_reported(self):
+        self.assertWrong('should be reported as not written',
+                         check(answer(), {'A': 2.0}, {'A': 1, 'B': 3}, {'B': 3}, not_written=['B']))
+
+    def test_not_written_without_a_reason(self):
+        self.assertWrong('not written', check(answer(['A'], ['B']), {'A': 2.0}))
+
+    def test_a_flood(self):
+        self.assertWrong('sent', check(answer(), {'A': 2.0, 'B': 5.0}, {'A': MOST_SENDS + 1, 'B': 1}))
+
+    def test_another_parameter_is_sent(self):
+        self.assertWrong('without being asked', check(answer(), {'A': 2.0, 'B': 5.0}, {'A': 1, 'B': 1, 'C': 1}))
+
+    def test_refused(self):
+        self.assertWrong('refused', check({'ok': False, 'error': 'busy'}, {}))
+
+    def test_others(self):
+        scenario = {'may_change': '^BARO', 'may_become': {'MIS_TOTAL': [0, 1]}}
+
+        def others(a, b):
+            return check_others(scenario, {'A'}, a, b)
+        self.assertEqual(others({'A': 1.0, 'BARO': 1.0, 'MIS_TOTAL': 0.0}, {'A': 2.0, 'BARO': 9.0, 'MIS_TOTAL': 1.0}), [])
+        self.assertEqual(others({'MIS_TOTAL': 1.0}, {'MIS_TOTAL': 1.0}), [])
+        for a, b in ((0.0, 2.0), (1.0, 0.0), (1.0, 2.0)):
+            self.assertWrong('MIS_TOTAL changed', others({'MIS_TOTAL': a}, {'MIS_TOTAL': b}))
+        self.assertWrong('C changed', others({'C': 0.0}, {'C': 1.0}))
+        self.assertWrong('C changed', others({'C': 0.0}, {}))
+
+
+if __name__ == '__main__':
+    unittest.main()

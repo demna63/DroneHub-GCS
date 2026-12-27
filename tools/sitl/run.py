@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Runs the scenarios of tools/sitl/scenarios with an app and a real ArduCopter in simulation (README.md).
 
-  tools/sitl/run.py <app built with -DDRONEHUB_TEST_DRIVER=ON> [--work DIR] [scenario ...]
+  tools/sitl/run.py <app built with -DDRONEHUB_TEST_DRIVER=ON> [--work DIR] [--arducopter FILE] [scenario ...]
 
-Linux x86_64, python3 with pymavlink. Starts and stops only its own processes.
+python3 with pymavlink. ArduCopter is downloaded for Linux x86_64; elsewhere build it from the same tag and
+give it with --arducopter (README.md). Starts and stops only its own processes.
 """
 import argparse
 import hashlib
@@ -11,14 +12,18 @@ import importlib.util
 import json
 import os
 import pathlib
+import platform
 import queue
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
+
+from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 from proxy import Loss, Proxy
 
@@ -34,7 +39,8 @@ FILES = {
                     '5e01345b45d1c6190b28bece5638bbdd4cf1cce35e05bbbf480ab24d2b51aa0e'),
 }
 VEHICLE_PORT, APP_PORT = 14561, 14560       # simulator -> proxy, proxy -> app
-READER = 'tcp:127.0.0.1:5760'               # a link that the app and the proxy have no part in
+READER_PORT = 5760
+READER = f'tcp:127.0.0.1:{READER_PORT}'               # a link that the app and the proxy have no part in
 MOST_SENDS = 10                             # more transmissions of one parameter than this is a flood
 
 spec = importlib.util.spec_from_file_location('check_params_sitl', HERE.parent / 'check-params-sitl.py')
@@ -46,10 +52,19 @@ class Failed(Exception):
     pass
 
 
-def fetch(folder):
+def fetch(folder, arducopter=None):
+    """The files of the simulator; arducopter: one built here, of the pinned version."""
     folder.mkdir(parents=True, exist_ok=True)
+    if arducopter:
+        if f'ArduCopter V{COPTER} '.encode() not in arducopter.read_bytes():
+            sys.exit(f'{arducopter} is not ArduCopter {COPTER}')
+    elif (platform.system(), platform.machine()) != ('Linux', 'x86_64'):
+        sys.exit('no ArduCopter to download for this system: build it and give it with --arducopter (README.md)')
     for name, (url, digest) in FILES.items():
         path = folder / name
+        if name == 'arducopter' and arducopter:
+            shutil.copy(arducopter, path)
+            continue
         if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             with urllib.request.urlopen(url, timeout=60) as response:
                 data = response.read()
@@ -57,6 +72,42 @@ def fetch(folder):
                 raise Failed(f'{url}: wrong checksum')
             path.write_bytes(data)
         path.chmod(0o755)
+
+
+def read_vehicle(work):
+    """All parameters, read without the app. In a process of its own: pymavlink keeps its link open until the
+    process ends, and the simulator serves only one client on this port."""
+    result = work / 'vehicle.json'
+    reader = subprocess.run([sys.executable, params.__file__, 'read', READER, result],
+                            capture_output=True, text=True, timeout=120)
+    if reader.returncode:
+        raise Failed(f'cannot read the vehicle: {(reader.stderr or reader.stdout).strip()[-300:]}')
+    return json.loads(result.read_text())
+
+
+def wait_for_home(timeout=90):
+    """Until the vehicle says that it has a home. In the same moment ArduPilot stores home as mission item 0 and
+    MIS_TOTAL becomes 1; a comparison before that would depend on how long the step has taken."""
+    parser = mavlink.MAVLink(None, srcSystem=240)
+    parser.robust_parsing = True
+    ask = parser.command_long_encode(1, 1, mavlink.MAV_CMD_REQUEST_MESSAGE, 0,
+                                     mavlink.MAVLINK_MSG_ID_HOME_POSITION, 0, 0, 0, 0, 0, 0).pack(parser)
+    end, next_ask = time.monotonic() + timeout, 0
+    with socket.create_connection(('127.0.0.1', READER_PORT), 5) as link:
+        link.settimeout(0.5)
+        while time.monotonic() < end:
+            if time.monotonic() >= next_ask:
+                link.sendall(ask)
+                next_ask = time.monotonic() + 1
+            try:
+                data = link.recv(4096)
+            except TimeoutError:
+                continue
+            if not data:
+                break
+            if any(message.get_type() == 'HOME_POSITION' for message in parser.parse_buffer(data) or []):
+                return
+    raise Failed(f'the vehicle has no home after {timeout} s')
 
 
 def stop(process):
@@ -98,7 +149,9 @@ class App:
         home = work / 'home'
         home.mkdir()
         environment = {k: v for k, v in os.environ.items() if not k.startswith('XDG_')}
-        environment.update(HOME=str(home), QT_QPA_PLATFORM=os.environ.get('QT_QPA_PLATFORM', 'offscreen'))
+        # macOS: Documents follows CFFIXED_USER_HOME, not HOME. TMPDIR: the lock against a second instance is there
+        environment.update(HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(home),
+                           QT_QPA_PLATFORM=os.environ.get('QT_QPA_PLATFORM', 'offscreen'))
         self.log = work / 'app.log'
         self.answers = queue.Queue()
         with open(self.log, 'w') as log:
@@ -161,6 +214,9 @@ def check_set_params(step, answer, loss, before, after):
         problems.append(f'not written: {missing} ({answer.get("message")})')
     if any(name not in missing for name in expected_missing):
         problems.append(f'should be reported as not written: {expected_missing}, reported: {missing}')
+    unasked = sorted(key for key in loss.seen if key.startswith('PARAM_SET:') and key.split(':', 1)[1] not in wanted)
+    if unasked:
+        problems.append(f'sent without being asked: {unasked}')
     for name, value in wanted.items():
         has = after.get(name)
         if name in written and (has is None or not params.same(has, value)):
@@ -176,14 +232,25 @@ def check_set_params(step, answer, loss, before, after):
     return problems
 
 
+def check_others(scenario, asked, before, after):
+    """may_change: names with any new value; may_become: {name: [from, to]}, that one change and no other."""
+    may_change, may_become = re.compile(scenario['may_change']), scenario.get('may_become', {})
+    problems = []
+    for name in sorted((before.keys() | after.keys()) - asked):
+        a, b = before.get(name), after.get(name)
+        if None not in (a, b) and params.same(a, b) or may_change.search(name) or [a, b] == may_become.get(name):
+            continue
+        problems.append(f'{name} changed without being asked, {a} -> {b}')
+    return problems
+
+
 def run(path, app_path, files, work):
     scenario = json.loads(path.read_text())
-    may_change = re.compile(scenario['may_change'])
     simulator = proxy = app = None
     problems, lost = [], {}
     try:
         simulator = Simulator(files, work)
-        before = params.read(READER)
+        before = read_vehicle(work)
         proxy = Proxy(VEHICLE_PORT, APP_PORT)
         app = App(app_path, work)
         asked = set()
@@ -212,14 +279,12 @@ def run(path, app_path, files, work):
                 if not answer['ok']:
                     problems.append(f'{name}: {answer}')
             else:
-                after = params.read(READER)
+                wait_for_home()
+                after = read_vehicle(work)
                 problems += [f'{name}: {p}' for p in check_set_params(step, answer, loss, before, after)]
-                others = {n: (before.get(n), after.get(n)) for n in before.keys() | after.keys()
-                          if n not in asked and not may_change.search(n)
-                          and (n not in before or n not in after or not params.same(before[n], after[n]))}
-                problems += [f'{name}: {n} changed without being asked, {a} -> {b}' for n, (a, b) in sorted(others.items())]
+                problems += [f'{name}: {p}' for p in check_others(scenario, asked, before, after)]
                 before = after
-    except (Failed, SystemExit) as error:       # SystemExit: params.read could not read them all
+    except (Failed, OSError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
     finally:
         if app and not app.close():
@@ -237,10 +302,11 @@ def main():
     parser.add_argument('app', type=pathlib.Path)
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
+    parser.add_argument('--arducopter', type=pathlib.Path, help=f'ArduCopter {COPTER} (SITL) built on this computer')
     arguments = parser.parse_args()
     names = arguments.scenarios or sorted(p.stem for p in SCENARIOS.glob('*.json'))
     work = arguments.work.resolve()
-    fetch(work / 'files')
+    fetch(work / 'files', arguments.arducopter)
     bad = 0
     for name in names:
         print(name, flush=True)

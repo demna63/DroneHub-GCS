@@ -11,7 +11,7 @@ MARKER=DRONEHUB_TEST_DRIVER_BUILD
 die() { echo "check-no-test-driver: $*" >&2; exit 1; }
 [[ $# -ge 1 ]] || die "no artifact given"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-no-test-driver.XXXXXX")"
 MOUNTED=
 cleanup() {
   [[ -z "$MOUNTED" ]] || hdiutil detach "$MOUNTED" >/dev/null 2>&1 || hdiutil detach -force "$MOUNTED" >/dev/null 2>&1 || true

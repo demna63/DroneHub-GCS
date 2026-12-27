@@ -3,7 +3,8 @@
 /// another engine can answer the same ones.
 ///
 /// Never part of a release: a build has this file only with -DDRONEHUB_TEST_DRIVER=ON. It opens no port, so
-/// even in a test build only the process that started the app can give commands.
+/// even in a test build only the process that started the app can give commands. The app connects by itself to a
+/// Pixhawk on USB and to UDP 14550; the driver stops that, so that a test never writes to a real vehicle.
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QJsonArray>
@@ -25,6 +26,7 @@
 #include "StagedParameters.h"
 #include "UDPLink.h"
 #include "Vehicle.h"
+#include "VehicleLinkManager.h"
 
 namespace {
 
@@ -38,6 +40,7 @@ public:
         : QObject(parent)
         , _stdin(STDIN_FILENO, QSocketNotifier::Read)
     {
+        LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
         (void) connect(&_stdin, &QSocketNotifier::activated, this, [this]() { _read(); });
         _answer({{QStringLiteral("ready"), QString::fromLatin1(kMarker)}});
     }
@@ -89,6 +92,10 @@ private:
             _refuse(QStringLiteral("no udp_port"));
             return;
         }
+        if (!LinkManager::instance()->links().isEmpty()) {  // made before the driver could stop it
+            _refuse(QStringLiteral("the app has another connection already"));
+            return;
+        }
         auto *const configuration = new UDPConfiguration(QStringLiteral("test"));
         configuration->setLocalPort(static_cast<quint16>(port));
         SharedLinkConfigurationPtr shared(configuration);
@@ -104,7 +111,11 @@ private:
             _answer({{QStringLiteral("ok"), true},
                      {QStringLiteral("params"), parameters->parameterNames(ParameterManager::defaultComponentId).count()}});
         });
-        if (!LinkManager::instance()->createConnectedLink(shared)) {
+        LinkManager::instance()->setConnectionsAllowed();
+        const bool connected = LinkManager::instance()->createConnectedLink(shared);
+        LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
+        _configuration = shared;
+        if (!connected) {
             (void) disconnect(_waiting);
             _busy = false;
             _refuse(QStringLiteral("cannot open the port"));
@@ -119,6 +130,10 @@ private:
         auto *const staged = plugin ? qobject_cast<StagedParameters*>(plugin->stagedParameters()) : nullptr;
         if (!vehicle || !vehicle->parameterManager()->parametersReady() || !staged) {
             _refuse(QStringLiteral("no vehicle"));
+            return;
+        }
+        if (!_configuration || !_configuration->link() || !vehicle->vehicleLinkManager()->containsLink(_configuration->link())) {
+            _refuse(QStringLiteral("the vehicle is not on the test link"));
             return;
         }
         staged->init();
@@ -183,6 +198,7 @@ private:
 
     QSocketNotifier         _stdin;
     QByteArray              _buffer;
+    SharedLinkConfigurationPtr _configuration;     ///< Of the test link
     QMetaObject::Connection _waiting;
     bool                    _busy = false;
 };
