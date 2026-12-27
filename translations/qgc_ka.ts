@@ -1912,23 +1912,23 @@
       <source>Flight Modes</source>
       <translation>ფრენის რეჟიმები</translation>
     </message>
-      <message>
-        <source>Switch is on</source>
-        <translation>გადამრთველი ჩართულია</translation>
+    <message>
+      <source>Switch is on</source>
+      <translation>გადამრთველი ჩართულია</translation>
     </message>
     <message>
-        <source>The sticks keep the directions of the moment of arming, wherever the nose points</source>
-        <translation>ჯოისტიკი ინარჩუნებს იმ მიმართულებებს, რომლებიც შეიარაღებისას იყო, საითაც არ უნდა იყურებოდეს ცხვირი</translation>
+      <source>The sticks keep the directions of the moment of arming, wherever the nose points</source>
+      <translation>ჯოისტიკი ინარჩუნებს იმ მიმართულებებს, რომლებიც შეიარაღებისას იყო, საითაც არ უნდა იყურებოდეს ცხვირი</translation>
     </message>
     <message>
-        <source>The sticks move the vehicle to and from the home position. Needs GPS</source>
-        <translation>ჯოისტიკი აპარატს საწყისი წერტილისკენ ან მისგან ამოძრავებს. საჭიროა GPS</translation>
+      <source>The sticks move the vehicle to and from the home position. Needs GPS</source>
+      <translation>ჯოისტიკი აპარატს საწყისი წერტილისკენ ან მისგან ამოძრავებს. საჭიროა GPS</translation>
     </message>
     <message>
       <source>Switch position</source>
       <translation>გადამრთველის პოზიცია</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>APMFlightModesComponentController</name>
     <message>
@@ -2499,11 +2499,11 @@
       <source>Gimbal settings will be available after rebooting the vehicle.</source>
       <translation>გიმბალის პარამეტრები ხელმისაწვდომი იქნება აპარატის გადატვირთვის შემდეგ.</translation>
     </message>
-      <message>
-        <source>On: the stick sets the speed of the turn. Off: the stick sets the angle</source>
-        <translation>ჩართული: ჯოისტიკი მობრუნების სიჩქარეს აძლევს. გამორთული: ჯოისტიკი კუთხეს აძლევს</translation>
+    <message>
+      <source>On: the stick sets the speed of the turn. Off: the stick sets the angle</source>
+      <translation>ჩართული: ჯოისტიკი მობრუნების სიჩქარეს აძლევს. გამორთული: ჯოისტიკი კუთხეს აძლევს</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>APMHeliComponent</name>
     <message>
@@ -5797,35 +5797,35 @@ Click Ok to start the auto-tuning process.
       <source>Advanced mode is intended for experienced operators only and exposes parameters that affect flight safety. Continue?</source>
       <translation>გაფართოებული რეჟიმი მხოლოდ გამოცდილი ოპერატორებისთვისაა და შეიცავს პარამეტრებს, რომლებიც ფრენის უსაფრთხოებაზე მოქმედებს. გავაგრძელო?</translation>
     </message>
-      <message>
-        <source>Off</source>
-        <translation>გამორთულია</translation>
+    <message>
+      <source>Off</source>
+      <translation>გამორთულია</translation>
     </message>
     <message>
-        <source>Claude is connected</source>
-        <translation>Claude დაკავშირებულია</translation>
+      <source>Claude is connected</source>
+      <translation>Claude დაკავშირებულია</translation>
     </message>
     <message>
-        <source>On. Waiting for Claude</source>
-        <translation>ჩართულია, Claude-ს ელოდება</translation>
+      <source>On. Waiting for Claude</source>
+      <translation>ჩართულია, Claude-ს ელოდება</translation>
     </message>
     <message>
-        <source>Cannot replace %1</source>
-        <translation>%1 ვერ ჩანაცვლდა</translation>
+      <source>Cannot replace %1</source>
+      <translation>%1 ვერ ჩანაცვლდა</translation>
     </message>
     <message>
-        <source>Cannot save %1</source>
-        <translation>%1 ვერ შეინახა</translation>
+      <source>Cannot save %1</source>
+      <translation>%1 ვერ შეინახა</translation>
     </message>
     <message>
-        <source>Saved to Downloads. Confirm the installation in Claude.</source>
-        <translation>შეინახა Downloads-ში. დაადასტურეთ დაყენება Claude-ში.</translation>
+      <source>Saved to Downloads. Confirm the installation in Claude.</source>
+      <translation>შეინახა Downloads-ში. დაადასტურეთ დაყენება Claude-ში.</translation>
     </message>
     <message>
-        <source>Saved to Downloads as DroneHub-GCS.mcpb. Open it with the Claude desktop app.</source>
-        <translation>შეინახა Downloads-ში: DroneHub-GCS.mcpb. გახსენით Claude-ის desktop აპით.</translation>
+      <source>Saved to Downloads as DroneHub-GCS.mcpb. Open it with the Claude desktop app.</source>
+      <translation>შეინახა Downloads-ში: DroneHub-GCS.mcpb. გახსენით Claude-ის desktop აპით.</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>DhgmSettingsGroup</name>
     <message>
@@ -10217,575 +10217,575 @@ Click Ok to start the auto-tuning process.
       <source>yaw fixed</source>
       <translation>yaw ფიქსირებულია</translation>
     </message>
-      <message>
-        <source>Barometer</source>
-        <translation>ბარომეტრი</translation>
+    <message>
+      <source>Barometer</source>
+      <translation>ბარომეტრი</translation>
     </message>
     <message>
-        <source>Logging Available</source>
-        <translation>ლოგირება</translation>
+      <source>Logging Available</source>
+      <translation>ლოგირება</translation>
     </message>
     <message>
-        <source>Hardware safety switch</source>
-        <translation>უსაფრთხოების ღილაკი</translation>
+      <source>Hardware safety switch</source>
+      <translation>უსაფრთხოების ღილაკი</translation>
     </message>
     <message>
-        <source>GPS Configuration</source>
-        <translation>GPS-ის კონფიგურაცია</translation>
+      <source>GPS Configuration</source>
+      <translation>GPS-ის კონფიგურაცია</translation>
     </message>
     <message>
-        <source>System</source>
-        <translation>სისტემა</translation>
+      <source>System</source>
+      <translation>სისტემა</translation>
     </message>
     <message>
-        <source>Rangefinder</source>
-        <translation>მანძილმზომი</translation>
+      <source>Rangefinder</source>
+      <translation>მანძილმზომი</translation>
     </message>
     <message>
-        <source>Camera</source>
-        <translation>კამერა</translation>
+      <source>Camera</source>
+      <translation>კამერა</translation>
     </message>
     <message>
-        <source>AuxAuth</source>
-        <translation>დამატებითი ავტორიზაცია</translation>
+      <source>AuxAuth</source>
+      <translation>დამატებითი ავტორიზაცია</translation>
     </message>
     <message>
-        <source>VisualOdometry</source>
-        <translation>ვიზუალური ოდომეტრია</translation>
+      <source>VisualOdometry</source>
+      <translation>ვიზუალური ოდომეტრია</translation>
     </message>
     <message>
-        <source>Compass</source>
-        <translation>კომპასი</translation>
+      <source>Compass</source>
+      <translation>კომპასი</translation>
     </message>
     <message>
-        <source>GPS lock</source>
-        <translation>GPS ფიქსაცია</translation>
+      <source>GPS lock</source>
+      <translation>GPS ფიქსაცია</translation>
     </message>
     <message>
-        <source>Parameters</source>
-        <translation>პარამეტრები</translation>
+      <source>Parameters</source>
+      <translation>პარამეტრები</translation>
     </message>
     <message>
-        <source>RC Channels</source>
-        <translation>RC არხები</translation>
+      <source>RC Channels</source>
+      <translation>RC არხები</translation>
     </message>
     <message>
-        <source>Board voltage</source>
-        <translation>დაფის ძაბვა</translation>
+      <source>Board voltage</source>
+      <translation>დაფის ძაბვა</translation>
     </message>
     <message>
-        <source>Battery Level</source>
-        <translation>ბატარეის დონე</translation>
+      <source>Battery Level</source>
+      <translation>ბატარეის დონე</translation>
     </message>
     <message>
-        <source>Airspeed</source>
-        <translation>საჰაერო სიჩქარე</translation>
+      <source>Airspeed</source>
+      <translation>საჰაერო სიჩქარე</translation>
     </message>
     <message>
-        <source>All</source>
-        <translation>ყველა</translation>
+      <source>All</source>
+      <translation>ყველა</translation>
     </message>
     <message>
-        <source>Very Crisp</source>
-        <translation>ძალიან მკვეთრი</translation>
+      <source>Very Crisp</source>
+      <translation>ძალიან მკვეთრი</translation>
     </message>
     <message>
-        <source>Crisp</source>
-        <translation>მკვეთრი</translation>
+      <source>Crisp</source>
+      <translation>მკვეთრი</translation>
     </message>
     <message>
-        <source>Medium</source>
-        <translation>საშუალო</translation>
+      <source>Medium</source>
+      <translation>საშუალო</translation>
     </message>
     <message>
-        <source>Soft</source>
-        <translation>რბილი</translation>
+      <source>Soft</source>
+      <translation>რბილი</translation>
     </message>
     <message>
-        <source>Very Soft</source>
-        <translation>ძალიან რბილი</translation>
+      <source>Very Soft</source>
+      <translation>ძალიან რბილი</translation>
     </message>
     <message>
-        <source>Channel5</source>
-        <translation>არხი 5</translation>
+      <source>Channel5</source>
+      <translation>არხი 5</translation>
     </message>
     <message>
-        <source>Channel6</source>
-        <translation>არხი 6</translation>
+      <source>Channel6</source>
+      <translation>არხი 6</translation>
     </message>
     <message>
-        <source>Channel7</source>
-        <translation>არხი 7</translation>
+      <source>Channel7</source>
+      <translation>არხი 7</translation>
     </message>
     <message>
-        <source>Channel8</source>
-        <translation>არხი 8</translation>
+      <source>Channel8</source>
+      <translation>არხი 8</translation>
     </message>
     <message>
-        <source>Channel9</source>
-        <translation>არხი 9</translation>
+      <source>Channel9</source>
+      <translation>არხი 9</translation>
     </message>
     <message>
-        <source>Disabled/NoAction</source>
-        <translation>გამორთული / არაფერი</translation>
+      <source>Disabled/NoAction</source>
+      <translation>გამორთული / არაფერი</translation>
     </message>
     <message>
-        <source>SmartRTL or RTL</source>
-        <translation>SmartRTL ან RTL</translation>
+      <source>SmartRTL or RTL</source>
+      <translation>SmartRTL ან RTL</translation>
     </message>
     <message>
-        <source>SmartRTL or Land</source>
-        <translation>SmartRTL ან დაშვება</translation>
+      <source>SmartRTL or Land</source>
+      <translation>SmartRTL ან დაშვება</translation>
     </message>
     <message>
-        <source>SmartRTL or Hold</source>
-        <translation>SmartRTL ან Hold</translation>
+      <source>SmartRTL or Hold</source>
+      <translation>SmartRTL ან Hold</translation>
     </message>
     <message>
-        <source>Brake or Land</source>
-        <translation>Brake ან დაშვება</translation>
+      <source>Brake or Land</source>
+      <translation>Brake ან დაშვება</translation>
     </message>
     <message>
-        <source>RTL or Hold</source>
-        <translation>RTL ან Hold</translation>
+      <source>RTL or Hold</source>
+      <translation>RTL ან Hold</translation>
     </message>
     <message>
-        <source>SmartRTL or RTL or Hold</source>
-        <translation>SmartRTL, RTL ან Hold</translation>
+      <source>SmartRTL or RTL or Hold</source>
+      <translation>SmartRTL, RTL ან Hold</translation>
     </message>
     <message>
-        <source>RTL or Land</source>
-        <translation>RTL ან დაშვება</translation>
+      <source>RTL or Land</source>
+      <translation>RTL ან დაშვება</translation>
     </message>
     <message>
-        <source>SmartRTL or RTL or Land</source>
-        <translation>SmartRTL, RTL ან დაშვება</translation>
+      <source>SmartRTL or RTL or Land</source>
+      <translation>SmartRTL, RTL ან დაშვება</translation>
     </message>
     <message>
-        <source>Always Land</source>
-        <translation>ყოველთვის დაშვება</translation>
+      <source>Always Land</source>
+      <translation>ყოველთვის დაშვება</translation>
     </message>
     <message>
-        <source>Report Only</source>
-        <translation>მხოლოდ შეტყობინება</translation>
+      <source>Report Only</source>
+      <translation>მხოლოდ შეტყობინება</translation>
     </message>
     <message>
-        <source>Report only</source>
-        <translation>მხოლოდ შეტყობინება</translation>
+      <source>Report only</source>
+      <translation>მხოლოდ შეტყობინება</translation>
     </message>
     <message>
-        <source>ReportOnly</source>
-        <translation>მხოლოდ შეტყობინება</translation>
+      <source>ReportOnly</source>
+      <translation>მხოლოდ შეტყობინება</translation>
     </message>
     <message>
-        <source>Auto DO_LAND_START or RTL</source>
-        <translation>Auto DO_LAND_START ან RTL</translation>
+      <source>Auto DO_LAND_START or RTL</source>
+      <translation>Auto DO_LAND_START ან RTL</translation>
     </message>
     <message>
-        <source>Auto DO_LAND_START/DO_RETURN_PATH_START or RTL</source>
-        <translation>Auto DO_LAND_START/DO_RETURN_PATH_START ან RTL</translation>
+      <source>Auto DO_LAND_START/DO_RETURN_PATH_START or RTL</source>
+      <translation>Auto DO_LAND_START/DO_RETURN_PATH_START ან RTL</translation>
     </message>
     <message>
-        <source>Auto DO_RETURN_PATH_START/DO_LAND_START or RTL</source>
-        <translation>Auto DO_RETURN_PATH_START/DO_LAND_START ან RTL</translation>
+      <source>Auto DO_RETURN_PATH_START/DO_LAND_START or RTL</source>
+      <translation>Auto DO_RETURN_PATH_START/DO_LAND_START ან RTL</translation>
     </message>
     <message>
-        <source>Auto DO_RETURN_PATH_START/DO_LAND_START or RTL or Land</source>
-        <translation>Auto DO_RETURN_PATH_START/DO_LAND_START, RTL ან დაშვება</translation>
+      <source>Auto DO_RETURN_PATH_START/DO_LAND_START or RTL or Land</source>
+      <translation>Auto DO_RETURN_PATH_START/DO_LAND_START, RTL ან დაშვება</translation>
     </message>
     <message>
-        <source>Land even in Stabilize</source>
-        <translation>დაშვება, Stabilize-შიც</translation>
+      <source>Land even in Stabilize</source>
+      <translation>დაშვება, Stabilize-შიც</translation>
     </message>
     <message>
-        <source>Switch to Land mode if current mode requires position</source>
-        <translation>დაშვება, თუ რეჟიმს პოზიცია სჭირდება</translation>
+      <source>Switch to Land mode if current mode requires position</source>
+      <translation>დაშვება, თუ რეჟიმს პოზიცია სჭირდება</translation>
     </message>
     <message>
-        <source>Switch to AltHold mode if current mode requires position</source>
-        <translation>AltHold, თუ რეჟიმს პოზიცია სჭირდება</translation>
+      <source>Switch to AltHold mode if current mode requires position</source>
+      <translation>AltHold, თუ რეჟიმს პოზიცია სჭირდება</translation>
     </message>
     <message>
-        <source>Switch to Land mode from all modes</source>
-        <translation>დაშვება ყველა რეჟიმიდან</translation>
+      <source>Switch to Land mode from all modes</source>
+      <translation>დაშვება ყველა რეჟიმიდან</translation>
     </message>
     <message>
-        <source>Strict</source>
-        <translation>მკაცრი</translation>
+      <source>Strict</source>
+      <translation>მკაცრი</translation>
     </message>
     <message>
-        <source>Relaxed</source>
-        <translation>რბილი</translation>
+      <source>Relaxed</source>
+      <translation>რბილი</translation>
     </message>
     <message>
-        <source>RTL or Continue with Mission in Auto Mode (Removed in 4.0+-see FS_OPTIONS)</source>
-        <translation>RTL ან Auto-ში მისიის გაგრძელება (4.0+-ში აღარ არის, იხ. FS_OPTIONS)</translation>
+      <source>RTL or Continue with Mission in Auto Mode (Removed in 4.0+-see FS_OPTIONS)</source>
+      <translation>RTL ან Auto-ში მისიის გაგრძელება (4.0+-ში აღარ არის, იხ. FS_OPTIONS)</translation>
     </message>
     <message>
-        <source>Enabled Continue with Mission in Auto</source>
-        <translation>ჩართული, Auto-ში მისია გრძელდება</translation>
+      <source>Enabled Continue with Mission in Auto</source>
+      <translation>ჩართული, Auto-ში მისია გრძელდება</translation>
     </message>
     <message>
-        <source>Enabled Continue with Mission in Auto Mode (Removed in 4.0+)</source>
-        <translation>ჩართული, Auto-ში მისია გრძელდება (4.0+-ში აღარ არის)</translation>
+      <source>Enabled Continue with Mission in Auto Mode (Removed in 4.0+)</source>
+      <translation>ჩართული, Auto-ში მისია გრძელდება (4.0+-ში აღარ არის)</translation>
     </message>
     <message>
-        <source>Enabled always RTL</source>
-        <translation>ყოველთვის RTL</translation>
+      <source>Enabled always RTL</source>
+      <translation>ყოველთვის RTL</translation>
     </message>
     <message>
-        <source>Enabled always Land</source>
-        <translation>ყოველთვის დაშვება</translation>
+      <source>Enabled always Land</source>
+      <translation>ყოველთვის დაშვება</translation>
     </message>
     <message>
-        <source>Enabled always SmartRTL or RTL</source>
-        <translation>ყოველთვის SmartRTL ან RTL</translation>
+      <source>Enabled always SmartRTL or RTL</source>
+      <translation>ყოველთვის SmartRTL ან RTL</translation>
     </message>
     <message>
-        <source>Enabled always SmartRTL or Land</source>
-        <translation>ყოველთვის SmartRTL ან დაშვება</translation>
+      <source>Enabled always SmartRTL or Land</source>
+      <translation>ყოველთვის SmartRTL ან დაშვება</translation>
     </message>
     <message>
-        <source>Enabled always Brake or Land</source>
-        <translation>ყოველთვის Brake ან დაშვება</translation>
+      <source>Enabled always Brake or Land</source>
+      <translation>ყოველთვის Brake ან დაშვება</translation>
     </message>
     <message>
-        <source>Enabled Auto DO_LAND_START or RTL</source>
-        <translation>Auto DO_LAND_START ან RTL</translation>
+      <source>Enabled Auto DO_LAND_START or RTL</source>
+      <translation>Auto DO_LAND_START ან RTL</translation>
     </message>
     <message>
-        <source>Enabled Auto DO_LAND_START/DO_RETURN_PATH_START or RTL</source>
-        <translation>Auto DO_LAND_START/DO_RETURN_PATH_START ან RTL</translation>
+      <source>Enabled Auto DO_LAND_START/DO_RETURN_PATH_START or RTL</source>
+      <translation>Auto DO_LAND_START/DO_RETURN_PATH_START ან RTL</translation>
     </message>
     <message>
-        <source>Enabled Auto DO_RETURN_PATH_START/DO_LAND_START or RTL</source>
-        <translation>Auto DO_RETURN_PATH_START/DO_LAND_START ან RTL</translation>
+      <source>Enabled Auto DO_RETURN_PATH_START/DO_LAND_START or RTL</source>
+      <translation>Auto DO_RETURN_PATH_START/DO_LAND_START ან RTL</translation>
     </message>
     <message>
-        <source>EnabledNoFailsafe</source>
-        <translation>ჩართული, failsafe-ის გარეშე</translation>
+      <source>EnabledNoFailsafe</source>
+      <translation>ჩართული, failsafe-ის გარეშე</translation>
     </message>
     <message>
-        <source>Continue if in Auto on RC failsafe</source>
-        <translation>RC failsafe: Auto-ში გაგრძელება</translation>
+      <source>Continue if in Auto on RC failsafe</source>
+      <translation>RC failsafe: Auto-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in Auto on GCS failsafe</source>
-        <translation>GCS failsafe: Auto-ში გაგრძელება</translation>
+      <source>Continue if in Auto on GCS failsafe</source>
+      <translation>GCS failsafe: Auto-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in Guided on RC failsafe</source>
-        <translation>RC failsafe: Guided-ში გაგრძელება</translation>
+      <source>Continue if in Guided on RC failsafe</source>
+      <translation>RC failsafe: Guided-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if landing on any failsafe</source>
-        <translation>ნებისმიერი failsafe: დაშვების გაგრძელება</translation>
+      <source>Continue if landing on any failsafe</source>
+      <translation>ნებისმიერი failsafe: დაშვების გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in pilot controlled modes on GCS failsafe</source>
-        <translation>GCS failsafe: პილოტის რეჟიმებში გაგრძელება</translation>
+      <source>Continue if in pilot controlled modes on GCS failsafe</source>
+      <translation>GCS failsafe: პილოტის რეჟიმებში გაგრძელება</translation>
     </message>
     <message>
-        <source>Release Gripper</source>
-        <translation>გრიპერის გახსნა</translation>
+      <source>Release Gripper</source>
+      <translation>გრიპერის გახსნა</translation>
     </message>
     <message>
-        <source>Continue if in Guided or Follow on RC failsafe</source>
-        <translation>RC failsafe: Guided-სა და Follow-ში გაგრძელება</translation>
+      <source>Continue if in Guided or Follow on RC failsafe</source>
+      <translation>RC failsafe: Guided-სა და Follow-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Failsafe enabled in Hold mode</source>
-        <translation>Failsafe მუშაობს Hold-შიც</translation>
+      <source>Failsafe enabled in Hold mode</source>
+      <translation>Failsafe მუშაობს Hold-შიც</translation>
     </message>
     <message>
-        <source>Continue if in Auto on RC failsafe only</source>
-        <translation>მხოლოდ RC failsafe: Auto-ში გაგრძელება</translation>
+      <source>Continue if in Auto on RC failsafe only</source>
+      <translation>მხოლოდ RC failsafe: Auto-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in Auto on GCS failsafe only</source>
-        <translation>მხოლოდ GCS failsafe: Auto-ში გაგრძელება</translation>
+      <source>Continue if in Auto on GCS failsafe only</source>
+      <translation>მხოლოდ GCS failsafe: Auto-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in Auto on RC and/or GCS failsafe</source>
-        <translation>RC და GCS failsafe: Auto-ში გაგრძელება</translation>
+      <source>Continue if in Auto on RC and/or GCS failsafe</source>
+      <translation>RC და GCS failsafe: Auto-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in Guided on RC failsafe only</source>
-        <translation>მხოლოდ RC failsafe: Guided-ში გაგრძელება</translation>
+      <source>Continue if in Guided on RC failsafe only</source>
+      <translation>მხოლოდ RC failsafe: Guided-ში გაგრძელება</translation>
     </message>
     <message>
-        <source>Continue if in Auto on RC and/or GCS failsafe and continue if in pilot controlled modes on GCS failsafe</source>
-        <translation>RC და GCS failsafe: Auto-ში გაგრძელება; GCS failsafe: პილოტის რეჟიმებშიც</translation>
+      <source>Continue if in Auto on RC and/or GCS failsafe and continue if in pilot controlled modes on GCS failsafe</source>
+      <translation>RC და GCS failsafe: Auto-ში გაგრძელება; GCS failsafe: პილოტის რეჟიმებშიც</translation>
     </message>
     <message>
-        <source>Fast Attitude</source>
-        <translation>დახრა, სწრაფი</translation>
+      <source>Fast Attitude</source>
+      <translation>დახრა, სწრაფი</translation>
     </message>
     <message>
-        <source>Medium Attitude</source>
-        <translation>დახრა, საშუალო</translation>
+      <source>Medium Attitude</source>
+      <translation>დახრა, საშუალო</translation>
     </message>
     <message>
-        <source>Fullrate Attitude</source>
-        <translation>დახრა, სრული სიხშირე</translation>
+      <source>Fullrate Attitude</source>
+      <translation>დახრა, სრული სიხშირე</translation>
     </message>
     <message>
-        <source>RC output</source>
-        <translation>RC გამოსავალი</translation>
+      <source>RC output</source>
+      <translation>RC გამოსავალი</translation>
     </message>
     <message>
-        <source>RC input</source>
-        <translation>RC შემოსავალი</translation>
+      <source>RC input</source>
+      <translation>RC შემოსავალი</translation>
     </message>
     <message>
-        <source>RC Input-Output</source>
-        <translation>RC შემოსავალი და გამოსავალი</translation>
+      <source>RC Input-Output</source>
+      <translation>RC შემოსავალი და გამოსავალი</translation>
     </message>
     <message>
-        <source>Optical Flow</source>
-        <translation>Optical flow</translation>
+      <source>Optical Flow</source>
+      <translation>Optical flow</translation>
     </message>
     <message>
-        <source>Motors</source>
-        <translation>ძრავები</translation>
+      <source>Motors</source>
+      <translation>ძრავები</translation>
     </message>
     <message>
-        <source>Fast IMU</source>
-        <translation>IMU, სწრაფი</translation>
+      <source>Fast IMU</source>
+      <translation>IMU, სწრაფი</translation>
     </message>
     <message>
-        <source>Raw IMU</source>
-        <translation>IMU, ნედლი</translation>
+      <source>Raw IMU</source>
+      <translation>IMU, ნედლი</translation>
     </message>
     <message>
-        <source>Video Stabilization</source>
-        <translation>ვიდეოს სტაბილიზაცია</translation>
+      <source>Video Stabilization</source>
+      <translation>ვიდეოს სტაბილიზაცია</translation>
     </message>
     <message>
-        <source>Fast harmonic notch logging</source>
-        <translation>Harmonic notch, სწრაფი</translation>
+      <source>Fast harmonic notch logging</source>
+      <translation>Harmonic notch, სწრაფი</translation>
     </message>
     <message>
-        <source>Fullrate Notch</source>
-        <translation>Notch, სრული სიხშირე</translation>
+      <source>Fullrate Notch</source>
+      <translation>Notch, სრული სიხშირე</translation>
     </message>
     <message>
-        <source>System Performance</source>
-        <translation>სისტემის დატვირთვა</translation>
+      <source>System Performance</source>
+      <translation>სისტემის დატვირთვა</translation>
     </message>
     <message>
-        <source>Control Tuning</source>
-        <translation>მართვის დაყენება</translation>
+      <source>Control Tuning</source>
+      <translation>მართვის დაყენება</translation>
     </message>
     <message>
-        <source>Navigation Tuning</source>
-        <translation>ნავიგაციის დაყენება</translation>
+      <source>Navigation Tuning</source>
+      <translation>ნავიგაციის დაყენება</translation>
     </message>
     <message>
-        <source>Mission Commands</source>
-        <translation>მისიის ბრძანებები</translation>
+      <source>Mission Commands</source>
+      <translation>მისიის ბრძანებები</translation>
     </message>
     <message>
-        <source>Battery Monitor</source>
-        <translation>ბატარეა</translation>
+      <source>Battery Monitor</source>
+      <translation>ბატარეა</translation>
     </message>
     <message>
-        <source>Steering</source>
-        <translation>საჭე</translation>
+      <source>Steering</source>
+      <translation>საჭე</translation>
     </message>
     <message>
-        <source>Throttle</source>
-        <translation>ბიძგი</translation>
+      <source>Throttle</source>
+      <translation>ბიძგი</translation>
     </message>
     <message>
-        <source>Max altitude</source>
-        <translation>მაქს. სიმაღლე</translation>
+      <source>Max altitude</source>
+      <translation>მაქს. სიმაღლე</translation>
     </message>
     <message>
-        <source>Min altitude</source>
-        <translation>მინ. სიმაღლე</translation>
+      <source>Min altitude</source>
+      <translation>მინ. სიმაღლე</translation>
     </message>
     <message>
-        <source>Circle Centered on Home</source>
-        <translation>წრე საწყისი წერტილის გარშემო</translation>
+      <source>Circle Centered on Home</source>
+      <translation>წრე საწყისი წერტილის გარშემო</translation>
     </message>
     <message>
-        <source>Inclusion/Exclusion Circles+Polygons</source>
-        <translation>ნებადართული და აკრძალული ზონები</translation>
+      <source>Inclusion/Exclusion Circles+Polygons</source>
+      <translation>ნებადართული და აკრძალული ზონები</translation>
     </message>
     <message>
-        <source>AutoEnableOff</source>
-        <translation>ავტომატურად არ ირთვება</translation>
+      <source>AutoEnableOff</source>
+      <translation>ავტომატურად არ ირთვება</translation>
     </message>
     <message>
-        <source>AutoEnableOnTakeoff</source>
-        <translation>ირთვება აფრენისას</translation>
+      <source>AutoEnableOnTakeoff</source>
+      <translation>ირთვება აფრენისას</translation>
     </message>
     <message>
-        <source>AutoEnableDisableFloorOnLanding</source>
-        <translation>ირთვება აფრენისას, დაშვებისას ქვედა ზღვარი ითიშება</translation>
+      <source>AutoEnableDisableFloorOnLanding</source>
+      <translation>ირთვება აფრენისას, დაშვებისას ქვედა ზღვარი ითიშება</translation>
     </message>
     <message>
-        <source>AutoEnableOnlyWhenArmed</source>
-        <translation>ირთვება შეიარაღებისას</translation>
+      <source>AutoEnableOnlyWhenArmed</source>
+      <translation>ირთვება შეიარაღებისას</translation>
     </message>
     <message>
-        <source>Fence Return Point</source>
-        <translation>დაბრუნების წერტილი</translation>
+      <source>Fence Return Point</source>
+      <translation>დაბრუნების წერტილი</translation>
     </message>
     <message>
-        <source>Nearest Rally Point</source>
-        <translation>უახლოესი rally წერტილი</translation>
+      <source>Nearest Rally Point</source>
+      <translation>უახლოესი rally წერტილი</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>ფაილი</translation>
+      <source>File</source>
+      <translation>ფაილი</translation>
     </message>
     <message>
-        <source>Block</source>
-        <translation>დაფის მეხსიერება</translation>
+      <source>Block</source>
+      <translation>დაფის მეხსიერება</translation>
     </message>
     <message>
-        <source>Disabled on USB connection</source>
-        <translation>USB-ზე გამორთული</translation>
+      <source>Disabled on USB connection</source>
+      <translation>USB-ზე გამორთული</translation>
     </message>
     <message>
-        <source>Discard log on reboot if never armed</source>
-        <translation>ლოგი იშლება, თუ შეიარაღება არ ყოფილა</translation>
+      <source>Discard log on reboot if never armed</source>
+      <translation>ლოგი იშლება, თუ შეიარაღება არ ყოფილა</translation>
     </message>
     <message>
-        <source>Retracted</source>
-        <translation>აკეცილი</translation>
+      <source>Retracted</source>
+      <translation>აკეცილი</translation>
     </message>
     <message>
-        <source>Neutral</source>
-        <translation>ნეიტრალური</translation>
+      <source>Neutral</source>
+      <translation>ნეიტრალური</translation>
     </message>
     <message>
-        <source>MavLink Targeting</source>
-        <translation>MAVLink-ით მიმართვა</translation>
+      <source>MavLink Targeting</source>
+      <translation>MAVLink-ით მიმართვა</translation>
     </message>
     <message>
-        <source>RC Targeting</source>
-        <translation>RC-ით მიმართვა</translation>
+      <source>RC Targeting</source>
+      <translation>RC-ით მიმართვა</translation>
     </message>
     <message>
-        <source>GPS Point</source>
-        <translation>GPS წერტილი</translation>
+      <source>GPS Point</source>
+      <translation>GPS წერტილი</translation>
     </message>
     <message>
-        <source>SysID Target</source>
-        <translation>სხვა აპარატი (SysID)</translation>
+      <source>SysID Target</source>
+      <translation>სხვა აპარატი (SysID)</translation>
     </message>
     <message>
-        <source>Home Location</source>
-        <translation>საწყისი წერტილი</translation>
+      <source>Home Location</source>
+      <translation>საწყისი წერტილი</translation>
     </message>
     <message>
-        <source>RC lock state from previous mode</source>
-        <translation>RC lock წინა რეჟიმიდან</translation>
+      <source>RC lock state from previous mode</source>
+      <translation>RC lock წინა რეჟიმიდან</translation>
     </message>
     <message>
-        <source>Return to neutral angles on RC failsafe</source>
-        <translation>RC failsafe-ზე ნეიტრალურ კუთხეზე დაბრუნება</translation>
+      <source>Return to neutral angles on RC failsafe</source>
+      <translation>RC failsafe-ზე ნეიტრალურ კუთხეზე დაბრუნება</translation>
     </message>
     <message>
-        <source>Force FPV (bf) lock on roll and pitch</source>
-        <translation>FPV lock დახრებზე (roll, pitch)</translation>
+      <source>Force FPV (bf) lock on roll and pitch</source>
+      <translation>FPV lock დახრებზე (roll, pitch)</translation>
     </message>
     <message>
-        <source>Nothing</source>
-        <translation>არაფერი</translation>
+      <source>Nothing</source>
+      <translation>არაფერი</translation>
     </message>
     <message>
-        <source>Do Nothing</source>
-        <translation>არაფერი</translation>
+      <source>Do Nothing</source>
+      <translation>არაფერი</translation>
     </message>
     <message>
-        <source>HoldAndDisarm</source>
-        <translation>Hold და განიარაღება</translation>
+      <source>HoldAndDisarm</source>
+      <translation>Hold და განიარაღება</translation>
     </message>
     <message>
-        <source>Continue</source>
-        <translation>გაგრძელება</translation>
+      <source>Continue</source>
+      <translation>გაგრძელება</translation>
     </message>
     <message>
-        <source>Glide</source>
-        <translation>სრიალი</translation>
+      <source>Glide</source>
+      <translation>სრიალი</translation>
     </message>
     <message>
-        <source>Deploy Parachute</source>
-        <translation>პარაშუტის გახსნა</translation>
+      <source>Deploy Parachute</source>
+      <translation>პარაშუტის გახსნა</translation>
     </message>
     <message>
-        <source>Lua Scripts</source>
-        <translation>Lua სკრიპტები</translation>
+      <source>Lua Scripts</source>
+      <translation>Lua სკრიპტები</translation>
     </message>
     <message>
-        <source>No Scripts to run message if all scripts have stopped</source>
-        <translation>შეტყობინება, როცა ყველა სკრიპტი გაჩერდა</translation>
+      <source>No Scripts to run message if all scripts have stopped</source>
+      <translation>შეტყობინება, როცა ყველა სკრიპტი გაჩერდა</translation>
     </message>
     <message>
-        <source>Runtime messages for memory usage and execution time</source>
-        <translation>შეტყობინება მეხსიერებასა და შესრულების დროზე</translation>
+      <source>Runtime messages for memory usage and execution time</source>
+      <translation>შეტყობინება მეხსიერებასა და შესრულების დროზე</translation>
     </message>
     <message>
-        <source>Suppress logging scripts to dataflash</source>
-        <translation>სკრიპტები ლოგში არ იწერება</translation>
+      <source>Suppress logging scripts to dataflash</source>
+      <translation>სკრიპტები ლოგში არ იწერება</translation>
     </message>
     <message>
-        <source>log runtime memory usage and execution time</source>
-        <translation>მეხსიერება და შესრულების დრო ლოგში</translation>
+      <source>log runtime memory usage and execution time</source>
+      <translation>მეხსიერება და შესრულების დრო ლოგში</translation>
     </message>
     <message>
-        <source>Disable pre-arm check</source>
-        <translation>შეიარაღების წინ შემოწმების გამორთვა</translation>
+      <source>Disable pre-arm check</source>
+      <translation>შეიარაღების წინ შემოწმების გამორთვა</translation>
     </message>
     <message>
-        <source>Save CRC of current scripts to loaded and running checksum parameters enabling pre-arm</source>
-        <translation>მიმდინარე სკრიპტების CRC-ის შენახვა შემოწმებისთვის</translation>
+      <source>Save CRC of current scripts to loaded and running checksum parameters enabling pre-arm</source>
+      <translation>მიმდინარე სკრიპტების CRC-ის შენახვა შემოწმებისთვის</translation>
     </message>
     <message>
-        <source>Disable heap expansion on allocation failure</source>
-        <translation>მეხსიერების გაფართოების აკრძალვა</translation>
+      <source>Disable heap expansion on allocation failure</source>
+      <translation>მეხსიერების გაფართოების აკრძალვა</translation>
     </message>
     <message>
-        <source>SwitchPos1</source>
-        <translation>რეჟიმი 1</translation>
+      <source>SwitchPos1</source>
+      <translation>რეჟიმი 1</translation>
     </message>
     <message>
-        <source>SwitchPos2</source>
-        <translation>რეჟიმი 2</translation>
+      <source>SwitchPos2</source>
+      <translation>რეჟიმი 2</translation>
     </message>
     <message>
-        <source>SwitchPos3</source>
-        <translation>რეჟიმი 3</translation>
+      <source>SwitchPos3</source>
+      <translation>რეჟიმი 3</translation>
     </message>
     <message>
-        <source>SwitchPos4</source>
-        <translation>რეჟიმი 4</translation>
+      <source>SwitchPos4</source>
+      <translation>რეჟიმი 4</translation>
     </message>
     <message>
-        <source>SwitchPos5</source>
-        <translation>რეჟიმი 5</translation>
+      <source>SwitchPos5</source>
+      <translation>რეჟიმი 5</translation>
     </message>
     <message>
-        <source>SwitchPos6</source>
-        <translation>რეჟიმი 6</translation>
+      <source>SwitchPos6</source>
+      <translation>რეჟიმი 6</translation>
     </message>
     <message>
-        <source>Normal Start-up</source>
-        <translation>ჩვეულებრივი ჩართვა</translation>
+      <source>Normal Start-up</source>
+      <translation>ჩვეულებრივი ჩართვა</translation>
     </message>
     <message>
-        <source>Start-up and automatically calibrate ESCs</source>
-        <translation>ჩართვისას ESC-ების ავტომატური კალიბრაცია</translation>
+      <source>Start-up and automatically calibrate ESCs</source>
+      <translation>ჩართვისას ESC-ების ავტომატური კალიბრაცია</translation>
     </message>
     <message>
-        <source>Reversed</source>
-        <translation>შებრუნებული</translation>
+      <source>Reversed</source>
+      <translation>შებრუნებული</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>FactMetaData</name>
     <message>
@@ -11861,11 +11861,11 @@ VTOL</translation>
       <source>Actions</source>
       <translation>მოქმედებები</translation>
     </message>
-      <message>
-        <source>More commands</source>
-        <translation>სხვა ბრძანებები</translation>
+    <message>
+      <source>More commands</source>
+      <translation>სხვა ბრძანებები</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>FlyViewAdditionalActionsPanel</name>
     <message>
@@ -12057,61 +12057,61 @@ VTOL</translation>
       <source>Throttle %1%</source>
       <translation>დროსელი %1%</translation>
     </message>
-      <message>
-        <source>Takeoff</source>
-        <translation>აფრენა</translation>
+    <message>
+      <source>Takeoff</source>
+      <translation>აფრენა</translation>
     </message>
     <message>
-        <source>Return</source>
-        <translation>დაბრუნება</translation>
+      <source>Return</source>
+      <translation>დაბრუნება</translation>
     </message>
     <message>
-        <source>Go around</source>
-        <translation>შეწყვეტა</translation>
+      <source>Go around</source>
+      <translation>შეწყვეტა</translation>
     </message>
     <message>
-        <source>Land</source>
-        <translation>დაშვება</translation>
+      <source>Land</source>
+      <translation>დაშვება</translation>
     </message>
     <message>
-        <source>Pause</source>
-        <translation>პაუზა</translation>
+      <source>Pause</source>
+      <translation>პაუზა</translation>
     </message>
     <message>
-        <source>Mission</source>
-        <translation>მისია</translation>
+      <source>Mission</source>
+      <translation>მისია</translation>
     </message>
     <message>
-        <source>Go to</source>
-        <translation>წერტილზე</translation>
+      <source>Go to</source>
+      <translation>წერტილზე</translation>
     </message>
     <message>
-        <source>Orbit</source>
-        <translation>ორბიტა</translation>
+      <source>Orbit</source>
+      <translation>ორბიტა</translation>
     </message>
     <message>
-        <source>Checklist</source>
-        <translation>შემოწმება</translation>
+      <source>Checklist</source>
+      <translation>შემოწმება</translation>
     </message>
     <message>
-        <source>Cancel</source>
-        <translation>გაუქმება</translation>
+      <source>Cancel</source>
+      <translation>გაუქმება</translation>
     </message>
     <message>
-        <source>Flight functions</source>
-        <translation>ფრენის ფუნქციები</translation>
+      <source>Flight functions</source>
+      <translation>ფრენის ფუნქციები</translation>
     </message>
     <message>
-        <source>Functions</source>
-        <translation>ფუნქციები</translation>
+      <source>Functions</source>
+      <translation>ფუნქციები</translation>
     </message>
     <message>
-        <source>Tap the centre of the orbit on the map</source>
-        <translation>აირჩიე ორბიტის ცენტრი რუკაზე</translation>
+      <source>Tap the centre of the orbit on the map</source>
+      <translation>აირჩიე ორბიტის ცენტრი რუკაზე</translation>
     </message>
     <message>
-        <source>Tap the point on the map</source>
-        <translation>აირჩიე წერტილი რუკაზე</translation>
+      <source>Tap the point on the map</source>
+      <translation>აირჩიე წერტილი რუკაზე</translation>
     </message>
     <message>
       <source>Arm</source>
@@ -12181,7 +12181,7 @@ VTOL</translation>
       <source>last data %1</source>
       <translation>ბოლო მონაცემი %1</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>FlyViewGripperButton</name>
     <message>
@@ -12534,19 +12534,19 @@ VTOL</translation>
       <source>Search</source>
       <translation>ძებნა</translation>
     </message>
-      <message>
-        <source>More</source>
-        <translation>კიდევ</translation>
+    <message>
+      <source>More</source>
+      <translation>კიდევ</translation>
     </message>
     <message>
-        <source>Options</source>
-        <translation>ოფციები</translation>
+      <source>Options</source>
+      <translation>ოფციები</translation>
     </message>
     <message>
       <source>Plan (not saved or uploaded)</source>
       <translation>გეგმა (არც შენახულია, არც ატვირთული)</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>FlyViewTopRightPanel</name>
     <message>
@@ -16232,19 +16232,19 @@ VTOL</translation>
       <source>Failed to start telemetry replay for the selected .tlog file.</source>
       <translation>არჩეული .tlog ფაილის ტელემეტრიის გადახვევა ვერ დაიწყო.</translation>
     </message>
-      <message>
-        <source>Open a log to see its charts, track, parameters and messages</source>
-        <translation>გახსენით ლოგი გრაფიკების, მარშრუტის, პარამეტრებისა და შეტყობინებების სანახავად</translation>
+    <message>
+      <source>Open a log to see its charts, track, parameters and messages</source>
+      <translation>გახსენით ლოგი გრაფიკების, მარშრუტის, პარამეტრებისა და შეტყობინებების სანახავად</translation>
     </message>
     <message>
-        <source>Choose the type of the file above: .bin is ArduPilot, .ulg is PX4, .tlog is recorded by this app</source>
-        <translation>ფაილის ტიპი ზემოთ აირჩიეთ: .bin არის ArduPilot, .ulg არის PX4, .tlog კი ამ აპის ჩანაწერია</translation>
+      <source>Choose the type of the file above: .bin is ArduPilot, .ulg is PX4, .tlog is recorded by this app</source>
+      <translation>ფაილის ტიპი ზემოთ აირჩიეთ: .bin არის ArduPilot, .ulg არის PX4, .tlog კი ამ აპის ჩანაწერია</translation>
     </message>
     <message>
       <source>%1 min %2 s</source>
       <translation>%1 წთ %2 წმ</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>LogViewerParametersTab</name>
     <message>
@@ -17231,19 +17231,19 @@ VTOL</translation>
       <source>Changes not written to the vehicle: %1</source>
       <translation>დრონში ჩაუწერელი ცვლილებები: %1</translation>
     </message>
-      <message>
-        <source>Claude suggests parameter changes: %1</source>
-        <translation>Claude გთავაზობთ პარამეტრების შეცვლას: %1</translation>
+    <message>
+      <source>Claude suggests parameter changes: %1</source>
+      <translation>Claude გთავაზობთ პარამეტრების შეცვლას: %1</translation>
     </message>
     <message>
-        <source>Claude drafted a mission</source>
-        <translation>Claude-მა მისია მოამზადა</translation>
+      <source>Claude drafted a mission</source>
+      <translation>Claude-მა მისია მოამზადა</translation>
     </message>
     <message>
       <source>The plan is not saved or uploaded: go back to Plan</source>
       <translation>გეგმა არც შენახულია, არც ატვირთული: დაბრუნდი გეგმაში</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>MapProviderSettings</name>
     <message>
@@ -20175,11 +20175,11 @@ Is this really what you want?</source>
       <source>Increasing this leads to rounder turns in missions (corner cutting). Use the minimum value for accurate corner tracking.</source>
       <translation>რაც მეტია, მით უფრო მრგვლად უხვევს აპარატი მისიაში და კუთხეს ჭრის. წერტილზე ზუსტად გასავლელად აიღეთ მინიმუმი.</translation>
     </message>
-      <message>
-        <source>Use</source>
-        <translation>გამოყენება</translation>
+    <message>
+      <source>Use</source>
+      <translation>გამოყენება</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>PX4FlightModeIndicator</name>
     <message>
@@ -20230,15 +20230,15 @@ Is this really what you want?</source>
       <source>Switch Settings</source>
       <translation>გადამრთველები</translation>
     </message>
-      <message>
-        <source>Switch is on</source>
-        <translation>გადამრთველი ჩართულია</translation>
+    <message>
+      <source>Switch is on</source>
+      <translation>გადამრთველი ჩართულია</translation>
     </message>
     <message>
       <source>Switch position</source>
       <translation>გადამრთველის პოზიცია</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>PX4LogControl</name>
     <message>
@@ -22437,13 +22437,13 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Create complex pattern:</source>
       <translation>შექმენით რთული ნიმუში:</translation>
     </message>
-      <message>
-        <source>First click the map where the vehicle takes off</source>
-        <translation>ჯერ რუკაზე დააჭირეთ ადგილს, საიდანაც დრონი აფრინდება</translation>
+    <message>
+      <source>First click the map where the vehicle takes off</source>
+      <translation>ჯერ რუკაზე დააჭირეთ ადგილს, საიდანაც დრონი აფრინდება</translation>
     </message>
     <message>
-        <source>Now choose a template on the right. &quot;%1&quot; starts empty</source>
-        <translation>ახლა მარჯვნივ აირჩიეთ შაბლონი. „%1“ ცარიელ გეგმას იწყებს</translation>
+      <source>Now choose a template on the right. &quot;%1&quot; starts empty</source>
+      <translation>ახლა მარჯვნივ აირჩიეთ შაბლონი. „%1“ ცარიელ გეგმას იწყებს</translation>
     </message>
     <message>
       <source>Start with "%1" on the left, or choose a template on the right</source>
@@ -22485,7 +22485,7 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>No link to the vehicle. The plan can be uploaded when it is back</source>
       <translation>დრონთან კავშირი არ არის. გეგმა აიტვირთება, როცა კავშირი დაბრუნდება</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>PlanViewToolBar</name>
     <message>
@@ -27233,11 +27233,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Video</source>
       <translation>ვიდეო</translation>
     </message>
-      <message>
-        <source>Loss %1%</source>
-        <translation>დანაკარგი %1%</translation>
+    <message>
+      <source>Loss %1%</source>
+      <translation>დანაკარგი %1%</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>VehicleLinkManager</name>
     <message>
@@ -27392,15 +27392,15 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Motors: %1</source>
       <translation>ძრავები: %1</translation>
     </message>
-      <message>
-        <source>A check mark: the required step is done. The other pages have none. This is not a preflight check</source>
-        <translation>ნიშანი: სავალდებულო ნაბიჯი შესრულებულია. დანარჩენ გვერდებს ასეთი ნაბიჯი არ აქვს. ეს ფრენისწინა შემოწმება არ არის</translation>
+    <message>
+      <source>A check mark: the required step is done. The other pages have none. This is not a preflight check</source>
+      <translation>ნიშანი: სავალდებულო ნაბიჯი შესრულებულია. დანარჩენ გვერდებს ასეთი ნაბიჯი არ აქვს. ეს ფრენისწინა შემოწმება არ არის</translation>
     </message>
     <message>
       <source>Calibrated, signal unknown</source>
       <translation>დაკალიბრებულია, სიგნალი უცნობია</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>VehicleWarnings</name>
     <message>
@@ -27987,9 +27987,9 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Write to vehicle</source>
       <translation>ჩაწერა დრონში</translation>
     </message>
-      <message>
-        <source>Claude suggests: %1</source>
-        <translation>Claude გთავაზობთ: %1</translation>
+    <message>
+      <source>Claude suggests: %1</source>
+      <translation>Claude გთავაზობთ: %1</translation>
     </message>
     <message>
       <source>Hold to write</source>
@@ -27999,7 +27999,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>The vehicle is armed: hold the button for a second to write these gains now</source>
       <translation>ძრავები ჩართულია: ამ კოეფიციენტების ახლავე ჩასაწერად ღილაკი ერთი წამი გეჭიროს</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>PowerPage</name>
     <message>
@@ -28361,206 +28361,206 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>ძებნა (%1)</translation>
     </message>
   </context>
-<context>
+  <context>
     <name>ClaudeSettingsGroup</name>
     <message>
-        <source>Connection to Claude</source>
-        <translation>კავშირი Claude-თან</translation>
+      <source>Connection to Claude</source>
+      <translation>კავშირი Claude-თან</translation>
     </message>
     <message>
-        <source>Connect to Claude</source>
-        <translation>დაუკავშირდეს Claude-ს</translation>
+      <source>Connect to Claude</source>
+      <translation>დაუკავშირდეს Claude-ს</translation>
     </message>
     <message>
-        <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs, suggest parameter values and draft missions. Only you send them to the vehicle. It cannot arm or fly.</source>
-        <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია, შემოგთავაზოთ პარამეტრების მნიშვნელობები და შეადგინოს მისიის მონახაზი. დრონში მათ მხოლოდ თქვენ აგზავნით. ძრავების ჩართვა და ფრენა არ შეუძლია.</translation>
+      <source>Claude on this computer can read the vehicle&apos;s state, parameters, messages, mission and list of logs, suggest parameter values and draft missions. Only you send them to the vehicle. It cannot arm or fly.</source>
+      <translation>ამ კომპიუტერზე გაშვებულ Claude-ს შეუძლია წაიკითხოს დრონის მდგომარეობა, პარამეტრები, შეტყობინებები, მისია და ლოგების სია, შემოგთავაზოთ პარამეტრების მნიშვნელობები და შეადგინოს მისიის მონახაზი. დრონში მათ მხოლოდ თქვენ აგზავნით. ძრავების ჩართვა და ფრენა არ შეუძლია.</translation>
     </message>
     <message>
-        <source>Status</source>
-        <translation>მდგომარეობა</translation>
+      <source>Status</source>
+      <translation>მდგომარეობა</translation>
     </message>
     <message>
-        <source>Other computers and other user accounts cannot use this connection. What Claude reads, the position included, is sent to Claude over the internet.</source>
-        <translation>სხვა კომპიუტერი და სხვა მომხმარებელი ამ კავშირს ვერ გამოიყენებს. რასაც Claude კითხულობს, მათ შორის კოორდინატები, ინტერნეტით Claude-ს ეგზავნება.</translation>
+      <source>Other computers and other user accounts cannot use this connection. What Claude reads, the position included, is sent to Claude over the internet.</source>
+      <translation>სხვა კომპიუტერი და სხვა მომხმარებელი ამ კავშირს ვერ გამოიყენებს. რასაც Claude კითხულობს, მათ შორის კოორდინატები, ინტერნეტით Claude-ს ეგზავნება.</translation>
     </message>
     <message>
-        <source>Claude desktop app</source>
-        <translation>Claude-ის desktop აპი</translation>
+      <source>Claude desktop app</source>
+      <translation>Claude-ის desktop აპი</translation>
     </message>
     <message>
-        <source>DroneHub GCS extension</source>
-        <translation>DroneHub GCS გაფართოება</translation>
+      <source>DroneHub GCS extension</source>
+      <translation>DroneHub GCS გაფართოება</translation>
     </message>
     <message>
-        <source>Install it once, then ask Claude about the vehicle in any chat, for example: why does it not arm?</source>
-        <translation>ერთხელ დააყენეთ და მერე ნებისმიერ ჩატში ჰკითხეთ Claude-ს დრონის შესახებ, მაგალითად: რატომ არ ირთვება ძრავები?</translation>
+      <source>Install it once, then ask Claude about the vehicle in any chat, for example: why does it not arm?</source>
+      <translation>ერთხელ დააყენეთ და მერე ნებისმიერ ჩატში ჰკითხეთ Claude-ს დრონის შესახებ, მაგალითად: რატომ არ ირთვება ძრავები?</translation>
     </message>
     <message>
-        <source>Install in Claude</source>
-        <translation>დაყენება Claude-ში</translation>
+      <source>Install in Claude</source>
+      <translation>დაყენება Claude-ში</translation>
     </message>
     <message>
-        <source>What Claude asked</source>
-        <translation>რა იკითხა Claude-მა</translation>
+      <source>What Claude asked</source>
+      <translation>რა იკითხა Claude-მა</translation>
     </message>
     <message>
-        <source>Vehicle status</source>
-        <translation>დრონის მდგომარეობა</translation>
+      <source>Vehicle status</source>
+      <translation>დრონის მდგომარეობა</translation>
     </message>
     <message>
-        <source>Parameters</source>
-        <translation>პარამეტრები</translation>
+      <source>Parameters</source>
+      <translation>პარამეტრები</translation>
     </message>
     <message>
-        <source>Telemetry</source>
-        <translation>ტელემეტრია</translation>
+      <source>Telemetry</source>
+      <translation>ტელემეტრია</translation>
     </message>
     <message>
-        <source>Vehicle messages</source>
-        <translation>დრონის შეტყობინებები</translation>
+      <source>Vehicle messages</source>
+      <translation>დრონის შეტყობინებები</translation>
     </message>
     <message>
-        <source>Mission</source>
-        <translation>მისია</translation>
+      <source>Mission</source>
+      <translation>მისია</translation>
     </message>
     <message>
-        <source>List of logs</source>
-        <translation>ლოგების სია</translation>
+      <source>List of logs</source>
+      <translation>ლოგების სია</translation>
     </message>
     <message>
-        <source>Suggested parameter values</source>
-        <translation>შემოგთავაზათ პარამეტრების მნიშვნელობები</translation>
+      <source>Suggested parameter values</source>
+      <translation>შემოგთავაზათ პარამეტრების მნიშვნელობები</translation>
     </message>
     <message>
-        <source>Changes waiting for you</source>
-        <translation>ცვლილებები, რომლებიც თქვენ გელოდებათ</translation>
+      <source>Changes waiting for you</source>
+      <translation>ცვლილებები, რომლებიც თქვენ გელოდებათ</translation>
     </message>
     <message>
-        <source>Withdrew suggestions</source>
-        <translation>უკან წაიღო შეთავაზება</translation>
+      <source>Withdrew suggestions</source>
+      <translation>უკან წაიღო შეთავაზება</translation>
     </message>
     <message>
-        <source>Drafted a mission</source>
-        <translation>შეადგინა მისიის მონახაზი</translation>
+      <source>Drafted a mission</source>
+      <translation>შეადგინა მისიის მონახაზი</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>McpServer</name>
     <message>
-        <source>Another copy of the app is already connected to Claude</source>
-        <translation>Claude-თან აპის სხვა ასლია უკვე დაკავშირებული</translation>
+      <source>Another copy of the app is already connected to Claude</source>
+      <translation>Claude-თან აპის სხვა ასლია უკვე დაკავშირებული</translation>
     </message>
     <message>
-        <source>Cannot create %1</source>
-        <translation>%1 ვერ შეიქმნა</translation>
+      <source>Cannot create %1</source>
+      <translation>%1 ვერ შეიქმნა</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>SettingsPages.json</name>
     <message>
-        <source>Claude</source>
-        <translation>Claude</translation>
+      <source>Claude</source>
+      <translation>Claude</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>Claude.SettingsUI.json</name>
     <message>
-        <source>Claude</source>
-        <translation>Claude</translation>
+      <source>Claude</source>
+      <translation>Claude</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>PlanDraft</name>
     <message>
-        <source>There is no draft to open.</source>
-        <translation>გასახსნელი მონახაზი არ არის.</translation>
+      <source>There is no draft to open.</source>
+      <translation>გასახსნელი მონახაზი არ არის.</translation>
     </message>
     <message>
-        <source>Plan View is exchanging a plan with the vehicle. Try again when it is done.</source>
-        <translation>გეგმის გვერდი ახლა დრონთან ცვლის გეგმას. სცადეთ, როცა დასრულდება.</translation>
+      <source>Plan View is exchanging a plan with the vehicle. Try again when it is done.</source>
+      <translation>გეგმის გვერდი ახლა დრონთან ცვლის გეგმას. სცადეთ, როცა დასრულდება.</translation>
     </message>
     <message>
-        <source>The draft could not be saved: %1</source>
-        <translation>მონახაზი ვერ შეინახა: %1</translation>
+      <source>The draft could not be saved: %1</source>
+      <translation>მონახაზი ვერ შეინახა: %1</translation>
     </message>
     <message>
-        <source>Plan View could not load the draft.</source>
-        <translation>გეგმის გვერდმა მონახაზი ვერ ჩატვირთა.</translation>
+      <source>Plan View could not load the draft.</source>
+      <translation>გეგმის გვერდმა მონახაზი ვერ ჩატვირთა.</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>PlanDraftCard</name>
     <message>
-        <source>Return to launch</source>
-        <translation>დაბრუნება აფრენის ადგილას</translation>
+      <source>Return to launch</source>
+      <translation>დაბრუნება აფრენის ადგილას</translation>
     </message>
     <message>
-        <source>Land at the last waypoint</source>
-        <translation>დაჯდომა ბოლო წერტილზე</translation>
+      <source>Land at the last waypoint</source>
+      <translation>დაჯდომა ბოლო წერტილზე</translation>
     </message>
     <message>
-        <source>Hold at the last waypoint</source>
-        <translation>გაჩერება ბოლო წერტილზე</translation>
+      <source>Hold at the last waypoint</source>
+      <translation>გაჩერება ბოლო წერტილზე</translation>
     </message>
     <message>
-        <source>Mission drafted by Claude</source>
-        <translation>Claude-ის მომზადებული მისია</translation>
+      <source>Mission drafted by Claude</source>
+      <translation>Claude-ის მომზადებული მისია</translation>
     </message>
     <message>
-        <source>Waypoints</source>
-        <translation>წერტილები</translation>
+      <source>Waypoints</source>
+      <translation>წერტილები</translation>
     </message>
     <message>
-        <source>Whole route</source>
-        <translation>მთელი მარშრუტი</translation>
+      <source>Whole route</source>
+      <translation>მთელი მარშრუტი</translation>
     </message>
     <message>
-        <source>Farthest from home</source>
-        <translation>მაქსიმალური დაშორება აფრენის ადგილიდან</translation>
+      <source>Farthest from home</source>
+      <translation>მაქსიმალური დაშორება აფრენის ადგილიდან</translation>
     </message>
     <message>
-        <source>Highest above home</source>
-        <translation>მაქსიმალური სიმაღლე აფრენის ადგილიდან</translation>
+      <source>Highest above home</source>
+      <translation>მაქსიმალური სიმაღლე აფრენის ადგილიდან</translation>
     </message>
     <message>
-        <source>At the end</source>
-        <translation>ბოლოს</translation>
+      <source>At the end</source>
+      <translation>ბოლოს</translation>
     </message>
     <message>
-        <source>Terrain, buildings and trees were not checked. Look at the route and the heights in Plan View before you upload it.</source>
-        <translation>რელიეფი, შენობები და ხეები შემოწმებული არ არის. ატვირთვამდე გეგმის გვერდზე შეამოწმეთ მარშრუტი და სიმაღლეები.</translation>
+      <source>Terrain, buildings and trees were not checked. Look at the route and the heights in Plan View before you upload it.</source>
+      <translation>რელიეფი, შენობები და ხეები შემოწმებული არ არის. ატვირთვამდე გეგმის გვერდზე შეამოწმეთ მარშრუტი და სიმაღლეები.</translation>
     </message>
     <message>
-        <source>The plan open now has changes that are not saved. The draft replaces its mission; the geofence and rally points stay.</source>
-        <translation>ახლა გახსნილ გეგმაში შეუნახავი ცვლილებებია. მონახაზი მის მისიას ჩაანაცვლებს; GeoFence და რალის წერტილები დარჩება.</translation>
+      <source>The plan open now has changes that are not saved. The draft replaces its mission; the geofence and rally points stay.</source>
+      <translation>ახლა გახსნილ გეგმაში შეუნახავი ცვლილებებია. მონახაზი მის მისიას ჩაანაცვლებს; GeoFence და რალის წერტილები დარჩება.</translation>
     </message>
     <message>
-        <source>Discard</source>
-        <translation>უარყოფა</translation>
+      <source>Discard</source>
+      <translation>უარყოფა</translation>
     </message>
     <message>
-        <source>Open in Plan View</source>
-        <translation>გეგმის გვერდზე გახსნა</translation>
+      <source>Open in Plan View</source>
+      <translation>გეგმის გვერდზე გახსნა</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>ParamLimit</name>
     <message>
-        <source>Off</source>
-        <translation>გამორთული</translation>
+      <source>Off</source>
+      <translation>გამორთული</translation>
     </message>
-</context>
-<context>
+  </context>
+  <context>
     <name>ParamAssign</name>
     <message>
-        <source>None</source>
-        <translation>არცერთი</translation>
+      <source>None</source>
+      <translation>არცერთი</translation>
     </message>
     <message>
-        <source>Channel %1</source>
-        <translation>არხი %1</translation>
+      <source>Channel %1</source>
+      <translation>არხი %1</translation>
     </message>
-</context>
+  </context>
   <context>
     <name>ParamNowChip</name>
     <message>
