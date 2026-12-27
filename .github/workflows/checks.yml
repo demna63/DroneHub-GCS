@@ -55,6 +55,16 @@ jobs:
       - name: Conflict copies (iCloud/Finder "name 2.ext")
         run: bash tools/check-conflict-copies.sh
 
+      # A new QGC version must also change sitl.yml: that is what starts the SITL scenarios with it.
+      # The number: a QGC_TAG that is removed or moved must not pass unseen. Change it with the workflows.
+      - name: One QGC version in all workflows
+        run: |
+          grep -HE '^  QGC_TAG:' .github/workflows/*.yml
+          test "$(grep -lE '^  QGC_TAG:' .github/workflows/*.yml | wc -l)" -eq 6 \
+            || { echo "::error::QGC_TAG is not in exactly 6 workflows"; exit 1; }
+          test "$(grep -hE '^  QGC_TAG:' .github/workflows/*.yml | awk '{print $2}' | sort -u | wc -l)" -eq 1 \
+            || { echo "::error::QGC_TAG differs between the workflows"; exit 1; }
+
   patches:
     name: QGC patches apply (pristine QGC)
     runs-on: ubuntu-latest

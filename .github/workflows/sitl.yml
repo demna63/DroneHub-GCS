@@ -1,0 +1,154 @@
+# DroneHub GCS — the app against a real autopilot in simulation (SITL).
+#
+# checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
+# vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
+#
+# Builds the whole app with its tests, so it is not a check of every PR: it runs when QGC_TAG, the patches or
+# the files of this test change, in the pull request and again on master. Run it by hand before a release.
+
+name: DroneHub SITL
+
+on:
+  workflow_dispatch:
+  pull_request:
+    # A new version of QGC is a change of QGC_TAG below; checks.yml sees to it that it is changed here too
+    paths: &paths
+      - .github/workflows/sitl.yml
+      - tools/sitl/**
+      - tools/check-params-sitl.py
+      - tools/check-no-test-driver.sh
+      - custom/test/driver/**
+      - custom/CMakeLists.txt
+      - custom/src/StagedParameters.*
+      - custom/src/CustomPlugin.*
+      - custom/patches/**
+  # After a merge: fills the compiler cache that pull requests start from
+  push:
+    branches: [master]
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  QGC_TAG: v5.1.5
+  QT_VERSION: 6.11.1
+
+concurrency:
+  group: sitl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scenarios:
+    name: scenarios (ArduCopter)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+        run: |
+          git clone --recursive --branch "$QGC_TAG" --depth 1 \
+            https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
+          rm -rf qgroundcontrol/custom
+          cp -R custom qgroundcontrol/custom
+          cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
+          cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts
+          cp translations/qgc_json_ka.ts qgroundcontrol/translations/qgc_json_ka.ts
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansgeorgian/NotoSansGeorgian%5Bwdth%2Cwght%5D.ttf" \
+            -o qgroundcontrol/custom/res/fonts/NotoSansGeorgian.ttf
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
+            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64 \
+            xvfb xauth libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Cache CPM deps
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cpm-cache
+          key: cpm-sitl-${{ env.QGC_TAG }}
+
+      # A new entry per run (the old one is only a start): most of QGC does not change between runs.
+      # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
+      - name: Restore compiler output
+        uses: actions/cache/restore@v4
+        with:
+          path: qgroundcontrol/.ccache
+          key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
+          restore-keys: ccache-sitl-${{ env.QGC_TAG }}-
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver
+          cache: true
+          setup-python: false
+          # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
+
+      # Release like the shipped app, plus the test driver. This build is never uploaded.
+      - name: Configure
+        working-directory: qgroundcontrol
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQGC_CUSTOM_BUILD=ON \
+            -DDRONEHUB_TEST_DRIVER=ON \
+            -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
+            -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache"
+
+      - name: Build
+        working-directory: qgroundcontrol
+        run: cmake --build build --target DroneHubGCS
+
+      # Only from master: an entry of another branch can be read only there, and it pushes others out
+      - name: Save compiler output
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: qgroundcontrol/.ccache
+          key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
+
+      # build.yml and android.yml trust this script: it must refuse a build that has the driver
+      - name: The release check sees this driver
+        run: |
+          # The reason counts: a script that fails for another one has not seen the driver
+          if said="$(tools/check-no-test-driver.sh qgroundcontrol/build/Release/DroneHubGCS 2>&1)" \
+              || ! grep -q 'has the test driver' <<<"$said"; then
+            echo "::error::check-no-test-driver.sh did not find the test driver: $said"
+            exit 1
+          fi
+
+      - name: Run the scenarios
+        env:
+          QT_QPA_PLATFORM: xcb      # the display of xvfb-run; run.py would take "offscreen"
+        run: |
+          pip install 'pymavlink==2.4.50'
+          python3 -m unittest discover tools/sitl
+          xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sitl-logs
+          path: |
+            sitl-work/*/*.log
+            sitl-work/*/lost.json
+          if-no-files-found: ignore
