@@ -50,7 +50,7 @@ for patch in "${patches[@]}"; do
   else
     # Neither applies nor is already applied: the tree holds an older/partial version of
     # this patch or upstream changed. Building on would silently ship a half-patched core.
-    echo "apply-qgc-patches: CONFLICT $name — reset the engine tree (git -C \"$QGC_DIR\" checkout -- src) or rebase the patch" >&2
+    echo "apply-qgc-patches: CONFLICT $name — reset the engine tree (git -C \"$QGC_DIR\" checkout -- src test tools) or rebase the patch" >&2
     failed+=("$name")
   fi
 done

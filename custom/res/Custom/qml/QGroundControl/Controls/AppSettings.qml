@@ -451,6 +451,7 @@ Item {
                         required property int index
 
                         Text {
+                            objectName:         "settingsGroupTitle_" + groupColumn.index
                             width:              parent.width
                             height:             Math.round(30 * settingsView._k)
                             leftPadding:        Math.round(12 * settingsView._k)
@@ -487,6 +488,16 @@ Item {
                                 readonly property int  changed:     settingsView._changedCount(page)
                                 readonly property var  sections:    searching ? settingsView._pageSections(entry).filter(section => section.visible) : []
 
+                                /// The section opened from the search can disappear while it is open (video source switched off)
+                                readonly property bool sectionGone: selected && available && settingsView._selectedSectionIndex !== -1
+                                                                    && !settingsView._sectionAvailable(settingsView._pageSections(entry), settingsView._selectedSectionIndex)
+
+                                onSectionGoneChanged: {
+                                    if (sectionGone) {
+                                        Qt.callLater(settingsView._navigateTo, page, -1)
+                                    }
+                                }
+
                                 onAvailableChanged: {
                                     if (selected && !available) {
                                         settingsView._navigateToFirstAvailablePage()
@@ -500,6 +511,7 @@ Item {
                                     height:         Math.round((settingsView._compact ? 44 : 40) * settingsView._k)
                                     hoverEnabled:   !ScreenTools.isMobile
                                     focusPolicy:    Qt.TabFocus
+                                    checked:        pageColumn.selected && settingsView._selectedSectionIndex === -1
                                     Accessible.name: pageColumn.entry.name
                                     onClicked: {
                                         if (mainWindow.allowViewSwitch()) {
@@ -568,6 +580,7 @@ Item {
                                     AbstractButton {
                                         id:             sectionButton
                                         required property var modelData
+                                        readonly property int  sectionIndex: modelData.index
                                         readonly property bool current: pageColumn.selected && settingsView._selectedSectionIndex === modelData.index
 
                                         width:          pageColumn.width

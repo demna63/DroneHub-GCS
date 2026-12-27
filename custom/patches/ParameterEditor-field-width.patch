@@ -1,42 +1,102 @@
 diff --git a/src/QmlControls/ParameterEditor.qml b/src/QmlControls/ParameterEditor.qml
-index 6b147ac..4537d4e 100644
+index 6b147ac..64c366d 100644
 --- a/src/QmlControls/ParameterEditor.qml
 +++ b/src/QmlControls/ParameterEditor.qml
-@@ -150,10 +150,15 @@ Item {
+@@ -143,39 +143,52 @@ Item {
+         }
+     }
  
-         RowLayout {
-             Layout.alignment:   Qt.AlignLeft
-+            Layout.fillWidth:   true
-             spacing:            ScreenTools.defaultFontPixelWidth
+-    RowLayout {
++    // DroneHub: in a narrow window the checkbox goes under the search field, so Tools always stays inside the page
++    GridLayout {
+         id:             header
+         anchors.left:   parent.left
+         anchors.right:  parent.right
++        columnSpacing:  ScreenTools.defaultFontPixelWidth
++        rowSpacing:     _margins
++
++        readonly property bool _narrow: _root.width < ScreenTools.defaultFontPixelWidth * 75
++
++        QGCTextField {
++            id:                     searchText
++            // Room for a full parameter name or a few words
++            Layout.row:             0
++            Layout.column:          0
++            Layout.fillWidth:       true
++            Layout.minimumWidth:    ScreenTools.defaultFontPixelWidth * 12
++            Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 64
++            placeholderText:        qsTr("Search")
++            onDisplayTextChanged:   controller.searchText = displayText
++        }
  
-             QGCTextField {
-                 id:                     searchText
-+                // Room for a full parameter name or a few words
-+                Layout.fillWidth:       true
-+                Layout.minimumWidth:    ScreenTools.defaultFontPixelWidth * 20
-+                Layout.maximumWidth:    ScreenTools.defaultFontPixelWidth * 64
-                 placeholderText:        qsTr("Search")
-                 onDisplayTextChanged:   controller.searchText = displayText
+-        RowLayout {
+-            Layout.alignment:   Qt.AlignLeft
+-            spacing:            ScreenTools.defaultFontPixelWidth
+-
+-            QGCTextField {
+-                id:                     searchText
+-                placeholderText:        qsTr("Search")
+-                onDisplayTextChanged:   controller.searchText = displayText
+-            }
+-
+-            QGCButton {
+-                text: qsTr("Clear")
+-                onClicked: {
+-                    if(ScreenTools.isMobile) {
+-                        Qt.inputMethod.hide();
+-                    }
+-                    clearTimer.start()
++        QGCButton {
++            Layout.row:     0
++            Layout.column:  1
++            text:           qsTr("Clear")
++            onClicked: {
++                if(ScreenTools.isMobile) {
++                    Qt.inputMethod.hide();
+                 }
++                clearTimer.start()
              }
-@@ -203,7 +208,7 @@ Item {
++        }
+ 
+-            QGCCheckBox {
+-                text:       qsTr("Hide read-only")
+-                checked:    controller.hideReadOnly
+-                onClicked:  controller.hideReadOnly = checked
+-            }
++        QGCCheckBox {
++            Layout.row:         header._narrow ? 1 : 0
++            Layout.column:      header._narrow ? 0 : 2
++            Layout.columnSpan:  header._narrow ? 4 : 1
++            text:               qsTr("Hide read-only")
++            checked:            controller.hideReadOnly
++            onClicked:          controller.hideReadOnly = checked
+         }
+ 
+         QGCButton {
++            Layout.row:         0
++            Layout.column:      3
+             Layout.alignment:   Qt.AlignRight
+             objectName:         "parameterEditor_toolsButton"
+             text:               qsTr("Tools")
+@@ -203,7 +216,7 @@ Item {
      /// Group buttons
      QGCFlickable {
          id :                groupScroll
 -        width:              ScreenTools.defaultFontPixelWidth * 25
-+        width:              ScreenTools.defaultFontPixelWidth * 34
++        width:              Math.min(ScreenTools.defaultFontPixelWidth * 34, _root.width * 0.4)
          anchors.top:        tabBar.bottom
          anchors.topMargin:  _margins
          anchors.bottom:     parent.bottom
-@@ -245,7 +250,7 @@ Item {
+@@ -245,7 +258,7 @@ Item {
                          model: categoryHeader.checked ? object.groups : 0
  
                          QGCButton {
 -                            width:          ScreenTools.defaultFontPixelWidth * 25
-+                            width:          ScreenTools.defaultFontPixelWidth * 34
++                            width:          groupScroll.width
                              text:           object.name
                              height:         _rowHeight
                              checked:        object == controller.currentGroup
-@@ -432,7 +437,8 @@ Item {
+@@ -432,7 +445,8 @@ Item {
  
                  function col1String() {
                      if (fact.enumStrings.length === 0) {

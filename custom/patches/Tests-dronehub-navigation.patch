@@ -1,0 +1,598 @@
+diff --git a/test/QmlUITests/APMFreshFlashUITest.cc b/test/QmlUITests/APMFreshFlashUITest.cc
+index 60569cd..87e4a43 100644
+--- a/test/QmlUITests/APMFreshFlashUITest.cc
++++ b/test/QmlUITests/APMFreshFlashUITest.cc
+@@ -41,6 +41,9 @@ void APMFreshFlashUITest::_verifyFramePrereq(const QString &compObjectName, bool
+     }
+ }
+ 
++// Theme.warning
++static const QColor kSetupNeededColor(0xFF, 0x9F, 0x0A);
++
+ void APMFreshFlashUITest::_verifySetupIndicator(const QString &compObjectName, bool expectSetupComplete)
+ {
+     QPointer<QQuickItem> compBtn = findVisibleItem(_rootItem, compObjectName, 3000);
+@@ -52,15 +55,15 @@ void APMFreshFlashUITest::_verifySetupIndicator(const QString &compObjectName, b
+                             .arg(compObjectName).arg(expectSetupComplete ? "true" : "false")));
+ 
+     // Verify the actual rendered indicator: ConfigButton binds icon.color to
+-    // red when setup is incomplete, textColor otherwise
++    // the warning colour when setup is incomplete (DroneHub: amber), textColor otherwise
+     const QColor iconColor = QQmlProperty::read(compBtn, QStringLiteral("icon.color")).value<QColor>();
+     QVERIFY2(iconColor.isValid(),
+              qPrintable(QStringLiteral("%1 icon.color could not be read").arg(compObjectName)));
+     if (expectSetupComplete) {
+-        QVERIFY2(iconColor != QColor(Qt::red),
+-                 qPrintable(QStringLiteral("%1 icon still red although setup is complete").arg(compObjectName)));
++        QVERIFY2(iconColor != kSetupNeededColor,
++                 qPrintable(QStringLiteral("%1 icon still amber although setup is complete").arg(compObjectName)));
+     } else {
+-        QCOMPARE(iconColor, QColor(Qt::red));
++        QCOMPARE(iconColor, kSetupNeededColor);
+     }
+ }
+ 
+diff --git a/test/QmlUITests/APMVehicleConfigUITest.cc b/test/QmlUITests/APMVehicleConfigUITest.cc
+index 1159203..95fd335 100644
+--- a/test/QmlUITests/APMVehicleConfigUITest.cc
++++ b/test/QmlUITests/APMVehicleConfigUITest.cc
+@@ -41,7 +41,7 @@ void APMVehicleConfigUITest::_runNavigateVehicleConfig(
+     QTest::qWait(_viewDelay);
+ 
+     // -------------------------------------------------------------------------
+-    // Click through each vehicle component, in English and Chinese
++    // Click through each vehicle component, in English and Georgian
+     // -------------------------------------------------------------------------
+     clickThroughAllComponentsAllLocales(vehicle, vehicleName);
+ 
+diff --git a/test/QmlUITests/OnboardLogUITest.cc b/test/QmlUITests/OnboardLogUITest.cc
+index 44cbc23..a40e377 100644
+--- a/test/QmlUITests/OnboardLogUITest.cc
++++ b/test/QmlUITests/OnboardLogUITest.cc
+@@ -21,7 +21,7 @@ void OnboardLogUITest::_navigateToOnboardLogsPage()
+     QVERIFY2(clickButton(QStringLiteral("analyzeButton_Onboard Logs")), "Onboard Logs analyze page button not found");
+ }
+ 
+-void OnboardLogUITest::_downloadFirstLogAndVerify(const QString& downloadDir)
++void OnboardLogUITest::_downloadFirstLogAndVerify(const QString& downloadFile)
+ {
+     // The page refreshes automatically when loaded; wait for the first log entry row
+     QVERIFY2(findVisibleItem(_rootItem, QStringLiteral("onboardLogCheckbox_0"), 15000), "log entry row never appeared");
+@@ -29,8 +29,8 @@ void OnboardLogUITest::_downloadFirstLogAndVerify(const QString& downloadDir)
+     // Select the first log
+     QVERIFY(clickButton(QStringLiteral("onboardLogCheckbox_0")));
+ 
+-    // Download button opens a save-directory dialog; arm the test hook to accept with our dir
+-    QGCFileDialogController::setTestNextFileForAccept(downloadDir);
++    // DroneHub: one log is saved under a name, several go into a directory. Arm the test hook with our file.
++    QGCFileDialogController::setTestNextFileForAccept(downloadFile);
+     QVERIFY(clickButton(QStringLiteral("onboardLog_downloadButton")));
+ 
+     // Wait for the download to complete
+@@ -50,13 +50,13 @@ void OnboardLogUITest::_messagesDownloadUITest()
+                         QTemporaryDir tempDir;
+                         QVERIFY(tempDir.isValid());
+ 
+-                        _downloadFirstLogAndVerify(tempDir.path());
+-                        if (QTest::currentTestFailed())
+-                            return;
+-
+                         // Message-based transport names the file log_<id>_<date>
+                         const QString downloadFile =
+                             QDir(tempDir.path()).filePath(QStringLiteral("log_0_UnknownDate.ulg"));
++                        _downloadFirstLogAndVerify(downloadFile);
++                        if (QTest::currentTestFailed())
++                            return;
++
+                         QVERIFY(QFile::exists(downloadFile));
+                         QVERIFY(UnitTest::fileCompare(downloadFile, mockLink->logDownloadFile()));
+                     });
+@@ -232,7 +232,7 @@ void OnboardLogUITest::_ftpFullPageUITest()
+ 
+                         QTemporaryDir tempDir;
+                         QVERIFY(tempDir.isValid());
+-                        QGCFileDialogController::setTestNextFileForAccept(tempDir.path());
++                        QGCFileDialogController::setTestNextFileForAccept(tempDir.filePath(logFiles[1].name));
+                         QVERIFY(clickButton(QStringLiteral("onboardLog_downloadButton")));
+ 
+                         _verifyButtonEnabled(QStringLiteral("onboardLog_cancelButton"), true);
+@@ -369,12 +369,12 @@ void OnboardLogUITest::_ftpDownloadUITest()
+                         QTemporaryDir tempDir;
+                         QVERIFY(tempDir.isValid());
+ 
+-                        _downloadFirstLogAndVerify(tempDir.path());
++                        // Entries are sorted newest-first, so row 0 is log_2.ulg. FTP downloads keep the remote name.
++                        const QString downloadFile = QDir(tempDir.path()).filePath(QStringLiteral("log_2.ulg"));
++                        _downloadFirstLogAndVerify(downloadFile);
+                         if (QTest::currentTestFailed())
+                             return;
+ 
+-                        // Entries are sorted newest-first, so row 0 is log_2.ulg. FTP downloads keep the remote name.
+-                        const QString downloadFile = QDir(tempDir.path()).filePath(QStringLiteral("log_2.ulg"));
+                         QVERIFY(QFile::exists(downloadFile));
+ 
+                         QFile file(downloadFile);
+diff --git a/test/QmlUITests/OnboardLogUITest.h b/test/QmlUITests/OnboardLogUITest.h
+index e0a5f90..8fe494e 100644
+--- a/test/QmlUITests/OnboardLogUITest.h
++++ b/test/QmlUITests/OnboardLogUITest.h
+@@ -16,7 +16,7 @@ private slots:
+ 
+ private:
+     void _navigateToOnboardLogsPage();
+-    void _downloadFirstLogAndVerify(const QString& downloadDir);
++    void _downloadFirstLogAndVerify(const QString& downloadFile);
+     void _verifyButtonEnabled(const QString& objectName, bool expected);
+     void _verifyIdleButtonStates(int logCount);
+     void _verifySelectionButtonStates(bool hasSelection);
+diff --git a/test/QmlUITests/PX4VehicleConfigUITest.cc b/test/QmlUITests/PX4VehicleConfigUITest.cc
+index 6bfdadd..c7b0ffd 100644
+--- a/test/QmlUITests/PX4VehicleConfigUITest.cc
++++ b/test/QmlUITests/PX4VehicleConfigUITest.cc
+@@ -26,7 +26,7 @@ void PX4VehicleConfigUITest::_testNavigateVehicleConfig()
+     QTest::qWait(_viewDelay);
+ 
+     // -------------------------------------------------------------------------
+-    // Click through each vehicle component, in English and Chinese
++    // Click through each vehicle component, in English and Georgian
+     // -------------------------------------------------------------------------
+     clickThroughAllComponentsAllLocales(vehicle);
+ 
+diff --git a/test/QmlUITests/PlanViewLayerUITest.cc b/test/QmlUITests/PlanViewLayerUITest.cc
+index 9a4303d..2c77ce2 100644
+--- a/test/QmlUITests/PlanViewLayerUITest.cc
++++ b/test/QmlUITests/PlanViewLayerUITest.cc
+@@ -43,7 +43,27 @@ int PlanViewLayerUITest::_editingLayer()
+ 
+ bool PlanViewLayerUITest::_clickTreeRow(const QString &objectName)
+ {
+-    return clickButtonScrolled(objectName, QStringLiteral("planView_planTree"));
++    // DroneHub: selecting a layer scrolls the tree to its header with an animation. That undoes our own scroll and can
++    // rebuild the row under the click, so the tree has to be at rest both before the scroll and before the click.
++    const auto treeAtRest = [this] {
++        const QPointer<QQuickItem> tree(findVisibleItem(_rootItem, QStringLiteral("planView_planTree")));
++        qreal lastContentY = qQNaN();
++        qreal lastContentHeight = qQNaN();
++        return waitForCondition([&] {
++            QTest::qWait(100);
++            if (!tree) {
++                return false;
++            }
++            const qreal contentY = tree->property("contentY").toReal();
++            const qreal contentHeight = tree->property("contentHeight").toReal();
++            const bool atRest = (contentY == lastContentY) && (contentHeight == lastContentHeight);
++            lastContentY = contentY;
++            lastContentHeight = contentHeight;
++            return atRest;
++        }, 5000, QStringLiteral("plan tree at rest"));
++    };
++    return treeAtRest() && findVisibleItemScrolled(objectName, QStringLiteral("planView_planTree"))
++           && treeAtRest() && clickButton(objectName);
+ }
+ 
+ void PlanViewLayerUITest::_verifyLayerState(const LayerUIState &state, const QString &context)
+diff --git a/test/QmlUITests/PlanViewUITest.cc b/test/QmlUITests/PlanViewUITest.cc
+index 976effb..e062271 100644
+--- a/test/QmlUITests/PlanViewUITest.cc
++++ b/test/QmlUITests/PlanViewUITest.cc
+@@ -378,7 +378,7 @@ void PlanViewUITest::_testPlanViewStates()
+     // 1.6 Modify plan again: Save highlight returns
+     // ------------------------------------------------------------------
+     QVERIFY2(clickButton(waypointBtn), "Failed to click Waypoint button (second)");
+-    _clickMap(0.65, 0.6);
++    _clickMap(0.55, 0.65);  // DroneHub: the plan panel is wider than upstream
+     if (QTest::currentTestFailed()) return;
+     QTest::qWait(_pageDelay);
+ 
+@@ -429,7 +429,7 @@ void PlanViewUITest::_testPlanViewStates()
+ 
+         // ROI is one-shot: adding the ROI clears the mode (unchecked) and
+         // the button relabels to "Cancel ROI" while an ROI is active.
+-        _clickMap(0.6, 0.35);
++        _clickMap(0.55, 0.35);
+         if (QTest::currentTestFailed()) return;
+         QTest::qWait(_pageDelay);
+ 
+@@ -546,20 +546,19 @@ void PlanViewUITest::_testPlanViewStates()
+     QTest::qWait(_pageDelay);
+ 
+     // Loaded plan is the 1.5 snapshot: takeoff + one waypoint, home position
+-    // restored from the file, not dirty for save. After load the current item
+-    // is mission settings (seq 0), so fly-through/land inserts are disabled
+-    // because they would be placed before the takeoff item.
++    // restored from the file, not dirty for save. DroneHub: with mission settings
++    // (seq 0) current new items go to the end of the flight, so the tools stay enabled.
+     _verifyFullState({
+         .templatesVisible = false,
+         .templatesEnabled = false,
+         .takeoffEnabled   = false,  // Takeoff already in plan
+-        .waypointEnabled  = false,  // Insert would precede takeoff
++        .waypointEnabled  = true,   // Goes after the takeoff
+         .waypointChecked  = false,
+-        .patternEnabled   = false,  // Insert would precede takeoff
++        .patternEnabled   = true,   // Goes after the takeoff
+         .roiEnabled       = true,
+         .roiChecked       = false,
+         .roiCancelText    = false,  // Saved plan predates the ROI
+-        .landEnabled      = false,  // Insert would precede takeoff
++        .landEnabled      = true,   // Goes after the takeoff
+         .landText         = QStringLiteral("Return"),
+         .saveEnabled      = true,
+         .savePrimary      = false,  // Freshly loaded plan is not dirty
+diff --git a/test/QmlUITests/QmlUITestBase.cc b/test/QmlUITests/QmlUITestBase.cc
+index de79b37..19748b5 100644
+--- a/test/QmlUITests/QmlUITestBase.cc
++++ b/test/QmlUITests/QmlUITestBase.cc
+@@ -3,6 +3,7 @@
+ #include <QtCore/QCoreApplication>
+ #include <QtCore/QElapsedTimer>
+ #include <QtCore/QEventLoop>
++#include <QtCore/QHash>
+ #include <QtCore/QtMath>
+ #include <QtCore/QRegularExpression>
+ #include <QtCore/QScopeGuard>
+@@ -252,6 +253,29 @@ bool QmlUITestBase::clickButton(const QString &objectName)
+     return _clickItemAt(btn, 0.5, 0.5, objectName);
+ }
+ 
++void QmlUITestBase::_scrollToWindow(QQuickItem *item, const std::function<QPointF()> &scenePoint)
++{
++    for (QQuickItem *ancestor = item ? item->parentItem() : nullptr; ancestor; ancestor = ancestor->parentItem()) {
++        if (!ancestor->inherits("QQuickFlickable") || !ancestor->property("interactive").toBool()) {
++            continue;
++        }
++        const QRectF viewport = QRectF(ancestor->mapToScene(QPointF(0, 0)), ancestor->size())
++                                    .intersected(QRectF(0, 0, _window->width(), _window->height()));
++        const QPointF point = scenePoint();
++        const auto scroll = [ancestor](const char *position, const char *contentSize, const char *origin, qreal size, qreal delta) {
++            const qreal first = ancestor->property(origin).toReal();
++            const qreal last = first + qMax(0.0, ancestor->property(contentSize).toReal() - size);
++            ancestor->setProperty(position, qBound(first, ancestor->property(position).toReal() + delta, last));
++        };
++        if (point.x() < viewport.left() || point.x() >= viewport.right()) {
++            scroll("contentX", "contentWidth", "originX", ancestor->width(), point.x() - viewport.center().x());
++        }
++        if (point.y() < viewport.top() || point.y() >= viewport.bottom()) {
++            scroll("contentY", "contentHeight", "originY", ancestor->height(), point.y() - viewport.center().y());
++        }
++    }
++}
++
+ bool QmlUITestBase::_clickItemAt(QQuickItem *item, qreal fractionX, qreal fractionY, const QString &objectName)
+ {
+     const QPointer<QQuickItem> guarded(item);
+@@ -291,6 +315,10 @@ bool QmlUITestBase::_clickItemAt(QQuickItem *item, qreal fractionX, qreal fracti
+         return false; // waitForCondition already logged the timeout
+     }
+ 
++    // DroneHub: at the smallest window some pages and the toolbar are wider or taller than the window and scroll.
++    // Scroll them as the operator would, only within what the page itself allows.
++    _scrollToWindow(guarded, scenePoint);
++
+     // QTest::mouseClick warns and drops clicks outside the window (valid range is
+     // 0..width-1 / 0..height-1); a centre exactly on the bottom edge is outside.
+     // Fail loudly here instead of letting the dropped click surface as an
+@@ -376,19 +404,37 @@ bool QmlUITestBase::clickButtonScrolled(const QString &objectName, const QString
+     return clickButton(objectName);
+ }
+ 
++// DroneHub: there is no view menu behind the logo. The views are in the tool strip of the Fly View, the way back is the
++// button at the top left, and the app closes with its window.
+ bool QmlUITestBase::clickToolSelectDropdownButton(const QString &viewObjectName, int timeoutMs)
+ {
+-    if (!clickButton(QStringLiteral("toolbar_qgcLogo"))) {
+-        QTest::qFail("Failed to click Q logo button", __FILE__, __LINE__);
+-        return false;
++    if (viewObjectName == QLatin1String("toolbar_viewClose")) {
++        return QMetaObject::invokeMethod(_window, "close");
+     }
+-    if (!findVisibleItem(_rootItem, viewObjectName, timeoutMs)) {
+-        QTest::qFail(qPrintable(QStringLiteral("Tool select dropdown button not found: %1").arg(viewObjectName)),
+-                     __FILE__, __LINE__);
+-        return false;
++
++    for (const char *const exit : { "toolbar_exitTool", "toolbar_exitPlan" }) {
++        const QString exitName = QString::fromLatin1(exit);
++        if (!findVisibleItem(_rootItem, exitName, 0)) {
++            continue;
++        }
++        if (!clickButton(exitName) || !waitForCondition([&] { return !findVisibleItem(_rootItem, exitName, 0); }, timeoutMs, exitName)) {
++            QTest::qFail(qPrintable(QStringLiteral("Could not leave the view with %1").arg(exitName)), __FILE__, __LINE__);
++            return false;
++        }
++    }
++    if (viewObjectName == QLatin1String("toolbar_viewFly")) {
++        return findVisibleItem(_rootItem, QStringLiteral("mainView_fly"), timeoutMs) != nullptr;
+     }
+-    if (!clickButton(viewObjectName)) {
+-        QTest::qFail(qPrintable(QStringLiteral("Failed to click tool select dropdown button: %1").arg(viewObjectName)),
++
++    static const QHash<QString, QString> kStripButtons = {
++        { QStringLiteral("toolbar_viewPlan"),       QStringLiteral("flyToolStrip_plan") },
++        { QStringLiteral("toolbar_viewConfigure"),  QStringLiteral("flyToolStrip_setup") },
++        { QStringLiteral("toolbar_viewAnalyze"),    QStringLiteral("flyToolStrip_analyze") },
++        { QStringLiteral("toolbar_viewSettings"),   QStringLiteral("flyToolStrip_settings") },
++    };
++    const QString button = kStripButtons.value(viewObjectName);
++    if (button.isEmpty() || !findVisibleItem(_rootItem, button, timeoutMs) || !clickButton(button)) {
++        QTest::qFail(qPrintable(QStringLiteral("Tool strip button not found or not clicked: %1 (%2)").arg(viewObjectName, button)),
+                      __FILE__, __LINE__);
+         return false;
+     }
+diff --git a/test/QmlUITests/QmlUITestBase.h b/test/QmlUITests/QmlUITestBase.h
+index 3f4113c..4772f24 100644
+--- a/test/QmlUITests/QmlUITestBase.h
++++ b/test/QmlUITests/QmlUITestBase.h
+@@ -163,6 +163,9 @@ protected slots:
+     /// and returns false if the point never lands inside the window.
+     bool _clickItemAt(QQuickItem *item, qreal fractionX, qreal fractionY, const QString &objectName);
+ 
++    /// Scrolls the flickables around the item so that scenePoint lands inside the window (DroneHub)
++    void _scrollToWindow(QQuickItem *item, const std::function<QPointF()> &scenePoint);
++
+     /// Convenience wrapper: boots the UI, connects a MockLink, runs \a body
+     /// with the active MockLink and Vehicle, then tears down in the correct
+     /// order (disconnect → closeUIWindow → destroyUIEngine).
+diff --git a/test/QmlUITests/ToolbarIndicatorUITest.cc b/test/QmlUITests/ToolbarIndicatorUITest.cc
+index b00ca9f..997c43f 100644
+--- a/test/QmlUITests/ToolbarIndicatorUITest.cc
++++ b/test/QmlUITests/ToolbarIndicatorUITest.cc
+@@ -21,9 +21,9 @@ bool ToolbarIndicatorUITest::_exerciseIndicator(QQuickItem *indicatorItem, const
+     }
+ 
+     // 1. Click the indicator — verify the drawer opens
+-    const QPointF indicatorCenter = indicatorItem->mapToScene(
+-        QPointF(indicatorItem->width() / 2.0, indicatorItem->height() / 2.0));
+-    QTest::mouseClick(_window, Qt::LeftButton, Qt::NoModifier, indicatorCenter.toPoint());
++    if (!_clickItemAt(indicatorItem, 0.5, 0.5, indicatorName)) {
++        return false;
++    }
+ 
+     if (!findVisibleItem(_rootItem, QStringLiteral("indicatorDrawerLoader"), 2000)) {
+         qWarning() << indicatorName << ": drawer did not open after clicking indicator";
+diff --git a/test/QmlUITests/TopLevelViewsTest.cc b/test/QmlUITests/TopLevelViewsTest.cc
+index d776944..e1ca315 100644
+--- a/test/QmlUITests/TopLevelViewsTest.cc
++++ b/test/QmlUITests/TopLevelViewsTest.cc
+@@ -4,8 +4,6 @@
+ #include <QtQuick/QQuickItem>
+ #include <QtTest/QTest>
+ 
+-#include <algorithm>
+-
+ #include "Fact.h"
+ #include "ScreenToolsController.h"
+ #include "SettingsManager.h"
+@@ -44,29 +42,11 @@ static void setVideoSource(const char* source)
+     SettingsManager::instance()->videoSettings()->videoSource()->setRawValue(QString::fromLatin1(source));
+ }
+ 
+-static void collectSettingsDividers(QQuickItem* item, QList<QQuickItem*>& dividers)
+-{
+-    if (!item) {
+-        return;
+-    }
+-    if (item->objectName().startsWith(QStringLiteral("settingsDivider_"))) {
+-        dividers.append(item);
+-    }
+-    const auto children = item->childItems();
+-    for (auto* child : children) {
+-        collectSettingsDividers(child, dividers);
+-    }
+-}
+-
+-// Settings sidebar dividers are named settingsDivider_<modelIndex>; returns them in model order
+-static QList<QQuickItem*> findSettingsDividers(QQuickItem* root)
++// DroneHub: the sidebar lists the pages in groups, and the sections of a page only for a search
++static void searchSettings(QQuickItem* searchField, const QString& query)
+ {
+-    QList<QQuickItem*> dividers;
+-    collectSettingsDividers(root, dividers);
+-    std::sort(dividers.begin(), dividers.end(), [](const QQuickItem* a, const QQuickItem* b) {
+-        return a->objectName().section('_', 1).toInt() < b->objectName().section('_', 1).toInt();
+-    });
+-    return dividers;
++    QVERIFY(searchField);
++    searchField->setProperty("text", query);
+ }
+ 
+ // Sets the video source and returns a guard restoring the original value on scope exit
+@@ -103,7 +83,7 @@ void TopLevelViewsTest::_testNavigateViews()
+     if (QTest::currentTestFailed())
+         return;
+ 
+-    QVERIFY2(findVisibleItem(_rootItem, QStringLiteral("toolbar_qgcLogo")), "Q logo button not found");
++    QVERIFY2(findVisibleItem(_rootItem, QStringLiteral("toolbar_dhgLogo")), "D mark not found");
+ 
+     // Navigate to a view and verify which main panels become visible
+     auto navigateAndVerify = [this](const QString& view, bool expectFlyView, bool expectPlanView,
+@@ -129,13 +109,14 @@ void TopLevelViewsTest::_testNavigateViews()
+     //                      view name      flyView  planView  toolDrawer
+     navigateAndVerify(QStringLiteral("Fly"), true, false, false);
+     navigateAndVerify(QStringLiteral("Plan"), false, true, false);
+-    navigateAndVerify(QStringLiteral("Configure"), false, true, true);
+-    navigateAndVerify(QStringLiteral("Analyze"), false, true, true);
+-    navigateAndVerify(QStringLiteral("Settings"), false, true, true);
++    // DroneHub: the tools open from the Fly View
++    navigateAndVerify(QStringLiteral("Configure"), true, false, true);
++    navigateAndVerify(QStringLiteral("Analyze"), true, false, true);
++    navigateAndVerify(QStringLiteral("Settings"), true, false, true);
+ 
+     // Navigate through settings pages that are unconditionally visible
+     {
+-        navigateAndVerify(QStringLiteral("Settings"), false, true, true);
++        navigateAndVerify(QStringLiteral("Settings"), true, false, true);
+ 
+         const QStringList settingsPages = {
+             QStringLiteral("General"),        QStringLiteral("Fly View"),   QStringLiteral("Plan View"),
+@@ -174,11 +155,13 @@ void TopLevelViewsTest::_testSettingsSectionVisibility()
+     }
+     QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsPage_Video")));
+ 
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QStringLiteral("zero-copy"));
+     QQuickItem* settingsSection = nullptr;
+     QTRY_VERIFY((settingsSection = findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Settings"))));
+     QVERIFY(_clickItemAt(settingsSection, 0.5, 0.5, QStringLiteral("section Settings")));
+ 
+     QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsGroup_Settings")));
++    QTRY_VERIFY(!findVisibleItem(_rootItem, QStringLiteral("settingsGroup_VideoSource"), 0));
+ 
+     setVideoSource(VideoSettings::videoDisabled);
+ 
+@@ -205,17 +188,20 @@ void TopLevelViewsTest::_testSettingsHiddenSectionAfterPageSwitch()
+         return;
+     }
+     QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsPage_Video")));
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QStringLiteral("zero-copy"));
+     QTRY_VERIFY(findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Settings")));
+ 
+     setVideoSource(VideoSettings::videoDisabled);
+     QTRY_VERIFY(!findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Settings")));
+ 
+-    // Select another page; the Video entry stays expanded in the nav tree,
+-    // which is the path that used to resurrect the hidden sections
++    // Select another page, then search again: the hidden sections must not come back
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QString());
+     if (!_clickSettingsButton(QStringLiteral("General"))) {
+         return;
+     }
+     QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsPage_General"), 0));
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QStringLiteral("video"));
++    QTRY_VERIFY(findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Video Source")));
+     QTRY_VERIFY(!findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Settings")));
+     QTRY_VERIFY(!findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Connection")));
+ 
+@@ -247,16 +233,16 @@ void TopLevelViewsTest::_testSettingsSectionCollapseToSingle()
+     }
+     QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsPage_Video")));
+ 
+-    // Select the always-visible "Video Source" section
+-    QQuickItem* sourceSection = nullptr;
+-    QTRY_VERIFY((sourceSection = findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Video Source"))));
+-    QVERIFY(_clickItemAt(sourceSection, 0.5, 0.5, QStringLiteral("section Video Source")));
++    // Select the "Connection" section, which goes away with the source
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QStringLiteral("rtsp"));
++    QQuickItem* connectionSection = nullptr;
++    QTRY_VERIFY((connectionSection = findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Connection"))));
++    QVERIFY(_clickItemAt(connectionSection, 0.5, 0.5, QStringLiteral("section Connection")));
+     QTRY_VERIFY(!videoButton->property("checked").toBool());
+ 
+     // Disabling the source hides all other sections, leaving only "Video Source"
+     setVideoSource(VideoSettings::videoDisabled);
+ 
+-    QTRY_VERIFY(!findVisibleSectionButton(videoButton->parentItem(), QStringLiteral("Video Source")));
+     QTRY_VERIFY(videoButton->property("checked").toBool());
+     QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsGroup_VideoSource"), 0));
+ }
+@@ -318,8 +304,7 @@ void TopLevelViewsTest::_testSettingsSearchExcludesHiddenSections()
+     QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsButton_Video"), 0));
+ }
+ 
+-// A divider only shows between two groups that both contain an available page. The
+-// trailing divider precedes the debug-only pages, so it must hide in release builds.
++// A group title only shows above a page that shows. The last group holds the debug-only pages.
+ void TopLevelViewsTest::_testSettingsDividerVisibility()
+ {
+     startUI();
+@@ -329,25 +314,32 @@ void TopLevelViewsTest::_testSettingsDividerVisibility()
+     QVERIFY(clickToolSelectDropdownButton(QStringLiteral("toolbar_viewSettings")));
+     QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settings_buttonList")));
+ 
+-    // SettingsPages.json: dividers after Plan View, after 3D View, after Help
+-    const QList<QQuickItem*> dividers = findSettingsDividers(_rootItem);
+-    QCOMPARE(dividers.size(), 3);
+-    QTRY_VERIFY(dividers[0]->isVisible());
+-    QTRY_VERIFY(dividers[1]->isVisible());
+-    QTRY_COMPARE(dividers[2]->isVisible(), ScreenToolsController::isDebug());
++    constexpr int kNamedGroups = 4;
++    const auto titleVisible = [this](int group) {
++        return findVisibleItem(_rootItem, QStringLiteral("settingsGroupTitle_%1").arg(group), 0) != nullptr;
++    };
++    const auto verifyAllGroups = [&] {
++        for (int group = 0; group < kNamedGroups; group++) {
++            QTRY_VERIFY2(titleVisible(group), qPrintable(QStringLiteral("group %1").arg(group)));
++        }
++        QTRY_COMPARE(titleVisible(kNamedGroups), ScreenToolsController::isDebug());
++    };
++    verifyAllGroups();
++    if (QTest::currentTestFailed())
++        return;
+ 
+-    // Search flattens the list into matches only
+-    QQuickItem* const searchField = findVisibleItem(_rootItem, QStringLiteral("settings_searchField"));
+-    QVERIFY(searchField);
+-    searchField->setProperty("text", QStringLiteral("video"));
+-    for (QQuickItem* divider : dividers) {
+-        QTRY_VERIFY(!divider->isVisible());
++    // Search leaves only the groups with a match
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QStringLiteral("rtsp"));
++    QTRY_VERIFY(titleVisible(1));
++    QTRY_VERIFY(!titleVisible(3));
++
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QStringLiteral("no setting has this in its name"));
++    for (int group = 0; group <= kNamedGroups; group++) {
++        QTRY_VERIFY2(!titleVisible(group), qPrintable(QStringLiteral("group %1").arg(group)));
+     }
+ 
+-    searchField->setProperty("text", QString());
+-    QTRY_VERIFY(dividers[0]->isVisible());
+-    QTRY_VERIFY(dividers[1]->isVisible());
+-    QTRY_COMPARE(dividers[2]->isVisible(), ScreenToolsController::isDebug());
++    searchSettings(findVisibleItem(_rootItem, QStringLiteral("settings_searchField")), QString());
++    verifyAllGroups();
+ }
+ 
+ // With no vehicle the component group is empty and Parameters is hidden: the divider
+diff --git a/test/QmlUITests/VehicleConfigUITestBase.cc b/test/QmlUITests/VehicleConfigUITestBase.cc
+index 8cc1ead..9c455dd 100644
+--- a/test/QmlUITests/VehicleConfigUITestBase.cc
++++ b/test/QmlUITests/VehicleConfigUITestBase.cc
+@@ -234,26 +234,27 @@ void VehicleConfigUITestBase::clickThroughAllComponentsAllLocales(Vehicle *vehic
+     const QString englishAnchorText = anchor->property("text").toString();
+ 
+     qgcApp()->resetRebootMessageDebounce();
+-    expectAppMessage(QRegularExpression(QStringLiteral("Restart application for changes to take effect")));
+-    languageFact->setRawValue(QLocale::Chinese);
+-    QVERIFY2(acceptDialog(5000), "Restart-required dialog never shown after switching language to Chinese");
++    expectAppMessage(QRegularExpression(QStringLiteral("Restart application for changes to take effect|გადატვირთეთ აპლიკაცია")));
++    languageFact->setRawValue(QLocale::Georgian);
++    QVERIFY2(acceptDialog(5000), "Restart-required dialog never shown after switching language to Georgian");
+     verifyExpectedLogMessage();
+     if (QTest::currentTestFailed()) return;
+ 
+     QVERIFY2(anchor, "Language anchor destroyed during language switch");
+     QVERIFY2(QTest::qWaitFor([&] { return anchor && (anchor->property("text").toString() != englishAnchorText); }, 3000),
+-             qPrintable(QStringLiteral("UI text did not change after switching to Chinese (still '%1')")
++             qPrintable(QStringLiteral("UI text did not change after switching to Georgian (still '%1')")
+                             .arg(englishAnchorText)));
+ 
+-    const QString zhPrefix = vehicleName.isEmpty() ? QStringLiteral("zh_CN") : vehicleName + QStringLiteral(" zh_CN");
+-    clickThroughAllComponents(vehicle, zhPrefix);
++    const QString kaPrefix = vehicleName.isEmpty() ? QStringLiteral("ka") : vehicleName + QStringLiteral(" ka");
++    clickThroughAllComponents(vehicle, kaPrefix);
+     if (QTest::currentTestFailed()) return;
+ 
+-    // No restore needed when the saved language was already Chinese (no change, no dialog)
++    // No restore needed when the saved language was already Georgian (no change, no dialog)
+     if (languageFact->rawValue() != savedLanguage) {
+         // showRebootAppMessage() debounces repeats: reset so the restore change shows its own dialog
+         qgcApp()->resetRebootMessageDebounce();
+-        expectAppMessage(QRegularExpression(QStringLiteral("Restart application for changes to take effect")));
++        // The message comes in the language that is left, or already in the new one
++        expectAppMessage(QRegularExpression(QStringLiteral("Restart application for changes to take effect|გადატვირთეთ აპლიკაცია")));
+         languageFact->setRawValue(savedLanguage);
+         QVERIFY2(acceptDialog(5000), "Restart-required dialog never shown after restoring language");
+         verifyExpectedLogMessage();
+diff --git a/test/QmlUITests/VehicleConfigUITestBase.h b/test/QmlUITests/VehicleConfigUITestBase.h
+index d46694f..bd81935 100644
+--- a/test/QmlUITests/VehicleConfigUITestBase.h
++++ b/test/QmlUITests/VehicleConfigUITestBase.h
+@@ -46,7 +46,7 @@ class VehicleConfigUITestBase : public QmlUITestBase
+     void clickThroughAllComponents(Vehicle *vehicle, const QString &vehicleName = QString());
+ 
+     /// Run clickThroughAllComponents() in English and then again with the
+-    /// Chinese translations loaded. Guards against section filtering that
++    /// Georgian translations loaded. Guards against section filtering that
+     /// compares translated strings rendering blank pages (issue #14929).
+     void clickThroughAllComponentsAllLocales(Vehicle *vehicle, const QString &vehicleName = QString());
+ 

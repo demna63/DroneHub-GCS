@@ -5,8 +5,8 @@ import QtQuick.Layouts
 import QGroundControl
 import QGroundControl.Controls
 
-/// Scrolling settings page. Fills the panel it is loaded into; a hand-written page that needs more
-/// width than that scrolls sideways.
+/// Settings page that scrolls up and down only. Its rows wrap or shrink to the width of the panel:
+/// a switch pushed out to the right would be out of sight. PageWidthUITest checks every page.
 Item {
     id: root
 
@@ -29,7 +29,7 @@ Item {
 
         ColumnLayout {
             id:         mainLayout
-            width:      Math.max(implicitWidth, root.width)
+            width:      root.width
             spacing:    Math.round(ScreenTools.defaultFontPixelHeight * 1.7)
         }
     }

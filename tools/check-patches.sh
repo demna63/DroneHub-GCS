@@ -8,8 +8,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 QGC="${1:?usage: check-patches.sh <pristine-qgc-dir>}"
 APPLY="$ROOT/tools/apply-qgc-patches.sh"
 
-if git -C "$QGC" rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git -C "$QGC" status --porcelain -- src)" ]; then
-  echo "check-patches: $QGC/src is not pristine (git status shows changes)" >&2
+if git -C "$QGC" rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git -C "$QGC" status --porcelain -- src test)" ]; then
+  echo "check-patches: $QGC src or test is not pristine (git status shows changes)" >&2
   exit 1
 fi
 

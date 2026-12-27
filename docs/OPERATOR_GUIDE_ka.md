@@ -118,6 +118,7 @@ DroneHub GCS არის QGroundControl-ის ქართული, DroneHub 
 
 - Toolbar-ში **ვიდეო სტატუსი:** Off / Wait / Live / N/A.
 - მარჯვენა პანელი — PiP; სრული ეკრანი — ვიდეო მენეჯერიდან.
+- ვიდეოს წყარო (UDP, RTSP, TCP, USB კამერა) ირჩევა გვერდზე **პარამეტრები → ვიდეო**. ნაგულისხმევია UDP h.264, პორტი 5600.
 - თუ Live არ ჩანს: შეამოწმეთ **პარამეტრები → ვიდეო** და GStreamer build (`./tools/check-video-build.sh`).
 
 ---

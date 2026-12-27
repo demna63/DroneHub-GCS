@@ -1,0 +1,368 @@
+diff --git a/src/AppSettings/PX4LogControl.qml b/src/AppSettings/PX4LogControl.qml
+index e404c6d..9ca69cf 100644
+--- a/src/AppSettings/PX4LogControl.qml
++++ b/src/AppSettings/PX4LogControl.qml
+@@ -14,16 +14,21 @@ SettingsGroupLayout {
+     property var  _mavlinkLogManager:      _activeVehicle ? _activeVehicle.mavlinkLogManager : null
+     property bool _disableDataPersistence: QGroundControl.settingsManager.appSettings.disableAllPersistence.rawValue
+ 
+-    RowLayout {
+-        Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++    // DroneHub: the buttons go to the next line when the page is too narrow for them
++    Flow {
++        Layout.fillWidth:       true
++        Layout.preferredWidth:  1
++        spacing:                ScreenTools.defaultFontPixelWidth
+ 
+         QGCLabel {
+             text:               qsTr("Manual Start/Stop:")
+-            Layout.fillWidth:   true
++            height:             startButton.height
++            rightPadding:       ScreenTools.defaultFontPixelWidth
++            verticalAlignment:  Text.AlignVCenter
+         }
+ 
+         QGCButton {
++            id:      startButton
+             text:    qsTr("Start Logging")
+             enabled: _mavlinkLogManager && !_mavlinkLogManager.logRunning && _mavlinkLogManager.canStartLog && !_disableDataPersistence
+             onClicked: _mavlinkLogManager.startLogging()
+diff --git a/src/AppSettings/PX4LogFileManager.qml b/src/AppSettings/PX4LogFileManager.qml
+index a03aeb2..5b42d50 100644
+--- a/src/AppSettings/PX4LogFileManager.qml
++++ b/src/AppSettings/PX4LogFileManager.qml
+@@ -40,7 +40,7 @@ SettingsGroupLayout {
+     Rectangle {
+         Layout.fillWidth:       true
+         Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 14
+-        color:                  qgcPal.window
++        color:                  "transparent"
+         border.color:           qgcPal.text
+         border.width:           0.5
+ 
+@@ -54,7 +54,7 @@ SettingsGroupLayout {
+             delegate: Rectangle {
+                 width:  parent ? parent.width : 0
+                 height: selectCheck.height
+-                color:  qgcPal.window
++                color:  "transparent"
+ 
+                 RowLayout {
+                     anchors.fill: parent
+@@ -70,6 +70,7 @@ SettingsGroupLayout {
+                     QGCLabel {
+                         text:             object.name
+                         Layout.fillWidth: true
++                        elide:            Text.ElideMiddle
+                         color:            object.writing ? qgcPal.warningText : qgcPal.text
+                     }
+ 
+@@ -101,9 +102,11 @@ SettingsGroupLayout {
+         }
+     }
+ 
+-    RowLayout {
+-        Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++    // DroneHub: the buttons go to the next line when the page is too narrow for them
++    Flow {
++        Layout.fillWidth:       true
++        Layout.preferredWidth:  1
++        spacing:                ScreenTools.defaultFontPixelWidth
+ 
+         QGCButton {
+             text:    qsTr("Check All")
+diff --git a/src/AppSettings/PX4LogUploadSettings.qml b/src/AppSettings/PX4LogUploadSettings.qml
+index fee1b9f..7e279fd 100644
+--- a/src/AppSettings/PX4LogUploadSettings.qml
++++ b/src/AppSettings/PX4LogUploadSettings.qml
+@@ -40,13 +40,15 @@ SettingsGroupLayout {
+         text:    qsTr("Please enter an email address before uploading MAVLink log files.")
+     }
+ 
+-    RowLayout {
++    ColumnLayout {
+         Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++        spacing:          ScreenTools.defaultFontPixelHeight / 4
+ 
+         QGCLabel {
+-            text:             qsTr("Email address for Log Upload:")
+-            Layout.fillWidth: true
++            text:                   qsTr("Email address for Log Upload:")
++            Layout.fillWidth:       true
++            Layout.preferredWidth:  1
++            wrapMode:               Text.WordWrap
+         }
+ 
+         QGCTextField {
+@@ -59,13 +61,15 @@ SettingsGroupLayout {
+         }
+     }
+ 
+-    RowLayout {
++    ColumnLayout {
+         Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++        spacing:          ScreenTools.defaultFontPixelHeight / 4
+ 
+         QGCLabel {
+-            text:             qsTr("Default Description:")
+-            Layout.fillWidth: true
++            text:                   qsTr("Default Description:")
++            Layout.fillWidth:       true
++            Layout.preferredWidth:  1
++            wrapMode:               Text.WordWrap
+         }
+ 
+         QGCTextField {
+@@ -77,13 +81,15 @@ SettingsGroupLayout {
+         }
+     }
+ 
+-    RowLayout {
++    ColumnLayout {
+         Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++        spacing:          ScreenTools.defaultFontPixelHeight / 4
+ 
+         QGCLabel {
+-            text:             qsTr("Default Upload URL:")
+-            Layout.fillWidth: true
++            text:                   qsTr("Default Upload URL:")
++            Layout.fillWidth:       true
++            Layout.preferredWidth:  1
++            wrapMode:               Text.WordWrap
+         }
+ 
+         QGCTextField {
+@@ -96,13 +102,15 @@ SettingsGroupLayout {
+         }
+     }
+ 
+-    RowLayout {
++    ColumnLayout {
+         Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++        spacing:          ScreenTools.defaultFontPixelHeight / 4
+ 
+         QGCLabel {
+-            text:             qsTr("Video URL:")
+-            Layout.fillWidth: true
++            text:                   qsTr("Video URL:")
++            Layout.fillWidth:       true
++            Layout.preferredWidth:  1
++            wrapMode:               Text.WordWrap
+         }
+ 
+         QGCTextField {
+@@ -161,18 +169,22 @@ SettingsGroupLayout {
+         }
+     }
+ 
+-    RowLayout {
++    ColumnLayout {
+         Layout.fillWidth: true
+-        spacing:          ScreenTools.defaultFontPixelWidth
++        spacing:          ScreenTools.defaultFontPixelHeight / 4
+ 
+         QGCLabel {
+-            text:             qsTr("Additional Feedback:")
+-            Layout.alignment: Qt.AlignTop
++            text:                   qsTr("Additional Feedback:")
++            Layout.fillWidth:       true
++            Layout.preferredWidth:  1
++            wrapMode:               Text.WordWrap
+         }
+ 
+         TextArea {
+             id:               feedbackTextArea
+             Layout.fillWidth: true
++            Layout.preferredWidth: 1
++            wrapMode:         TextArea.Wrap
+             Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 4
+             font.pointSize:   ScreenTools.defaultFontPointSize
+             text:             _mavlinkLogManager ? _mavlinkLogManager.feedback : ""
+diff --git a/src/AppSettings/SigningKeyManager.qml b/src/AppSettings/SigningKeyManager.qml
+index 88dc6a7..c38f8fd 100644
+--- a/src/AppSettings/SigningKeyManager.qml
++++ b/src/AppSettings/SigningKeyManager.qml
+@@ -151,10 +151,11 @@ SettingsGroupLayout {
+     Repeater {
+         model: QGroundControl.mavlinkSigningKeys.keys
+ 
+-        RowLayout {
++        // DroneHub: the buttons are under the name and go to the next line when the page is too narrow for them
++        ColumnLayout {
+             id: keyDelegate
+             Layout.fillWidth: true
+-            spacing: ScreenTools.defaultFontPixelWidth
++            spacing: ScreenTools.defaultFontPixelHeight / 4
+ 
+             required property var object
+             required property int index
+@@ -169,88 +170,95 @@ SettingsGroupLayout {
+             QGCLabel {
+                 text:               keyDelegate._keyName
+                 Layout.fillWidth:   true
++                elide:              Text.ElideRight
+             }
+ 
+-            // Quiet hint when a different key on this vehicle is the active one — explains why
+-            // Enable/Disable are both hidden on this row.
+-            QGCLabel {
+-                text:               qsTr("(another key active)")
+-                visible:            keyDelegate._otherKeyActive
+-                font.pointSize:     ScreenTools.smallFontPointSize
+-                opacity:            0.7
+-            }
++            Flow {
++                Layout.fillWidth:       true
++                Layout.preferredWidth:  1
++                spacing:                ScreenTools.defaultFontPixelWidth
+ 
+-            QGCButton {
+-                text:       keyDelegate._signingPending ? qsTr("Configuring…") : qsTr("Enable")
+-                visible:    !keyDelegate._anyKeyActive
+-                enabled:    _signingKeyManager._activeVehicle && !keyDelegate._signingPending
+-                onClicked: {
+-                    if (!_signingKeyManager._activeVehicle) {
+-                        return
+-                    }
+-                    const linkName = _signingKeyManager._activeVehicle.vehicleLinkManager
+-                                        ? _signingKeyManager._activeVehicle.vehicleLinkManager.primaryLinkName
+-                                        : qsTr("active link")
+-                    QGroundControl.showMessageDialog(
+-                        _signingKeyManager,
+-                        qsTr("Send Signing Key"),
+-                        qsTr("This will transmit key '%1' to the vehicle over '%2'. Only proceed if this link is secure (USB or trusted local network).").arg(keyDelegate._keyName).arg(linkName),
+-                        Dialog.Ok | Dialog.Cancel,
+-                        function () {
+-                            if (_signingKeyManager._activeVehicle) {
+-                                _signingKeyManager._activeVehicle.signingController.enable(keyDelegate._keyName)
+-                            }
+-                        })
++                // Quiet hint when a different key on this vehicle is the active one — explains why
++                // Enable/Disable are both hidden on this row.
++                QGCLabel {
++                    text:               qsTr("(another key active)")
++                    visible:            keyDelegate._otherKeyActive
++                    font.pointSize:     ScreenTools.smallFontPointSize
++                    opacity:            0.7
+                 }
+-            }
+ 
+-            QGCButton {
+-                text:       keyDelegate._signingPending ? qsTr("Disabling…") : qsTr("Disable")
+-                visible:    keyDelegate._keyIsActiveVehicle
+-                enabled:    _signingKeyManager._activeVehicle && !keyDelegate._signingPending
+-                onClicked: {
+-                    if (!_signingKeyManager._activeVehicle) {
+-                        return
+-                    }
+-                    // ArduPilot refuses SETUP_SIGNING while armed; disabling a flying vehicle leaves GCS unsigned vs. signed-required.
+-                    if (_signingKeyManager._activeVehicle.armed) {
++                QGCButton {
++                    text:       keyDelegate._signingPending ? qsTr("Configuring…") : qsTr("Enable")
++                    visible:    !keyDelegate._anyKeyActive
++                    enabled:    _signingKeyManager._activeVehicle && !keyDelegate._signingPending
++                    onClicked: {
++                        if (!_signingKeyManager._activeVehicle) {
++                            return
++                        }
++                        const linkName = _signingKeyManager._activeVehicle.vehicleLinkManager
++                                            ? _signingKeyManager._activeVehicle.vehicleLinkManager.primaryLinkName
++                                            : qsTr("active link")
+                         QGroundControl.showMessageDialog(
+                             _signingKeyManager,
+-                            qsTr("Disable Signing While Armed?"),
+-                            qsTr("Vehicle is armed. ArduPilot will refuse to disable signing while armed and PX4 will not accept the disable packet without a valid signature. The disable attempt will likely time out and leave the link in an inconsistent state.\n\nDisarm the vehicle first."),
+-                            Dialog.Cancel)
+-                        return
++                            qsTr("Send Signing Key"),
++                            qsTr("This will transmit key '%1' to the vehicle over '%2'. Only proceed if this link is secure (USB or trusted local network).").arg(keyDelegate._keyName).arg(linkName),
++                            Dialog.Ok | Dialog.Cancel,
++                            function () {
++                                if (_signingKeyManager._activeVehicle) {
++                                    _signingKeyManager._activeVehicle.signingController.enable(keyDelegate._keyName)
++                                }
++                            })
+                     }
+-                    _signingKeyManager._activeVehicle.signingController.disable()
+                 }
+-            }
+ 
+-            QGCButton {
+-                text:       qsTr("Export")
+-                visible:    !keyDelegate._keyIsActive
+-                onClicked: {
+-                    let hex = QGroundControl.mavlinkSigningKeys.keyHexByName(keyDelegate._keyName)
+-                    if (hex !== "") {
+-                        QGroundControl.copyToClipboard(hex)
+-                        clipboardWipeTimer.restart()
+-                        QGroundControl.showMessageDialog(
+-                            _signingKeyManager,
+-                            qsTr("Export Key: %1").arg(keyDelegate._keyName),
+-                            qsTr("Key copied to clipboard. Store it securely — it will be cleared from the clipboard in 30 seconds."),
+-                            Dialog.Ok)
++                QGCButton {
++                    text:       keyDelegate._signingPending ? qsTr("Disabling…") : qsTr("Disable")
++                    visible:    keyDelegate._keyIsActiveVehicle
++                    enabled:    _signingKeyManager._activeVehicle && !keyDelegate._signingPending
++                    onClicked: {
++                        if (!_signingKeyManager._activeVehicle) {
++                            return
++                        }
++                        // ArduPilot refuses SETUP_SIGNING while armed; disabling a flying vehicle leaves GCS unsigned vs. signed-required.
++                        if (_signingKeyManager._activeVehicle.armed) {
++                            QGroundControl.showMessageDialog(
++                                _signingKeyManager,
++                                qsTr("Disable Signing While Armed?"),
++                                qsTr("Vehicle is armed. ArduPilot will refuse to disable signing while armed and PX4 will not accept the disable packet without a valid signature. The disable attempt will likely time out and leave the link in an inconsistent state.\n\nDisarm the vehicle first."),
++                                Dialog.Cancel)
++                            return
++                        }
++                        _signingKeyManager._activeVehicle.signingController.disable()
+                     }
+                 }
+-            }
+ 
+-            QGCButton {
+-                text:       qsTr("Delete")
+-                visible:    !keyDelegate._keyIsActive
+-                onClicked:  QGroundControl.showMessageDialog(
++                QGCButton {
++                    text:       qsTr("Export")
++                    visible:    !keyDelegate._keyIsActive
++                    onClicked: {
++                        let hex = QGroundControl.mavlinkSigningKeys.keyHexByName(keyDelegate._keyName)
++                        if (hex !== "") {
++                            QGroundControl.copyToClipboard(hex)
++                            clipboardWipeTimer.restart()
++                            QGroundControl.showMessageDialog(
+                                 _signingKeyManager,
+-                                qsTr("Delete Signing Key"),
+-                                qsTr("Are you sure you want to delete '%1'?\n\nIf a vehicle still has this key configured, you will no longer be able to communicate with it over a signed connection. Raw or generated keys cannot be recovered — Export the hex first if you may need it later.").arg(keyDelegate._keyName),
+-                                Dialog.Ok | Dialog.Cancel,
+-                                function () { QGroundControl.mavlinkSigningKeys.removeKey(keyDelegate._keyName) })
++                                qsTr("Export Key: %1").arg(keyDelegate._keyName),
++                                qsTr("Key copied to clipboard. Store it securely — it will be cleared from the clipboard in 30 seconds."),
++                                Dialog.Ok)
++                        }
++                    }
++                }
++
++                QGCButton {
++                    text:       qsTr("Delete")
++                    visible:    !keyDelegate._keyIsActive
++                    onClicked:  QGroundControl.showMessageDialog(
++                                    _signingKeyManager,
++                                    qsTr("Delete Signing Key"),
++                                    qsTr("Are you sure you want to delete '%1'?\n\nIf a vehicle still has this key configured, you will no longer be able to communicate with it over a signed connection. Raw or generated keys cannot be recovered — Export the hex first if you may need it later.").arg(keyDelegate._keyName),
++                                    Dialog.Ok | Dialog.Cancel,
++                                    function () { QGroundControl.mavlinkSigningKeys.removeKey(keyDelegate._keyName) })
++                }
+             }
+         }
+     }

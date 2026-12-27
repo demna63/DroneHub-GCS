@@ -304,19 +304,18 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
         }
     }
 
+    // Only the defaults change here: the operator picks the source (RTSP, TCP, USB camera) in Settings > Video.
     // Default the video source to UDP h.264 (port 5600) so the Fly View video
     // window is live out of the box. QGC ships "" (disabled) as the default, which
     // left the bottom-left PiP hidden on every fresh launch.
     if (settingsGroup == VideoSettings::settingsGroup) {
         if (metaData.name() == VideoSettings::videoSourceName) {
             metaData.setRawDefaultValue(QString::fromUtf8(VideoSettings::videoSourceUDPH264));
-            userVisible = false;
             return;
         }
         // Don't kill the video stream on disarm — keeps the Fly View PiP visible.
         if (metaData.name() == VideoSettings::disableWhenDisarmedName) {
             metaData.setRawDefaultValue(false);
-            userVisible = false;
             return;
         }
     }

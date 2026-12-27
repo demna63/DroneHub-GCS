@@ -45,6 +45,7 @@ ToolStripActionList {
             property int    stripGroup: 0
             property bool   stripDot:   mainWindow.planUnsaved
             property string stripText:  qsTr("Plan")
+            objectName:     "flyToolStrip_plan"
             text:           stripDot ? qsTr("Plan (not saved or uploaded)") : qsTr("Plan")
             iconSource:     "/qmlimages/Plan.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showPlanView() })
@@ -57,6 +58,7 @@ ToolStripActionList {
         FlyViewGripperButton { property int stripGroup: 1 },
         ToolStripAction {
             property int stripGroup: 2
+            objectName:     "flyToolStrip_setup"
             text:           qsTr("Setup")
             // Wrench, not gears: Gears read as a second "Settings" next to the CogWheel below.
             iconSource:     "/InstrumentValueIcons/wrench.svg"
@@ -64,6 +66,7 @@ ToolStripActionList {
         },
         ToolStripAction {
             property int stripGroup: 2
+            objectName:     "flyToolStrip_analyze"
             text:           qsTr("Analyze")
             iconSource:     "/qmlimages/Analyze.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showAnalyzeTool() })
@@ -71,6 +74,7 @@ ToolStripActionList {
         ToolStripAction {
             property int stripGroup: 2
             property string stripText: qsTr("Options")
+            objectName:     "flyToolStrip_settings"
             text:           qsTr("Settings")
             iconSource:     "/qmlimages/CogWheel.svg"
             onTriggered:    _root._switchView(function() { mainWindow.showSettingsTool() })

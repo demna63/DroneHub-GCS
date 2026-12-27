@@ -131,32 +131,6 @@ index 4dd46b1..b11b228 100644
          anchors.right:          parent.right
          anchors.top:            parent.top
          anchors.bottom:         parent.bottom
-diff --git a/src/AppSettings/HelpSettings.qml b/src/AppSettings/HelpSettings.qml
-index 7979467..991c41d 100644
---- a/src/AppSettings/HelpSettings.qml
-+++ b/src/AppSettings/HelpSettings.qml
-@@ -6,7 +6,7 @@ import QGroundControl.Controls
- 
- Rectangle {
-     objectName: "settingsPage_Help"
--    color:          qgcPal.window
-+    color:          "transparent"
-     anchors.fill:   parent
- 
-     readonly property real _margins: ScreenTools.defaultFontPixelHeight
-diff --git a/src/AppSettings/PX4LogFileManager.qml b/src/AppSettings/PX4LogFileManager.qml
-index a03aeb2..87e1f8e 100644
---- a/src/AppSettings/PX4LogFileManager.qml
-+++ b/src/AppSettings/PX4LogFileManager.qml
-@@ -40,7 +40,7 @@ SettingsGroupLayout {
-     Rectangle {
-         Layout.fillWidth:       true
-         Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 14
--        color:                  qgcPal.window
-+        color:                  "transparent"
-         border.color:           qgcPal.text
-         border.width:           0.5
- 
 diff --git a/src/QmlControls/SetupPage.qml b/src/QmlControls/SetupPage.qml
 index b3de0eb..0188ad0 100644
 --- a/src/QmlControls/SetupPage.qml
@@ -179,7 +153,7 @@ index b3de0eb..0188ad0 100644
      }
  }
 diff --git a/src/Vehicle/VehicleSetup/VehicleConfigView.qml b/src/Vehicle/VehicleSetup/VehicleConfigView.qml
-index 88e74b7..073ea0d 100644
+index 88e74b7..c80d0c6 100644
 --- a/src/Vehicle/VehicleSetup/VehicleConfigView.qml
 +++ b/src/Vehicle/VehicleSetup/VehicleConfigView.qml
 @@ -5,10 +5,12 @@ import QtQuick.Layouts
@@ -261,7 +235,7 @@ index 88e74b7..073ea0d 100644
          id:                 leftPanel
 -        width:              Math.max(buttonColumn.implicitWidth + _horizontalMargin, ScreenTools.defaultFontPixelWidth * 22)
 -        anchors.topMargin:  _verticalMargin
-+        width:              Math.max(buttonColumn.implicitWidth + _horizontalMargin, ScreenTools.defaultFontPixelHeight * 14)
++        width:              Math.max(buttonColumn.implicitWidth + _horizontalMargin, Math.min(ScreenTools.defaultFontPixelHeight * 14, vehicleConfigView.width * 0.3))
 +        anchors.topMargin:  _platePad
          anchors.top:        parent.top
          anchors.bottom:     parent.bottom
