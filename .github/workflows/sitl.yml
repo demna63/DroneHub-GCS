@@ -117,9 +117,9 @@ jobs:
         working-directory: qgroundcontrol
         run: cmake --build build --target DroneHubGCS
 
-      # Not from pull requests: only their own branch could read the entry, and it pushes others out
+      # Only from master: an entry of another branch can be read only there, and it pushes others out
       - name: Save compiler output
-        if: github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@v4
         with:
           path: qgroundcontrol/.ccache
