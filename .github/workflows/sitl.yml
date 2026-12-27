@@ -3,14 +3,15 @@
 # checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
-# Builds the whole app with its tests, so it is not a check of every PR: run it by hand before a release
-# and before a merge that moves QGC_TAG. It also runs when the files of this test itself change.
+# Builds the whole app with its tests, so it is not a check of every PR: it runs when QGC_TAG, the patches or
+# the files of this test change, in the pull request and again on master. Run it by hand before a release.
 
 name: DroneHub SITL
 
 on:
   workflow_dispatch:
   pull_request:
+    # A new version of QGC is a change of QGC_TAG below; checks.yml sees to it that it is changed here too
     paths: &paths
       - .github/workflows/sitl.yml
       - tools/sitl/**
