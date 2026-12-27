@@ -202,6 +202,11 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryState.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryWatch.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryWatch.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossMonitor.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossMonitor.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossWindow.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/LostVehicles.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/LostVehicles.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceGeometry.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceGeometry.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PlanSafety.cc
@@ -444,7 +449,8 @@ if(TARGET ${CMAKE_PROJECT_NAME})
 endif()
 
 # macOS: one Finder-visible .app (build/DroneHubGCS.app → Release/DroneHubGCS.app).
-if(APPLE)
+# Only in this repository: CI and other clones of QGroundControl have no tools/ beside them.
+if(APPLE AND EXISTS "${CMAKE_SOURCE_DIR}/../tools/sync-dhgcs-app.sh")
     add_custom_target(DroneHubSyncAppBundle ALL
         COMMAND "${CMAKE_SOURCE_DIR}/../tools/sync-dhgcs-app.sh" "${CMAKE_BINARY_DIR}"
         COMMENT "Symlink build/DroneHubGCS.app to Release bundle"

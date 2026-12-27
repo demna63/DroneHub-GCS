@@ -8,6 +8,7 @@
 
 class Fact;
 class FactGroup;
+class LinkLossMonitor;
 class PlanDraft;
 class StagedParameters;
 class Vehicle;
@@ -21,7 +22,7 @@ class McpTools : public QObject
 {
     Q_OBJECT
 public:
-    McpTools(StagedParameters *staged, PlanDraft *planDraft, QObject *parent = nullptr);
+    McpTools(StagedParameters *staged, PlanDraft *planDraft, const LinkLossMonitor *linkLoss, QObject *parent = nullptr);
 
     /// Attaches a handler to every tool. Call once, after QGC has created the vehicle list.
     void init(McpProtocol &protocol);
@@ -61,6 +62,7 @@ private:
     QList<Message> _messages;   ///< Oldest first, of all vehicles
     StagedParameters *_staged;
     PlanDraft *_planDraft;
+    const LinkLossMonitor *_linkLoss;
 
     static constexpr int kMaxMessages = 300;
     static constexpr int kMaxSuggestions = 20;

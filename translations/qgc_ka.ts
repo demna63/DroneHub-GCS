@@ -28682,4 +28682,46 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>ვიდეო გაწყდა</translation>
     </message>
   </context>
+  <context>
+    <name>LostVehicleCard</name>
+    <message>
+      <source>The connection closed while the vehicle was armed</source>
+      <translation>კავშირი დაიხურა, როცა აპარატი შეიარაღებული იყო</translation>
+    </message>
+    <message>
+      <source>Vehicle %1</source>
+      <translation>აპარატი %1</translation>
+    </message>
+    <message>
+      <source>Last position at %1, %2 above home</source>
+      <translation>ბოლო პოზიცია %1-ზე, საწყისი წერტილიდან %2 სიმაღლეზე</translation>
+    </message>
+    <message>
+      <source>Last position at %1</source>
+      <translation>ბოლო პოზიცია %1-ზე</translation>
+    </message>
+    <message>
+      <source>Copy</source>
+      <translation>კოპირება</translation>
+    </message>
+    <message>
+      <source>The place stays on the map until the vehicle reports a position again.</source>
+      <translation>ადგილი რუკაზე რჩება, სანამ აპარატი პოზიციას ისევ არ გამოგზავნის.</translation>
+    </message>
+    <message>
+      <source>Remove from the map</source>
+      <translation>რუკიდან მოხსნა</translation>
+    </message>
+    <message>
+      <source>Understood</source>
+      <translation>გასაგებია</translation>
+    </message>
+  </context>
+  <context>
+    <name>LostVehicleMapItem</name>
+    <message>
+      <source>Last position %1</source>
+      <translation>ბოლო პოზიცია %1</translation>
+    </message>
+  </context>
 </TS>

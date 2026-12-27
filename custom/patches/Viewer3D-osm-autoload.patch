@@ -1,3 +1,5 @@
+diff --git a/src/Viewer3D/Viewer3DManager.cc b/src/Viewer3D/Viewer3DManager.cc
+index dee9229..873411a 100644
 --- a/src/Viewer3D/Viewer3DManager.cc
 +++ b/src/Viewer3D/Viewer3DManager.cc
 @@ -8,6 +8,7 @@
@@ -8,14 +10,28 @@
  
  #include <QtCore/QVariant>
  
-@@ -73,6 +74,10 @@
+@@ -40,6 +41,12 @@ void Viewer3DManager::setDisplayMode(DisplayMode mode)
+     _displayMode = mode;
+     qCDebug(Viewer3DManagerLog) << "Display mode changed to" << (mode == DisplayMode::View3D ? "View3D" : "Map");
+     emit displayModeChanged();
++
++    // DroneHub: buildings around the vehicle, asked for only when the pilot looks at the 3D view
++    // (no-op if a manual .osm file is chosen or the area is already here).
++    if (mode == DisplayMode::View3D && _activeVehicle) {
++        CustomOsmAutoLoader::instance()->autoLoad(_activeVehicle->coordinate());
++    }
+ }
+ 
+ void Viewer3DManager::_onActiveVehicleChanged(Vehicle *vehicle)
+@@ -73,6 +80,11 @@ void Viewer3DManager::_onActiveVehicleCoordinateChanged(const QGeoCoordinate &ne
              emit gpsRefChanged();
  
              qCDebug(Viewer3DManagerLog) << "GPS ref set by vehicle:" << _gpsRef.latitude() << _gpsRef.longitude() << _gpsRef.altitude();
 +
-+            // DroneHub: auto-download OSM buildings around the vehicle for the 3D view
-+            // (hybrid — no-op if a manual .osm file is chosen or when offline).
-+            CustomOsmAutoLoader::instance()->autoLoad(_gpsRef);
++            // DroneHub: the vehicle got its position with the 3D view already open
++            if (_displayMode == DisplayMode::View3D) {
++                CustomOsmAutoLoader::instance()->autoLoad(_gpsRef);
++            }
          }
      }
  

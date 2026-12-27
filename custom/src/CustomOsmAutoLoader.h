@@ -10,8 +10,8 @@
  *               untouched; if a download fails, the manual "select OSM file" flow
  *               (Settings ▸ 3D View) still works.
  *
- * Wired from a one-line call in Viewer3DQmlBackend (custom patch) when the GPS ref
- * is set. Singleton so the QNetworkAccessManager and area-cache survive view reopens.
+ * Called by Viewer3DManager (custom patch) only while the 3D view is open: the request
+ * tells the server where the vehicle is. Singleton so the QNetworkAccessManager and area-cache survive view reopens.
  ****************************************************************************/
 
 #pragma once

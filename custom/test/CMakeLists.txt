@@ -136,3 +136,15 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_FenceGeometry COMMAND tst_FenceGeometry)
+
+qt_add_executable(tst_LinkLossWindow
+    tst_LinkLossWindow.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/LinkLossWindow.h
+)
+target_include_directories(tst_LinkLossWindow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_LinkLossWindow PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_LinkLossWindow PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_LinkLossWindow COMMAND tst_LinkLossWindow)

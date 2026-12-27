@@ -9,6 +9,20 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- When the connection closes while a vehicle is armed (cable, radio or TCP server gone), its last position, height and time stay on the map,
+  with a card to copy the coordinates. Until now the vehicle vanished from the map at once.
+
+### Changed
+- The value slider for heights and speeds has no inertia: the number stops with the finger. A short quick drag could run on from 3 m to 128 m.
+- 3D View: buildings are downloaded when the view is opened, not at every connection. The request tells the map server where the vehicle is.
+
+### Fixed
+- 3D View: a camera that the pilot has moved stays where it is when the buildings arrive a few seconds later. It jumped back.
+- "Comms Lost" is red. While the vehicle was in the air it had the calm color of "Flying".
+- Connection to Claude: the message loss is that of the last seconds, as in the toolbar, not of the whole connection.
+- macOS builds: the shortcut in the repository opens the bundle that was built last, and the Desktop shortcut opens the installed release.
+
 ## [1.4.3] - 2026-12-26
 
 ### Added

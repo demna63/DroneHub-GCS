@@ -150,7 +150,8 @@ DroneHub GCS არის QGroundControl-ის ქართული, DroneHub 
 | HUD `—` | კავშირი არ არის — შეამოწმეთ ლინკი |
 | ვიდეო არაა | პარამეტრები → ვიდეო; rebuild GStreamer-ით |
 | აპი არ იხსნება | `killall DroneHubGCS`; rebuild `./tools/rebuild-dhgcs.sh` |
-| ძველი .app დოკში | `./tools/sync-dhgcs-app.sh qgroundcontrol/build` |
+| Desktop-ის ხატულა ძველ ვერსიას ხსნის | `./tools/sync-dhgcs-app.sh qgroundcontrol/build` — ხატულა `/Applications`-ის ვერსიას გახსნის |
+| კავშირი დაიხურა ფრენისას | ბარათი და რუკის ნიშანი აჩვენებს ბოლო პოზიციას; „კოპირება“ კოორდინატებს იღებს. ნიშანი ქრება, როცა აპარატი პოზიციას ისევ გამოგზავნის |
 
 ### მხარდაჭერის არქივი
 
