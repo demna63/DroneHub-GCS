@@ -302,6 +302,12 @@ jobs:
               ;;
           esac
 
+      - name: No test driver in the package
+        shell: bash
+        run: |
+          shopt -s nullglob
+          tools/check-no-test-driver.sh qgroundcontrol/build/*.{deb,dmg,exe}
+
       # --- Signing / notarization (opt-in via the `sign` input AND signing secrets) ---
       # Steps no-op when sign=false or the relevant secret is absent, so the workflow
       # stays green before certificates are provisioned. See docs/RELEASE.md.

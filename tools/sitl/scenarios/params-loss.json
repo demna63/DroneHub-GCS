@@ -1,0 +1,54 @@
+{
+  "about": "The first transmission of many messages is lost, while the app reads the parameters and while it writes them.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|BARO\\d_GND_PRESS|MAV\\d_[A-Z0-9_]+|STAT_[A-Z]+)$",
+  "steps": [
+    {
+      "do": "connect",
+      "loss": {
+        "seed": 1,
+        "rate": 0.1,
+        "messages": [
+          "FILE_TRANSFER_PROTOCOL"
+        ]
+      }
+    },
+    {
+      "do": "set_params",
+      "loss": {
+        "seed": 1,
+        "rate": 0.4,
+        "messages": [
+          "PARAM_SET",
+          "PARAM_VALUE"
+        ]
+      },
+      "values": {
+        "ACRO_BAL_PITCH": 0.75,
+        "ATC_RAT_PIT_D": 0.0041,
+        "ATC_RAT_PIT_NEF": 1,
+        "ATC_ANG_PIT_P": 4.75,
+        "ATC_ACC_P_MAX": 1050,
+        "AUTO_OPTIONS": 1,
+        "BATT_LOW_TIMER": 12,
+        "BATT_VOLT_PIN": -1,
+        "CIRCLE_RATE": -15.5,
+        "FENCE_ALT_MAX": 121.5,
+        "FHLD_XY_P": 0.2125,
+        "FLTMODE5": 0,
+        "GCS_PID_MASK": 3,
+        "INS_LOG_BAT_CNT": 2048,
+        "INS_POS1_Y": -0.015,
+        "LOIT_BRK_JRK_M": 6.25,
+        "NTF_LED_TYPES": 123078,
+        "PSC_D_ACC_P": 0.0525,
+        "RC10_MAX": 1910,
+        "RTL_OPTIONS": 4,
+        "SERVO12_FUNCTION": -1,
+        "SERVO16_TRIM": 1512,
+        "SERVO_ROB_POSMAX": 4000,
+        "TERRAIN_SPACING": 50,
+        "WP_ACC": 2.75
+      }
+    }
+  ]
+}

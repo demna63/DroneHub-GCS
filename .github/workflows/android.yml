@@ -252,6 +252,9 @@ jobs:
 
       # Single APK per artifact (the old glob shipped the same APK twice → ~290 MB zip that
       # Android's Files app failed to extract).
+      - name: No test driver in the APK
+        run: tools/check-no-test-driver.sh "$APK_OUT"
+
       - name: Upload APK artifact
         if: success()
         uses: actions/upload-artifact@v7

@@ -1,0 +1,27 @@
+{
+  "about": "One change never reaches the vehicle. The app must say so, and must be right about the others.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|BARO\\d_GND_PRESS|MAV\\d_[A-Z0-9_]+|STAT_[A-Z]+)$",
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "set_params",
+      "loss": {
+        "always": [
+          "PARAM_SET:FENCE_ALT_MAX"
+        ]
+      },
+      "not_written": [
+        "FENCE_ALT_MAX"
+      ],
+      "values": {
+        "ACRO_BAL_PITCH": 0.75,
+        "BATT_LOW_TIMER": 12,
+        "FENCE_ALT_MAX": 121.5,
+        "SERVO12_FUNCTION": -1,
+        "WP_ACC": 2.75
+      }
+    }
+  ]
+}

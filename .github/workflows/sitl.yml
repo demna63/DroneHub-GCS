@@ -1,7 +1,7 @@
 # DroneHub GCS — the app against a real autopilot in simulation (SITL).
 #
-# checks.yml shows that the code compiles and the patches apply; this shows that a parameter written in
-# the app is the one in the vehicle. Stage 1: parameters on ArduCopter.
+# checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
+# vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
 # Builds the whole app with its tests, so it is not a check of every PR: run it by hand before a release
 # and before a merge that moves QGC_TAG. It also runs when the files of this test itself change.
@@ -13,10 +13,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/sitl.yml
-      - tools/sitl-params.sh
+      - tools/sitl/**
       - tools/check-params-sitl.py
+      - tools/check-no-test-driver.sh
+      - custom/test/driver/**
       - custom/src/StagedParameters.*
-      - custom/test/qgc/StagedParametersTest.*
 
 permissions:
   contents: read
@@ -30,8 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  parameters:
-    name: parameters (ArduCopter)
+  scenarios:
+    name: scenarios (ArduCopter)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -55,11 +56,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
-            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64 \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            libgstreamer-plugins-good1.0-dev libgstreamer-plugins-bad1.0-dev \
-            libgstreamer-gl1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-gl
+            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64
 
       - name: Cache CPM deps
         uses: actions/cache@v4
@@ -93,34 +90,42 @@ jobs:
           # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
           aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
 
-      # Debug: QGC compiles its tests into the app only in a debug build.
-      # GStreamer ON: without it the tests of QGC v5.1.5 do not link (GStreamerTest).
+      # Release like the shipped app, plus the test driver. This build is never uploaded.
       - name: Configure
         working-directory: qgroundcontrol
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
-            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_BUILD_TYPE=Release \
             -DQGC_CUSTOM_BUILD=ON \
-            -DQGC_BUILD_TESTING=ON \
-            -DQGC_ENABLE_GST_VIDEOSTREAMING=ON \
+            -DDRONEHUB_TEST_DRIVER=ON \
+            -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
             -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache"
 
       - name: Build
         working-directory: qgroundcontrol
         run: cmake --build build --target DroneHubGCS
 
-      - name: Write the parameters and read them back
+      # build.yml and android.yml trust this script: it must refuse a build that has the driver
+      - name: The release check sees this driver
+        run: |
+          if tools/check-no-test-driver.sh qgroundcontrol/build/Release/DroneHubGCS; then
+            echo "::error::check-no-test-driver.sh passed an app that has the test driver"
+            exit 1
+          fi
+
+      - name: Run the scenarios
         run: |
           pip install 'pymavlink==2.4.50'
-          tools/sitl-params.sh qgroundcontrol/build/Debug/DroneHubGCS sitl-params
+          python3 -m unittest discover tools/sitl
+          tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
 
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: sitl-params
+          name: sitl-logs
           path: |
-            sitl-params/*.log
-            sitl-params/*.json
+            sitl-work/*/*.log
+            sitl-work/*/lost.json
           if-no-files-found: ignore

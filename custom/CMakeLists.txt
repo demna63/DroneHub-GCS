@@ -505,3 +505,17 @@ endif()
 if(QGC_BUILD_TESTING)
     cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${CMAKE_CURRENT_SOURCE_DIR}/test/qgc/tests.cmake]])")
 endif()
+
+# Remote control of the app for tools/sitl. OFF in everything that is released: whoever can give it commands
+# commands the vehicle.
+option(DRONEHUB_TEST_DRIVER "Compile the test driver into the app (never for a release)" OFF)
+if(DRONEHUB_TEST_DRIVER)
+    if(QGC_STABLE_BUILD)
+        message(FATAL_ERROR "DroneHub: DRONEHUB_TEST_DRIVER cannot be in a stable build")
+    endif()
+    if(WIN32 OR ANDROID OR IOS)
+        message(FATAL_ERROR "DroneHub: DRONEHUB_TEST_DRIVER is for Linux and macOS")
+    endif()
+    message(WARNING "DroneHub: TEST build, the app takes commands on stdin. Do not distribute it.")
+    cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${CMAKE_CURRENT_SOURCE_DIR}/test/driver/driver.cmake]])")
+endif()
