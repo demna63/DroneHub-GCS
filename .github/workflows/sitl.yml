@@ -1,0 +1,126 @@
+# DroneHub GCS — the app against a real autopilot in simulation (SITL).
+#
+# checks.yml shows that the code compiles and the patches apply; this shows that a parameter written in
+# the app is the one in the vehicle. Stage 1: parameters on ArduCopter.
+#
+# Builds the whole app with its tests, so it is not a check of every PR: run it by hand before a release
+# and before a merge that moves QGC_TAG. It also runs when the files of this test itself change.
+
+name: DroneHub SITL
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sitl.yml
+      - tools/sitl-params.sh
+      - tools/check-params-sitl.py
+      - custom/src/StagedParameters.*
+      - custom/test/qgc/StagedParametersTest.*
+
+permissions:
+  contents: read
+
+env:
+  QGC_TAG: v5.1.5
+  QT_VERSION: 6.11.1
+
+concurrency:
+  group: sitl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parameters:
+    name: parameters (ArduCopter)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+        run: |
+          git clone --recursive --branch "$QGC_TAG" --depth 1 \
+            https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
+          rm -rf qgroundcontrol/custom
+          cp -R custom qgroundcontrol/custom
+          cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
+          cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts
+          cp translations/qgc_json_ka.ts qgroundcontrol/translations/qgc_json_ka.ts
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansgeorgian/NotoSansGeorgian%5Bwdth%2Cwght%5D.ttf" \
+            -o qgroundcontrol/custom/res/fonts/NotoSansGeorgian.ttf
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
+            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64 \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer-plugins-good1.0-dev libgstreamer-plugins-bad1.0-dev \
+            libgstreamer-gl1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-gl
+
+      - name: Cache CPM deps
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cpm-cache
+          key: cpm-sitl-${{ env.QGC_TAG }}
+
+      # A new entry per run (the old one is only a start): most of QGC does not change between runs.
+      - name: Cache compiler output
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
+          restore-keys: ccache-sitl-${{ env.QGC_TAG }}-
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver
+          cache: true
+          setup-python: false
+          # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
+
+      # Debug: QGC compiles its tests into the app only in a debug build.
+      # GStreamer ON: without it the tests of QGC v5.1.5 do not link (GStreamerTest).
+      - name: Configure
+        working-directory: qgroundcontrol
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DQGC_CUSTOM_BUILD=ON \
+            -DQGC_BUILD_TESTING=ON \
+            -DQGC_ENABLE_GST_VIDEOSTREAMING=ON \
+            -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache"
+
+      - name: Build
+        working-directory: qgroundcontrol
+        run: cmake --build build --target DroneHubGCS
+
+      - name: Write the parameters and read them back
+        run: |
+          pip install 'pymavlink==2.4.50'
+          tools/sitl-params.sh qgroundcontrol/build/Debug/DroneHubGCS sitl-params
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sitl-params
+          path: |
+            sitl-params/*.log
+            sitl-params/*.json
+          if-no-files-found: ignore

@@ -382,7 +382,8 @@ void StagedParametersTest::_realAutopilot()
     QTRY_VERIFY_WITH_TIMEOUT(_vehicle->parameterManager()->parametersReady(), 120000);
 
     // Written in the middle of the run, these would change the link, the simulation or the parameter set
-    static const QRegularExpression leave(QStringLiteral("^(SYSID|MAV|SERIAL|SER_|SYS_|SIM|SIH|BRD_|NET_|UAVCAN|CAN_|FORMAT|STAT_|SCHED|LOG_|SDLOG|CAL_|INS_ACC|COMPASS|EK|SENS|IMU|FS_|HIL|COM_ARM|CA_AIRFRAME|FRAME|AHRS|TRIG|NAV_FW|FTP|SCR|OSD|MSP|GPS_|RTPS|UXRCE|TEL_|RC_|BAT.*SOURCE|LND_FLIGHT|LND_TOT)|(_ENABLE|_EN|_ID|_DEVID|_TYPE|_MONITOR|_COUNT)\\d*$"));
+    // (RELAYn_FUNCTION 0: ArduPilot hides the other parameters of that relay)
+    static const QRegularExpression leave(QStringLiteral("^(SYSID|MAV|SERIAL|SER_|SYS_|SIM|SIH|BRD_|NET_|UAVCAN|CAN_|FORMAT|STAT_|SCHED|LOG_|SDLOG|CAL_|INS_ACC|COMPASS|EK|SENS|IMU|FS_|HIL|COM_ARM|CA_AIRFRAME|FRAME|AHRS|TRIG|NAV_FW|FTP|SCR|OSD|MSP|GPS_|RTPS|UXRCE|TEL_|RC_|BAT.*SOURCE|LND_FLIGHT|LND_TOT|RELAY\\d+_FUNCTION)|(_ENABLE|_EN|_ID|_DEVID|_TYPE|_MONITOR|_COUNT)\\d*$"));
     StagedParameters staged;
     staged.init();
     QJsonObject wanted;
