@@ -14,16 +14,24 @@ import time
 
 from pymavlink import mavutil
 
+VEHICLE = 1                 # sysid of the autopilot
+MAV_TYPE_GCS = 6
+
 
 def read(address):
     link = mavutil.mavlink_connection(address, source_system=240, dialect='ardupilotmega')
-    for _ in range(20):
-        link.mav.heartbeat_send(6, 8, 0, 0, 0)
-        if link.wait_heartbeat(timeout=1):
-            break
-    px4 = link.messages['HEARTBEAT'].autopilot == 12
+    # ArduPilot passes the heartbeat of the app on to this link, and it can be the first one here
+    heartbeat, end = None, time.time() + 20
+    while heartbeat is None and time.time() < end:
+        link.mav.heartbeat_send(MAV_TYPE_GCS, 8, 0, 0, 0)
+        message = link.recv_match(type='HEARTBEAT', blocking=True, timeout=1)
+        if message and message.get_srcSystem() == VEHICLE and message.type != MAV_TYPE_GCS:
+            heartbeat = message
+    if heartbeat is None:
+        sys.exit(f'no heartbeat from vehicle {VEHICLE}')
+    px4 = heartbeat.autopilot == 12
     values, count, idle = {}, None, 0
-    link.mav.param_request_list_send(link.target_system, 1)
+    link.mav.param_request_list_send(VEHICLE, 1)
     while idle < 8 and (count is None or len(values) < count):
         message = link.recv_match(type='PARAM_VALUE', blocking=True, timeout=1)
         if message is None:
@@ -31,7 +39,7 @@ def read(address):
             if count is not None:
                 have = {index for index, _ in values.values()}
                 for index in [i for i in range(count) if i not in have][:40]:
-                    link.mav.param_request_read_send(link.target_system, 1, b'', index)
+                    link.mav.param_request_read_send(VEHICLE, 1, b'', index)
             continue
         idle = 0
         if message.param_index == 65535:
