@@ -17,7 +17,10 @@ on:
       - tools/check-params-sitl.py
       - tools/check-no-test-driver.sh
       - custom/test/driver/**
+      - custom/CMakeLists.txt
       - custom/src/StagedParameters.*
+      - custom/src/CustomPlugin.*
+      - custom/patches/**
 
 permissions:
   contents: read
@@ -56,7 +59,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
-            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64
+            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64 \
+            xvfb xauth libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
 
       - name: Cache CPM deps
         uses: actions/cache@v4
@@ -65,10 +70,11 @@ jobs:
           key: cpm-sitl-${{ env.QGC_TAG }}
 
       # A new entry per run (the old one is only a start): most of QGC does not change between runs.
-      - name: Cache compiler output
-        uses: actions/cache@v4
+      # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
+      - name: Restore compiler output
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ccache
+          path: qgroundcontrol/.ccache
           key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
           restore-keys: ccache-sitl-${{ env.QGC_TAG }}-
 
@@ -106,6 +112,14 @@ jobs:
         working-directory: qgroundcontrol
         run: cmake --build build --target DroneHubGCS
 
+      # Not from pull requests: only their own branch could read the entry, and it pushes others out
+      - name: Save compiler output
+        if: github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache/save@v4
+        with:
+          path: qgroundcontrol/.ccache
+          key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
+
       # build.yml and android.yml trust this script: it must refuse a build that has the driver
       - name: The release check sees this driver
         run: |
@@ -117,10 +131,12 @@ jobs:
           fi
 
       - name: Run the scenarios
+        env:
+          QT_QPA_PLATFORM: xcb      # the display of xvfb-run; run.py would take "offscreen"
         run: |
           pip install 'pymavlink==2.4.50'
           python3 -m unittest discover tools/sitl
-          tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
+          xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
 
       - name: Keep the logs
         if: always()

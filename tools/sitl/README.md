@@ -37,7 +37,7 @@ Checked are
 - nothing else has changed, except what the autopilot changes itself or what follows from connecting. `may_change`: names
   that may get any value (the gyro calibration at start); `may_become`: one change and no other (`MIS_TOTAL` from 0 to 1,
   when home becomes mission item 0). The comparison waits until the vehicle has a home, not for a fixed time;
-- the app has sent no other parameter while it wrote;
+- the app sends no other parameter, in no step, also not while it connects;
 - no parameter is sent more than 10 times.
 
 ## Scenarios (`scenarios/*.json`)

@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 
 from proxy import Loss
-from run import MOST_SENDS, check_others, check_set_params
+from run import MOST_SENDS, check_others, check_sent, check_set_params
 
 STEP = {'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -43,7 +43,16 @@ class CheckTest(unittest.TestCase):
         self.assertWrong('sent', check(answer(), {'A': 2.0, 'B': 5.0}, {'A': MOST_SENDS + 1, 'B': 1}))
 
     def test_another_parameter_is_sent(self):
-        self.assertWrong('without being asked', check(answer(), {'A': 2.0, 'B': 5.0}, {'A': 1, 'B': 1, 'C': 1}))
+        loss = Loss()
+        loss.seen = Counter({'PARAM_SET:A': 1, 'PARAM_VALUE:C': 1, 'HEARTBEAT': 3})
+        self.assertEqual(check_sent(STEP, loss), [])
+        self.assertWrong('PARAM_SET:A', check_sent({'do': 'connect'}, loss))
+        loss.seen['PARAM_SET:C'] = 1
+        self.assertWrong('PARAM_SET:C', check_sent(STEP, loss))
+
+    def test_a_parameter_is_gone(self):
+        problems = check_set_params({**STEP, 'not_written': ['B']}, answer(['A'], ['B']), Loss(), BEFORE, {'A': 2.0})
+        self.assertWrong('B: never arrived, but changed from 4.0 to None', problems)
 
     def test_refused(self):
         self.assertWrong('refused', check({'ok': False, 'error': 'busy'}, {}))

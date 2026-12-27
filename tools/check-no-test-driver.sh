@@ -2,7 +2,7 @@
 # Fails when the app inside a release artifact was compiled with -DDRONEHUB_TEST_DRIVER=ON: such an app takes
 # commands for the vehicle from another program (custom/test/driver).
 #
-#   tools/check-no-test-driver.sh <.deb | .dmg | .exe installer | .apk | app binary> ...
+#   tools/check-no-test-driver.sh <.deb | .dmg | .exe installer | .AppImage | .zip | .tar.gz | .apk | app binary> ...
 #
 # Looks into what is shipped, not into the build settings. Fails too when it finds no app inside.
 set -euo pipefail
@@ -35,6 +35,13 @@ for artifact in "$@"; do
       cp "$MOUNTED"/*.app/Contents/MacOS/DroneHubGCS "$inside/"
       hdiutil detach "$MOUNTED" >/dev/null || hdiutil detach -force "$MOUNTED" >/dev/null
       MOUNTED=
+      ;;
+    *.zip) unzip -q "$artifact" -d "$inside" ;;
+    *.tar.gz) tar -xzf "$artifact" -C "$inside" ;;
+    *.AppImage)     # unpacks itself into the current folder; needs no FUSE
+      cp "$artifact" "$TMP/app.AppImage"
+      chmod +x "$TMP/app.AppImage"
+      (cd "$inside" && "$TMP/app.AppImage" --appimage-extract >/dev/null)
       ;;
     *) cp "$artifact" "$inside/" ;;
   esac

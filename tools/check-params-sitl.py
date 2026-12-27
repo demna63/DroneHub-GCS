@@ -14,8 +14,12 @@ import time
 
 from pymavlink import mavutil
 
-VEHICLE = 1                 # sysid of the autopilot
+VEHICLE, AUTOPILOT = 1, 1    # sysid, compid
 MAV_TYPE_GCS = 6
+
+
+def from_autopilot(message):
+    return (message.get_srcSystem(), message.get_srcComponent()) == (VEHICLE, AUTOPILOT)
 
 
 def read(address):
@@ -25,13 +29,13 @@ def read(address):
     while heartbeat is None and time.time() < end:
         link.mav.heartbeat_send(MAV_TYPE_GCS, 8, 0, 0, 0)
         message = link.recv_match(type='HEARTBEAT', blocking=True, timeout=1)
-        if message and message.get_srcSystem() == VEHICLE and message.type != MAV_TYPE_GCS:
+        if message and from_autopilot(message) and message.type != MAV_TYPE_GCS:
             heartbeat = message
     if heartbeat is None:
         sys.exit(f'no heartbeat from vehicle {VEHICLE}')
     px4 = heartbeat.autopilot == 12
     values, count, idle = {}, None, 0
-    link.mav.param_request_list_send(VEHICLE, 1)
+    link.mav.param_request_list_send(VEHICLE, AUTOPILOT)
     while idle < 8 and (count is None or len(values) < count):
         message = link.recv_match(type='PARAM_VALUE', blocking=True, timeout=1)
         if message is None:
@@ -39,7 +43,9 @@ def read(address):
             if count is not None:
                 have = {index for index, _ in values.values()}
                 for index in [i for i in range(count) if i not in have][:40]:
-                    link.mav.param_request_read_send(VEHICLE, 1, b'', index)
+                    link.mav.param_request_read_send(VEHICLE, AUTOPILOT, b'', index)
+            continue
+        if not from_autopilot(message):         # a camera or a gimbal has parameters too
             continue
         idle = 0
         if message.param_index == 65535:

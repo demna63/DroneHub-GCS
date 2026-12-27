@@ -306,7 +306,8 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          tools/check-no-test-driver.sh qgroundcontrol/build/*.{deb,dmg,exe}
+          # Everything that "Upload desktop artifact" takes
+          tools/check-no-test-driver.sh qgroundcontrol/build/*.{dmg,exe,AppImage,zip,tar.gz,deb}
 
       # --- Signing / notarization (opt-in via the `sign` input AND signing secrets) ---
       # Steps no-op when sign=false or the relevant secret is absent, so the workflow

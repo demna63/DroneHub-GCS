@@ -199,6 +199,13 @@ class App:
         return clean
 
 
+def check_sent(step, loss):
+    """In every step: no PARAM_SET but for the values of this step."""
+    unasked = sorted(key for key in loss.seen
+                     if key.startswith('PARAM_SET:') and key.split(':', 1)[1] not in step.get('values', {}))
+    return [f'sent without being asked: {unasked}'] if unasked else []
+
+
 def check_set_params(step, answer, loss, before, after):
     """What the app says must be what the vehicle has."""
     wanted, problems = step['values'], []
@@ -214,16 +221,13 @@ def check_set_params(step, answer, loss, before, after):
         problems.append(f'not written: {missing} ({answer.get("message")})')
     if any(name not in missing for name in expected_missing):
         problems.append(f'should be reported as not written: {expected_missing}, reported: {missing}')
-    unasked = sorted(key for key in loss.seen if key.startswith('PARAM_SET:') and key.split(':', 1)[1] not in wanted)
-    if unasked:
-        problems.append(f'sent without being asked: {unasked}')
     for name, value in wanted.items():
         has = after.get(name)
         if name in written and (has is None or not params.same(has, value)):
             problems.append(f'{name}: reported as written {value}, the vehicle has {has} (before {before.get(name)})')
         sent = loss.seen[f'PARAM_SET:{name}']
         arrived = sent - loss.lost[f'PARAM_SET:{name}']
-        if name in missing and not arrived and not params.same(has, before[name]):
+        if name in missing and not arrived and (has is None or not params.same(has, before[name])):
             problems.append(f'{name}: never arrived, but changed from {before[name]} to {has}')
         if name in written and not params.same(before[name], value) and not arrived:
             problems.append(f'{name}: written without a PARAM_SET')
@@ -272,6 +276,7 @@ def run(path, app_path, files, work):
             name = f'{number} {step["do"]}'
             lost[name] = sorted(loss.lost)
             print(f'  {name}: {json.dumps(answer, ensure_ascii=False)[:160]}; lost {sum(loss.lost.values())}')
+            problems += [f'{name}: {p}' for p in check_sent(step, loss)]
             for kind in step.get('loss', {}).get('messages', []):
                 if not any(key.split(':')[0] == kind for key in loss.lost):
                     problems.append(f'{name}: no {kind} was lost, so the step proves nothing about it')
