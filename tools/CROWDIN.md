@@ -113,12 +113,12 @@ Add repository secrets:
 
 Workflow: `.github/workflows/crowdin.yml`
 
-- **Manual only:** Actions → **DroneHub Crowdin Sync** → **Run workflow** (optional `ref`, default `master`)
-- All GitHub Actions in this repo are manual-only (`workflow_dispatch`) to save CI billing — no push/PR/schedule triggers
+- **Weekly:** Sunday 03:00 UTC, download only; opens or updates the PR from `l10n/crowdin-ka`
+- **Manual:** Actions → **DroneHub Crowdin Sync** → **Run workflow** (optional `ref`, default `master`)
 
 If sync succeeds but PR creation fails with **403**, enable **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**.
 
-The workflow uses `upload_translations: false` so translator edits in Crowdin are not overwritten by stale local copies. Re-run `crowdin upload translations` locally only when intentionally re-seeding Crowdin from git.
+The weekly run does not upload translations, so translator edits in Crowdin are not overwritten by stale local copies. After translating in the repo, run the workflow with `push_translations`: it uploads the translations of the repo and approves them.
 
 ## 6. Day-to-day developer flow
 
