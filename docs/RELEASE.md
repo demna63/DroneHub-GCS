@@ -17,6 +17,15 @@ publishes them to a GitHub Release.
    git push origin vX.Y.Z
    ```
 
+5. If `translations/qgc_ka.ts` changed since the last upload: merge or close an open Crowdin PR,
+   then send the repo translations to Crowdin (they replace different ones there):
+
+   ```bash
+   gh workflow run "DroneHub Crowdin Sync" --ref master -f ref=master -f push_translations=true
+   ```
+
+   Without this the next weekly download brings the older texts back as a red Crowdin PR.
+
 `.github/workflows/release.yml` then:
 - calls `build.yml` (reusable) with `include_macos: true` and `sign: true`,
 - builds `.dmg` (macOS), NSIS `.exe` (Windows), `.deb` (Linux) via CPack,
