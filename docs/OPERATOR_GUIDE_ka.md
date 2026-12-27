@@ -201,4 +201,4 @@ DroneHub GCS არის QGroundControl-ის ქართული, DroneHub 
 
 ---
 
-*DroneHub GCS · ვერსია 1.4.3 · upstream QGC v5.1.5 · Qt 6.11.1*
+*DroneHub GCS · ვერსია 1.4.4 · upstream QGC v5.1.5 · Qt 6.11.1*
