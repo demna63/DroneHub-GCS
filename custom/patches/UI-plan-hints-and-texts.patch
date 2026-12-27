@@ -3019,8 +3019,8 @@ index a75bf4f..fe88735 100644
          verticalAlignment:  Text.AlignVCenter
          text:               mainStatusText()
 -        color:              qgcPal.text
-+        // DroneHub: armed motors must stand out, on the ground above all
-+        color:              !_armed ? qgcPal.text : _vehicleInAir ? Theme.telemetryAccent : Theme.warning
++        // DroneHub: a lost link and armed motors must stand out, on the ground above all
++        color:              _communicationLost ? Theme.danger : !_armed ? qgcPal.text : _vehicleInAir ? Theme.telemetryAccent : Theme.warning
          font.pointSize:     ScreenTools.largeFontPointSize
  
          property string _commLostText:      qsTr("Comms Lost")
@@ -3076,10 +3076,10 @@ index bf47924..1f2b56a 100644
      }
  
 diff --git a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml
-index a97363c..2162586 100644
+index a97363c..afaa5dd 100644
 --- a/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml
 +++ b/src/Viewer3D/Viewer3DQml/Models3D/Viewer3DModel.qml
-@@ -54,13 +54,68 @@ View3D {
+@@ -54,13 +54,108 @@ View3D {
          viewportSize: Qt.size(topView.width, topView.height)
      }
  
@@ -3091,6 +3091,37 @@ index a97363c..2162586 100644
 +        coordinate: _activeVehicle ? _activeVehicle.coordinate : QtPositioning.coordinate()
 +        gpsRef: _gpsRef
 +    }
++
++    // DroneHub: the buildings arrive seconds after the view opens and move the origin of the scene. A camera that the pilot
++    // has moved by then stays over the same place; only a new mission or vehicle takes it back.
++    property bool _showAnew: true
++    property var _poseOrigin: QtPositioning.coordinate()
++    property string _ownPose: ""
++
++    Viewer3DGeoCoordinateType {
++        id: previousOrigin
++
++        coordinate: topView._poseOrigin
++        gpsRef: _gpsRef
++    }
++
++    function _pose() {
++        const at = cameraController.orbitCenter;
++        return [at.x, at.y, at.z, cameraController.heading, cameraController.tilt, cameraController.distance].join();
++    }
++
++    function _keepPilotCamera() {
++        const shift = previousOrigin.localCoordinate;
++        if (_showAnew || _ownPose === "" || _pose() === _ownPose || !_poseOrigin.isValid || !_gpsRef.isValid
++                || !isFinite(shift.x) || !isFinite(shift.y)) {
++            return false;
++        }
++        const at = cameraController.orbitCenter;
++        cameraController.orbitCenter = Qt.vector3d(at.x + shift.x * 10, at.y + shift.y * 10, at.z);
++        return true;
++    }
++
++    on_ActiveVehicleChanged: _showAnew = true
 +
 +    // DroneHub: the middle of the map file is the middle of its buildings, up to hundreds of meters from the vehicle
      function _resetCameraForContent() {
@@ -3135,9 +3166,18 @@ index a97363c..2162586 100644
 +    }
 +
 +    function _applyCamera() {
++        if (!_keepPilotCamera()) {
++            _showContent();
++            _ownPose = _pose();
++            _showAnew = false;
++        }
++        _poseOrigin = QtPositioning.coordinate(_gpsRef.latitude, _gpsRef.longitude, _gpsRef.altitude);
++    }
++
++    function _showContent() {
 +        const known = _activeVehicle && _activeVehicle.coordinate.isValid && _gpsRef.isValid;
 +        const local = vehicleOnGround.localCoordinate;
-+        const center = known && isFinite(local.x) && isFinite(local.y) ? Qt.vector3d(local.x * 10, local.y * 10, 0) : Qt.vector3d(0, 0, 0);
++        const center = known && isFinite(local.x) && isFinite(local.y) ? Qt.vector3d(Math.round(local.x * 1000) / 100, Math.round(local.y * 1000) / 100, 0) : Qt.vector3d(0, 0, 0);
 +        const box = _missionBox();
 +        if (box) {
 +            _showBox(box);
@@ -3151,16 +3191,19 @@ index a97363c..2162586 100644
          }
      }
  
-@@ -166,6 +221,8 @@ View3D {
+@@ -166,6 +261,11 @@ View3D {
                  _camera: standAloneScene.cameraOne
                  _planMasterController: masterController
                  _vehicle: object
-+                onMissionReplaced: topView._resetCameraForContent()
++                onMissionReplaced: {
++                    topView._showAnew = true;
++                    topView._resetCameraForContent();
++                }
 +                unitsPerPixel: (cameraController.distance, topView.height, cameraController.sceneUnitsPerPixel())
  
                  PlanMasterController {
                      id: masterController
-@@ -183,6 +240,31 @@ View3D {
+@@ -183,6 +283,31 @@ View3D {
          sourceComponent: vehicle3DComponent
      }
  

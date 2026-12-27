@@ -43,6 +43,8 @@ ThresholdScale 1.0 ThresholdScale.qml
 SearchPalette 1.0 SearchPalette.qml
 BatteryAlertCard 1.0 BatteryAlertCard.qml
 PlanDraftCard 1.0 PlanDraftCard.qml
+LostVehicleCard 1.0 LostVehicleCard.qml
+LostVehicleMapItem 1.0 LostVehicleMapItem.qml
 SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml
 PowerPage 1.0 PowerPage.qml

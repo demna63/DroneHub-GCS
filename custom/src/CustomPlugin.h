@@ -21,6 +21,8 @@ class DroneHubCloudForwarder;
 class StagedParameters;
 class PlanDraft;
 class BatteryWatch;
+class LinkLossMonitor;
+class LostVehicles;
 class McpProtocol;
 class McpServer;
 class McpTools;
@@ -48,6 +50,7 @@ public:
     void                    cleanup()                                                       final;
     QGCOptions*             options()                                                       final;
     QString                 showAdvancedUIMessage() const                                   final;
+    const QmlObjectListModel* customMapItems()                                              final;
     bool                    overrideSettingsGroupVisibility(const QString& name)            final;
     void                    adjustSettingMetaData(const QString& settingsGroup,
                                                   FactMetaData& metaData,
@@ -88,6 +91,16 @@ public:
     Q_PROPERTY(QObject* batteryWatch READ batteryWatch CONSTANT)
 
     QObject* batteryWatch() const;
+
+    /// Message loss of the active vehicle over the last seconds (LinkLossMonitor).
+    Q_PROPERTY(QObject* linkLoss READ linkLoss CONSTANT)
+
+    QObject* linkLoss() const;
+
+    /// Last positions of vehicles whose connection closed while they were armed (LostVehicles).
+    Q_PROPERTY(QObject* lostVehicles READ lostVehicles CONSTANT)
+
+    QObject* lostVehicles() const;
 
     /// What contradicts the geofence and the rally points of this PlanMasterController, for the pilot (PlanSafety).
     Q_INVOKABLE QString planWarning(QObject* planMasterController) const;
@@ -153,6 +166,8 @@ private:
     StagedParameters*               _stagedParameters = nullptr;
     PlanDraft*                      _planDraft = nullptr;
     BatteryWatch*                   _batteryWatch = nullptr;
+    LinkLossMonitor*                _linkLoss = nullptr;
+    LostVehicles*                   _lostVehicles = nullptr;
 
     std::unique_ptr<McpProtocol>    _mcpProtocol;
     McpServer*                      _mcpServer = nullptr;

@@ -9,6 +9,28 @@ matches the pushed tag (`v1.2.3` → the `## [1.2.3]` block) as the GitHub Relea
 
 ## [Unreleased]
 
+### Added
+- When the connection closes while a vehicle is armed (cable, radio or TCP server gone), its last position, height and time stay on the map,
+  with a card to copy the coordinates. Until now the vehicle vanished from the map at once.
+- Settings > Video: the source of the video (UDP, RTSP, TCP, USB camera, off) can be chosen, and whether the video stops when the vehicle is disarmed.
+  Both were hidden, and the source was always UDP h.264 on port 5600.
+
+### Changed
+- The value slider for heights and speeds has no inertia: the number stops with the finger. A short quick drag could run on from 3 m to 128 m.
+- 3D View: buildings are downloaded when the view is opened, not at every connection. The request tells the map server where the vehicle is.
+
+### Fixed
+- 3D View: a camera that the pilot has moved stays where it is when the buildings arrive a few seconds later. It jumped back.
+- "Comms Lost" is red. While the vehicle was in the air it had the calm color of "Flying".
+- Connection to Claude: the message loss is that of the last seconds, as in the toolbar, not of the whole connection.
+- Settings: no page scrolls sideways any more. In Georgian the PX4 log page was almost twice as wide as the window, with its switches out of sight;
+  the same for Telemetry and NTRIP/RTK. Long texts wrap, and buttons go to the next line.
+- PX4 log page: Georgian texts corrected; "Start Logging" read as signing in.
+- Parameters in a narrow window: the Tools button was outside the window. The list of pages on the left also takes less of a narrow window.
+- Settings search: a section that is switched off while it is open gives way to its whole page instead of an empty one.
+- ArduPlane and ArduRover: errors in the log when the Flight Safety page opened.
+- macOS builds: the shortcut in the repository opens the bundle that was built last, and the Desktop shortcut opens the installed release.
+
 ## [1.4.3] - 2026-12-26
 
 ### Added

@@ -40,7 +40,7 @@ index d235708..3d33e12 100644
  
          onActivated: (index) => { parent.activated(index) }
 diff --git a/src/FactSystem/FactControls/LabelledFactTextField.qml b/src/FactSystem/FactControls/LabelledFactTextField.qml
-index c7d8c6f..cba244b 100644
+index c7d8c6f..3a1b93f 100644
 --- a/src/FactSystem/FactControls/LabelledFactTextField.qml
 +++ b/src/FactSystem/FactControls/LabelledFactTextField.qml
 @@ -3,9 +3,15 @@ import QtQuick.Layouts
@@ -59,15 +59,30 @@ index c7d8c6f..cba244b 100644
      property string label:                   fact ? fact.shortDescription : ""
      property alias  fact:                    _factTextField.fact
      property real   textFieldPreferredWidth: -1
-@@ -20,6 +26,8 @@ RowLayout {
+@@ -18,13 +24,22 @@ RowLayout {
+ 
+     QGCLabel {
          Layout.fillWidth:    true
-         Layout.minimumWidth: implicitWidth
+-        Layout.minimumWidth: implicitWidth
++        // On a settings page a long text wraps instead of widening the page
++        Layout.preferredWidth: _roomy ? 1 : -1
++        Layout.minimumWidth: _roomy ? ScreenTools.defaultFontPixelWidth * 12 : implicitWidth
++        wrapMode:            _roomy ? Text.WordWrap : Text.NoWrap
          text:                label
 +        font.pointSize:      ScreenTools.defaultFontPointSize * (_roomy ? 1.32 : 1)
 +        font.weight:         _roomy ? Font.Medium : Font.Normal
          visible:             label !== ""
      }
  
+     FactTextField {
+         id:                     _factTextField
+         Layout.preferredWidth:  textFieldPreferredWidth
++        // Narrower than asked when the row has no room for it
++        Layout.fillWidth:       _roomy
++        Layout.minimumWidth:    _roomy ? ScreenTools.defaultFontPixelWidth * 10 : -1
++        Layout.maximumWidth:    _roomy ? (textFieldPreferredWidth > 0 ? textFieldPreferredWidth : implicitWidth) : Number.POSITIVE_INFINITY
+     }
+ }
 diff --git a/src/QmlControls/ConfigButton.qml b/src/QmlControls/ConfigButton.qml
 index 67b402b..d2d17c8 100644
 --- a/src/QmlControls/ConfigButton.qml
@@ -112,7 +127,7 @@ index 852b7e7..8ee3bfc 100644
          Layout.minimumWidth: implicitWidth
      }
 diff --git a/src/QmlControls/LabelledComboBox.qml b/src/QmlControls/LabelledComboBox.qml
-index b32af63..2507b40 100644
+index b32af63..c4a0bc6 100644
 --- a/src/QmlControls/LabelledComboBox.qml
 +++ b/src/QmlControls/LabelledComboBox.qml
 @@ -3,8 +3,10 @@ import QtQuick.Layouts
@@ -126,7 +141,7 @@ index b32af63..2507b40 100644
      property alias label:                   label.text
      property alias model:                   _comboBox.model
      property alias currentIndex:            _comboBox.currentIndex
-@@ -13,19 +15,24 @@ RowLayout {
+@@ -13,19 +15,30 @@ RowLayout {
      property var   comboBox:                _comboBox
      property real  comboBoxPreferredWidth:  -1
  
@@ -142,21 +157,28 @@ index b32af63..2507b40 100644
 +        font.pointSize:      ScreenTools.defaultFontPointSize * (_roomy ? 1.32 : 1)
 +        font.weight:         _roomy ? Font.Medium : Font.Normal
          Layout.fillWidth:    true
-         Layout.minimumWidth: implicitWidth
+-        Layout.minimumWidth: implicitWidth
++        // On a settings page a long text wraps instead of widening the page
++        Layout.preferredWidth: _roomy ? 1 : -1
++        Layout.minimumWidth: _roomy ? ScreenTools.defaultFontPixelWidth * 12 : implicitWidth
++        wrapMode:            _roomy ? Text.WordWrap : Text.NoWrap
      }
  
      QGCComboBox {
          id:                     _comboBox
 -        Layout.preferredWidth:  comboBoxPreferredWidth
 +        Layout.preferredWidth:  comboBoxPreferredWidth > 0 && _roomy ? comboBoxPreferredWidth * 1.5 : comboBoxPreferredWidth
++        Layout.fillWidth:       _roomy
++        Layout.minimumWidth:    _roomy ? Math.min(implicitWidth, ScreenTools.defaultFontPixelWidth * 12) : -1
++        Layout.maximumWidth:    _roomy ? implicitWidth : Number.POSITIVE_INFINITY
          sizeToContents:         true
          onActivated: (index) => { parent.activated(index) }
      }
 diff --git a/src/QmlControls/LabelledLabel.qml b/src/QmlControls/LabelledLabel.qml
-index 329a9aa..6aa8f0b 100644
+index 329a9aa..1c5a709 100644
 --- a/src/QmlControls/LabelledLabel.qml
 +++ b/src/QmlControls/LabelledLabel.qml
-@@ -3,22 +3,31 @@ import QtQuick.Layouts
+@@ -3,22 +3,38 @@ import QtQuick.Layouts
  
  import QGroundControl
  import QGroundControl.Controls
@@ -178,7 +200,11 @@ index 329a9aa..6aa8f0b 100644
 +        font.pointSize:      ScreenTools.defaultFontPointSize * (_roomy ? 1.32 : 1)
 +        font.weight:         _roomy ? Font.Medium : Font.Normal
          Layout.fillWidth:    true
-         Layout.minimumWidth: implicitWidth
+-        Layout.minimumWidth: implicitWidth
++        // On a settings page a long text wraps instead of widening the page
++        Layout.preferredWidth: _roomy ? 1 : -1
++        Layout.minimumWidth: _roomy ? ScreenTools.defaultFontPixelWidth * 12 : implicitWidth
++        wrapMode:            _roomy ? Text.WordWrap : Text.NoWrap
      }
  
      QGCLabel {
@@ -186,6 +212,10 @@ index 329a9aa..6aa8f0b 100644
 +        font.pointSize:         ScreenTools.defaultFontPointSize * (_roomy ? 1.28 : 1)
 +        color:                  Theme.textOnGlass
          Layout.preferredWidth:  labelPreferredWidth
++        Layout.fillWidth:       _roomy
++        Layout.minimumWidth:    _roomy ? Math.min(implicitWidth, ScreenTools.defaultFontPixelWidth * 12) : -1
++        Layout.maximumWidth:    _roomy ? implicitWidth : Number.POSITIVE_INFINITY
++        wrapMode:               _roomy ? Text.Wrap : Text.NoWrap
      }
  }
 diff --git a/src/QmlControls/QGCButton.qml b/src/QmlControls/QGCButton.qml
@@ -310,10 +340,10 @@ index 4b6e3bd..d0d4813 100644
              fillMode:           Image.PreserveAspectFit
              width:              parent.implicitWidth * 0.75
 diff --git a/src/QmlControls/QGCCheckBoxSlider.qml b/src/QmlControls/QGCCheckBoxSlider.qml
-index eca850f..237dc4a 100644
+index eca850f..fa27e88 100644
 --- a/src/QmlControls/QGCCheckBoxSlider.qml
 +++ b/src/QmlControls/QGCCheckBoxSlider.qml
-@@ -5,24 +5,32 @@ import QtQuick.Layouts
+@@ -5,24 +5,36 @@ import QtQuick.Layouts
  import QGroundControl
  import QGroundControl.Controls
  
@@ -335,20 +365,25 @@ index eca850f..237dc4a 100644
      QGCPalette { id: qgcPal; colorGroupEnabled: control.enabled }
  
      contentItem: Item {
-         implicitWidth:  (label.visible ? label.contentWidth + ScreenTools.defaultFontPixelWidth : 0) + indicator.width
+-        implicitWidth:  (label.visible ? label.contentWidth + ScreenTools.defaultFontPixelWidth : 0) + indicator.width
 -        implicitHeight: label.contentHeight
++        // On a settings page a long text wraps instead of pushing the switch out of the page
++        implicitWidth:  (label.visible ? (_roomy ? Math.min(label.implicitWidth, ScreenTools.defaultFontPixelWidth * 12) : label.implicitWidth)
++                                         + ScreenTools.defaultFontPixelWidth : 0) + indicator.width
 +        implicitHeight: Math.max(label.contentHeight, indicator.height)
  
          QGCLabel {
              id:             label
              anchors.left:   parent.left
 +            anchors.verticalCenter: parent.verticalCenter
++            width:          _roomy ? parent.width - indicator.width - ScreenTools.defaultFontPixelWidth * 2 : implicitWidth
++            wrapMode:       _roomy ? Text.WordWrap : Text.NoWrap
 +            font.pointSize: ScreenTools.defaultFontPointSize * (_roomy ? 1.32 : 1)
 +            font.weight:    _roomy ? Font.Medium : Font.Normal
              text:           visible ? control.text : "X"
              visible:        control.text !== ""
          }
-@@ -31,12 +39,12 @@ AbstractButton   {
+@@ -31,12 +43,12 @@ AbstractButton   {
              id:                     indicator
              anchors.right:          parent.right
              anchors.verticalCenter: parent.verticalCenter

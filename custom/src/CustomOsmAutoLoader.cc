@@ -4,6 +4,7 @@
 
 #include "CustomOsmAutoLoader.h"
 
+#include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
 #include "Viewer3DSettings.h"
 #include "Fact.h"
@@ -18,10 +19,11 @@
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtCore/QtMath>
-#include <QtCore/QDebug>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
+
+QGC_LOGGING_CATEGORY(OsmAutoLoaderLog, "DroneHub.OsmAutoLoader")
 
 namespace {
 constexpr double kRadiusMeters   = 350.0;   // ~700 m box — dense urban areas otherwise
@@ -105,7 +107,7 @@ void CustomOsmAutoLoader::autoLoad(const QGeoCoordinate& center)
     _busy = true;
     _pendingCenter = center;
     _server = 0;
-    qInfo() << "DroneHub Viewer3D: downloading OSM buildings around" << lat << lon;
+    qCDebug(OsmAutoLoaderLog) << "downloading OSM buildings around" << lat << lon;
     _request();
 }
 
@@ -163,13 +165,14 @@ void CustomOsmAutoLoader::_onReplyFinished()
     const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
     // An overloaded server answers 200 with a remark in place of the buildings
     if (!data.contains("<osm") || data.contains("<remark> runtime error")) {
-        qWarning().noquote() << "DroneHub Viewer3D: no buildings from" << reply->url().host() << "-"
+        qCDebug(OsmAutoLoaderLog).noquote() << "no buildings from" << reply->url().host() << "-"
                              << (reply->error() == QNetworkReply::NoError ? QStringLiteral("runtime error") : reply->errorString());
         if (++_server < kServers.size()) {
             _request();
             return;
         }
         _busy = false;
+        qCWarning(OsmAutoLoaderLog) << "no map server answered with buildings";
         if (++_retries > kMaxRetries) {
             return;     // the next place or the next opening of the view asks again
         }
@@ -181,13 +184,13 @@ void CustomOsmAutoLoader::_onReplyFinished()
     _retries = 0;
     _lastCenter = _pendingCenter;
     if (!data.contains("<way")) {
-        qInfo() << "DroneHub Viewer3D: the map has no buildings here";
+        qCDebug(OsmAutoLoaderLog) << "the map has no buildings here";
         return;
     }
 
     const QString dir = _directory();
     if (!QDir().mkpath(dir)) {
-        qWarning() << "DroneHub Viewer3D: cannot create" << dir;
+        qCWarning(OsmAutoLoaderLog) << "cannot create" << dir;
         return;
     }
     const QString file = QDir(dir).filePath(
@@ -195,11 +198,11 @@ void CustomOsmAutoLoader::_onReplyFinished()
 
     QFile f(file);
     if (!f.open(QIODevice::WriteOnly)) {
-        qWarning() << "DroneHub Viewer3D: cannot write the OSM file" << file;
+        qCWarning(OsmAutoLoaderLog) << "cannot write the OSM file" << file;
         return;
     }
     if (f.write(data) != data.size() || !f.flush()) {
-        qWarning() << "DroneHub Viewer3D: cannot write the OSM file" << file << f.errorString();
+        qCWarning(OsmAutoLoaderLog) << "cannot write the OSM file" << file << f.errorString();
         f.close();
         QFile::remove(file);
         return;
@@ -212,6 +215,6 @@ void CustomOsmAutoLoader::_onReplyFinished()
 
     // Hand off to the stock loader (CityMapGeometry watches this fact).
     SettingsManager::instance()->viewer3DSettings()->osmFilePath()->setRawValue(file);
-    qInfo() << "DroneHub Viewer3D: OSM buildings loaded for current area ("
+    qCDebug(OsmAutoLoaderLog) << "OSM buildings loaded for current area ("
             << data.size() << "bytes ) →" << file;
 }

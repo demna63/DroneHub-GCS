@@ -10,6 +10,8 @@
 #include "SearchMatch.h"
 #include "PlanDraft.h"
 #include "BatteryWatch.h"
+#include "LinkLossMonitor.h"
+#include "LostVehicles.h"
 #include "PlanSafety.h"
 #include "PlanMasterController.h"
 #include "StagedParameters.h"
@@ -70,6 +72,8 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _stagedParameters(new StagedParameters(this))
     , _planDraft(new PlanDraft(this))
     , _batteryWatch(new BatteryWatch(this))
+    , _linkLoss(new LinkLossMonitor(this))
+    , _lostVehicles(new LostVehicles(this))
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
     // DhgmSettings/DroneHubCloudSettings extend SettingsGroup, whose ctor calls QGCCorePlugin::instance().
@@ -162,6 +166,8 @@ void CustomPlugin::init()
 
     _roundStoredAltitudes();
     _batteryWatch->init();
+    _linkLoss->init();
+    _lostVehicles->init();
 
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
@@ -298,19 +304,18 @@ void CustomPlugin::adjustSettingMetaData(const QString& settingsGroup, FactMetaD
         }
     }
 
+    // Only the defaults change here: the operator picks the source (RTSP, TCP, USB camera) in Settings > Video.
     // Default the video source to UDP h.264 (port 5600) so the Fly View video
     // window is live out of the box. QGC ships "" (disabled) as the default, which
     // left the bottom-left PiP hidden on every fresh launch.
     if (settingsGroup == VideoSettings::settingsGroup) {
         if (metaData.name() == VideoSettings::videoSourceName) {
             metaData.setRawDefaultValue(QString::fromUtf8(VideoSettings::videoSourceUDPH264));
-            userVisible = false;
             return;
         }
         // Don't kill the video stream on disarm — keeps the Fly View PiP visible.
         if (metaData.name() == VideoSettings::disableWhenDisarmedName) {
             metaData.setRawDefaultValue(false);
-            userVisible = false;
             return;
         }
     }
@@ -646,6 +651,21 @@ QObject* CustomPlugin::batteryWatch() const
     return _batteryWatch;
 }
 
+QObject* CustomPlugin::linkLoss() const
+{
+    return _linkLoss;
+}
+
+QObject* CustomPlugin::lostVehicles() const
+{
+    return _lostVehicles;
+}
+
+const QmlObjectListModel* CustomPlugin::customMapItems()
+{
+    return _lostVehicles->vehicles();
+}
+
 QObject* CustomPlugin::planDraft() const
 {
     return _planDraft;
@@ -726,7 +746,7 @@ void CustomPlugin::_startClaudeLink()
         qCWarning(CustomPluginLog) << "Claude tools:" << problem;
     }
     _stagedParameters->init();
-    _mcpTools = new McpTools(_stagedParameters, _planDraft, this);
+    _mcpTools = new McpTools(_stagedParameters, _planDraft, _linkLoss, this);
     _mcpTools->init(*_mcpProtocol);
     if (!_mcpProtocol->unhandledTools().isEmpty()) {
         qCWarning(CustomPluginLog) << "Claude tools without a handler:" << _mcpProtocol->unhandledTools();

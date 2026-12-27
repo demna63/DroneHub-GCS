@@ -1,74 +1,63 @@
 #!/usr/bin/env bash
-# One DroneHubGCS.app: clean cruft, register LaunchServices, Desktop Finder alias.
+# After a macOS build: <build>/DroneHubGCS.app and the shortcut in the repo root open the bundle that was just built.
+# The Desktop shortcut opens the installed release (/Applications); it follows the build only when nothing is installed.
 set -euo pipefail
 
-BUILD_DIR="${1:?usage: sync-dhgcs-app.sh <qgroundcontrol/build>}"
-QGC_DIR="$(cd "$BUILD_DIR/.." && pwd)"
+BUILD_DIR="$(cd "${1:?usage: sync-dhgcs-app.sh <build directory>}" && pwd -P)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 RELEASE_APP="$BUILD_DIR/Release/DroneHubGCS.app"
 CANONICAL="$BUILD_DIR/DroneHubGCS.app"
 LEGACY="$BUILD_DIR/DroneHubGCS_App.app"
-REPO_ROOT="$(cd "$QGC_DIR/.." && pwd)"
 ROOT_APP="$REPO_ROOT/DroneHubGCS.app"
+INSTALLED_APP="${DRONEHUB_INSTALLED_APP:-/Applications/DroneHubGCS.app}"
 DESKTOP_APP="${HOME}/Desktop/DroneHubGCS.app"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-
-# Wrong-cwd artifact: cmake run inside qgroundcontrol/ created an empty duplicate bundle.
-NESTED_CRUFT="$QGC_DIR/qgroundcontrol"
-BROKEN_BUNDLE="$NESTED_CRUFT/build/DroneHubGCS.app"
 
 if [[ ! -d "$RELEASE_APP" ]]; then
   echo "sync-dhgcs-app: Release bundle missing, skipping: $RELEASE_APP" >&2
   exit 0
 fi
 
-# --- remove empty / duplicate bundles ----------------------------------------
-if [[ -d "$BROKEN_BUNDLE" ]]; then
-  if [[ ! -f "$BROKEN_BUNDLE/Contents/MacOS/DroneHubGCS" ]]; then
-    echo "sync-dhgcs-app: removing broken bundle $BROKEN_BUNDLE"
-    rm -rf "$BROKEN_BUNDLE"
+# Points a shortcut at a bundle. A real bundle at that place is somebody's app: it stays.
+link_app() {
+  local target="$1" link="$2"
+  if [[ -e "$link" && ! -L "$link" ]]; then
+    echo "sync-dhgcs-app: $link is not a shortcut, left as it is" >&2
+    return 0
   fi
-fi
-if [[ -d "$NESTED_CRUFT" ]] && [[ -z "$(find "$NESTED_CRUFT" -mindepth 1 -maxdepth 3 -type f 2>/dev/null | head -1)" ]]; then
+  ln -sfn "$target" "$link"
+}
+
+# --- wrong-cwd artifact: cmake run inside qgroundcontrol/ made an empty duplicate tree ---
+NESTED_CRUFT="$(dirname "$BUILD_DIR")/qgroundcontrol"
+if [[ -d "$NESTED_CRUFT" && ! -L "$NESTED_CRUFT" ]] && [[ -z "$(find "$NESTED_CRUFT" -type f -print -quit)" ]]; then
   echo "sync-dhgcs-app: removing empty nested dir $NESTED_CRUFT"
   rm -rf "$NESTED_CRUFT"
 fi
-if [[ -e "$LEGACY" ]]; then
-  rm -rf "$LEGACY"
-fi
+rm -rf "$LEGACY"
 
-# --- build/DroneHubGCS.app → Release (for scripts / relative paths) ----------
-if [[ -e "$CANONICAL" || -L "$CANONICAL" ]]; then
-  rm -rf "$CANONICAL"
-fi
-ln -s "Release/DroneHubGCS.app" "$CANONICAL"
+# --- build/DroneHubGCS.app → Release ---
+link_app "Release/DroneHubGCS.app" "$CANONICAL"
 
-# --- repo root shortcut ------------------------------------------------------
-if [[ -e "$ROOT_APP" || -L "$ROOT_APP" ]]; then
-  rm -rf "$ROOT_APP"
-fi
-ln -s "qgroundcontrol/build/Release/DroneHubGCS.app" "$ROOT_APP"
-
-# --- codesign + LaunchServices (only the real Release bundle) ----------------
 codesign --force --deep -s - "$RELEASE_APP" >/dev/null 2>&1 || true
 
-if [[ -x "$LSREGISTER" ]]; then
-  if [[ -d "$BROKEN_BUNDLE" ]]; then
-    "$LSREGISTER" -u "$BROKEN_BUNDLE" 2>/dev/null || true
+# A build directory outside this repository (a test, a second checkout) changes no shortcuts
+case "$BUILD_DIR/" in
+  "$REPO_ROOT"/*) ;;
+  *) exit 0 ;;
+esac
+
+link_app "${RELEASE_APP#"$REPO_ROOT"/}" "$ROOT_APP"
+
+if [[ -d "$INSTALLED_APP" ]]; then
+  link_app "$INSTALLED_APP" "$DESKTOP_APP"
+else
+  link_app "$RELEASE_APP" "$DESKTOP_APP"
+  # Only then: both bundles have the same id, and macOS must go on opening the installed one
+  if [[ -x "$LSREGISTER" ]]; then
+    "$LSREGISTER" -f "$RELEASE_APP" || true
   fi
-  # Unregister stale symlink paths if they were registered as bundles.
-  for stale in "$CANONICAL" "$DESKTOP_APP"; do
-    if [[ -L "$stale" ]]; then
-      "$LSREGISTER" -u "$stale" 2>/dev/null || true
-    fi
-  done
-  "$LSREGISTER" -f "$RELEASE_APP"
 fi
 
-# --- Desktop: symlink to Release bundle --------------------------------------
-# Finder aliases break after every rebuild (codesign / bundle path change) and
-# double-click silently fails. Symlink survives rebuilds and opens reliably.
-rm -rf "$DESKTOP_APP"
-ln -s "$RELEASE_APP" "$DESKTOP_APP"
-
-echo "sync-dhgcs-app: open from Desktop:"
-echo "  $DESKTOP_APP"
+echo "sync-dhgcs-app: this build:  $ROOT_APP"
+echo "sync-dhgcs-app: Desktop:     $(readlink "$DESKTOP_APP" 2>/dev/null || echo "$DESKTOP_APP")"

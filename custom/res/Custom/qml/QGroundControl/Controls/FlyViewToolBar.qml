@@ -168,6 +168,7 @@ Item {
 
                         Loader {
                             id:             modeLoader
+                            objectName:     "toolbar_flightModeIndicator"
                             height:         parent.height
                             source:         control._activeVehicle ? "qrc:/qml/QGroundControl/Toolbar/FlightModeIndicator.qml" : ""
                             onLoaded:       item.accentColor = Qt.binding(() => control._communicationLost ? Theme.textDisabled : Theme.telemetryAccent)

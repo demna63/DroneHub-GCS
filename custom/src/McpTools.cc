@@ -14,6 +14,7 @@
 #include "Fact.h"
 #include "FactGroup.h"
 #include "HealthAndArmingCheckReport.h"
+#include "LinkLossMonitor.h"
 #include "MissionCommandTree.h"
 #include "MissionItem.h"
 #include "MissionManager.h"
@@ -68,10 +69,11 @@ QJsonValue number(double value)
 }
 }
 
-McpTools::McpTools(StagedParameters *staged, PlanDraft *planDraft, QObject *parent)
+McpTools::McpTools(StagedParameters *staged, PlanDraft *planDraft, const LinkLossMonitor *linkLoss, QObject *parent)
     : QObject(parent)
     , _staged(staged)
     , _planDraft(planDraft)
+    , _linkLoss(linkLoss)
 {
 }
 
@@ -243,7 +245,7 @@ McpTools::Result McpTools::_status(const QJsonObject &) const
         { QStringLiteral("flight_mode"), vehicle->flightMode() },
         { QStringLiteral("position"), position(vehicle->coordinate()) },
         { QStringLiteral("home"), position(vehicle->homePosition()) },
-        { QStringLiteral("link_loss_percent"), number(vehicle->mavlinkLossPercent()) },
+        { QStringLiteral("link_loss_percent"), number(_linkLoss->lossPercent()) },
         { QStringLiteral("parameters_loaded"), vehicle->parameterManager()->parametersReady() },
     };
     if (vehicle->firmwareMajorVersion() >= 0) {

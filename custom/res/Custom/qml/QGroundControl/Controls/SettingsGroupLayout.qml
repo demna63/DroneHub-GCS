@@ -61,6 +61,9 @@ ColumnLayout {
         visible:            heading !== "" && !(_page && _page.pageTitle === heading)
 
         QGCLabel {
+            Layout.fillWidth:       true
+            Layout.preferredWidth:  _flat ? 1 : -1
+            wrapMode:               _flat ? Text.WordWrap : Text.NoWrap
             text:           heading
             font.pointSize: _flat ? ScreenTools.defaultFontPointSize * 1.5 : headingPointSize
             font.family:    Theme.fontFamilyUi

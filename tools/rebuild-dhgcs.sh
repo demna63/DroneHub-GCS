@@ -96,4 +96,4 @@ if $OPEN_APP; then
 fi
 
 echo "==> Done. Open:"
-echo "  ${HOME}/Desktop/DroneHubGCS.app"
+echo "  $ROOT/DroneHubGCS.app"

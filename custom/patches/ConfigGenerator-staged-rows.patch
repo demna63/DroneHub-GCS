@@ -95,7 +95,7 @@ index cd37bf0..1055f1f 100644
 +                toggle = ctrl.toggleCheckbox
 +                assert toggle is not None
 +                props += [
-+                    f"checked: !!({toggle.checked})",
++                    f"checked: fact !== null && !!({toggle.checked})",
 +                    "custom: true",
 +                    f"onToggled: (checked) => {{ if (checked) {{ {toggle.onChecked} }} else {{ {toggle.onUnchecked} }} }}",
 +                ]

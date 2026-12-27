@@ -20244,27 +20244,27 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AppSettings/PX4LogControl.qml" line="+9"/>
       <source>MAVLink 2.0 Logging (PX4 Pro Only)</source>
-      <translation>MAVLink 2.0 Logging (მხოლოდ PX4 Pro)</translation>
+      <translation>MAVLink 2.0 ჩაწერა (მხოლოდ PX4 Pro)</translation>
     </message>
     <message>
       <location line="+13"/>
       <source>Manual Start/Stop:</source>
-      <translation>მექანიკური დაწყება/შეჩერება:</translation>
+      <translation>ხელით დაწყება/შეჩერება:</translation>
     </message>
     <message>
       <location line="+5"/>
       <source>Start Logging</source>
-      <translation>დაიწყეთ შესვლა</translation>
+      <translation>ჩაწერის დაწყება</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Stop Logging</source>
-      <translation>შეაჩერე შესვლა</translation>
+      <translation>ჩაწერის შეჩერება</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Enable automatic logging</source>
-      <translation>ავტომატური ჟურნალის ჩართვა</translation>
+      <translation>ავტომატური ჩაწერა</translation>
     </message>
   </context>
   <context>
@@ -20272,7 +20272,7 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AppSettings/PX4LogFileManager.qml" line="+11"/>
       <source>Saved Log Files</source>
-      <translation>შენახული ჟურნალის ფაილები</translation>
+      <translation>შენახული ჟურნალები</translation>
     </message>
     <message>
       <location line="+74"/>
@@ -20282,52 +20282,52 @@ Is this really what you want?</source>
     <message>
       <location line="+24"/>
       <source>Check All</source>
-      <translation>შეამოწმეთ ყველა</translation>
+      <translation>ყველას მონიშვნა</translation>
     </message>
     <message>
       <location line="+10"/>
       <source>Check None</source>
-      <translation>შეამოწმეთ არცერთი</translation>
+      <translation>მონიშვნის მოხსნა</translation>
     </message>
     <message>
       <location line="+10"/>
       <source>Delete Selected</source>
-      <translation>არჩეული წაშლა</translation>
+      <translation>არჩეულის წაშლა</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Delete Selected Log Files</source>
-      <translation>არჩეული ჟურნალის ფაილების წაშლა</translation>
+      <translation>არჩეული ჟურნალების წაშლა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Confirm deleting selected log files?</source>
-      <translation>დაადასტუროთ არჩეული ჟურნალის ფაილების წაშლა?</translation>
+      <translation>წაიშალოს არჩეული ჟურნალები?</translation>
     </message>
     <message>
       <location line="+9"/>
       <source>Upload Selected</source>
-      <translation>არჩეულია ატვირთვა</translation>
+      <translation>არჩეულის ატვირთვა</translation>
     </message>
     <message>
       <location line="+14"/>
       <source>MAVLink Logging</source>
-      <translation>MAVLink შესვლა</translation>
+      <translation>MAVLink ჩაწერა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Please enter an email address before uploading MAVLink log files.</source>
-      <translation>გთხოვთ, შეიყვანოთ ელფოსტის მისამართი MAVLink ჟურნალის ფაილების ატვირთვამდე.</translation>
+      <translation>ჟურნალების ატვირთვამდე შეიყვანეთ ელფოსტის მისამართი.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Upload Selected Log Files</source>
-      <translation>ატვირთეთ არჩეული ჟურნალის ფაილები</translation>
+      <translation>არჩეული ჟურნალების ატვირთვა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Confirm uploading selected log files?</source>
-      <translation>დაადასტუროთ არჩეული ჟურნალის ფაილების ატვირთვა?</translation>
+      <translation>აიტვირთოს არჩეული ჟურნალები?</translation>
     </message>
     <message>
       <location line="+9"/>
@@ -20342,7 +20342,7 @@ Is this really what you want?</source>
     <message>
       <location line="+1"/>
       <source>Confirm canceling the upload process?</source>
-      <translation>დაადასტურეთ ატვირთვის პროცესის გაუქმება?</translation>
+      <translation>გაუქმდეს ატვირთვა?</translation>
     </message>
   </context>
   <context>
@@ -20350,22 +20350,22 @@ Is this really what you want?</source>
     <message>
       <location filename="../qgroundcontrol/src/AppSettings/PX4LogUploadSettings.qml" line="+11"/>
       <source>MAVLink 2.0 Log Uploads (PX4 Pro Only)</source>
-      <translation>MAVLink 2.0 ჟურნალის ატვირთვები (მხოლოდ PX4 Pro)</translation>
+      <translation>MAVLink 2.0 ჟურნალების ატვირთვა (მხოლოდ PX4 Pro)</translation>
     </message>
     <message>
       <location line="+28"/>
       <source>MAVLink Logging</source>
-      <translation>MAVLink შესვლა</translation>
+      <translation>MAVLink ჩაწერა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Please enter an email address before uploading MAVLink log files.</source>
-      <translation>გთხოვთ, შეიყვანოთ ელფოსტის მისამართი MAVLink ჟურნალის ფაილების ატვირთვამდე.</translation>
+      <translation>ჟურნალების ატვირთვამდე შეიყვანეთ ელფოსტის მისამართი.</translation>
     </message>
     <message>
       <location line="+8"/>
       <source>Email address for Log Upload:</source>
-      <translation>ელფოსტის მისამართი ჟურნალის ატვირთვისთვის:</translation>
+      <translation>ელფოსტა ჟურნალის ატვირთვისთვის:</translation>
     </message>
     <message>
       <location line="+19"/>
@@ -20375,7 +20375,7 @@ Is this really what you want?</source>
     <message>
       <location line="+18"/>
       <source>Default Upload URL:</source>
-      <translation>ნაგულისხმევი ატვირთვის URL:</translation>
+      <translation>ატვირთვის ნაგულისხმევი URL:</translation>
     </message>
     <message>
       <location line="+19"/>
@@ -20391,12 +20391,12 @@ Is this really what you want?</source>
       <location line="+2"/>
       <location line="+23"/>
       <source>Please Select</source>
-      <translation>გთხოვთ აირჩიეთ</translation>
+      <translation>აირჩიეთ</translation>
     </message>
     <message>
       <location line="-23"/>
       <source>Calm</source>
-      <translation>მშვიდი</translation>
+      <translation>უქარო</translation>
     </message>
     <message>
       <location line="+0"/>
@@ -20406,7 +20406,7 @@ Is this really what you want?</source>
     <message>
       <location line="+0"/>
       <source>Gale</source>
-      <translation>გალე</translation>
+      <translation>ძლიერი ქარი</translation>
     </message>
     <message>
       <location line="+0"/>
@@ -20426,7 +20426,7 @@ Is this really what you want?</source>
     <message>
       <location line="+0"/>
       <source>Crashed (Software or Hardware issue)</source>
-      <translation>ავარია (პროგრამული უზრუნველყოფის ან აპარატურის პრობლემა)</translation>
+      <translation>ჩამოვარდა (პროგრამის ან აპარატურის ხარვეზი)</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -20441,27 +20441,27 @@ Is this really what you want?</source>
     <message>
       <location line="+0"/>
       <source>Great</source>
-      <translation>დიდი</translation>
+      <translation>შესანიშნავი</translation>
     </message>
     <message>
       <location line="+24"/>
       <source>Additional Feedback:</source>
-      <translation>დამატებითი გამოხმაურება:</translation>
+      <translation>დამატებითი კომენტარი:</translation>
     </message>
     <message>
       <location line="+20"/>
       <source>Make this log publicly available</source>
-      <translation>გახადეთ ეს ჟურნალი საჯაროდ ხელმისაწვდომი</translation>
+      <translation>ეს ჟურნალი საჯარო იყოს</translation>
     </message>
     <message>
       <location line="+9"/>
       <source>Enable automatic log uploads</source>
-      <translation>ჟურნალის ავტომატური ატვირთვის ჩართვა</translation>
+      <translation>ჟურნალების ავტომატური ატვირთვა</translation>
     </message>
     <message>
       <location line="+13"/>
       <source>Delete log file after uploading</source>
-      <translation>წაშალეთ ჟურნალის ფაილი ატვირთვის შემდეგ</translation>
+      <translation>ატვირთვის შემდეგ ჟურნალის წაშლა</translation>
     </message>
   </context>
   <context>
@@ -28680,6 +28680,48 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Video lost</source>
       <translation>ვიდეო გაწყდა</translation>
+    </message>
+  </context>
+  <context>
+    <name>LostVehicleCard</name>
+    <message>
+      <source>The connection closed while the vehicle was armed</source>
+      <translation>კავშირი დაიხურა, როცა აპარატი შეიარაღებული იყო</translation>
+    </message>
+    <message>
+      <source>Vehicle %1</source>
+      <translation>აპარატი %1</translation>
+    </message>
+    <message>
+      <source>Last position at %1, %2 above home</source>
+      <translation>ბოლო პოზიცია %1-ზე, საწყისი წერტილიდან %2 სიმაღლეზე</translation>
+    </message>
+    <message>
+      <source>Last position at %1</source>
+      <translation>ბოლო პოზიცია %1-ზე</translation>
+    </message>
+    <message>
+      <source>Copy</source>
+      <translation>კოპირება</translation>
+    </message>
+    <message>
+      <source>The place stays on the map until the vehicle reports a position again.</source>
+      <translation>ადგილი რუკაზე რჩება, სანამ აპარატი პოზიციას ისევ არ გამოგზავნის.</translation>
+    </message>
+    <message>
+      <source>Remove from the map</source>
+      <translation>რუკიდან მოხსნა</translation>
+    </message>
+    <message>
+      <source>Understood</source>
+      <translation>გასაგებია</translation>
+    </message>
+  </context>
+  <context>
+    <name>LostVehicleMapItem</name>
+    <message>
+      <source>Last position %1</source>
+      <translation>ბოლო პოზიცია %1</translation>
     </message>
   </context>
 </TS>

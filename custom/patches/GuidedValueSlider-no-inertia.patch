@@ -1,0 +1,17 @@
+diff --git a/src/FlyView/GuidedValueSlider.qml b/src/FlyView/GuidedValueSlider.qml
+index 4630d38..399a2dd 100644
+--- a/src/FlyView/GuidedValueSlider.qml
++++ b/src/FlyView/GuidedValueSlider.qml
+@@ -127,9 +127,9 @@ Item {
+             contentHeight:      sliderContainer.height
+             flickableDirection: Flickable.VerticalFlick
+ 
+-            // The default deceleration is too fast for the slider. We need to slow it down a bit. This allows for large movements of the slider
+-            // to set large altitudes.
+-            Component.onCompleted: flickDeceleration = flickDeceleration / 2
++            // DroneHub: no inertia. The value follows the finger and stops with it; a short quick drag used to run on
++            // from 3 m to 128 m. A tap on the value takes a typed number.
++            maximumFlickVelocity: 0
+ 
+             PropertyAnimation on contentY {
+                 id:             flickableAnimation
