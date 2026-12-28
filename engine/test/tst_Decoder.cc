@@ -1,7 +1,7 @@
 #include <doctest.h>
 
+#include <chrono>
 #include <cstring>
-
 #include <random>
 
 #include "Decoder.h"
@@ -114,6 +114,52 @@ TEST_CASE("a broken message is dropped, the ones after it are not")
                 }
             }
         }
+    }
+}
+
+TEST_CASE("1 MiB of nothing but starts of messages does not hold up the program")
+{
+    // On the thread that sends the heartbeat. Each start claims 254 bytes, and to read them all for each takes seconds
+    for (const uint8_t start : {uint8_t(MAVLINK_STX_MAVLINK1), uint8_t(MAVLINK_STX)}) {
+        CAPTURE(int(start));
+        Decoder decoder;
+        const Bytes noise(1 << 20, start);
+        const auto began = std::chrono::steady_clock::now();
+        CHECK(decode(decoder, noise, 4096).empty());
+        CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(500));
+        checkAll(decode(decoder, all()));
+    }
+}
+
+TEST_CASE("MAVLink 1: a start with a length that its message cannot have is not waited for")
+{
+    const Bytes &good = corpus[0].data;
+    for (const uint8_t length : {8, 10, 255}) {         // the heartbeat has 9
+        CAPTURE(int(length));
+        Bytes data{MAVLINK_STX_MAVLINK1, length, 0, 1, 1, MAVLINK_MSG_ID_HEARTBEAT};
+        data.insert(data.end(), good.begin(), good.end());
+        Decoder decoder;
+        CHECK(decode(decoder, data).size() == 1);
+        CHECK(decoder.skippedBytes() == 6);
+    }
+}
+
+TEST_CASE("MAVLink 2: shorter and longer than the message that is known is right")
+{
+    // Zeros at the end are cut off, and a newer firmware may have added fields
+    const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(MAVLINK_MSG_ID_HEARTBEAT);
+    for (const uint8_t length : {1, 9, 14}) {
+        CAPTURE(int(length));
+        Bytes data{MAVLINK_STX, length, 0, 0, 7, 1, 1, MAVLINK_MSG_ID_HEARTBEAT, 0, 0};
+        data.insert(data.end(), length, 5);
+        uint16_t sum = crc_calculate(data.data() + 1, uint16_t(data.size() - 1));
+        crc_accumulate(entry->crc_extra, &sum);
+        data.push_back(uint8_t(sum));
+        data.push_back(uint8_t(sum >> 8));
+        Decoder decoder;
+        const auto messages = decode(decoder, data);
+        REQUIRE(messages.size() == 1);
+        CHECK(mavlink_msg_heartbeat_get_custom_mode(&messages[0]) == (length == 1 ? 5u : 0x05050505u));
     }
 }
 
