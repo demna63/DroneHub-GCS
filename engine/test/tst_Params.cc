@@ -558,6 +558,41 @@ TEST_CASE("one parameter is read by its name, now")
     }
 }
 
+TEST_CASE("single ones that somebody reads count too: never more requests than ArduPilot has room for")
+{
+    for (const bool loading : {false, true}) {
+        CAPTURE(loading);
+        ParamWorld world(ParamVehicle(kArduPilot, 600));
+        world.toApp = [&world](const auto &message) {       // half of the list is lost
+            return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && world.vehicle.reads.empty() && world.vehicle.names.empty()
+                && mavlink_msg_param_value_get_param_index(&message) % 2 ? 0 : 1;
+        };
+        if (loading) {
+            world.params.load(1);
+            for (int i = 0; i < 300 && world.vehicle.reads.empty(); ++i) {
+                world.step();
+            }
+            REQUIRE_FALSE(world.vehicle.reads.empty());
+        }
+        int came = 0;
+        for (int i = 0; i < 40; ++i) {
+            world.params.read(1, world.vehicle.table[size_t(i)].name, [&, i](const auto &result) {
+                came += result.param && result.param->value.value == std::variant<int64_t, float>(float(i) + 0.5f);
+            });
+        }
+        // What the vehicle has not answered, and what is on its way to it
+        size_t most = 0;
+        world.meanwhile = [&]() { most = std::max(most, world.vehicle.waiting()); };
+        world.run(3s);
+        CHECK(came == 40);                                  // they do not wait until the list has ended
+        world.run(40s);
+        CHECK(most <= 10);
+        CHECK(world.vehicle.dropped == 0);
+        CHECK(world.status().state == (loading ? State::Complete : State::None));
+        CHECK((!loading || world.right()));
+    }
+}
+
 TEST_CASE("one parameter that cannot be read: why, at once when the vehicle says it, else after 5 requests")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 5));

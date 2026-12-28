@@ -126,6 +126,7 @@ struct ParamVehicle : Vehicle
         (void) mavlink_msg_autopilot_version_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
         return message;
     }
+    size_t waiting() const { return _queue.size(); }    ///< requests that it has not answered yet
     size_t reached() const { return _next; }
 
     /// New ones appear before `at`, as when another one is switched on. The list goes on from the parameter that was next
