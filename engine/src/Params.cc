@@ -112,6 +112,7 @@ struct Params::Table
     bool hashChanged = false;
     bool unreadable = false;                    ///< one has come whose type is not known
     Time lastNew;                               ///< index, or the beginning of the phase
+    std::optional<Time> pausedSince;            ///< two vehicles have the id
     Request request;                            ///< the one of the list, or of the check
     bool asked = false;                         ///< the check has an answer to wait for
     std::string checkName;
@@ -203,6 +204,7 @@ void Params::load(uint8_t systemId)
     table.have.clear();
     table.hash.reset();
     table.round = 0;
+    table.pausedSince.reset();
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -454,6 +456,14 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (vehicle->twoAddresses) {
         table.phase = Phase::Paused;
         table.fresh.clear();                    // nobody knows of which one they are
+        table.have.clear();
+        table.status.count = 0;
+        if (!table.pausedSince) {
+            table.pausedSince = now;
+        }
+        if (now - *table.pausedSince >= _config.pausedAtMost) {
+            return table.ends(State::Incomplete, "the vehicle is heard at two addresses");
+        }
         table.status.why = "the vehicle is heard at two addresses: waiting until there is one";
         return;
     }
@@ -463,7 +473,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (_encoding(systemId) == ParamEncoding::Unknown) {
             return table.ends(State::Incomplete, "it is not known how this autopilot sends whole numbers");
         }
-        table.round = 0;
+        table.pausedSince.reset();
+        if (table.round >= _config.mostRounds) {
+            return table.ends(State::Incomplete, "the list was interrupted too often: the vehicle was heard at two addresses");
+        }
         table.uid.clear();
         table.doubt = table.another = table.versionCame = table.wasComplete = false;
         table.version = {};

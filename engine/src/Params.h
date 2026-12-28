@@ -30,7 +30,8 @@ public:
         std::chrono::milliseconds readAgainAfter{1500};
         int mostReads = 5;                                  ///< of one parameter
         size_t mostOutstanding = 10;                        ///< ArduPilot keeps 20 requests of all ground stations and drops the others
-        int mostRounds = 3;                                 ///< whole lists, when the parameters change meanwhile
+        int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
+        std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
     };
 
     enum class State {
