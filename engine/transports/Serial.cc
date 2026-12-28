@@ -1,6 +1,8 @@
 #include "Serial.h"
 
 #include <asio/serial_port.hpp>
+#include <cerrno>
+#include <utility>
 
 #include "Stream.h"
 

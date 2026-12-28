@@ -66,9 +66,9 @@ public:
     /// Which messages a listener gets. Empty: all
     struct Filter
     {
-        std::optional<uint8_t> systemId;
-        std::optional<uint8_t> componentId;
-        std::optional<uint32_t> messageId;
+        std::optional<uint8_t> systemId{};
+        std::optional<uint8_t> componentId{};
+        std::optional<uint32_t> messageId{};
     };
     using Listener = std::function<void(const mavlink_message_t &, LinkId)>;
 

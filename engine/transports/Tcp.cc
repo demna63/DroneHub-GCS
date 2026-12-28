@@ -3,6 +3,7 @@
 #include <asio/connect.hpp>
 #include <asio/ip/tcp.hpp>
 #include <asio/steady_timer.hpp>
+#include <utility>
 
 #include "Stream.h"
 

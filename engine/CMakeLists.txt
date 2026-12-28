@@ -24,6 +24,10 @@ function(dh_warnings target)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wshadow -Werror)
     endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # Stays a warning: GCC takes the end of one shared_ptr for the end of another type and is wrong about it
+        target_compile_options(${target} PRIVATE -Wno-error=maybe-uninitialized)
+    endif()
 endfunction()
 
 # The core knows no socket and no serial port, only Transport.h. It must build without Asio: on Android the serial port
