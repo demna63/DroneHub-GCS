@@ -1731,18 +1731,20 @@ TEST_CASE("the link is cut before anything of the list has come: it is asked for
     CHECK(world.right());
 }
 
-TEST_CASE("the link is back while the vehicle still sends the list: what is still coming is not asked for")
+TEST_CASE("the link is back while the vehicle still sends the list: nothing is asked for before it has ended")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 8000));
     world.params.load(1);
     world.run(500ms);
     cut(world, 5s);
     REQUIRE(world.vehicle.reached() < 7000);
+    int early = 0;
+    world.toVehicle = [&](const auto &message) { early += isRead(message) && world.vehicle.reached() < 8000; return 1; };
     world.order = [](auto &messages) { std::reverse(messages.begin(), messages.end()); };       // who it is comes last
     world.run(300s);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(std::count(world.vehicle.reads.begin(), world.vehicle.reads.end(), 7999) == 0);
+    CHECK(early == 0);
 }
 
 TEST_CASE("the list is cut, and two vehicles with the id come back: it is still being read, and begins again when one is gone")
