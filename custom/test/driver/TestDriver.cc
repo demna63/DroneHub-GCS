@@ -277,19 +277,23 @@ private:
         }
         (void) disconnect(_waiting);
         _busy = false;
-        QJsonArray notWritten;
-        for (const QVariant &change : staged->changes()) {
-            notWritten.append(change.toMap().value(QStringLiteral("name")).toString());
+        QJsonArray notWritten;  // sent, but the vehicle has not confirmed it
+        QJsonArray notSent;     // the run has stopped before it
+        for (const QVariant &item : staged->changes()) {
+            const QVariantMap change = item.toMap();
+            QJsonArray &list = change.value(QStringLiteral("error")).toString().isEmpty() ? notSent : notWritten;
+            list.append(change.value(QStringLiteral("name")).toString());
         }
         QJsonArray written;
         for (const QString &name : values.keys()) {
-            if (!notWritten.contains(name)) {
+            if (!notWritten.contains(name) && !notSent.contains(name)) {
                 written.append(name);
             }
         }
-        _answer({{QStringLiteral("ok"), !staged->failed() && notWritten.isEmpty()},
+        _answer({{QStringLiteral("ok"), !staged->failed() && notWritten.isEmpty() && notSent.isEmpty()},
                  {QStringLiteral("written"), written},
                  {QStringLiteral("not_written"), notWritten},
+                 {QStringLiteral("not_sent"), notSent},
                  {QStringLiteral("message"), staged->message()}});
     }
 
@@ -427,21 +431,17 @@ private:
             _answer({{QStringLiteral("ok"), success},
                      {QStringLiteral("uploaded"), QJsonArray::fromStringList(result->uploaded)},
                      {QStringLiteral("not_uploaded"), missing},
+                     {QStringLiteral("warning"), _shownPlanWarning()},
                      {QStringLiteral("message"), result->messages.join(QStringLiteral("; "))}});
         }, Qt::QueuedConnection);
         plan->sendToVehicle();
         if (!plan->uploading()) {
-                     {QStringLiteral("warning"), _shownPlanWarning()},
             context->deleteLater();
             _busy = false;
             _refuse(QStringLiteral("the app did not start the upload"));
         }
     }
 
-    /// What the health indicator of the Fly view shows about the geofence, without starting a check
-    void _fenceWarning()
-    {
-        if (!_testVehicle()) {
     /// What the health indicator of the Fly view shows about a plan that is not complete in the vehicle
     static QString _shownPlanWarning()
     {
@@ -450,6 +450,10 @@ private:
         return !warning.isEmpty() && health->property("_reasons").toString().contains(warning) ? warning : QString();
     }
 
+    /// What the health indicator of the Fly view shows about the geofence, without starting a check
+    void _fenceWarning()
+    {
+        if (!_testVehicle()) {
             return;
         }
         const QQuickItem *const health = _item(QStringLiteral("vehicleHealth"));

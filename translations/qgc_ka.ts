@@ -28005,6 +28005,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>%1: too large a step for a flying vehicle, at most double or half at a time</source>
       <translation>%1: ფრენისას ერთ ჯერზე მაქსიმუმ ორჯერ გაზრდა ან განახევრება შეიძლება</translation>
     </message>
+    <message>
+      <source>Not sent: %1</source>
+      <translation>არ გაგზავნილა: %1</translation>
+    </message>
   </context>
   <context>
     <name>ParamRow</name>

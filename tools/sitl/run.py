@@ -154,14 +154,16 @@ def check_sent(step, loss, most_items=MOST_SENDS):
 def check_set_params(step, answer, loss, before, after):
     """What the app says must be what the vehicle has."""
     wanted, problems = step['values'], []
-    expected_missing = sorted(step.get('not_written', []))
-    written, missing = answer.get('written', []), answer.get('not_written', [])
+    expected_missing, expected_unsent = sorted(step.get('not_written', [])), sorted(step.get('not_sent', []))
+    written, missing, unsent = answer.get('written', []), answer.get('not_written', []), answer.get('not_sent', [])
     if 'error' in answer:
         return [f'refused: {answer["error"]}']
-    if sorted(written + missing) != sorted(wanted):
-        problems.append(f'the answer is about other parameters: {sorted(set(written + missing) ^ set(wanted))}')
-    if answer['ok'] != (not missing):
-        problems.append(f'ok is {answer["ok"]} with {len(missing)} not written')
+    if sorted(written + missing + unsent) != sorted(wanted):
+        problems.append(f'the answer is not about each parameter once: {written}, {missing}, {unsent}')
+    if answer['ok'] != (not missing and not unsent):
+        problems.append(f'ok is {answer["ok"]} with {len(missing)} not written and {len(unsent)} not sent')
+    if sorted(unsent) != expected_unsent:
+        problems.append(f'should be reported as not sent: {expected_unsent}, reported: {sorted(unsent)}')
     if unexpected := [name for name in missing if name not in expected_missing]:
         problems.append(f'not written: {unexpected} ({answer.get("message")})')
     if any(name not in missing for name in expected_missing):
@@ -174,6 +176,10 @@ def check_set_params(step, answer, loss, before, after):
         arrived = sent - loss.lost[f'PARAM_SET:{name}']
         if name in missing and not arrived and (has is None or not params.same(has, before[name])):
             problems.append(f'{name}: never arrived, but changed from {before[name]} to {has}')
+        if name in unsent and (sent or has is None or not params.same(has, before[name])):
+            problems.append(f'{name}: reported as not sent, but sent {sent} times, {before[name]} became {has}')
+        if name in missing and not sent:
+            problems.append(f'{name}: reported as not written, but it was never sent')
         if name in written and not params.same(before[name], value) and not arrived:
             problems.append(f'{name}: written without a PARAM_SET')
         if sent > MOST_SENDS:
