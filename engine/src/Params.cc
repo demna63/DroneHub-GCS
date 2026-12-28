@@ -565,6 +565,9 @@ void Params::tick()
 std::string Params::_begin(uint8_t systemId, Table &table)
 {
     Table::Write &write = table.writes.front();
+    if (table.status.state == State::Outdated) {        // since it was asked for: the write before it has switched others on
+        return table.status.why;
+    }
     const ParamEncoding encoding = _encoding(systemId);
     std::set<std::string> names;
     std::vector<Table::Item> items;
