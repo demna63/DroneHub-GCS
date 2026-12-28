@@ -21,6 +21,7 @@ import time
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
+import flight
 import plan
 from proxy import Loss, Proxy
 from vehicles import VEHICLES, Failed, Ports, scenario_for, stop
@@ -32,6 +33,10 @@ FENCE_NOTICED = 45                          # seconds for the app to see by itse
 MOST_SENDS = 10                             # more transmissions of one parameter than this is a flood; for items: vehicles.py
 # To the vehicle, only when a step asks for an upload
 PLAN_WRITES = {'MISSION_COUNT', 'MISSION_ITEM_INT', 'MISSION_CLEAR_ALL', 'MISSION_WRITE_PARTIAL_LIST'}
+# These make it fly or stop: only when a step asks for an action
+FLIGHT_COMMANDS = {f'{form}:MAV_CMD_{name}' for form in ('COMMAND_LONG', 'COMMAND_INT') for name in (
+    'COMPONENT_ARM_DISARM', 'DO_SET_MODE', 'NAV_TAKEOFF', 'NAV_LAND', 'NAV_RETURN_TO_LAUNCH', 'MISSION_START', 'DO_REPOSITION')} \
+    | {'SET_MODE', 'GUIDED_ITEM'}
 
 spec = importlib.util.spec_from_file_location('check_params_sitl', HERE.parent / 'check-params-sitl.py')
 params = importlib.util.module_from_spec(spec)
@@ -138,6 +143,8 @@ def check_sent(step, loss, most_items=MOST_SENDS):
                      if key.startswith('PARAM_SET:') and key.split(':', 1)[1] not in step.get('values', {}))
     if step['do'] != 'upload_mission':
         unasked += sorted(key for key in loss.seen if key.split(':')[0] in PLAN_WRITES and not key.endswith(':to app'))
+    if step['do'] != 'act' or not step.get('offered', True):
+        unasked += sorted(FLIGHT_COMMANDS & loss.seen.keys())
     problems = [f'sent without being asked: {unasked}'] if unasked else []
     return problems + [f'{key}: sent {count} times' for key, count in sorted(loss.seen.items())
                        if key.split(':')[0] in PLAN_WRITES and not key.endswith(':to app') and count > most_items]
@@ -210,8 +217,9 @@ def check_others(scenario, asked, before, after):
 
 
 def run(scenario, app_path, vehicle, files, work, ports):
-    simulator = proxy = app = None
-    problems, lost = [], {}
+    simulator = proxy = app = watcher = None
+    problems, lost, mission = [], {}, []
+    units = scenario.get('units', 'metric')
     try:
         simulator = vehicle(files, work, ports)
         before = read_vehicle(work, simulator)
@@ -219,9 +227,16 @@ def run(scenario, app_path, vehicle, files, work, ports):
         app = App(app_path, work)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
+            if step['do'] in flight.STEPS:
+                watcher = watcher or flight.Watcher(simulator)
+            elif watcher:           # it has the only link on which the parameters can be read
+                watcher.close()
+                watcher = None
+                raise Failed('a flight must be the end of the scenario')
             proxy.use(Loss(**step.get('loss', {})))
             if step['do'] == 'connect':
-                answer = app.ask('connect', udp_port=ports.app)
+                answer = app.ask('connect', udp_port=ports.app, units=units)
+                app.ask('close_messages')       # that the units hold from now on
             elif step['do'] == 'set_params':
                 already = [n for n, v in step['values'].items() if n not in before or params.same(before[n], v)]
                 if already:
@@ -245,6 +260,10 @@ def run(scenario, app_path, vehicle, files, work, ports):
                 answer = fence_warning(app, step['expected'])
             elif step['do'] == 'arm_dialog':
                 answer = app.ask('arm_dialog')
+            elif step['do'] in flight.STEPS:
+                proxy.cut = {'cut_link': True, 'restore_link': False}.get(step['do'], proxy.cut)
+                answer, wrong = flight.fly(app, step, watcher, vehicle, mission, proxy.cut, units)
+                problems += [f'{number} {step["do"]}: {p}' for p in wrong]
             else:
                 raise Failed(f'unknown step {step["do"]}')
             loss = proxy.use(Loss())
@@ -262,6 +281,9 @@ def run(scenario, app_path, vehicle, files, work, ports):
             if step['do'] == 'connect':
                 if not answer['ok']:
                     problems.append(f'{name}: {answer}')
+            elif step['do'] in flight.STEPS:
+                if problems:        # what follows would fly from another state than the scenario means
+                    break
             else:
                 wait_for_home(simulator)
                 if step['do'] == 'upload_mission':
@@ -271,9 +293,16 @@ def run(scenario, app_path, vehicle, files, work, ports):
                     problems += [f'{name}: {p}' for p in check_set_params(step, answer, loss, before, after)]
                 problems += [f'{name}: {p}' for p in check_others(scenario, asked, before, after)]
                 before = after
+                mission = step.get('mission', mission)
+        if watcher:
+            watcher.close()
+            watcher = None
+            problems += [f'after the flight: {p}' for p in check_others(scenario, asked, before, read_vehicle(work, simulator))]
     except (Failed, plan.Unreadable, OSError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
     finally:
+        if watcher:
+            watcher.close()
         if app and not app.close():
             problems.append('the app did not end by itself')
         if proxy:

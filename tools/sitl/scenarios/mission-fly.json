@@ -1,0 +1,248 @@
+{
+  "about": "A mission from the first item to the last, flown and landed.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN). The others: PX4 shows a parameter only when something has asked for it; the check of a mission asks for these",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {
+        "FW_LND_ANG": [
+          null,
+          5
+        ],
+        "MIS_DIST_1WP": [
+          null,
+          10000
+        ],
+        "MIS_TKO_LAND_REQ": [
+          null,
+          0
+        ]
+      }
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "upload_mission",
+      "home": [
+        42.66,
+        44.64,
+        1750
+      ],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 10,
+          "on": {}
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.6602,
+          "lon": 44.64,
+          "alt": 10,
+          "on": {
+            "px4": {
+              "why": "the radius in which a waypoint is reached is 10 m in PX4 (NAV_ACC_RAD) and 2 m in ArduCopter (WP_RADIUS_M); an item can have its own only in PX4",
+              "params": [
+                0,
+                2,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.6602,
+          "lon": 44.6403,
+          "alt": 10,
+          "on": {
+            "px4": {
+              "why": "the radius in which a waypoint is reached is 10 m in PX4 (NAV_ACC_RAD) and 2 m in ArduCopter (WP_RADIUS_M); an item can have its own only in PX4",
+              "params": [
+                0,
+                2,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.66,
+          "lon": 44.6403,
+          "alt": 10,
+          "on": {
+            "px4": {
+              "why": "the radius in which a waypoint is reached is 10 m in PX4 (NAV_ACC_RAD) and 2 m in ArduCopter (WP_RADIUS_M); an item can have its own only in PX4",
+              "params": [
+                0,
+                2,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "command": "MAV_CMD_NAV_LAND",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.66,
+          "lon": 44.6401,
+          "alt": 0,
+          "on": {
+            "arducopter": {
+              "why": "it has no use for the yaw of a landing, and gives back the direction of a circle, 1, that it keeps for every place",
+              "params": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      ],
+      "fence": {
+        "polygons": [],
+        "circles": [
+          {
+            "inclusion": true,
+            "center": [
+              42.66,
+              44.64
+            ],
+            "radius": 300
+          }
+        ]
+      },
+      "rally": [
+        [
+          42.6603,
+          44.6405,
+          15
+        ]
+      ]
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "start_mission",
+      "vehicle": {
+        "armed": true,
+        "mode": "mission",
+        "landed": false
+      },
+      "within": 20
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "reached": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "near": [
+          42.66,
+          44.6401,
+          3
+        ]
+      },
+      "within": 150,
+      "highest": 11.5,
+      "reached_within": 3,
+      "reached_every": 30,
+      "on": {
+        "px4": {
+          "why": "in its log the mission stays at 10 m, but the path that PX4 plans itself through these short legs climbs up to 5 m above it",
+          "highest": 16
+        },
+        "arducopter": {
+          "why": "it disarms on the ground and begins the mission anew, so it never reports the landing (item 4) as reached",
+          "vehicle": {
+            "armed": false,
+            "landed": true,
+            "reached": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "near": [
+              42.66,
+              44.6401,
+              3
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

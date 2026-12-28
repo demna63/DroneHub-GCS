@@ -1,0 +1,73 @@
+{
+  "about": "The check before arming fails: the user reads the reason, and the vehicle is not armed.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "set_params",
+      "values": {
+        "BATT_ARM_VOLT": 13.5
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 has no lowest voltage for arming; with no satellites it has no position, and does not arm either",
+          "values": {
+            "SIM_GPS_USED": 0
+          }
+        }
+      }
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "notReadyToFly",
+      "app_within": 30,
+      "on": {
+        "px4": {
+          "why": "without satellites it has no position, and says so",
+          "vehicle": {
+            "armed": false,
+            "landed": true,
+            "navigates": false
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "arm",
+      "offered": true,
+      "reason": "Arm: Battery 1 below minimum arming voltage",
+      "within": 10,
+      "steady": 5,
+      "on": {
+        "px4": {
+          "why": "PX4 reports its checks before (events of the health report), so the app does not offer arming at all; ArduPilot says it only when it is asked",
+          "offered": false,
+          "reason": "GPS fix too low"
+        }
+      }
+    }
+  ]
+}
