@@ -149,6 +149,10 @@ export ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0:halt_on_error=1:e
 [known](https://github.com/google/sanitizers/wiki/AddressSanitizerContainerOverflow#false-positives). `detect_leaks=0`: QGC
 runs its own tests like that, too. Every other check stays on, and what it reports is a real error.
 
+`exit_two.py` ends the app with two vehicles, in five ways: both connected, the link of one just closed, both selected. It
+starts two ArduCopters without the proxy, takes the same `--arducopter`, `--work` and `--instance` (and the instance after it)
+and also looks for what ASan has written. CI runs it without ASan, where only a crash or a hang is seen.
+
 ## Commands (`custom/test/driver`)
 
 One JSON object per line on stdin; one answer per line on stdout, after `DRIVER `. The first line comes by itself: `{"ready": ...}`.
@@ -166,6 +170,10 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"messages":[…]}`. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
 | `{"cmd":"status_menu"}` | `{"ok":true,"shown":[…]}`: all texts after the user has opened the main status |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: the user has read the messages |
+| `{"cmd":"connect_another","udp_port":14570}` | as `connect`, for a second vehicle; the first one stays in use |
+| `{"cmd":"use_vehicle","id":2}` | as `connect`: the app shows this vehicle, and the commands are for it |
+| `{"cmd":"select_vehicles"}` | `{"ok":true,"selected":2}`: all of them, for commands to several vehicles |
+| `{"cmd":"disconnect","id":2}` | `{"ok":true}` at once: the link of this vehicle is closed, the app forgets the vehicle a moment later |
 | `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app, and so does a stdin that

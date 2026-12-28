@@ -1,0 +1,103 @@
+#pragma once
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Engine.h"
+#include "ParamValue.h"
+
+namespace dh {
+
+/// The parameters of the autopilots, read over the link of an Engine. Like the engine it knows no clock and no thread:
+/// tick() some times a second, after the one of the engine.
+///
+/// A list is complete when there are as many different names as the vehicle says it has. That every index has come is not
+/// enough: when a parameter is switched on that lies before the place that the list has reached, the ones after it get other
+/// indexes, and asking for the missing indexes brings only parameters that are there already.
+class Params
+{
+public:
+    using Time = Engine::Time;
+
+    struct Config
+    {
+        std::chrono::milliseconds listAgainAfter{3000};     ///< without any parameter
+        int mostListsUnanswered = 4;
+        std::chrono::milliseconds quietAfter{1000};         ///< without a new parameter the list has ended
+        std::chrono::milliseconds readAgainAfter{1500};
+        int mostReads = 5;                                  ///< of one parameter
+        size_t mostOutstanding = 10;                        ///< ArduPilot keeps 20 requests of all ground stations and drops the others
+        int mostRounds = 3;                                 ///< whole lists, when the parameters change meanwhile
+    };
+
+    enum class State {
+        None,           ///< never asked for
+        Loading,
+        Complete,
+        Incomplete,     ///< it has ended, and some are missing or doubtful: Status::why
+        Outdated,       ///< was complete, but it may be another vehicle now
+    };
+
+    struct Param
+    {
+        uint8_t type = 0;       ///< MAV_PARAM_TYPE
+        ParamValue value;
+    };
+    using List = std::map<std::string, Param>;
+
+    struct Status
+    {
+        State state = State::None;
+        size_t known = 0;                   ///< different names, of the list that is being read or was read last
+        uint16_t count = 0;                 ///< how many the vehicle says it has
+        std::vector<uint16_t> missing;      ///< indexes
+        std::string why;                    ///< Incomplete, Outdated
+        std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile
+        int lists = 0;                      ///< requests sent since load()
+        int reads = 0;
+    };
+
+    struct ReadResult
+    {
+        std::optional<Param> param;
+        std::string why;                    ///< when there is none
+    };
+
+    explicit Params(Engine &engine, std::function<Time()> now = Engine::Clock::now);
+    Params(Engine &engine, Config config, std::function<Time()> now);
+    ~Params();
+    Params(const Params &) = delete;
+    Params &operator=(const Params &) = delete;
+
+    /// Reads all of them again. What was known before stays in list() until this has ended
+    void load(uint8_t systemId);
+    Status status(uint8_t systemId) const;
+    /// Of the last load() that has ended and brought any, with every later value of them
+    List list(uint8_t systemId) const;
+
+    /// Asks the vehicle now. `done` is called once, from tick()
+    void read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done);
+
+    void tick();
+
+private:
+    struct Table;
+
+    Table &_table(uint8_t systemId);
+    ParamEncoding _encoding(uint8_t systemId) const;
+    void _received(const mavlink_message_t &message);
+    void _tickLoad(uint8_t systemId, Table &table);
+    void _tickReads(uint8_t systemId, Table &table);
+
+    Engine &_engine;
+    const Config _config;
+    const std::function<Time()> _now;
+    std::vector<int> _listeners;
+    std::map<uint8_t, std::unique_ptr<Table>> _tables;
+    std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
+};
+
+} // namespace dh

@@ -21,6 +21,8 @@ private slots:
     void _allPartsFail();
     void _clearedPlanIsNotIncomplete();
     void _partThatTheVehicleDoesNotSupport();
+    void _openedPlanHasCommandsThatPX4Refuses_data();
+    void _openedPlanHasCommandsThatPX4Refuses();
 
 private:
     std::unique_ptr<PlanMasterController> _connectAndPlan();

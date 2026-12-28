@@ -543,3 +543,31 @@ TEST_CASE("sixteen vehicles stay, a seventeenth address does not push one out")
     }
     CHECK_FALSE(world.engine.send(commandTo(17)));
 }
+
+TEST_CASE("a listener that must be certain hears only the address of the vehicle, and nothing while there are two")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    std::vector<char> certain, all;
+    const auto keep = [](std::vector<char> &where) {
+        return [&where](const mavlink_message_t &message, int) { where.push_back(mavlink_msg_statustext_get_severity(&message) + _MAV_PAYLOAD(&message)[1]); };
+    };
+    (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT, .certain = true}, keep(certain));
+    (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT}, keep(all));
+    const auto says = [&](Vehicle &vehicle, const char *text, dh::Transport::Peer from) { world.wire->handler->received(vehicle.text(text), from); };
+    says(one, "a", 1);                                  // not known as a vehicle yet
+    world.wire->handler->received(one.heartbeat(), 1);
+    says(one, "b", 1);
+    says(two, "c", 2);                                  // no heartbeat from there yet
+    CHECK_FALSE(world.engine.vehicle(1)->twoAddresses);
+    world.wire->handler->received(two.heartbeat(), 2);
+    CHECK(world.engine.vehicle(1)->twoAddresses);
+    says(one, "d", 1);
+    says(two, "e", 2);
+    world.pass(6s, [&]() { world.wire->handler->received(two.heartbeat(), 2); });
+    CHECK_FALSE(world.engine.vehicle(1)->twoAddresses);
+    says(one, "f", 1);
+    says(two, "g", 2);
+    CHECK(certain == std::vector<char>{'b', 'g'});
+    CHECK(all == std::vector<char>{'a', 'b', 'c', 'd', 'e', 'f', 'g'});
+}
