@@ -239,6 +239,8 @@ void Params::read(uint8_t systemId, const std::string &name, std::function<void(
     _table(systemId).reads.push_back(std::move(read));
 }
 
+void Params::write(uint8_t, std::vector<Change>, std::function<void(const WriteResult &)>) {}
+
 void Params::_received(const mavlink_message_t &message)
 {
     if (message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION) {

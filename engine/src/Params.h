@@ -33,6 +33,8 @@ public:
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
         size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
         std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
+        int mostWrites = 5;                                 ///< of one parameter
+        std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
     };
 
     enum class State {
@@ -68,6 +70,28 @@ public:
         std::string why;                    ///< when there is none
     };
 
+    struct Change
+    {
+        std::string name;
+        std::variant<int64_t, float> value;
+    };
+
+    struct Written
+    {
+        enum class How {
+            Written,        ///< the vehicle has confirmed exactly this value
+            OldValue,       ///< sent, and the vehicle still has the one from before
+            OtherValue,     ///< sent, and the vehicle has neither
+            Refused,        ///< by the vehicle
+            Unknown,        ///< sent, and then the vehicle did not answer any more: it may have either
+            NotSent,        ///< Never. With a `why` when it is because of this one
+        };
+        std::string name;
+        How how = How::NotSent;
+        std::string why;
+    };
+    using WriteResult = std::vector<Written>;       ///< in the order of the changes
+
     explicit Params(Engine &engine, std::function<Time()> now = Engine::Clock::now);
     Params(Engine &engine, Config config, std::function<Time()> now);
     ~Params();
@@ -83,6 +107,11 @@ public:
 
     /// Asks the vehicle now. `done` is called once, from tick()
     void read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done);
+
+    /// One after the other, and no further after the first that is not written. When one of them cannot be right (no such
+    /// parameter, no number that it can hold) none is sent. Nothing is written without this call, and never again after the
+    /// vehicle was lost. `done` is called once, from tick()
+    void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
 
     void tick();
 
