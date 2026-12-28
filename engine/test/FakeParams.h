@@ -176,11 +176,11 @@ private:
     {
         char name[17] = {};
         (void) mavlink_msg_param_set_get_param_id(&message, name);
-        const uint8_t type = mavlink_msg_param_set_get_param_type(&message);
+        const uint8_t setType = mavlink_msg_param_set_get_param_type(&message);
         uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);
         sets.push_back(name);
         const auto entry = std::find_if(table.begin(), table.end(), [&](const Entry &one) { return one.name == name; });
-        if (entry == table.end() || refuses.contains(name) || (px4() && type != entry->type)) {
+        if (entry == table.end() || refuses.contains(name) || (px4() && setType != entry->type)) {
             _confirmed.push_back(error(name, px4() ? int16_t(rubbish) : int16_t(-1), entry == table.end() ? uint8_t(MAV_PARAM_ERROR_DOES_NOT_EXIST)
                                        : refuses.contains(name) ? refuses.at(name) : uint8_t(MAV_PARAM_ERROR_TYPE_MISMATCH)));
             return;

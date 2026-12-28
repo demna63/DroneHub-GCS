@@ -108,7 +108,7 @@ public:
     /// Asks the vehicle now. `done` is called once, from tick()
     void read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done);
 
-    /// One after the other, and no further after the first that is not written. When one of them cannot be right (no such
+    /// Only when all parameters are known (Complete). One after the other, and no further after the first that is not written. When one of them cannot be right (no such
     /// parameter, no number that it can hold) none is sent. Nothing is written without this call, and never again after the
     /// vehicle was lost. `done` is called once, from tick()
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
@@ -125,6 +125,9 @@ private:
     void _tickIdentity(uint8_t systemId, Table &table);
     void _tickLoad(uint8_t systemId, Table &table);
     void _tickReads(uint8_t systemId, Table &table);
+    void _tickWrites(uint8_t systemId, Table &table);
+    void _tickSettled(uint8_t systemId, Table &table);
+    std::string _begin(uint8_t systemId, Table &table);
 
     Engine &_engine;
     const Config _config;
