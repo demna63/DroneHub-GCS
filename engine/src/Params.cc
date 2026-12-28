@@ -378,6 +378,19 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             (void) _engine.send(requestList(systemId));
             return;
         }
+        // PX4 sends a value that has changed with its index too. A few of many are no list: asking for the whole one again is
+        // far less than asking for each of the others
+        const bool few = table.have.size() <= _config.mostOutstanding && table.have.size() < table.status.count;
+        if (few && table.request.tries < _config.mostListsUnanswered) {
+            if (now - std::max(table.lastNew, table.request.sent) >= _config.listAgainAfter) {
+                table.have.clear();             // else the new list seems to have reached the place of these
+                table.fresh.clear();
+                table.request = {now, table.request.tries + 1};
+                ++table.status.lists;
+                (void) _engine.send(requestList(systemId));
+            }
+            return;
+        }
         if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
             return;
         }
