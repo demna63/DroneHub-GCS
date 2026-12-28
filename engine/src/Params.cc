@@ -170,6 +170,7 @@ struct Params::Table
     std::deque<Read> reads;
     std::deque<Write> writes;                   ///< the first one is being made
     std::map<std::string, Settled> settled;
+    std::vector<Changed> changes;               ///< not said yet
 
     // Whose they are
     std::string uid;                            ///< of the vehicle that was read, when it has said it
@@ -425,10 +426,12 @@ void Params::_received(const mavlink_message_t &message)
         param = Param{values.param_type, *value};
     }
     if (const auto known = table.list.find(name); known != table.list.end() && param && !table.doubt) {
+        bool ours = false;
         if (Table::Write *const write = table.waitsFor(name)) {
             const Table::Item &item = write->items[write->at];
             if (param->value.value == item.value) {
                 write->ends(Written::How::Written);
+                ours = true;
                 table.settled[name] = {_now() + _config.lateAnswers, {}};
             } else if (write->reading) {
                 const bool old = param->value.value == item.before;
@@ -444,6 +447,9 @@ void Params::_received(const mavlink_message_t &message)
             } else {
                 request.reset();
             }
+        }
+        if (!ours && !loading && !(param->value.value == known->second.value.value)) {
+            table.changes.push_back({message.sysid, name, known->second, *param});
         }
         known->second = *param;
     }
@@ -549,6 +555,13 @@ void Params::tick()
         _tickSettled(systemId, *table);
         _tickReads(systemId, *table);           // before the many of the list: somebody waits for it
         _tickLoad(systemId, *table);
+        for (Changed &change : std::exchange(table->changes, {})) {
+            done.push_back([this, change = std::move(change)]() {
+                if (_onChanged) {
+                    _onChanged(change);
+                }
+            });
+        }
         std::erase_if(table->reads, [&](Table::Read &read) {
             if (!read.result) {
                 return false;
