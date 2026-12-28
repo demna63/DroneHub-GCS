@@ -51,6 +51,7 @@ public:
         uint8_t status = 0;             ///< MAV_STATE
         bool lost = false;
         bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
+        bool twoAddresses = false;      ///< heard at two lately: it has moved, or there are two. Nothing is sent to it
         LinkId link = 0;                ///< on which messages go to it
         uint64_t messagesReceived = 0;  ///< of the autopilot on this link
         uint64_t messagesLost = 0;
@@ -92,6 +93,9 @@ public:
         std::optional<uint8_t> systemId{};
         std::optional<uint8_t> componentId{};
         std::optional<uint32_t> messageId{};
+        /// Only from the address that messages to this vehicle go to, and nothing while it is heard at two: for what must
+        /// not be mixed up with the same of another vehicle that has its id
+        bool certain = false;
     };
     using Listener = std::function<void(const mavlink_message_t &, LinkId)>;
 
