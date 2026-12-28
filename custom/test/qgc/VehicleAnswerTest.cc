@@ -498,7 +498,7 @@ void VehicleAnswerTest::_lastAnswerIsLostAndTheVehicleHasOther()
     QCOMPARE(sent.first().at(0).toBool(), true);
     QCOMPARE(errors.count(), 1);
     const QString text = errors.first().at(1).toString();
-    QVERIFY2(text.contains(QStringLiteral("has another plan")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("does not have exactly the plan")), qPrintable(text));
 }
 
 /// No answer to anything any more: the app does not know, and says that and not that the vehicle does not have it

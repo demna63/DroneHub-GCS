@@ -22000,8 +22000,8 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <translation>აპარატმა არ დაადასტურა და უკან წაკითხვაც ვერ მოხერხდა, ამიტომ უცნობია, აქვს თუ არა აპარატს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
     </message>
     <message>
-      <source>The vehicle has another plan than the one that was sent. Upload the plan again before the flight</source>
-      <translation>აპარატში სხვა გეგმაა და არა ის, რომელიც გაიგზავნა. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+      <source>The vehicle does not have exactly the plan that was sent. Upload the plan again before the flight</source>
+      <translation>აპარატში არსებული გეგმა ზუსტად არ ემთხვევა გაგზავნილს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
     </message>
     <message>
       <location line="+5"/>

@@ -240,8 +240,9 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   item, or two attempts in a row to begin that only an error has answered, are a refusal: the user hears of it (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
 - When the last `MISSION_ACK` of an upload was lost the app said that the mission was not uploaded, and did not send the geofence and
   the rally points. The vehicle had the mission. Now the app reads the part back, compares it, and says "uploaded" when it is there.
-  When it cannot be read the app says that it does not know (scenario `mission-ack-lost`, test `VehicleAnswerTest`). Compared are the
-  number of items, the commands and the places, not the parameters: ArduPilot rounds some and drops others.
+  When it cannot be read the app says that it does not know (scenario `mission-ack-lost`, test `VehicleAnswerTest`). Compared is
+  every item with its command, frame and all values. ArduPilot does not keep some values (the yaw of a waypoint): such a plan is
+  not the one that was sent, so without the answer it is an error.
 - Upload twice, and a late "accepted" of the first upload could arrive after the last item of the second: the app said "uploaded" when
   the vehicle had refused that item. The message does not say which upload it is about. Now, from the second upload on, the app asks
   the vehicle for its number of items after an "accepted" and says "uploaded" only when it is the right one (test `VehicleAnswerTest`).
