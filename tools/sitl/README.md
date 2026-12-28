@@ -238,5 +238,9 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   the app waits after such an error for another answer (without one it is an error as before), ignores an old "accepted", and
   reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times. A second error at the same
   item, or two attempts in a row to begin that only an error has answered, are a refusal: the user hears of it (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
+- When the last `MISSION_ACK` of an upload was lost the app said that the mission was not uploaded, and did not send the geofence and
+  the rally points. The vehicle had the mission. Now the app reads the part back, compares it, and says "uploaded" when it is there.
+  When it cannot be read the app says that it does not know (scenario `mission-ack-lost`, test `VehicleAnswerTest`). Compared are the
+  number of items, the commands and the places, not the parameters: ArduPilot rounds some and drops others.
 - The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
   (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).

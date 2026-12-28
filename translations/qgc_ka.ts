@@ -21996,8 +21996,12 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     </message>
     <message>
       <location line="+8"/>
-      <source>Mission write failed, vehicle failed to send final ack.</source>
-      <translation>მისიის ჩაწერა ვერ მოხერხდა, აპარატმა ვერ გაიგზავნა საბოლოო ანგარიში.</translation>
+      <source>The vehicle did not confirm it, and it could not be read back, so the vehicle may have it or not. Upload the plan again before the flight</source>
+      <translation>აპარატმა არ დაადასტურა და უკან წაკითხვაც ვერ მოხერხდა, ამიტომ უცნობია, აქვს თუ არა აპარატს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
+      <source>The vehicle has another plan than the one that was sent. Upload the plan again before the flight</source>
+      <translation>აპარატში სხვა გეგმაა და არა ის, რომელიც გაიგზავნა. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
     </message>
     <message>
       <location line="+5"/>
