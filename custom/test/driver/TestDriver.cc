@@ -45,6 +45,7 @@
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
 #include "PlanMasterController.h"
+#include "QmlObjectListModel.h"
 #include "RallyPointManager.h"
 #include "SettingsManager.h"
 #include "StagedParameters.h"
@@ -125,6 +126,14 @@ private:
             _refuse(QStringLiteral("busy"));
         } else if (name == QStringLiteral("connect")) {
             _connect(command.value(QStringLiteral("udp_port")).toInt(), command.value(QStringLiteral("units")).toString());
+        } else if (name == QStringLiteral("connect_another")) {
+            _connectAnother(command.value(QStringLiteral("udp_port")).toInt());
+        } else if (name == QStringLiteral("use_vehicle")) {
+            _useVehicle(command.value(QStringLiteral("id")).toInt());
+        } else if (name == QStringLiteral("select_vehicles")) {
+            _selectVehicles();
+        } else if (name == QStringLiteral("disconnect")) {
+            _disconnect(command.value(QStringLiteral("id")).toInt());
         } else if (name == QStringLiteral("set_params")) {
             _setParams(command.value(QStringLiteral("values")).toObject());
         } else if (name == QStringLiteral("upload_mission")) {
@@ -211,6 +220,79 @@ private:
         }
     }
 
+    /// A second vehicle on a link of its own, while the first one stays the one in use. Answers when its plan is read, too
+    void _connectAnother(int port)
+    {
+        MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
+        if (port <= 0 || port > 65535 || !_configuration || _another || vehicles->vehicles()->count() != 1) {
+            _refuse(QStringLiteral("needs a udp_port and one vehicle"));
+            return;
+        }
+        auto *const configuration = new UDPConfiguration(QStringLiteral("test 2"));
+        configuration->setLocalPort(static_cast<quint16>(port));
+        SharedLinkConfigurationPtr shared(configuration);
+        _busy = true;
+        _waiting = connect(vehicles, &MultiVehicleManager::vehicleAdded, this, [this](Vehicle *vehicle) {
+            (void) disconnect(_waiting);
+            _waiting = connect(vehicle, &Vehicle::initialPlanRequestCompleteChanged, this, [this, vehicle]() {
+                (void) disconnect(_waiting);
+                _reportConnected(vehicle);
+            }, Qt::QueuedConnection);
+        });
+        LinkManager::instance()->setConnectionsAllowed();
+        const bool connected = LinkManager::instance()->createConnectedLink(shared);
+        LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
+        _another = shared;
+        if (!connected) {
+            (void) disconnect(_waiting);
+            _busy = false;
+            _refuse(QStringLiteral("cannot open the port"));
+        }
+    }
+
+    /// The way of the vehicle list in the toolbar. Answers when the app shows this vehicle
+    void _useVehicle(int id)
+    {
+        MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
+        Vehicle *const vehicle = vehicles->getVehicleById(id);
+        if (!vehicle || vehicle == vehicles->activeVehicle()) {
+            _refuse(QStringLiteral("no other vehicle with this id"));
+            return;
+        }
+        _busy = true;
+        _waiting = connect(vehicles, &MultiVehicleManager::parameterReadyVehicleAvailableChanged, this, [this, vehicles, vehicle](bool ready) {
+            if (ready && vehicles->activeVehicle() == vehicle) {
+                (void) disconnect(_waiting);
+                _reportConnected(vehicle);
+            }
+        }, Qt::QueuedConnection);
+        vehicles->setActiveVehicle(vehicle);
+    }
+
+    /// All of them, as in the list of vehicles of the Fly view
+    void _selectVehicles()
+    {
+        MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
+        for (int i = 0; i < vehicles->vehicles()->count(); ++i) {
+            vehicles->selectVehicle(vehicles->vehicles()->value<Vehicle*>(i)->id());
+        }
+        _answer({{QStringLiteral("ok"), true}, {QStringLiteral("selected"), vehicles->selectedVehicles()->count()}});
+    }
+
+    /// Closes the link of one vehicle. Answers at once: the app deletes the vehicle a moment later
+    void _disconnect(int id)
+    {
+        Vehicle *const vehicle = MultiVehicleManager::instance()->getVehicleById(id);
+        for (const SharedLinkConfigurationPtr &configuration : {_configuration, _another}) {
+            if (vehicle && configuration && configuration->link() && vehicle->vehicleLinkManager()->containsLink(configuration->link())) {
+                configuration->link()->disconnect();
+                _answer({{QStringLiteral("ok"), true}});
+                return;
+            }
+        }
+        _refuse(QStringLiteral("no vehicle with this id on a test link"));
+    }
+
     void _reportConnected(Vehicle *vehicle)
     {
         if (!_busy) {
@@ -229,7 +311,10 @@ private:
             _refuse(QStringLiteral("no vehicle"));
             return nullptr;
         }
-        if (!_configuration || !_configuration->link() || !vehicle->vehicleLinkManager()->containsLink(_configuration->link())) {
+        const auto on = [vehicle](const SharedLinkConfigurationPtr &configuration) {
+            return configuration && configuration->link() && vehicle->vehicleLinkManager()->containsLink(configuration->link());
+        };
+        if (!on(_configuration) && !on(_another)) {
             _refuse(QStringLiteral("the vehicle is not on the test link"));
             return nullptr;
         }
@@ -810,6 +895,7 @@ private:
     QSocketNotifier         _stdin;
     QByteArray              _buffer;
     SharedLinkConfigurationPtr _configuration;     ///< Of the test link
+    SharedLinkConfigurationPtr _another;           ///< Of the link of the second vehicle
     QMetaObject::Connection _waiting;
     bool                    _busy = false;
 };

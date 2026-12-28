@@ -1,5 +1,5 @@
 # Tests that need a whole QGC with a simulated vehicle. Included at the end of the root CMakeLists.txt
-# when -DQGC_BUILD_TESTING=ON. Run: DroneHubGCS --unittest:StagedParametersTest (or LostVehiclesTest, GeoFenceUploadTest, VehicleAnswerTest, PlanUploadTest, PageWidthUITest, HudUnitsUITest)
+# when -DQGC_BUILD_TESTING=ON. Run: DroneHubGCS --unittest:StagedParametersTest (or LostVehiclesTest, GeoFenceUploadTest, VehicleAnswerTest, PlanUploadTest, MapTileReplyTest, PageWidthUITest, HudUnitsUITest)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/StagedParametersTest.cc
     ${CMAKE_CURRENT_LIST_DIR}/StagedParametersTest.h
@@ -11,6 +11,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/VehicleAnswerTest.h
     ${CMAKE_CURRENT_LIST_DIR}/PlanUploadTest.cc
     ${CMAKE_CURRENT_LIST_DIR}/PlanUploadTest.h
+    ${CMAKE_CURRENT_LIST_DIR}/MapTileReplyTest.cc
+    ${CMAKE_CURRENT_LIST_DIR}/MapTileReplyTest.h
     ${CMAKE_CURRENT_LIST_DIR}/PageWidthUITest.cc
     ${CMAKE_CURRENT_LIST_DIR}/PageWidthUITest.h
     ${CMAKE_CURRENT_LIST_DIR}/HudUnitsUITest.cc
@@ -22,5 +24,6 @@ add_qgc_test(LostVehiclesTest LABELS Integration Vehicle SERIAL)
 add_qgc_test(GeoFenceUploadTest LABELS Integration Vehicle SERIAL)
 add_qgc_test(VehicleAnswerTest LABELS Integration Vehicle SERIAL)
 add_qgc_test(PlanUploadTest LABELS Integration Vehicle SERIAL)
+add_qgc_test(MapTileReplyTest LABELS Unit)
 add_qgc_test(PageWidthUITest LABELS Integration SERIAL)
 add_qgc_test(HudUnitsUITest LABELS Integration SERIAL)
