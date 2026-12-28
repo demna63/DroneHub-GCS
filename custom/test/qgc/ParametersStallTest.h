@@ -15,4 +15,5 @@ private slots:
     void _warningUntilTheMissingOneComes();
     void _connectedWithoutTheMissingOne();
     void _noAnswerToTheList();
+    void _readyOnceOnHighLatencyLink();
 };

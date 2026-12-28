@@ -180,3 +180,21 @@ void ParametersStallTest::_noAnswerToTheList()
     QTRY_VERIFY_WITH_TIMEOUT(given.count() >= 1, TestTimeout::longMs());
     QVERIFY(!warning(_vehicle).isEmpty());
 }
+
+/// The list has never come, and the vehicle moves to a link that loads no parameters. That ends the load, once and not in each period
+void ParametersStallTest::_readyOnceOnHighLatencyLink()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailParamNoResponseToRequestList);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(!_vehicle->parameterManager()->parametersReady());
+
+    QSignalSpy ready(_vehicle->parameterManager(), &ParameterManager::parametersReadyChanged);
+    const SharedLinkInterfacePtr link = _vehicle->vehicleLinkManager()->primaryLink().lock();
+    QVERIFY(link);
+    link->linkConfiguration()->setHighLatency(true);
+    QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, TestTimeout::longMs());
+    QTest::qWait(10000);    // more than two periods of the tests
+    QCOMPARE(ready.count(), 1);
+}
