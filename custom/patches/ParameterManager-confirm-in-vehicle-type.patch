@@ -1,0 +1,41 @@
+diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManager.cc
+--- a/src/FactSystem/ParameterManager.cc
++++ b/src/FactSystem/ParameterManager.cc
+@@ -313,7 +313,16 @@
+                     static_cast<uint8_t>(paramType));
+     };
+ 
+-    auto checkForCorrectParamValue = [this, componentId, paramName, rawValue](const mavlink_message_t &message) -> bool {
++    // The vehicle confirms in its own type. The metadata can have another one, for example when that of
++    // the vehicle could not be downloaded and the one in the app is older: compare with what is sent.
++    QVariant expectedValue = rawValue;
++    mavlink_param_union_t sentValue{};
++    sentValue.type = factTypeToMavType(valueType);
++    if (_fillMavlinkParamUnion(valueType, rawValue, sentValue)) {
++        (void) _mavlinkParamUnionToVariant(sentValue, expectedValue);
++    }
++
++    auto checkForCorrectParamValue = [this, componentId, paramName, expectedValue](const mavlink_message_t &message) -> bool {
+         if (message.compid != componentId) {
+             return false;
+         }
+@@ -338,15 +347,15 @@
+         if (!_mavlinkParamUnionToVariant(param_union, receivedValue)) {
+             return false;
+         }
+-        if (rawValue.typeId() != receivedValue.typeId()) {
+-            qCWarning(ParameterManagerLog) << "QVariant type mismatch on PARAM_VALUE ack for" << paramName << ": expected type" << rawValue.typeId() << "got type" << receivedValue.typeId();
++        if (expectedValue.typeId() != receivedValue.typeId()) {
++            qCWarning(ParameterManagerLog) << "QVariant type mismatch on PARAM_VALUE ack for" << paramName << ": expected type" << expectedValue.typeId() << "got type" << receivedValue.typeId();
+             return false;
+         }
+         if (param_value.param_type == MAV_PARAM_TYPE_REAL32) {
+             // Float comparison must be fuzzy
+-            return QGC::fuzzyCompare(rawValue.toFloat(), receivedValue.toFloat());
++            return QGC::fuzzyCompare(expectedValue.toFloat(), receivedValue.toFloat());
+         } else {
+-            return receivedValue == rawValue;
++            return receivedValue == expectedValue;
+         }
+     };
+ 
