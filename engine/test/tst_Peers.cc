@@ -197,3 +197,35 @@ TEST_CASE("a link that opens again knows no address of before")
     CHECK(world.wire->sent.empty());
     CHECK_FALSE(world.engine.send(commandTo(1)));
 }
+
+TEST_CASE("a link that closes while a message of it is read delivers nothing more, and sends to nobody")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    int texts = 0;
+    world.wire->handler->received(vehicle.heartbeat(), 1);
+    world.engine.listen({.messageId = MAVLINK_MSG_ID_STATUSTEXT}, [&](const mavlink_message_t &, int) {
+        ++texts;
+        world.wire->breaks();
+    });
+    Bytes data = vehicle.text("one");
+    const Bytes second = vehicle.text("two");
+    data.insert(data.end(), second.begin(), second.end());
+    world.wire->handler->received(data, 1);
+    CHECK(texts == 1);
+    CHECK_FALSE(world.engine.send(commandTo(1)));
+}
+
+TEST_CASE("sixteen vehicles stay, a seventeenth address does not push one out")
+{
+    ManyWorld world;
+    for (uint8_t id = 1; id <= 17; ++id) {
+        Vehicle vehicle{.systemId = id};
+        world.wire->handler->received(vehicle.heartbeat(), id);
+    }
+    CHECK(world.wire->forgotten == std::vector<dh::Transport::Peer>{17});
+    for (uint8_t id = 1; id <= 16; ++id) {
+        CHECK(world.engine.send(commandTo(id)));
+    }
+    CHECK_FALSE(world.engine.send(commandTo(17)));
+}

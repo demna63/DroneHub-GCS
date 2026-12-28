@@ -33,6 +33,8 @@ public:
         std::chrono::milliseconds heartbeatEvery{1000};
         std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
         std::chrono::milliseconds reopenAfter{1000};
+        std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP)
+        size_t mostPeers = 16;          ///< on one link
     };
 
     struct Vehicle
@@ -84,7 +86,8 @@ public:
     /// knows that nobody is flying it
     void tick();
 
-    /// To the target_system in the message, on the link of that vehicle; without a target or with 0 on every open link.
+    /// To the target_system in the message, only to where that vehicle was heard last; without a target or with 0 to
+    /// everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here. False: there is nobody to send it to
     bool send(const mavlink_message_t &message);
 
@@ -97,17 +100,21 @@ public:
 
 private:
     struct Link;
+    struct Station;
     struct Path;
     struct Known;
     struct Scope;
     using Entry = std::pair<Filter, Listener>;
 
-    void _received(Link &link, const mavlink_message_t &message);
-    void _heartbeatOf(Link &link, const mavlink_message_t &message);
+    std::shared_ptr<Station> _stationOf(Link &link, Transport::Peer peer);      ///< Null: no room for another one
+    bool _isVehicle(LinkId link, Transport::Peer peer) const;
+    void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
+    void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _deliver(const mavlink_message_t &message, LinkId link);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
-    bool _sendOn(Link &link, mavlink_message_t message);
+    bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);
+    bool _sendToAll(Link &link, const mavlink_message_t &message);
     void _report();                         ///< Hands out the events, when nothing is being changed
 
     std::function<Time()> _now;
