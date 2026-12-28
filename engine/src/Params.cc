@@ -170,6 +170,7 @@ struct Params::Table
     std::deque<Read> reads;
     std::deque<Write> writes;                   ///< the first one is being made
     std::map<std::string, Settled> settled;
+    std::set<std::string> unsure;               ///< written, and nobody knows whether the vehicle has it: is asked when it can be
     std::vector<Changed> changes;               ///< not said yet
 
     // Whose they are
@@ -305,6 +306,7 @@ void Params::load(uint8_t systemId)
     table.have.clear();
     table.hash.reset();
     table.round = 0;
+    table.unsure.clear();
     table.pausedSince.reset();
     table.status = {};
     table.status.state = State::Loading;
@@ -432,6 +434,7 @@ void Params::_received(const mavlink_message_t &message)
             if (param->value.value == item.value) {
                 write->ends(Written::How::Written);
                 ours = true;
+                table.unsure.erase(name);
                 table.settled[name] = {_now() + _config.lateAnswers, {}};
             } else if (write->reading) {
                 const bool old = param->value.value == item.before;
@@ -441,11 +444,12 @@ void Params::_received(const mavlink_message_t &message)
         } else if (const auto settled = table.settled.find(name); settled != table.settled.end()) {
             auto &request = settled->second.request;
             const bool same = param->value.value == known->second.value.value;
-            if (!same && !(request && request->tries > 0)) {
+            if (!(same && !table.unsure.contains(name)) && !(request && request->tries > 0)) {
                 param = known->second;
                 request = Request();
             } else {
                 request.reset();
+                table.unsure.erase(name);
             }
         }
         if (!ours && !loading && !(param->value.value == known->second.value.value)) {
@@ -618,6 +622,9 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
         for (Table::Write &write : table.writes) {
             if (!write.ended) {
+                if (write.sent) {
+                    table.unsure.insert(write.changes[write.at].name);
+                }
                 write.ends(write.sent ? How::Unknown : How::NotSent, !vehicle ? "there is no such vehicle" : vehicle->lost
                            ? "the vehicle is lost" : vehicle->twoAddresses ? "the vehicle is heard at two addresses"
                            : "it may be another vehicle now");
@@ -651,6 +658,7 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
         write.request = {};
     }
     if (write.reading && write.request.over(_config.mostReads)) {
+        table.unsure.insert(name);
         return write.ends(How::Unknown, write.request.reason() + std::string(": it may have the old value or the new one"));
     }
     if (write.reading) {
@@ -671,6 +679,13 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
         table.settled.clear();
         return;
     }
+    if (table.status.state == State::Complete) {
+        for (const std::string &name : table.unsure) {
+            if (auto &settled = table.settled[name]; !settled.request) {
+                settled = {now, Request()};
+            }
+        }
+    }
     std::erase_if(table.settled, [&](auto &one) {
         auto &request = one.second.request;
         if (!request) {
@@ -680,6 +695,10 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
             return false;
         }
         if (request->over(_config.mostReads)) {
+            if (table.unsure.contains(one.first) && table.status.state == State::Complete) {
+                table.status.state = State::Outdated;
+                table.status.why = "it is not known whether " + one.first + " has been written: " + request->reason();
+            }
             return true;
         }
         (void) _send(*request, requestRead(systemId, -1, one.first));

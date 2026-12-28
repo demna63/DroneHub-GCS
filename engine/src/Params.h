@@ -42,7 +42,8 @@ public:
         Loading,
         Complete,
         Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
-        Outdated,       ///< It was complete, but the vehicle was lost or heard at two addresses and may be another one now
+        Outdated,       ///< It was complete, but the vehicle was lost or heard at two addresses and may be another one now,
+                        ///< or nobody knows whether it has taken something that was written
     };
 
     struct Param
@@ -113,8 +114,8 @@ public:
     /// vehicle was lost. `done` is called once, from tick()
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
 
-    /// A value in list() is another one now, and not because of write(): another ground station or the vehicle itself has
-    /// changed it. Called from tick(). Not while a list is read: all of it may be new then
+    /// A value in list() is another one now, and no write() has said so: another ground station or the vehicle itself has
+    /// changed it, or it had taken something of which write() could not know. Called from tick(). Not while a list is read: all of it may be new then
     struct Changed
     {
         uint8_t systemId = 0;
