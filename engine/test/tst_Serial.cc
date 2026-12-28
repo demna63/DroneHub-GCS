@@ -140,3 +140,10 @@ TEST_CASE("serial: after close() comes nothing, and the device is free")
     REQUIRE(runs(loop, [&]() { return second.data.size() == 1; }));
     CHECK(heard.data.size() == 1);
 }
+
+TEST_CASE("serial: the heartbeat is not dropped when the queue is full")
+{
+    asio::io_context loop;
+    const Cable cable;
+    checkHeartbeatInFullQueue(loop, std::make_unique<dh::Serial>(loop, cable.device, 57600), 5000, 1, []() {}, [&]() { return cable.hears(); });
+}
