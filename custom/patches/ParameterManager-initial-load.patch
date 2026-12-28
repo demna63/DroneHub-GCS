@@ -35,10 +35,12 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE) {
          mavlink_param_value_t param_value{};
          mavlink_msg_param_value_decode(&message, &param_value);
-@@ -193,6 +206,18 @@
-         qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Unrequested param update" << parameterName;
-     }
+@@ -191,6 +204,18 @@
  
+     if (!_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
+         qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Unrequested param update" << parameterName;
++    }
++
 +    // DroneHub: only one that was missing is new. Others come at any time, for other ground stations or because they have changed
 +    const bool wasMissing = _waitingReadParamIndexMap[componentId].contains(parameterIndex) || _failedReadParamIndexMap.value(componentId).contains(parameterIndex);
 +    if (wasMissing) {
@@ -49,11 +51,9 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        if (_noNewParameterTimer.isActive()) {
 +            _noNewParameterTimer.start();
 +        }
-+    }
-+
+     }
+ 
      // Remove this parameter from the waiting lists
-     if (_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
-         _waitingReadParamIndexMap[componentId].remove(parameterIndex);
 @@ -259,6 +284,7 @@
      _prevWaitingReadParamIndexCount = waitingReadParamIndexCount;
  
@@ -93,7 +93,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      _resetHashCheck();
      _cacheOnlyHashCheck = true;
  
-@@ -908,9 +944,95 @@
+@@ -908,9 +944,98 @@
      if (paramsRequested) {
          qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Restarting _waitingParamTimeoutTimer - re-request";
          _waitingParamTimeoutTimer.start();
@@ -112,7 +112,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    if (!_listIncomplete) {
 +        _setListIncomplete(true);
 +        QGC::showAppMessage(loadWarning());
-     }
++    }
 +    _requestMissingParameters();
 +    if (!_listIncomplete) {
 +        return;
@@ -122,18 +122,21 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    if ((_periodsWithoutNew >= 2) && !_initialLoadComplete) {
 +        emit loadStalled();
 +    }
- }
- 
++}
++
 +void ParameterManager::_requestMissingParameters()
 +{
 +    if (!_paramCountMap.contains(_vehicle->defaultComponentId())) {
++        if (_initialLoadComplete) {
++            return;     // the vehicle has moved to a high latency link, which loads none
++        }
 +        // Nothing of the list is there. After all the retries of _paramRequestListTimeout one question in each period is enough
 +        _tryftp = false;
 +        _hashCheckDone = true;
 +        _initialRequestRetryCount = (_initialRequestRetryCount > _maxInitialRequestListRetry) ? _maxInitialRequestListRetry : 0;
 +        _startParameterDownload(MAV_COMP_ID_ALL);
 +        return;
-+    }
+     }
 +
 +    if (_initialLoadComplete) {
 +        // Those that were given up get one more round in each period
@@ -146,8 +149,8 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    }
 +    _waitingParamTimeoutTimer.stop();
 +    _waitingParamTimeout();
-+}
-+
+ }
+ 
 +QString ParameterManager::loadWarning() const
 +{
 +    return _listIncomplete ? tr("The parameters of the vehicle are incomplete. The app keeps asking for the missing ones") : QString();
@@ -189,16 +192,16 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  void ParameterManager::_requestHashCheck(uint8_t componentId)
  {
      const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
-@@ -1368,6 +1490,8 @@
+@@ -1367,6 +1492,8 @@
+             qCWarning(ParameterManagerLog) << _logVehiclePrefix(-1) << "The following parameter indices could not be loaded after the maximum number of retries:" << indexList;
          }
      }
- 
-+    _setListIncomplete(initialLoadFailures);
 +
++    _setListIncomplete(initialLoadFailures);
+ 
      // Signal load complete
      _parametersReady = true;
-     _vehicle->autopilotPlugin()->parametersReadyPreChecks();
-@@ -1408,7 +1532,10 @@
+@@ -1408,7 +1535,10 @@
      }
  
      qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial parameter request list retries exhausted, giving up";
@@ -210,7 +213,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
          const QString errorMsg = tr("Vehicle %1 did not respond to request for parameters. "
                                      "This will cause %2 to be unable to display its full user interface.").arg(_vehicle->id()).arg(QCoreApplication::applicationName());
          qCDebug(ParameterManagerLog) << errorMsg;
-@@ -1562,6 +1689,10 @@
+@@ -1562,6 +1692,10 @@
  
  void ParameterManager::setParameterDownloadSkipped(bool skipped)
  {
