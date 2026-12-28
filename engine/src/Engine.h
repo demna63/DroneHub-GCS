@@ -139,7 +139,7 @@ private:
     bool _isVehicle(LinkId link, Transport::Peer peer) const;                   ///< An address of one
     void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
-    void _deliver(const mavlink_message_t &message, LinkId link);
+    void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);

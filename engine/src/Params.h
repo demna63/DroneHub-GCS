@@ -75,7 +75,7 @@ public:
     /// Reads all of them again. What was known before stays in list() until this has ended
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
-    /// Of the last load() that has ended, with every later value
+    /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
     /// Asks the vehicle now. `done` is called once, from tick()
@@ -86,13 +86,18 @@ public:
 private:
     struct Table;
 
+    Table &_table(uint8_t systemId);
+    ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
+    void _tickLoad(uint8_t systemId, Table &table);
+    void _tickReads(uint8_t systemId, Table &table);
 
     Engine &_engine;
     const Config _config;
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
+    std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };
 
 } // namespace dh

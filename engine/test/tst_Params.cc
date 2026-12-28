@@ -111,6 +111,17 @@ TEST_CASE("many are missing: never more requests than ArduPilot has room for")
     CHECK(world.vehicle.reads.size() == 300);
 }
 
+TEST_CASE("ArduPilot says how many there are only when asked after the list: without an answer it is not called complete")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 200));
+    world.toVehicle = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ ? 0 : 1; };
+    const auto status = world.load();
+    CHECK(status.state == State::Incomplete);
+    CHECK(status.known == 200);
+    CHECK(status.missing.empty());
+    CHECK_FALSE(status.why.empty());
+}
+
 TEST_CASE("the last ones are missing: the end of the list shows by its silence")
 {
     ParamWorld world(ParamVehicle(kPx4, 300));
@@ -425,7 +436,7 @@ struct TwoWorld : World
 {
     std::shared_ptr<Wire> wire;
     int id = 0, beat = 0;
-    ParamVehicle one{kArduPilot, 300}, two{kArduPilot, 300};
+    ParamVehicle one{kArduPilot, 1500}, two{kArduPilot, 1500};     ///< 1.5 s: the second one comes meanwhile
     bool secondSpeaks = false;
     dh::Params params{engine, [this]() { return now; }};
     TwoWorld()
@@ -491,7 +502,7 @@ TEST_CASE("a second vehicle with the same id: its parameters are not mixed in, a
     world.run(10s);
     CHECK_FALSE(world.engine.vehicle(1)->twoAddresses);
     CHECK(world.params.status(1).state == State::Complete);
-    CHECK(world.params.list(1).size() == 300);
+    CHECK(world.params.list(1).size() == 1500);
     CHECK(world.onlyOne());
     CHECK(world.one.lists == 2);
 }
@@ -507,7 +518,7 @@ TEST_CASE("a second vehicle with the same id after the list: the values stay, an
     world.run(3s);
     CHECK(world.params.status(1).state == State::Outdated);
     CHECK_FALSE(world.params.status(1).why.empty());
-    CHECK(world.params.list(1).size() == 300);
+    CHECK(world.params.list(1).size() == 1500);
     CHECK(world.onlyOne());
     world.secondSpeaks = false;
     world.run(20s);
