@@ -53,12 +53,25 @@ class Recorder(Proxy):
         self.readers = {direction: self._parser() for direction in self.seen}
         self.seen_lock = threading.Lock()
         self.deaf = False           # what the vehicle sends gets lost, what it is sent does not
+        self.moment = None
         super().__init__(*ports)
+
+    def at(self, name, count, action):
+        """Does it when so many messages of this name have come, counted from now, and before that one goes on: whatever
+        the timing"""
+        with self.seen_lock:
+            self.moment = [name, count, action]
 
     def _take(self, direction, data):
         with self.seen_lock:
-            self.seen[direction] += [Seen(time.monotonic(), m.get_type(), *sender_of(m), self.cut)
-                                     for m in self.readers[direction].parse_buffer(data) or []]
+            come = [Seen(time.monotonic(), m.get_type(), *sender_of(m), self.cut)
+                    for m in self.readers[direction].parse_buffer(data) or []]
+            self.seen[direction] += come
+            if self.moment:
+                self.moment[1] -= sum(seen.name == self.moment[0] for seen in come)
+                if self.moment[1] <= 0:
+                    action, self.moment = self.moment[2], None
+                    action()
         if not (self.deaf and direction == TO_APP):
             super()._take(direction, data)
 
@@ -473,6 +486,10 @@ def main(scenarios, description):
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))
     bad = 0
     for name in arguments.scenarios or scenarios:
+        only = getattr(scenarios[name], 'only', arguments.vehicle)
+        if only != arguments.vehicle:
+            print(f'{name}: not run, it is for {only}', flush=True)
+            continue
         folder = work / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()

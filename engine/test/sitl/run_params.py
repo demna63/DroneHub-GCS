@@ -5,8 +5,8 @@
 """
 import time
 
-from run_link import Failed, main
-from proxy import TO_APP, Loss
+from run_link import Failed, main, mavlink
+from proxy import TO_APP, TO_VEHICLE, Disorder, Loss
 from run import read_vehicle
 
 
@@ -143,8 +143,137 @@ def params_refused(run):
     check_all(run, before)
 
 
+def params_bad_link(run):
+    """Lost, twice, late and out of order, all at once"""
+    before = independent(run)
+    rules = {direction: Disorder(seed=3, dup=0.3, delay=300, reorder=5) for direction in (TO_APP, TO_VEHICLE)}
+    run.proxy.disorder(rules)
+    run.proxy.use(Loss(seed=8, rate=0.2, messages=['PARAM_VALUE', 'PARAM_REQUEST_READ']))
+    connect(run, ok=True, params=len(before))
+    lost = run.proxy.use(Loss()).lost
+    run.proxy.disorder({})
+    values = sum(key.startswith('PARAM_VALUE') for key in lost)
+    rule = rules[TO_APP]
+    run.check(values >= 100 and len(lost) > values and rule.twice['PARAM_VALUE'] >= 100 and rule.overtaken['PARAM_VALUE'] >= 100
+              and rule.shortest >= 0.3 - 1e-6, f'{values} values and {len(lost) - values} requests lost, {rule.summary()}: the step proves nothing')
+    check_all(run, before)
+
+
+def is_lost(state):
+    return bool(state['vehicles']) and state['vehicles'][0]['lost']
+
+
+def wait_complete(run, timeout):
+    end = time.monotonic() + timeout
+    while (state := run.app.ask('params_state', 5, system=1))['state'] != 'complete':
+        if time.monotonic() > end:
+            raise Failed(f'not complete in {timeout} s: {state}')
+        time.sleep(0.1)
+    return state
+
+
+def params_cut(run):
+    """The link is gone in the middle of the list. It is said, and afterwards only the missing ones are read"""
+    before = independent(run)
+
+    def cut():
+        run.proxy.cut = True
+    run.proxy.at('PARAM_VALUE', 500, cut)
+    state = connect(run, ok=False)
+    run.check(state['state'] == 'incomplete' and 'lost' in state['why'], f'while the link is cut: {state}')
+    missing = len(state['missing'])
+    run.check(100 <= missing <= len(before) - 100, f'{missing} missing of {len(before)}: the cut was not in the middle, the step proves nothing')
+    time.sleep(2.5)
+    run.proxy.cut = False
+    state = wait_complete(run, 90)
+    run.check(state['requests']['list'] == 1, f'the list was asked for again: {state["requests"]}')
+    run.check(state['requests']['read'] <= missing + 20, f'{state["requests"]}, but only {missing} were missing')
+    check_all(run, before)
+
+
+def writable(run):
+    """A parameter that changes nothing else, and two values that it does not have at first"""
+    return ('MC_ROLL_P', 6.25, 6.75) if run.vehicle.name == 'px4' else ('WP_ACC', 2.75, 3.25)
+
+
+def params_cut_write(run):
+    """The vehicle takes a value, and its answer does not come. Nobody knows, and nothing is written again. When the link is
+    back the truth is read"""
+    before = independent(run)
+    connect(run, ok=True, params=len(before))
+    name, value, _ = writable(run)
+    other = 'MC_PITCH_P' if run.vehicle.name == 'px4' else 'WP_SPD'
+    run.check(before[name] != value, f'{name} is {value} already, the step proves nothing')
+
+    def deaf():
+        run.proxy.deaf = True
+    run.proxy.at('PARAM_SET', 1, deaf)
+    # The program of before needs no `system`, the one after it does
+    answer = run.app.ask('set_params', 30, system=1, values={name: value, other: before[other] + 0.5})
+    run.check(answer.get('not_written') == [name] and answer.get('not_sent') == [other] and answer['why'].get(name) == 'unknown', f'{answer}')
+    run.wait('the vehicle is lost', is_lost, 10)
+    back = time.monotonic()
+    run.proxy.deaf = False
+    run.wait('the vehicle is back', lambda state: not is_lost(state), 10)
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {name} = {now[name]}: it has not taken it, the step proves nothing')
+    end = time.monotonic() + 15
+    while (has := run.app.ask('params', 10))['values'][name] != value or not has['ok']:
+        if time.monotonic() > end:
+            raise Failed(f'{name} is {has["values"][name]} for the engine, {value} for the vehicle: {has.get("error")}')
+        time.sleep(0.1)
+    time.sleep(3)
+    sent = [seen for seen in run.proxy.since(back, TO_VEHICLE) if seen.name == 'PARAM_SET']
+    run.check(not sent, f'written again {len(sent)} times')
+    check_all(run, now)
+
+
+def set_from_elsewhere(link, name, value):
+    kind = mavlink.MAV_PARAM_TYPE_REAL32 if isinstance(value, float) else mavlink.MAV_PARAM_TYPE_INT8
+    link.sendall(mavlink.MAVLink_param_set_message(1, 1, name.encode(), value, kind).pack(mavlink.MAVLink(None, srcSystem=240)))
+
+
+def params_other_station(run):
+    """Another ground station writes on a link of its own: the engine has the new value within 2 s, and says it once"""
+    before = independent(run)
+    connect(run, ok=True, params=len(before))
+    name, *values = writable(run)
+    old = before[name]
+    with run.simulator.connect() as link:
+        for value in values:
+            set_from_elsewhere(link, name, value)
+            end = time.monotonic() + 2
+            while run.app.ask('params', 10)['values'][name] != value:
+                if time.monotonic() > end:
+                    raise Failed(f'{name} = {value} of another station has not come in 2 s')
+                time.sleep(0.05)
+    time.sleep(1)
+    events = [(event['before'], event['value']) for event in run.state()['events'] if event['kind'] == 'ParamChanged' and event['text'] == name]
+    run.check(events == [(old, values[0]), (values[0], values[1])], f'events of {name}: {events}')
+    sent = [seen for seen in run.proxy.since(0, TO_VEHICLE) if seen.name == 'PARAM_SET']
+    run.check(not sent, 'the engine has written something')
+    check_all(run, independent(run))
+
+
+def params_count(run):
+    """Others are switched on before the place that the list has reached: every index comes, and 13 names do not. It is not
+    complete before they are there"""
+    before = independent(run)
+    with run.simulator.connect() as link:
+        run.proxy.at('PARAM_VALUE', 1100, lambda: set_from_elsewhere(link, 'BTN_ENABLE', 1))
+        answer = run.app.ask('connect_params', 90, udp_port=run.ports.app)
+    now = independent(run)
+    run.check(len(now) > len(before), f'{len(now)} parameters, before {len(before)}: the step proves nothing')
+    run.check(answer == {'ok': True, 'params': len(now)}, f'connect_params: {answer}, the vehicle has {len(now)}')
+    check_all(run, now)
+
+
+params_count.only = 'arducopter'
+
+
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
-    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused)}
+    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused,
+    params_bad_link, params_cut, params_cut_write, params_other_station, params_count)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)

@@ -31,6 +31,11 @@ its own, before and after; one that is another then changes by itself.
 | `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
 | `params-back` | the link is gone for 6 s: the vehicle that comes back says by the number of its hardware that it is the same, and its list is not read again |
 | `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
+| `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
+| `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read |
+| `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
+| `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
+| `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
