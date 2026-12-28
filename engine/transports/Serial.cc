@@ -59,6 +59,16 @@ struct Serial::Session final : Stream<asio::serial_port>
         }
         return error;
     }
+
+    void _beforeClose() override
+    {
+#ifndef _WIN32
+        // On Linux the mark stays as long as anybody else has the device, and then it could not be opened again
+        if (io.is_open()) {
+            (void) ::ioctl(io.native_handle(), TIOCNXCL);
+        }
+#endif
+    }
 };
 
 Serial::Serial(asio::io_context &loop, std::string device, unsigned baud) : _loop(loop), _device(std::move(device)), _baud(baud) {}

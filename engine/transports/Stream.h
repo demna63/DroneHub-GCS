@@ -32,6 +32,7 @@ public:
     {
         if (!_closed) {
             _closed = true;
+            _beforeClose();
             asio::error_code ignored;
             (void) io.close(ignored);
             _onClose();
@@ -65,6 +66,7 @@ public:
     Io io;
 
 protected:
+    virtual void _beforeClose() {}
     virtual void _onClose() {}
 
 private:
