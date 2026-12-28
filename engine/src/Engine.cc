@@ -478,7 +478,8 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     if (two) {
         _events.push_back({Event::Kind::SameIdOnLink, link.id, message.sysid, {}});
     }
-    if (vehicle.link == link.id) {              // a slower link must not bring back an old mode
+    // A slower link must not bring back an old mode, and a second vehicle with this id not its own
+    if (vehicle.link == link.id && path.peer == from) {
         vehicle.autopilot = values.autopilot;
         vehicle.type = values.type;
         vehicle.baseMode = values.base_mode;
@@ -565,6 +566,7 @@ std::optional<Engine::Vehicle> Engine::vehicle(uint8_t systemId) const
         return {};
     }
     Vehicle vehicle = known->second->vehicle;
+    vehicle.sameId = known->second->sameId();
     const auto path = known->second->paths.find(vehicle.link);
     if (path != known->second->paths.end()) {
         vehicle.messagesReceived = path->second.sequence.received();
