@@ -274,8 +274,10 @@ const char *Engine::Sent::text() const
     case Why::Sent: return "sent";
     case Why::UnknownMessage: return "no such message is known";
     case Why::NoVehicle: return "there is no such vehicle";
+    case Why::TwoAddresses: return "the vehicle is heard at two addresses";
     case Why::SameId: return "two vehicles have this id";
     case Why::LinkClosed: return "the link is closed";
+    case Why::Refused: return "the link has refused it";
     }
     return "";
 }

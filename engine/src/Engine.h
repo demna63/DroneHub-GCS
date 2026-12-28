@@ -49,6 +49,7 @@ public:
         uint32_t customMode = 0;
         uint8_t status = 0;             ///< MAV_STATE
         bool lost = false;
+        bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
         LinkId link = 0;                ///< on which messages go to it
         uint64_t messagesReceived = 0;  ///< of the autopilot on this link
         uint64_t messagesLost = 0;
@@ -69,7 +70,15 @@ public:
     /// Whether a message went out, and if not, why
     struct Sent
     {
-        enum class Why { Sent, UnknownMessage, NoVehicle, SameId, LinkClosed };
+        enum class Why {
+            Sent,
+            UnknownMessage,
+            NoVehicle,          ///< the target was never heard; or to all, and nobody is there
+            TwoAddresses,       ///< the target is heard at two: it has just moved, or there are two of them
+            SameId,             ///< there are two of them
+            LinkClosed,         ///< the one of the target, or all of them
+            Refused,            ///< by the transport, though it is open
+        };
         Why why = Why::Sent;
         explicit operator bool() const { return why == Why::Sent; }
         const char *text() const;
