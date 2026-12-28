@@ -124,6 +124,8 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 
 ### ღია issue-ები
 - **#153:** მიზეზი ნაპოვნია, გასწორებულია ბრენჩზე `fix/servo-and-early-parameters`. PX4 შეცვლილ პარამეტრს თვითონ აგზავნის; თუ ის პარამეტრების ეტაპამდე მოვიდა, აპი ჩატვირთვას თავისით იწყებდა და მის დასასრულს მერე უსასრულოდ ელოდა (`ParameterManager-values-before-the-load.patch`, `EarlyParametersTest`).
+- **#162:** PX4 1.18 Servo-ს, Relay-სა და Fence Enable/Disable-ს `UNSUPPORTED`-ით პასუხობს; Fly view-ში PX4-ზე დამალულია იმავე ბრენჩზე (`FlyActionsUITest`).
+- **#163:** ძრავა, `Params`: #161-ის review-ის ოთხი პუნქტი.
 - **#159:** PX4 ქეშიდან checksum-ით მოწმდება; გასწორებულია ბრენჩზე `fix/px4-checksum`.
 - **label `later-own-engine`:**
   - #137 arm-ზე geofence-ის მხოლოდ რაოდენობა: გადაადგილებულ წერტილს arm-ისას ვეღარ დავინახავდით.
@@ -138,4 +140,4 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-თანხმობა ორი ბრენჩის ატვირთვასა და PR-ებზე: `fix/servo-and-early-parameters` (Fly view-ის Servo PX4-ზე, #153) და `fix/px4-checksum` (#159).
+თანხმობა ორი ბრენჩის ატვირთვასა და PR-ებზე: `fix/servo-and-early-parameters` (Fly view-ის Servo, Relay და Fence PX4-ზე, #162; #153) და `fix/px4-checksum` (#159).
