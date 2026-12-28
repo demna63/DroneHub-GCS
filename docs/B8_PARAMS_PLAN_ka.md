@@ -175,6 +175,8 @@ ArduPilot-ის 1370 პარამეტრი 51 KB-ია; ის პარ
 - `written`, `not_written`, `not_sent` ზუსტად `tools/sitl/README.md`-ის აზრით. `not_written` იქ „გაიგზავნა, მაგრამ არ დადასტურდა“-ს ნიშნავს,
   ამიტომ „უცნობია“ იქ ხვდება, `why` კი განასხვავებს: `old_value`, `other_value`, `refused`, `unknown`.
 - `why` და `params_state` დამატებითი ველებია; `run.py` მათ გარეშეც მუშაობს.
+- სიის დასრულებისას ძრავა ერთ პარამეტრს სახელით კითხულობს (PX4-ზე `_HASH_CHECK`-ს): ArduPilot სიაში დასაწყისის რაოდენობას იმეორებს,
+  ახალს კი მხოლოდ ასეთ პასუხში ამბობს. პასუხის გარეშე ArduPilot-ის სია `Complete` არ ხდება.
 - `state`-ის `events`-ს ემატება `ParamsComplete`, `ParamsIncomplete`, `ParamChanged`, `ParamsOutdated`.
 - `connect` ისევ უარყოფილია: „პარამეტრები **და გეგმა** წაკითხულია“-ს ჰპირდება, გეგმას კი B8 ვერ კითხულობს.
 - `dh-engine` ისევ ვერაფერს აგზავნის, რაც აპარატს ამოძრავებს.

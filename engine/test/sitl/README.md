@@ -17,6 +17,16 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 | `link-one-way` | only the way from the vehicle breaks, for 31 s: the heartbeat goes on, and the vehicle still answers a command |
 | `link-tcp`, `link-serial` | the same vehicle over TCP and over a serial port (a pseudo terminal behind a bridge): nothing lost; unplugged is noticed at once, plugged in again it is back within 5 s |
 
+`run_params.py`, with the same arguments, checks the parameters. Every value is compared with what pymavlink reads on a link of
+its own, before and after; one that is another then changes by itself.
+
+| Scenario | What must hold |
+|---|---|
+| `params-read` | all of them, with one list and one question after it; one is read by its name; one that does not exist is refused |
+| `params-list-lost` | the first request for the list is lost: asked for again, and the list is complete |
+| `params-lost` | every tenth value and every tenth request for a single one is lost the first time: only what is missing is read again |
+| `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
+
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
 A sandbox may refuse pseudo terminals (`out of pty devices`): then `link-serial` and `tst_serial` must run outside of it.
@@ -30,6 +40,13 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"connect_link","udp_port":14560}` | `{"ok":true,"link":1}`: the port is open. The vehicle comes in `state`. Instead of `udp_port`: `"tcp_port":5760` (and `"host"`), or `"serial":"/dev/cu.usbserial-1"` (and `"baud"`, 57600) |
 | `{"cmd":"state"}` | `time`, `vehicles`, and all `events` since the start with their times |
 | `{"cmd":"request_message","system":1,"message":148}` | `ok` when the vehicle has sent that message, within 5 s |
+| `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not |
+| `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
+| `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
+| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests` |
+| `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
-`connect` promises the parameters and the plan too (`tools/sitl/README.md`). The engine has neither yet and refuses it.
+The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle.
+
+`connect` promises the parameters and the plan (`tools/sitl/README.md`). The engine cannot read the plan yet and refuses it.
