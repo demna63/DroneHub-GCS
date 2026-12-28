@@ -59,8 +59,11 @@ public:
     {
         LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
         // The app also waits for video on UDP 5600. Without GStreamer (sitl.yml) Qt opens it, for 20 s, and the app
-        // cannot end before that. No scenario is about video. Kept in the settings: run.py gives the app its own.
-        SettingsManager::instance()->videoSettings()->videoSource()->setRawValue(QString::fromUtf8(VideoSettings::videoDisabled));
+        // cannot end before that. No scenario is about video. Only for this run: a SettingsFact stores each change
+        // through a connection to itself, and without it the settings of the user keep their video source.
+        Fact *const videoSource = SettingsManager::instance()->videoSettings()->videoSource();
+        (void) disconnect(videoSource, &Fact::rawValueChanged, videoSource, nullptr);
+        videoSource->setRawValue(QString::fromUtf8(VideoSettings::videoDisabled));
         (void) connect(&_stdin, &QSocketNotifier::activated, this, [this]() { _read(); });
         _answer({{QStringLiteral("ready"), QString::fromLatin1(kMarker)}});
     }
