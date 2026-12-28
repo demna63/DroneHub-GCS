@@ -119,7 +119,32 @@ def params_back(run):
     check_all(run, before)
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (params_read, params_list_lost, params_lost, params_one_missing, params_back)}
+def params_refused(run):
+    """What cannot be right is refused with its reason, and nothing at all is sent"""
+    before = independent(run)
+    connect(run, ok=True, params=len(before))
+    px4 = run.vehicle.name == 'px4'
+    real, whole = ('MC_ROLL_P', 'COM_DL_LOSS_T') if px4 else ('WP_ACC', 'NTF_LED_TYPES')
+    wrong = [('DH_NO_SUCH', 1), (whole, 1.5), (whole, 2 ** 31), (real, 1e300), ('_HASH_CHECK', 0)]
+    if not px4:
+        wrong.append((whole, 16777217))         # it travels as a float, which cannot hold it
+    run.proxy.use(Loss())
+    for name, value in wrong:
+        # The first name comes before all others: also what is right must not be sent
+        right = 'BAT_LOW_THR' if px4 else 'ACRO_BAL_PITCH'
+        answer = run.app.ask('set_params', 15, values={right: 0.23, name: value})
+        run.check(answer.get('ok') is False and answer.get('written') == answer.get('not_written') == []
+                  and sorted(answer['not_sent']) == sorted([right, name]) and list(answer['why']) == [name] and answer['message'],
+                  f'{name} = {value}: {answer}')
+    answer = run.app.ask('set_params', 15, values={real: float('nan')})
+    run.check(answer.get('ok') is False and answer.get('error'), f'{real} = NaN: {answer}')
+    sent = [key for key in run.proxy.use(Loss()).seen if key.startswith('PARAM_SET')]
+    run.check(not sent, f'sent all the same: {sent}')
+    check_all(run, before)
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
+    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)

@@ -122,6 +122,11 @@ jobs:
         if: always() && steps.link.outcome != 'skipped'
         run: engine/test/sitl/run_params.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
 
+      # The ones of the app, with the same judge: what is written must be in the vehicle
+      - name: Run the scenarios of the app about parameters
+        if: always() && steps.link.outcome != 'skipped'
+        run: tools/sitl/run.py ./dh-engine params-clean params-loss params-dup params-never-arrives params-delay --vehicle ${{ matrix.vehicle }} --work sitl-work
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7

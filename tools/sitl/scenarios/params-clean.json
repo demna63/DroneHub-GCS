@@ -13,7 +13,13 @@
   },
   "steps": [
     {
-      "do": "connect"
+      "do": "connect",
+      "with": {
+        "dh-engine": {
+          "why": "it reads no plan yet, so it cannot promise what `connect` does",
+          "do": "connect_params"
+        }
+      }
     },
     {
       "do": "set_params",
