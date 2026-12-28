@@ -170,6 +170,9 @@ class DownloadTest(unittest.TestCase):
         self.loss.seen.clear()
         self.assertWrong('never came from the vehicle', self.check())
 
+    def test_nothing_was_uploaded_before(self):
+        self.assertWrong('no upload_mission before', plan.check_download(None, {'ok': True, 'message': '', **self.app}, self.loss, False))
+
     def test_the_app_says_that_it_has_failed(self):
         self.assertWrong('the app says: mission: x', self.check(ok=False, message='mission: x'))
 
