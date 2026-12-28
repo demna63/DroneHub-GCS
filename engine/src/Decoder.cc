@@ -26,21 +26,22 @@ void Decoder::feed(std::span<const uint8_t> data, const Sink &sink)
             ++_skipped;
             continue;
         }
-        // Else noise costs up to 255 bytes of reading for each of its bytes. Not with MAVLink 2: there zeros at the end are
-        // cut off, and a newer vehicle may have added fields
-        if (!second) {
-            if (left < MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1) {
-                break;
-            }
-            const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(start[MAVLINK_CORE_HEADER_MAVLINK1_LEN]);
-            if (entry && (start[1] < entry->min_msg_len || start[1] > entry->max_msg_len)) {
-                ++at;
-                ++_skipped;
-                continue;
-            }
+        // Else noise costs up to 255 bytes of reading for each of its bytes. The checksum of a message that is not known
+        // cannot be checked, so it would be dropped in the end anyway. The length says nothing with MAVLink 2: there zeros
+        // at the end are cut off, and a newer vehicle may have added fields
+        const size_t header = second ? MAVLINK_NUM_HEADER_BYTES : MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1;
+        if (left < header) {
+            break;
+        }
+        const uint32_t id = second ? uint32_t(start[7] | start[8] << 8 | start[9] << 16) : start[5];
+        const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(id);
+        if (!entry || (!second && (start[1] < entry->min_msg_len || start[1] > entry->max_msg_len))) {
+            ++at;
+            ++_skipped;
+            continue;
         }
         const size_t length = start[1] + MAVLINK_NUM_CHECKSUM_BYTES
-            + (second ? MAVLINK_NUM_HEADER_BYTES : MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1)
+            + header
             + (flags & MAVLINK_IFLAG_SIGNED ? MAVLINK_SIGNATURE_BLOCK_LEN : 0);
         if (left < length) {
             break;
