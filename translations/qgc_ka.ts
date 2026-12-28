@@ -22145,6 +22145,11 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <translation>არ იღებს რაიმე მისიის ბრძანებებს.</translation>
     </message>
     <message>
+      <location line="+3"/>
+      <source>The vehicle has cancelled the transfer.</source>
+      <translation>დრონმა გადაცემა შეწყვიტა.</translation>
+    </message>
+    <message>
       <location line="+4"/>
       <source>Unknown error: %1.</source>
       <translation>უცნობი შეცდომა: %1.</translation>
