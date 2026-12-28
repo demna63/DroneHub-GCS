@@ -34,6 +34,10 @@ struct Serial::Session final : Stream<asio::serial_port>
         if ((::flock(io.native_handle(), LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) || ::ioctl(io.native_handle(), TIOCEXCL) != 0) {
             return {errno, asio::error::get_system_category()};
         }
+        // "Somebody is there": without it some flight controllers on USB send nothing. The system mostly does this when it
+        // opens the port; a port without such a line (a pseudo terminal) refuses it, and that is no error. RTS is left as it is
+        int dtr = TIOCM_DTR;
+        (void) ::ioctl(io.native_handle(), TIOCMBIS, &dtr);
 #endif
         (void) io.set_option(Port::character_size(8), error);
         if (!error) {
@@ -43,6 +47,7 @@ struct Serial::Session final : Stream<asio::serial_port>
             (void) io.set_option(Port::stop_bits(Port::stop_bits::one), error);
         }
         if (!error) {
+            // On Windows this also switches DTR and RTS on, which asio has switched off when it opened the port
             (void) io.set_option(Port::flow_control(Port::flow_control::none), error);
         }
         if (!error) {

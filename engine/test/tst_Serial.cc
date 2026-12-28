@@ -31,6 +31,26 @@ TEST_CASE("serial: no such device is said, and only once")
     CHECK_FALSE(missing.send(Bytes{1}, dh::Transport::kOnly));
 }
 
+// Only asio is checked here, without a port: Serial.cc relies on it, and a new version could do it in another way
+TEST_CASE("serial: the options that Serial.cc sets switch DTR and RTS on, and the rate leaves them on")
+{
+    using Port = asio::serial_port;
+    DCB settings{};
+    settings.DCBlength = sizeof(settings);
+    settings.fDtrControl = DTR_CONTROL_DISABLE;         // as asio opens it
+    settings.fRtsControl = RTS_CONTROL_DISABLE;
+    asio::error_code error;
+    (void) Port::flow_control(Port::flow_control::none).store(settings, error);
+    CHECK_FALSE(error);
+    (void) Port::baud_rate(921600).store(settings, error);
+    CHECK_FALSE(error);
+    CHECK(settings.fDtrControl == DTR_CONTROL_ENABLE);
+    CHECK(settings.fRtsControl == RTS_CONTROL_ENABLE);
+    CHECK_FALSE(settings.fOutxCtsFlow);
+    CHECK_FALSE(settings.fOutxDsrFlow);
+    CHECK(settings.BaudRate == 921600);
+}
+
 #else
 
 // With a pseudo terminal: what is written on one side comes out at the other, as with a cable
