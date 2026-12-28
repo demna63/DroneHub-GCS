@@ -119,6 +119,13 @@ struct Params::Table
     bool gapsDone = false;
     std::map<uint16_t, Request> gaps;
 
+    /// Requests for single ones that the vehicle may still have before it
+    size_t outstanding(const Config &config, Time now) const
+    {
+        const auto open = [&](const Request &one) { return one.tries < config.mostReads || now - one.sent < config.readAgainAfter; };
+        return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return open(gap.second); })
+                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; }));
+    }
     std::vector<uint16_t> missing() const
     {
         std::vector<uint16_t> indexes;
@@ -387,8 +394,8 @@ void Params::tick()
     std::vector<std::pair<std::function<void(const ReadResult &)>, ReadResult>> done;
     for (const auto &[systemId, table] : _tables) {
         _tickIdentity(systemId, *table);
+        _tickReads(systemId, *table);           // before the many of the list: somebody waits for it
         _tickLoad(systemId, *table);
-        _tickReads(systemId, *table);
         std::erase_if(table->reads, [&](Table::Read &read) {
             if (!read.result) {
                 return false;
@@ -419,6 +426,9 @@ void Params::_tickReads(uint8_t systemId, Table &table)
         }
         if (read.request && read.request->tries >= _config.mostReads) {
             read.result = ReadResult{{}, vehicle->twoAddresses ? "the vehicle is heard at two addresses" : "the vehicle does not answer"};
+            continue;
+        }
+        if (!read.request && table.outstanding(_config, now) >= _config.mostOutstanding) {
             continue;
         }
         read.request = Table::Request{now, read.request ? read.request->tries + 1 : 1};
@@ -498,7 +508,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         const auto over = [&](const Table::Request &request) {
             return request.tries >= _config.mostReads && now - request.sent >= _config.readAgainAfter;
         };
-        const auto waiting = size_t(std::count_if(table.gaps.begin(), table.gaps.end(), [&](const auto &gap) { return !over(gap.second); }));
+        const size_t waiting = table.outstanding(_config, now);
         // Not every one of hundreds has to fail five times when the vehicle has fallen silent
         const bool silent = now - table.lastNew >= _config.readAgainAfter * _config.mostReads;
         size_t room = _config.mostOutstanding - std::min(waiting, _config.mostOutstanding);
