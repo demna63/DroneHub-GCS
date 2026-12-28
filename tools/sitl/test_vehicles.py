@@ -2,6 +2,7 @@
 import hashlib
 import json
 import pathlib
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -9,6 +10,7 @@ from unittest import mock
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 import plan
+import vehicles
 from vehicles import PX4, VEHICLES, ArduCopter, Failed, scenario_for
 
 SCENARIOS = sorted((pathlib.Path(__file__).parent / 'scenarios').glob('*.json'))
@@ -78,6 +80,83 @@ class CacheTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 Small.fetch(pathlib.Path(folder))
             server.assert_called_once()
+
+
+class FetchPX4Test(unittest.TestCase):
+    """The folder of PX4 is used only when it is the one of the pinned image (#159)"""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.files, self.image = pathlib.Path(temporary.name, 'files'), pathlib.Path(temporary.name, 'image')
+        self.files.mkdir()
+        self.fill(self.image)
+        self.target = self.files / f'px4-{PX4.version}'
+        self.copies = 0
+        for change in (mock.patch.object(PX4, 'trees', {'x86_64': vehicles.tree_digest(self.image)}, create=True),
+                       mock.patch.object(vehicles.platform, 'system', lambda: 'Linux'),
+                       mock.patch.object(vehicles.platform, 'machine', lambda: 'x86_64'),
+                       mock.patch.object(vehicles.subprocess, 'check_output', lambda *_, **__: 'container\n'),
+                       mock.patch.object(vehicles.subprocess, 'check_call', self.docker)):
+            change.start()
+            self.addCleanup(change.stop)
+
+    @staticmethod
+    def fill(folder):
+        (folder / 'bin').mkdir(parents=True)
+        (folder / 'etc').mkdir()
+        (folder / 'bin' / 'px4').write_bytes(f'v{PX4.version}\0'.encode())
+        (folder / 'bin' / 'px4').chmod(0o755)
+        (folder / 'bin' / 'px4-param').symlink_to('px4')
+        (folder / 'etc' / 'rcS').write_text('param set X 1\n')
+
+    def docker(self, command, **_):
+        if command[1] == 'cp':
+            self.copies += 1
+            self.assertFalse(self.target.exists(), 'docker cp would put the files into the old folder')
+            shutil.copytree(self.image, self.target, symlinks=True)
+
+    def test_a_good_folder_needs_no_docker(self):
+        self.fill(self.target)
+        PX4.fetch(self.files)
+        self.assertEqual(self.copies, 0)
+
+    def test_without_a_folder_it_is_copied(self):
+        PX4.fetch(self.files)
+        self.assertEqual(self.copies, 1)
+
+    def test_a_damaged_or_incomplete_folder_is_not_used(self):
+        def link(folder):
+            (folder / 'bin' / 'px4-param').unlink()
+            (folder / 'bin' / 'px4-param').symlink_to('other')
+        damages = {
+            'content': lambda folder: (folder / 'etc' / 'rcS').write_text('param set X 2\n'),
+            'a file is missing': lambda folder: (folder / 'etc' / 'rcS').unlink(),
+            'a file too many': lambda folder: (folder / 'etc' / 'more').write_text(''),
+            'another name': lambda folder: (folder / 'etc' / 'rcS').rename(folder / 'etc' / 'rcS2'),
+            'not executable': lambda folder: (folder / 'bin' / 'px4').chmod(0o644),
+            'a link to something else': link,
+        }
+        for name, damage in damages.items():
+            with self.subTest(name):
+                shutil.rmtree(self.target, ignore_errors=True)
+                self.fill(self.target)
+                damage(self.target)
+                self.copies = 0
+                PX4.fetch(self.files)
+                self.assertEqual(self.copies, 1)
+                self.assertEqual(vehicles.tree_digest(self.target), vehicles.tree_digest(self.image))
+
+    def test_a_copy_that_is_not_the_pinned_one_is_an_error(self):
+        (self.image / 'etc' / 'rcS').write_text('')
+        with self.assertRaises(Failed):
+            PX4.fetch(self.files)
+
+    def test_one_made_on_this_computer_is_taken_as_it_is(self):
+        (self.image / 'etc' / 'rcS').write_text('')
+        PX4.fetch(self.files, self.image)
+        self.assertEqual(self.copies, 0)
+        self.assertTrue((self.target / 'bin' / 'px4').exists())
 
 
 class ScenarioTest(unittest.TestCase):

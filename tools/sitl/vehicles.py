@@ -44,6 +44,21 @@ def stop(process):
             process.wait()
 
 
+def tree_digest(folder):
+    """One checksum of all that is in the folder: names, content, links, and what is executable."""
+    whole = hashlib.sha256()
+    for path in sorted(folder.rglob('*'), key=lambda path: path.relative_to(folder).as_posix()):
+        if path.is_symlink():
+            what = f'link {os.readlink(path)}'
+        elif path.is_dir():
+            what = 'folder'
+        else:
+            kind = 'program' if path.stat().st_mode & 0o100 else 'file'
+            what = f'{kind} {hashlib.sha256(path.read_bytes()).hexdigest()}'
+        whole.update(f'{path.relative_to(folder).as_posix()}\0{what}\0'.encode())
+    return whole.hexdigest()
+
+
 class Simulator:
     """A running autopilot. address and connect(): a link that the app and the proxy have no part in."""
 
