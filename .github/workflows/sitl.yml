@@ -4,7 +4,8 @@
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
 # One job builds the app, eight jobs run the scenarios with it (each autopilot, each group of tools/sitl/groups.json), and
-# "scenarios" is green when all of that is. It is the only one to require.
+# another one builds it with the unit tests of QGC and runs the two of the plan transfer. "scenarios" is green when all of
+# that is. It is the only one to require.
 #
 # Starts in every PR, so that "scenarios" can be a required check. The app is built only when QGC_TAG, the patches or the
 # files of this test change; otherwise the other jobs are skipped and "scenarios" is green at once. The same on master.
@@ -56,6 +57,7 @@ jobs:
               - tools/check-params-sitl.py
               - tools/check-no-test-driver.sh
               - custom/test/driver/**
+              - custom/test/qgc/**
               - custom/CMakeLists.txt
               - custom/src/StagedParameters.*
               - custom/src/CustomPlugin.*
@@ -178,6 +180,120 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  # Tests that need a whole QGC with a simulated vehicle (MockLink): only a Debug build has them. A build of its own, beside
+  # the other one, so that no scenario waits for it
+  unit:
+    name: unit tests of the plan transfer
+    needs: changes
+    if: needs.changes.outputs.sitl != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+        run: |
+          git clone --recursive --branch "$QGC_TAG" --depth 1 \
+            https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
+          rm -rf qgroundcontrol/custom
+          cp -R custom qgroundcontrol/custom
+          cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
+          cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts
+          cp translations/qgc_json_ka.ts qgroundcontrol/translations/qgc_json_ka.ts
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansgeorgian/NotoSansGeorgian%5Bwdth%2Cwght%5D.ttf" \
+            -o qgroundcontrol/custom/res/fonts/NotoSansGeorgian.ttf
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
+            libvulkan-dev libxcb-cursor0 libpulse-dev libspeechd2 libflite1 libasound2t64 \
+            xvfb xauth libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Cache CPM deps
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cpm-cache
+          key: cpm-sitl-${{ env.QGC_TAG }}
+
+      # A new entry per run (the old one is only a start): most of QGC does not change between runs.
+      # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
+      - name: Restore compiler output
+        uses: actions/cache/restore@v4
+        with:
+          path: qgroundcontrol/.ccache
+          key: ccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
+          restore-keys: ccache-unit-${{ env.QGC_TAG }}-
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver
+          cache: true
+          setup-python: false
+          # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
+
+      - name: Configure
+        working-directory: qgroundcontrol
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DQGC_BUILD_TESTING=ON \
+            -DQGC_CUSTOM_BUILD=ON \
+            -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF \
+            -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache"
+
+      - name: Build
+        working-directory: qgroundcontrol
+        run: cmake --build build --target DroneHubGCS
+
+      - name: Save compiler output
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: qgroundcontrol/.ccache
+          key: ccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
+
+      # MissionManagerTest is the one of QGC: what the app changes in the plan transfer must not break it.
+      # The number of passed cases counts too: a name that no longer exists would run nothing
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          mkdir -p unit-logs
+          bad=0
+          for test in MissionManagerTest VehicleAnswerTest; do
+            timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
+              || { echo "::error::$test has failed"; bad=1; }
+            grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true
+            grep -qaE '^Totals: ([3-9]|[0-9]{2,}) passed, 0 failed' unit-logs/$test.log \
+              || { echo "::error::$test: no result, or no case was run"; bad=1; }
+          done
+          exit $bad
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-logs
+          path: unit-logs/*.log
+          if-no-files-found: ignore
+
   run:
     name: ${{ matrix.name }}, ${{ matrix.group }}
     needs: build
@@ -284,7 +400,7 @@ jobs:
   # so this one always runs and looks at every result itself
   scenarios:
     name: scenarios
-    needs: [changes, build, run]
+    needs: [changes, build, unit, run]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -294,11 +410,12 @@ jobs:
           CONCERNED: ${{ needs.changes.outputs.sitl }}
           CHANGES: ${{ needs.changes.result }}
           BUILD: ${{ needs.build.result }}
+          UNIT: ${{ needs.unit.result }}
           RUN: ${{ needs.run.result }}        # of all of them: "success" only when each is
         run: |
-          echo "changes: $CHANGES, concerned: ${CONCERNED:-by hand}, build: $BUILD, run: $RUN"
-          case "$CONCERNED/$CHANGES/$BUILD/$RUN" in
-            false/success/skipped/skipped) echo "nothing here has changed" ;;
-            true/success/success/success | /success/success/success) echo "all scenarios passed" ;;
-            *) echo "::error::not all scenarios have passed"; exit 1 ;;
+          echo "changes: $CHANGES, concerned: ${CONCERNED:-by hand}, build: $BUILD, unit: $UNIT, run: $RUN"
+          case "$CONCERNED/$CHANGES/$BUILD/$UNIT/$RUN" in
+            false/success/skipped/skipped/skipped) echo "nothing here has changed" ;;
+            true/success/success/success/success | /success/success/success/success) echo "all scenarios and unit tests passed" ;;
+            *) echo "::error::not all scenarios and unit tests have passed"; exit 1 ;;
           esac
