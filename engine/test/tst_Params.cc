@@ -742,6 +742,390 @@ TEST_CASE("two vehicles: each has a list of its own")
     CHECK(list.at("ONLY_2").value.value == std::variant<int64_t, float>(int64_t(0x7FC00001)));
 }
 
+// Writing
+
+namespace {
+using How = dh::Params::Written::How;
+using Number = std::variant<int64_t, float>;
+
+/// Five parameters: P0000 to P0002 are floats with 0.5, 1.5 and 2.5, WHOLE and SMALL are whole numbers
+struct WriteWorld : ParamWorld
+{
+    std::vector<dh::Params::WriteResult> results;
+
+    explicit WriteWorld(uint8_t autopilot) : ParamWorld(made(autopilot))
+    {
+        CHECK(load().state == State::Complete);
+    }
+    static ParamVehicle made(uint8_t autopilot)
+    {
+        ParamVehicle vehicle(autopilot, 3);
+        const auto whole = [&](int32_t number) { return autopilot == kPx4 ? uint32_t(number) : std::bit_cast<uint32_t>(float(number)); };
+        vehicle.table.push_back({"WHOLE", MAV_PARAM_TYPE_INT32, whole(7)});
+        vehicle.table.push_back({"SMALL", MAV_PARAM_TYPE_INT8, whole(-1)});
+        return vehicle;
+    }
+    void write(std::vector<dh::Params::Change> changes)
+    {
+        params.write(1, std::move(changes), [this](const auto &result) { results.push_back(result); });
+    }
+    /// The only result, after it has come
+    dh::Params::WriteResult written(std::vector<dh::Params::Change> changes, std::chrono::seconds most = 40s)
+    {
+        results.clear();
+        write(std::move(changes));
+        CHECK(results.empty());
+        for (auto passed = 0ms; passed < most && results.empty(); passed += 100ms) {
+            step();
+        }
+        REQUIRE(results.size() == 1);
+        return results[0];
+    }
+    Number has(const std::string &name) const { return params.list(1).at(name).value.value; }
+};
+
+const auto isSet = [](const mavlink_message_t &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_SET; };
+const auto isRead = [](const mavlink_message_t &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ; };
+const auto isValue = [](const mavlink_message_t &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE; };
+} // namespace
+
+TEST_CASE("written: only when the vehicle has confirmed exactly this value, one after the other")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        WriteWorld world(autopilot);
+        const int32_t large = autopilot == kPx4 ? -1062731519 : 123078;
+        size_t atOnce = 0, before = 0;
+        world.meanwhile = [&]() { atOnce = std::max(atOnce, world.vehicle.sets.size() - before); before = world.vehicle.sets.size(); };
+        const auto result = world.written({{"P0001", 0.0041f}, {"WHOLE", int64_t(large)}, {"P0000", int64_t(3)}});
+        REQUIRE(result.size() == 3);
+        for (const auto &one : result) {
+            CAPTURE(one.name);
+            CHECK(one.how == How::Written);
+            CHECK(one.why.empty());
+        }
+        CHECK(result[0].name == "P0001");
+        CHECK(world.vehicle.sets == std::vector<std::string>{"P0001", "WHOLE", "P0000"});
+        CHECK(atOnce == 1);
+        CHECK(world.right());
+        CHECK(world.has("P0001") == Number(0.0041f));
+        CHECK(world.has("WHOLE") == Number(int64_t(large)));
+        CHECK(world.has("P0000") == Number(3.f));
+        world.run(20s);
+        CHECK(world.vehicle.sets.size() == 3);
+        CHECK(world.results.size() == 1);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("the old value stays in the list until the vehicle has confirmed the new one")
+{
+    WriteWorld world(kArduPilot);
+    world.toVehicle = [](const auto &message) { return isSet(message) ? 0 : 1; };
+    world.write({{"P0001", 9.f}});
+    world.run(1s);
+    CHECK(world.has("P0001") == Number(1.5f));
+    world.toVehicle = [](const auto &) { return 1; };
+    world.run(2s);
+    CHECK(world.has("P0001") == Number(9.f));
+}
+
+TEST_CASE("the write is lost, or its answer: written all the same, and not sent more often than needed")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool answer : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(answer);
+            WriteWorld world(autopilot);
+            int sent = 0, came = 0;
+            world.toVehicle = [&](const auto &message) { return isSet(message) && ++sent <= 2 && !answer ? 0 : 1; };
+            world.toApp = [&](const auto &message) { return isValue(message) && ++came <= 2 && answer ? 0 : 1; };
+            const auto result = world.written({{"P0001", 9.f}});
+            CHECK(result[0].how == How::Written);
+            CHECK(sent >= 2);
+            CHECK(sent <= 3);
+            CHECK(world.right());
+        }
+    }
+}
+
+TEST_CASE("the write never arrives: the vehicle is asked and has the old value, and those after it are not sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        WriteWorld world(autopilot);
+        int sent = 0;
+        world.toVehicle = [&](const auto &message) {
+            char name[17] = {};
+            if (isSet(message)) {
+                (void) mavlink_msg_param_set_get_param_id(&message, name);
+            }
+            const bool lost = std::string(name) == "P0001";
+            sent += lost;
+            return lost ? 0 : 1;
+        };
+        const auto result = world.written({{"P0000", 8.f}, {"P0001", 9.f}, {"P0002", 10.f}, {"WHOLE", int64_t(1)}});
+        REQUIRE(result.size() == 4);
+        CHECK(result[0].how == How::Written);
+        CHECK(result[1].how == How::OldValue);
+        CHECK_FALSE(result[1].why.empty());
+        CHECK(result[2].how == How::NotSent);
+        CHECK(result[3].how == How::NotSent);
+        CHECK(sent == 5);
+        CHECK(world.vehicle.sets == std::vector<std::string>{"P0000"});
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("all answers to the write are lost, but the reading after it gets through: written")
+{
+    WriteWorld world(kArduPilot);
+    int reads = 0;
+    world.toVehicle = [&](const auto &message) { reads += isRead(message); return 1; };
+    world.toApp = [&](const auto &message) { return isValue(message) && reads == 0 ? 0 : 1; };
+    CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);
+    CHECK(world.vehicle.sets.size() == 5);
+    CHECK(world.right());
+}
+
+TEST_CASE("no answer to anything: it is not known, and nobody says that it was not written")
+{
+    WriteWorld world(kPx4);
+    world.toApp = [](const auto &message) { return isValue(message) ? 0 : 1; };
+    const auto result = world.written({{"P0001", 9.f}, {"P0002", 9.f}});
+    CHECK(result[0].how == How::Unknown);
+    CHECK_FALSE(result[0].why.empty());
+    CHECK(result[1].how == How::NotSent);
+    CHECK(world.vehicle.sets.size() == 5);
+}
+
+TEST_CASE("the vehicle makes another value of it: that is not written")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        WriteWorld world(autopilot);
+        world.vehicle.insists["P0001"] = std::bit_cast<uint32_t>(8.75f);
+        const auto result = world.written({{"P0001", 9.f}, {"P0002", 9.f}});
+        CHECK(result[0].how == How::OtherValue);
+        CHECK_FALSE(result[0].why.empty());
+        CHECK(result[1].how == How::NotSent);
+        CHECK(world.vehicle.sets.size() <= 5);
+        CHECK(world.has("P0001") == Number(8.75f));
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("the vehicle refuses: said at once with its reason, and sent once")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        WriteWorld world(autopilot);
+        world.vehicle.refuses["P0001"] = MAV_PARAM_ERROR_READ_ONLY;
+        world.vehicle.rubbish = 17;
+        const auto result = world.written({{"P0001", 9.f}, {"P0002", 9.f}}, 1s);
+        CHECK(result[0].how == How::Refused);
+        CHECK(result[0].why.find("read") != std::string::npos);
+        CHECK(result[1].how == How::NotSent);
+        CHECK(world.vehicle.sets.size() == 1);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("the vehicle refuses another ground station, or another parameter: no matter of ours")
+{
+    WriteWorld world(kPx4);
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { return isSet(message) && ++sent == 1 ? 0 : 1; };
+    world.write({{"P0001", 9.f}});
+    world.run(500ms);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.error("P0001", 0, MAV_PARAM_ERROR_READ_ONLY, 240)));
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.error("P0002", 1, MAV_PARAM_ERROR_READ_ONLY)));
+    world.run(3s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::Written);
+}
+
+TEST_CASE("what cannot be right is not sent, and neither are the others with it")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        WriteWorld world(autopilot);
+        std::vector<dh::Params::Change> wrong{
+            {"NO_SUCH", 1.f},
+            {"P0001", std::numeric_limits<float>::quiet_NaN()},
+            {"P0001", std::numeric_limits<float>::infinity()},
+            {"WHOLE", 1.5f},
+            {"WHOLE", int64_t(1) << 31},
+            {"SMALL", int64_t(128)},
+            {"_HASH_CHECK", int64_t(1)},
+            {"", 1.f},
+            {"P0000", 5.f},                             // twice in one call
+        };
+        if (autopilot == kArduPilot) {
+            wrong.push_back({"WHOLE", int64_t(16777217)});      // a float cannot hold it
+        }
+        for (const auto &one : wrong) {
+            CAPTURE(one.name);
+            const auto result = world.written({{"P0000", 8.f}, one, {"P0002", 9.f}}, 1s);
+            REQUIRE(result.size() == 3);
+            CHECK(result[0].how == How::NotSent);
+            CHECK(result[0].why.empty());
+            CHECK(result[1].how == How::NotSent);
+            CHECK_FALSE(result[1].why.empty());
+            CHECK(result[2].how == How::NotSent);
+        }
+        CHECK(world.vehicle.sets.empty());
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("nothing is written to a vehicle whose parameters are not known, are being read, or may be those of another one")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 900));
+    std::vector<dh::Params::WriteResult> results;
+    const auto keep = [&](const auto &result) { results.push_back(result); };
+    world.params.write(9, {{"P0001", 9.f}}, keep);      // no such vehicle
+    world.params.write(1, {{"P0001", 9.f}}, keep);      // never read
+    world.run(200ms);
+    CHECK(results.size() == 2);
+    world.params.load(1);
+    world.run(200ms);
+    REQUIRE(world.status().state == State::Loading);
+    world.params.write(1, {{"P0001", 9.f}}, keep);
+    world.run(200ms);
+    REQUIRE(results.size() == 3);
+    for (const auto &result : results) {
+        CHECK(result.at(0).how == How::NotSent);
+        CHECK_FALSE(result.at(0).why.empty());
+    }
+    world.run(10s);
+    CHECK(world.vehicle.sets.empty());
+}
+
+TEST_CASE("a list that waits for a write to end does not disturb it")
+{
+    WriteWorld world(kPx4);
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { return isSet(message) && ++sent <= 2 ? 0 : 1; };
+    world.write({{"P0001", 9.f}});
+    world.run(300ms);
+    const int lists = world.vehicle.lists;
+    world.params.load(1);
+    world.run(1s);
+    CHECK(world.status().state == State::Loading);
+    CHECK(world.vehicle.lists == lists);
+    world.run(10s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::Written);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("two calls: the second one waits, and is made even when the first one has failed")
+{
+    WriteWorld world(kArduPilot);
+    world.vehicle.refuses["P0001"] = MAV_PARAM_ERROR_PERMISSION_DENIED;
+    world.write({{"P0001", 9.f}});
+    world.write({{"P0002", 9.f}});
+    world.run(2s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[0][0].how == How::Refused);
+    CHECK(world.results[1][0].how == How::Written);
+    CHECK(world.right());
+}
+
+TEST_CASE("a late old value after a write does not take the place of the new one")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        WriteWorld world(autopilot);
+        CHECK(world.written({{"P0001", 8.f}})[0].how == How::Written);
+        CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);
+        auto late = world.vehicle.table[1];
+        late.bits = std::bit_cast<uint32_t>(8.f);
+        world.wire->handler->received(Vehicle::bytes(world.vehicle.value(late, 1, 5)));
+        CHECK(world.has("P0001") == Number(9.f));
+        world.run(2s);
+        CHECK(world.has("P0001") == Number(9.f));
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("another ground station changes it right after our write: the new value is taken when the vehicle says it again")
+{
+    WriteWorld world(kArduPilot);
+    CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);
+    world.vehicle.table[1].bits = std::bit_cast<uint32_t>(4.f);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[1], 65535, 5)));
+    world.run(1s);
+    CHECK(world.has("P0001") == Number(4.f));
+    world.run(10s);                                     // later such a value counts at once
+    CHECK(world.written({{"P0002", 9.f}})[0].how == How::Written);
+    world.run(6s);
+    world.vehicle.table[2].bits = std::bit_cast<uint32_t>(5.f);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[2], 65535, 5)));
+    CHECK(world.has("P0002") == Number(5.f));
+}
+
+TEST_CASE("a late old value while the same is written again: that is no confirmation, and nothing is sent without end")
+{
+    WriteWorld world(kArduPilot);
+    world.toVehicle = [](const auto &message) { return isSet(message) ? 0 : 1; };
+    world.meanwhile = [&]() { world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[1], 65535, 5))); };
+    const auto result = world.written({{"P0001", 9.f}});
+    CHECK(result[0].how == How::OldValue);
+    CHECK(world.right());
+}
+
+TEST_CASE("the vehicle gets lost while it is written: not known, and never sent again by itself")
+{
+    WriteWorld world(kPx4);
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { sent += isSet(message); return 0; };
+    world.toApp = [](const auto &) { return 0; };
+    world.write({{"P0001", 9.f}, {"P0002", 9.f}});
+    world.beats = false;
+    world.run(6s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::Unknown);
+    CHECK(world.results[0][1].how == How::NotSent);
+    const int before = sent;
+    world.beats = true;
+    world.toVehicle = [&](const auto &message) { sent += isSet(message); return 1; };
+    world.toApp = [](const auto &) { return 1; };
+    world.run(20s);
+    CHECK(sent == before);
+    CHECK(world.vehicle.sets.empty());
+
+    world.beats = false;
+    world.run(5s);
+    CHECK(world.written({{"P0001", 9.f}}, 1s)[0].how == How::NotSent);
+    CHECK(sent == before);
+}
+
+TEST_CASE("the link refuses to send: not sent, not unknown")
+{
+    WriteWorld world(kPx4);
+    world.wire->takes = false;
+    const auto result = world.written({{"P0001", 9.f}});
+    CHECK(result[0].how == How::NotSent);
+    CHECK_FALSE(result[0].why.empty());
+    CHECK(world.vehicle.sets.empty());
+}
+
+TEST_CASE("the answer to a write may ask for the next one")
+{
+    WriteWorld world(kArduPilot);
+    int done = 0;
+    world.params.write(1, {{"P0001", 9.f}}, [&](const auto &) {
+        ++done;
+        world.params.write(1, {{"P0002", 9.f}}, [&](const auto &result) { done += result[0].how == How::Written; });
+    });
+    world.run(2s);
+    CHECK(done == 2);
+    CHECK(world.right());
+}
+
 // Two addresses, as with UDP
 
 namespace {
@@ -890,4 +1274,32 @@ TEST_CASE("a second vehicle with the same id after the list: the values stay, an
     world.run(20s);
     CHECK(world.params.status(1).state == State::Outdated);     // until somebody loads it again
     CHECK(world.one.lists == 1);
+}
+
+TEST_CASE("a second vehicle with the same id while one is written: it stops, and after that nothing is written until the list is read again")
+{
+    TwoWorld world;
+    world.params.load(1);
+    world.run(3s);
+    REQUIRE(world.params.status(1).state == State::Complete);
+    std::vector<dh::Params::WriteResult> results;
+    const auto keep = [&](const auto &result) { results.push_back(result); };
+    world.one.answers = false;
+    world.params.write(1, {{"P0001", 9.f}, {"P0002", 9.f}}, keep);
+    world.run(200ms);
+    world.secondSpeaks = true;
+    world.run(3s);
+    REQUIRE(results.size() == 1);
+    CHECK(results[0][0].how == How::Unknown);
+    CHECK(results[0][1].how == How::NotSent);
+    world.one.answers = true;
+    world.secondSpeaks = false;
+    world.run(10s);
+    world.params.write(1, {{"P0001", 9.f}}, keep);
+    world.run(1s);
+    REQUIRE(results.size() == 2);
+    CHECK(results[1][0].how == How::NotSent);
+    CHECK_FALSE(results[1][0].why.empty());
+    CHECK(world.one.sets.empty());
+    CHECK(world.two.sets.empty());
 }

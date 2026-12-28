@@ -22,12 +22,15 @@ struct ParamVehicle : Vehicle
     uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
     uint8_t uid2 = 7;
     int versions = 0;                   ///< how often it was asked for them
+    std::map<std::string, uint8_t> refuses;         ///< MAV_PARAM_ERROR
+    std::map<std::string, uint32_t> insists;        ///< on this value, whatever is written
     int rubbish = 0;
 
     // What it was asked for
     int lists = 0;
     std::vector<int> reads;             ///< indexes
     std::vector<std::string> names;     ///< read by name
+    std::vector<std::string> sets;      ///< names, in the order in which they came
     int dropped = 0;                    ///< requests for which it had no room
 
     explicit ParamVehicle(uint8_t which = MAV_AUTOPILOT_ARDUPILOTMEGA, int count = 0)
@@ -60,6 +63,9 @@ struct ParamVehicle : Vehicle
             ++versions;
             _version = true;
         }
+        if (message.msgid == MAVLINK_MSG_ID_PARAM_SET && mavlink_msg_param_set_get_target_system(&message) == systemId) {
+            _set(message);
+        }
         if (message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && mavlink_msg_param_request_read_get_target_system(&message) == systemId) {
             const int index = mavlink_msg_param_request_read_get_param_index(&message);
             char name[17] = {};
@@ -80,7 +86,7 @@ struct ParamVehicle : Vehicle
     /// What it sends in 100 ms
     std::vector<mavlink_message_t> step()
     {
-        std::vector<mavlink_message_t> out;
+        std::vector<mavlink_message_t> out = std::exchange(_confirmed, {});
         if (std::exchange(_version, false)) {
             out.push_back(version());
         }
@@ -166,6 +172,30 @@ struct ParamVehicle : Vehicle
 
 private:
     bool _version = false;
+    void _set(const mavlink_message_t &message)
+    {
+        char name[17] = {};
+        (void) mavlink_msg_param_set_get_param_id(&message, name);
+        const uint8_t type = mavlink_msg_param_set_get_param_type(&message);
+        uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);
+        sets.push_back(name);
+        const auto entry = std::find_if(table.begin(), table.end(), [&](const Entry &one) { return one.name == name; });
+        if (entry == table.end() || refuses.contains(name) || (px4() && type != entry->type)) {
+            _confirmed.push_back(error(name, px4() ? int16_t(rubbish) : int16_t(-1), entry == table.end() ? uint8_t(MAV_PARAM_ERROR_DOES_NOT_EXIST)
+                                       : refuses.contains(name) ? refuses.at(name) : uint8_t(MAV_PARAM_ERROR_TYPE_MISMATCH)));
+            return;
+        }
+        if (insists.contains(name)) {
+            bits = insists.at(name);
+        }
+        const bool changed = std::exchange(entry->bits, bits) != bits;
+        const uint16_t index = px4() ? uint16_t(entry - table.begin()) : uint16_t(65535);
+        for (int i = px4() && changed ? 2 : 1; i > 0; --i) {
+            _confirmed.push_back(value(*entry, index, uint16_t(table.size())));
+        }
+    }
+
+    std::vector<mavlink_message_t> _confirmed;
     std::deque<std::pair<int, std::string>> _queue;
     bool _streaming = false, _hashFirst = false;
     size_t _next = 0;
