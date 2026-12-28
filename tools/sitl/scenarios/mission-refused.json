@@ -1,5 +1,5 @@
 {
-  "about": "The vehicle refuses one item of the mission. The app must say so, with the number that the item has in the Plan view: PX4 counts from 0, the user from 1. Without that item the plan goes through.",
+  "about": "The vehicle refuses one item of the mission, three times another one in another place. The app must say so, with the number that the item has in the Plan view: PX4 counts from 0, the user from 1. Without that item the plan goes through.",
   "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
   "may_become": {
     "MIS_TOTAL": [0, 1]
@@ -68,6 +68,120 @@
       },
       "rally": [
         [42.6605, 44.6391, 25]
+      ]
+    },
+    {
+      "do": "upload_mission",
+      "not_uploaded": ["mission"],
+      "says": "#2 ",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 32
+        },
+        {
+          "command": "MAV_CMD_DO_SET_ACTUATOR",
+          "params": [0.5, -0.25, 0, 1],
+          "on": {
+            "px4": {
+              "why": "PX4 takes DO_SET_ACTUATOR and refuses CONDITION_YAW",
+              "command": "MAV_CMD_CONDITION_YAW",
+              "params": [90, 20, 1, 0]
+            }
+          }
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6606,
+          "lon": 44.6408,
+          "alt": 32
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [[42.6551, 44.633], [42.6551, 44.648], [42.668, 44.6485], [42.6685, 44.6325]]
+          }
+        ],
+        "circles": []
+      },
+      "rally": [
+        [42.6605, 44.6391, 26]
+      ]
+    },
+    {
+      "do": "upload_mission",
+      "not_uploaded": ["mission"],
+      "says": "#4 ",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 33
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6606,
+          "lon": 44.6408,
+          "alt": 33
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6615,
+          "lon": 44.6399,
+          "alt": 33
+        },
+        {
+          "command": "MAV_CMD_DO_SET_ACTUATOR",
+          "params": [0.5, -0.25, 0, 1],
+          "on": {
+            "px4": {
+              "why": "PX4 takes DO_SET_ACTUATOR and refuses NAV_LOITER_TURNS",
+              "command": "MAV_CMD_NAV_LOITER_TURNS",
+              "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+              "params": [2, 0, 20, 0],
+              "lat": 42.6631,
+              "lon": 44.6381,
+              "alt": 60
+            }
+          }
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [[42.6552, 44.633], [42.6552, 44.648], [42.668, 44.6485], [42.6685, 44.6325]]
+          }
+        ],
+        "circles": []
+      },
+      "rally": [
+        [42.6605, 44.6391, 27]
       ]
     },
     {

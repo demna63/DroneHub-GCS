@@ -125,7 +125,8 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
 - Parameters: other names; integers are int32 and travel as their bytes in the float field, so also values that a float
   cannot hold must arrive exactly (`UXRCE_DDS_AG_IP`). They are sent one by one, not as a file. A parameter is listed only
   when some module has asked for it, so the first mission makes three more appear. `CAL_BARO0_OFF` changes by itself.
-- Mission: `DO_SET_SERVO`, `CONDITION_YAW` and `NAV_LOITER_TURNS` are refused; the scenarios have other commands there.
+- Mission: `DO_SET_SERVO`, `CONDITION_YAW` and `NAV_LOITER_TURNS` are refused (scenario `mission-refused`); the other
+  scenarios have other commands there.
   Home is not an item, so the items count from 0 and not from 1.
 - A geofence of one circle in place of a polygon stays. There is no `FENCE_TOTAL`.
 - It asks again for an item every 250 ms, for 5 s.
