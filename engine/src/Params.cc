@@ -10,6 +10,7 @@ namespace dh {
 namespace {
 
 constexpr uint16_t kNoIndex = 65535;
+constexpr const char *kUnknownEncoding = "it is not known how this autopilot sends whole numbers";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
@@ -580,6 +581,9 @@ std::string Params::_begin(uint8_t systemId, Table &table)
         if (!names.insert(change.name).second) {
             return "it is there twice";
         }
+        if (encoding == ParamEncoding::Unknown) {
+            return kUnknownEncoding;
+        }
         const auto bits = encodeParam(encoding, known->second.type, change.value);
         const auto value = bits ? decodeParam(encoding, known->second.type, *bits) : std::nullopt;
         if (!value) {
@@ -734,7 +738,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.status.why.clear();
         table.px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4;
         if (_encoding(systemId) == ParamEncoding::Unknown) {
-            return table.ends(State::Incomplete, "it is not known how this autopilot sends whole numbers");
+            return table.ends(State::Incomplete, kUnknownEncoding);
         }
         table.pausedSince.reset();
         if (table.round >= _config.mostRounds) {
