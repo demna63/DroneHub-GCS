@@ -257,6 +257,46 @@ TEST_CASE("parameters appear behind the place that the list has reached")
     CHECK(world.right());
 }
 
+TEST_CASE("a late message of the list is no answer to the question how many there are now")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 300));
+    bool grown = false;
+    int answers = 0;
+    world.meanwhile = [&]() {
+        if (!grown && world.vehicle.reached() == 200) {         // behind the place that the list has reached
+            grown = true;
+            world.vehicle.insert(10, {{"NEW_ONE", MAV_PARAM_TYPE_REAL32, 0}, {"NEW_TWO", MAV_PARAM_TYPE_REAL32, 0}});
+        }
+        if (!world.vehicle.names.empty() && answers == 0) {     // P0000 from the list, once more, with the number from before
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[0], 0, 300)));
+        }
+    };
+    world.toApp = [&](const auto &message) {                    // the first answer is late
+        return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !world.vehicle.names.empty()
+            && mavlink_msg_param_value_get_param_index(&message) == 65535 && ++answers == 1 ? 0 : 1;
+    };
+    CHECK(world.load().state == State::Complete);
+    CHECK(grown);
+    CHECK(world.right());
+}
+
+TEST_CASE("names without end: they do not fill the memory, and that is no complete list")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1500));
+    int n = 0;
+    world.meanwhile = [&]() {
+        for (int i = 0; i < 4000 && world.status().state == State::Loading; ++i) {
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value({"X" + std::to_string(++n), MAV_PARAM_TYPE_REAL32, 0}, 65535, 1500)));
+        }
+    };
+    const auto status = world.load();
+    CHECK(status.state == State::Incomplete);
+    CHECK_FALSE(status.why.empty());
+    CHECK(status.known <= 10000);
+    CHECK(world.params.list(1).size() <= 10000);
+    CHECK(status.lists == 1);
+}
+
 TEST_CASE("parameters are gone at the next load: they do not stay in the list")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 100));
