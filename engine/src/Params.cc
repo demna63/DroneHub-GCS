@@ -188,12 +188,14 @@ struct Params::Table
     bool gapsDone = false;
     std::map<uint16_t, Request> gaps;
 
-    /// Requests for single ones that the vehicle may still have before it
+    /// Requests about single ones, also writes, that the vehicle may still have before it
     size_t outstanding(const Config &config, Time now) const
     {
         const auto open = [&](const Request &one) { return one.tries < config.mostReads || now - one.sent < config.readAgainAfter; };
         return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return open(gap.second); })
-                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; }));
+                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; })
+                      + std::count_if(settled.begin(), settled.end(), [](const auto &one) { return one.second.request && one.second.request->tries > 0; })
+                      + (!writes.empty() && !writes.front().ended && writes.front().request.tries > 0));
     }
     /// The write that has been sent and waits for what the vehicle says about this parameter, or null
     Write *waitsFor(const std::string &name)
@@ -627,6 +629,9 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     if (write.request.tries > 0 && now - write.request.sent < _config.readAgainAfter) {
         return;
     }
+    if (write.request.tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+        return;                                 // before the reads that wait too: they are ticked later
+    }
     const std::string &name = write.changes[write.at].name;
     const Table::Item &item = write.items[write.at];
     if (!write.reading && write.request.tries >= _config.mostWrites) {
@@ -668,6 +673,9 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
         }
         if (request->tries >= _config.mostReads) {
             return true;
+        }
+        if (request->tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+            return false;
         }
         *request = {now, request->tries + 1};
         (void) _engine.send(requestRead(systemId, -1, one.first));
