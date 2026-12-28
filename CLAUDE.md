@@ -117,16 +117,15 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 
 ### CI (`.github/workflows/sitl.yml`)
 - `changes` → `build` (Release + driver) → `run`: 8 job (2 firmware × `plans`, `flights-a`, `flights-b`, `link`), სულ 40 გაშვება (20 სცენარი ორივე firmware-ზე).
-- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest` და `PlanUploadTest`.
+- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest` და `MapTileReplyTest`.
 - `scenarios` აჯამებს ყველას. თუ PR სცენარებს არ ეხება, დანარჩენი job-ები გამოტოვებულია და ის მაშინვე მწვანეა.
 - კომპილაციის ქეში (ccache) მხოლოდ master-ზე ინახება. PX4 ქეშიდან აღდგება.
 - #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
 
-### ღია issue-ები: შემოთავაზებული დახარისხება
-label-ები არ დადებულა.
-- **I ჯგუფი** (#145, #148, #132, #142) და #133: გასწორებულია ბრენჩზე `fix/plan-upload-truth`.
-- **II ჯგუფი:** #134 ACK-ის კოდი 15 ტექსტის გარეშე; #138 PX4-ს ეძლევა ბრძანებები, რომლებსაც უარყოფს; #136 დახურვა ორი დრონით.
-- **`later-own-engine`** (label ჯერ არ არსებობს):
+### ღია issue-ები
+- **#134, #136, #138:** გასწორებულია ბრენჩზე `fix/issues-134-136-138`. #136-ის ჩავარდნა დრონების რაოდენობაზე არ იყო: რუკის ფილის პასუხი ქსელის მენეჯერის წაშლის შემდეგ მოდიოდა (`MapTileReply-no-network-at-exit.patch`, `tools/sitl/exit_two.py`).
+- **#153:** PX4, აპი ერთხელ დაუკავშირდა, მაგრამ გეგმა არ მოითხოვა; მიზეზი უცნობია.
+- **label `later-own-engine`:**
   - #137 arm-ზე geofence-ის მხოლოდ რაოდენობა: გადაადგილებულ წერტილს arm-ისას ვეღარ დავინახავდით.
   - #139 `ParameterManagerTest`, 1 წმ: QGC-ის ტესტია, ჩვენს ცვლილებამდეც ვარდებოდა; ASan-ის გარეშე არ შემოწმებულა.
   - #141 დახურვა 20 წმ-მდე GStreamer-ის გარეშე: release-ში GStreamer ყოველთვის არის.
@@ -139,4 +138,4 @@ label-ები არ დადებულა.
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-თანხმობა `fix/plan-upload-truth`-ის ატვირთვაზე; მერე B7-ის გეგმის განხილვა.
+თანხმობა `fix/issues-134-136-138`-ის ატვირთვასა და PR-ზე.

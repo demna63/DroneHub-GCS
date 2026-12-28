@@ -1,0 +1,41 @@
+diff --git a/src/QtLocationPlugin/QGeoMapReplyQGC.h b/src/QtLocationPlugin/QGeoMapReplyQGC.h
+--- a/src/QtLocationPlugin/QGeoMapReplyQGC.h
++++ b/src/QtLocationPlugin/QGeoMapReplyQGC.h
+@@ -1,13 +1,14 @@
+ #pragma once
+ 
++#include <QtCore/QPointer>
+ #include <QtLocation/private/qgeotiledmapreply_p.h>
++#include <QtNetwork/QNetworkAccessManager>
+ #include <QtNetwork/QNetworkReply>
+ #include <QtNetwork/QNetworkRequest>
+ 
+ #include "QGCMapTaskBase.h"
+ 
+ struct QGCCacheTile;
+-class QNetworkAccessManager;
+ class QSslError;
+ 
+ class QGeoTiledMapReplyQGC : public QGeoTiledMapReply
+@@ -31,7 +32,7 @@
+ private:
+     static void _initDataFromResources();
+ 
+-    QNetworkAccessManager *_networkManager = nullptr;
++    QPointer<QNetworkAccessManager> _networkManager;    ///< DroneHub: at exit it goes before the last replies
+     QNetworkRequest _request;
+     bool m_initialized = false;
+ 
+diff --git a/src/QtLocationPlugin/QGeoMapReplyQGC.cpp b/src/QtLocationPlugin/QGeoMapReplyQGC.cpp
+--- a/src/QtLocationPlugin/QGeoMapReplyQGC.cpp
++++ b/src/QtLocationPlugin/QGeoMapReplyQGC.cpp
+@@ -197,7 +197,8 @@
+ 
+     Q_ASSERT(type == QGCMapTask::TaskType::taskFetchTile);
+ 
+-    if (!QGCNetworkHelper::isInternetAvailable()) {
++    // DroneHub: no manager when the app is closing and the map is gone already
++    if (!_networkManager || !QGCNetworkHelper::isInternetAvailable()) {
+         setError(QGeoTiledMapReply::CommunicationError, tr("Network Not Available"));
+         return;
+     }
