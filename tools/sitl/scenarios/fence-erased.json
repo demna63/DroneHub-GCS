@@ -1,0 +1,154 @@
+{
+  "about": "The vehicle accepts a geofence and then erases it (ArduCopter 4.7.3: one circle in place of a polygon). The app must find that out and not say uploaded; the next upload goes through.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [0, 1]
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "upload_mission",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6612,
+          "lon": 44.6412,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [
+              [42.655, 44.633],
+              [42.655, 44.648],
+              [42.668, 44.6485],
+              [42.6685, 44.6325]
+            ]
+          }
+        ],
+        "circles": []
+      },
+      "rally": [
+        [42.6605, 44.6391, 25]
+      ]
+    },
+    {
+      "do": "fence_warning",
+      "expected": false
+    },
+    {
+      "do": "upload_mission",
+      "not_uploaded": ["fence"],
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6606,
+          "lon": 44.6408,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [],
+        "circles": [
+          {
+            "inclusion": true,
+            "center": [42.66, 44.64],
+            "radius": 400
+          }
+        ]
+      },
+      "rally": [
+        [42.6597, 44.6404, 30]
+      ]
+    },
+    {
+      "do": "fence_warning",
+      "expected": true
+    },
+    {
+      "do": "arm_dialog",
+      "expected": true
+    },
+    {
+      "do": "upload_mission",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 40
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6609,
+          "lon": 44.6418,
+          "alt": 40
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [],
+        "circles": [
+          {
+            "inclusion": true,
+            "center": [42.66, 44.64],
+            "radius": 400
+          }
+        ]
+      },
+      "rally": [
+        [42.6594, 44.6409, 35]
+      ]
+    },
+    {
+      "do": "fence_warning",
+      "expected": false
+    },
+    {
+      "do": "arm_dialog",
+      "expected": false
+    }
+  ]
+}

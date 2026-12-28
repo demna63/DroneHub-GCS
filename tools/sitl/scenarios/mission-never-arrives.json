@@ -1,0 +1,339 @@
+{
+  "about": "One item of the geofence never arrives, then one of the mission. The app must say so, and must be right about the rest. After that the same plan goes through.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [0, 1]
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "upload_mission",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 20
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [3, 0, 0, 0],
+          "lat": 42.6606,
+          "lon": 44.6408,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_DO_CHANGE_SPEED",
+          "params": [1, 4, -1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6611,
+          "lon": 44.6416,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6603,
+          "lon": 44.6421,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [],
+        "circles": [
+          {
+            "inclusion": true,
+            "center": [42.66, 44.64],
+            "radius": 400
+          }
+        ]
+      },
+      "rally": [
+        [42.6597, 44.6404, 30]
+      ],
+      "loss": {
+        "always": [
+          "MISSION_ITEM_INT:fence:0"
+        ]
+      },
+      "not_uploaded": [
+        "fence"
+      ]
+    },
+    {
+      "do": "upload_mission",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [5, 0, 0, 0],
+          "lat": 42.6612345,
+          "lon": 44.6412345,
+          "alt": 40
+        },
+        {
+          "command": "MAV_CMD_DO_CHANGE_SPEED",
+          "params": [1, 7.5, -1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6625,
+          "lon": 44.6425,
+          "alt": 55.25
+        },
+        {
+          "command": "MAV_CMD_DO_SET_SERVO",
+          "params": [9, 1650, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_DO_SET_CAM_TRIGG_DIST",
+          "params": [25, 0, 1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6637,
+          "lon": 44.6399,
+          "alt": 1830.5
+        },
+        {
+          "command": "MAV_CMD_CONDITION_YAW",
+          "params": [90, 20, 1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_LOITER_TURNS",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [2, 0, 20, 0],
+          "lat": 42.6631,
+          "lon": 44.6381,
+          "alt": 60
+        },
+        {
+          "command": "MAV_CMD_DO_SET_CAM_TRIGG_DIST",
+          "params": [0, 0, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_DO_SET_ROI_LOCATION",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6619,
+          "lon": 44.6377,
+          "alt": 5
+        },
+        {
+          "command": "MAV_CMD_NAV_LOITER_TIME",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [12, 0, 1, 0],
+          "lat": 42.6614,
+          "lon": 44.6385,
+          "alt": 45
+        },
+        {
+          "command": "MAV_CMD_DO_SET_ROI_NONE",
+          "params": [0, 0, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_DO_JUMP",
+          "params": [4, 2, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [
+              [42.655, 44.633],
+              [42.655, 44.648],
+              [42.668, 44.6485],
+              [42.6685, 44.6325]
+            ]
+          },
+          {
+            "inclusion": false,
+            "points": [
+              [42.6645, 44.6445],
+              [42.6645, 44.6455],
+              [42.6652, 44.645]
+            ]
+          }
+        ],
+        "circles": [
+          {
+            "inclusion": false,
+            "center": [42.6572, 44.6352],
+            "radius": 62.5
+          }
+        ]
+      },
+      "rally": [
+        [42.6605, 44.6391, 25],
+        [42.6589, 44.6422, 40]
+      ],
+      "loss": {
+        "always": [
+          "MISSION_ITEM_INT:mission:7"
+        ]
+      },
+      "not_uploaded": [
+        "mission"
+      ]
+    },
+    {
+      "do": "upload_mission",
+      "home": [42.66, 44.64, 1750],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [5, 0, 0, 0],
+          "lat": 42.6612345,
+          "lon": 44.6412345,
+          "alt": 40
+        },
+        {
+          "command": "MAV_CMD_DO_CHANGE_SPEED",
+          "params": [1, 7.5, -1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6625,
+          "lon": 44.6425,
+          "alt": 55.25
+        },
+        {
+          "command": "MAV_CMD_DO_SET_SERVO",
+          "params": [9, 1650, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_DO_SET_CAM_TRIGG_DIST",
+          "params": [25, 0, 1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6637,
+          "lon": 44.6399,
+          "alt": 1830.5
+        },
+        {
+          "command": "MAV_CMD_CONDITION_YAW",
+          "params": [90, 20, 1, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_LOITER_TURNS",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [2, 0, 20, 0],
+          "lat": 42.6631,
+          "lon": 44.6381,
+          "alt": 60
+        },
+        {
+          "command": "MAV_CMD_DO_SET_CAM_TRIGG_DIST",
+          "params": [0, 0, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_DO_SET_ROI_LOCATION",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [0, 0, 0, 0],
+          "lat": 42.6619,
+          "lon": 44.6377,
+          "alt": 5
+        },
+        {
+          "command": "MAV_CMD_NAV_LOITER_TIME",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [12, 0, 1, 0],
+          "lat": 42.6614,
+          "lon": 44.6385,
+          "alt": 45
+        },
+        {
+          "command": "MAV_CMD_DO_SET_ROI_NONE",
+          "params": [0, 0, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_DO_JUMP",
+          "params": [4, 2, 0, 0]
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [0, 0, 0, 0]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [
+              [42.655, 44.633],
+              [42.655, 44.648],
+              [42.668, 44.6485],
+              [42.6685, 44.6325]
+            ]
+          },
+          {
+            "inclusion": false,
+            "points": [
+              [42.6645, 44.6445],
+              [42.6645, 44.6455],
+              [42.6652, 44.645]
+            ]
+          }
+        ],
+        "circles": [
+          {
+            "inclusion": false,
+            "center": [42.6572, 44.6352],
+            "radius": 62.5
+          }
+        ]
+      },
+      "rally": [
+        [42.6605, 44.6391, 25],
+        [42.6589, 44.6422, 40]
+      ]
+    }
+  ]
+}

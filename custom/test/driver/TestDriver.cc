@@ -7,26 +7,41 @@
 /// Pixhawk on USB and to UDP 14550; the driver stops that, so that a test never writes to a real vehicle.
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QFile>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QSocketNotifier>
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QWindow>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
 
 #include <cerrno>
 #include <cstdio>
+
+#include <memory>
+#include <type_traits>
 
 #include <unistd.h>
 
 #include "CustomPlugin.h"
 #include "Fact.h"
+#include "FenceCheck.h"
+#include "GeoFenceManager.h"
 #include "LinkManager.h"
+#include "MissionManager.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
+#include "PlanMasterController.h"
+#include "RallyPointManager.h"
 #include "StagedParameters.h"
 #include "UDPLink.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
+#include "VisualMissionItem.h"
 
 namespace {
 
@@ -80,12 +95,18 @@ private:
             _connect(command.value(QStringLiteral("udp_port")).toInt());
         } else if (name == QStringLiteral("set_params")) {
             _setParams(command.value(QStringLiteral("values")).toObject());
+        } else if (name == QStringLiteral("upload_mission")) {
+            _uploadMission(command);
+        } else if (name == QStringLiteral("fence_warning")) {
+            _fenceWarning();
+        } else if (name == QStringLiteral("arm_dialog")) {
+            _armDialog();
         } else {
             _refuse(QStringLiteral("unknown command: ") + name);
         }
     }
 
-    /// Answers when the app has the vehicle and all of its parameters
+    /// Answers when the app has read the vehicle: all parameters, then its plan
     void _connect(int port)
     {
         if (port <= 0 || port > 65535) {
@@ -106,10 +127,15 @@ private:
                 return;
             }
             (void) disconnect(_waiting);
-            _busy = false;
-            const ParameterManager *const parameters = vehicles->activeVehicle()->parameterManager();
-            _answer({{QStringLiteral("ok"), true},
-                     {QStringLiteral("params"), parameters->parameterNames(ParameterManager::defaultComponentId).count()}});
+            Vehicle *const vehicle = vehicles->activeVehicle();
+            if (vehicle->initialPlanRequestComplete()) {
+                _reportConnected(vehicle);
+                return;
+            }
+            _waiting = connect(vehicle, &Vehicle::initialPlanRequestCompleteChanged, this, [this, vehicle]() {
+                (void) disconnect(_waiting);
+                _reportConnected(vehicle);
+            }, Qt::QueuedConnection);
         });
         LinkManager::instance()->setConnectionsAllowed();
         const bool connected = LinkManager::instance()->createConnectedLink(shared);
@@ -122,18 +148,42 @@ private:
         }
     }
 
-    /// The way of the setup pages: into the list of changes, then "Write to vehicle"
-    void _setParams(const QJsonObject &values)
+    void _reportConnected(Vehicle *vehicle)
+    {
+        if (!_busy) {
+            return;
+        }
+        _busy = false;
+        _answer({{QStringLiteral("ok"), true},
+                 {QStringLiteral("params"), vehicle->parameterManager()->parameterNames(ParameterManager::defaultComponentId).count()}});
+    }
+
+    /// The vehicle that commands may write to, otherwise null and the command is refused
+    Vehicle *_testVehicle()
     {
         Vehicle *const vehicle = MultiVehicleManager::instance()->activeVehicle();
-        auto *const plugin = qobject_cast<CustomPlugin*>(CustomPlugin::instance());
-        auto *const staged = plugin ? qobject_cast<StagedParameters*>(plugin->stagedParameters()) : nullptr;
-        if (!vehicle || !vehicle->parameterManager()->parametersReady() || !staged) {
+        if (!vehicle || !vehicle->parameterManager()->parametersReady()) {
             _refuse(QStringLiteral("no vehicle"));
-            return;
+            return nullptr;
         }
         if (!_configuration || !_configuration->link() || !vehicle->vehicleLinkManager()->containsLink(_configuration->link())) {
             _refuse(QStringLiteral("the vehicle is not on the test link"));
+            return nullptr;
+        }
+        return vehicle;
+    }
+
+    /// The way of the setup pages: into the list of changes, then "Write to vehicle"
+    void _setParams(const QJsonObject &values)
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        auto *const plugin = qobject_cast<CustomPlugin*>(CustomPlugin::instance());
+        auto *const staged = plugin ? qobject_cast<StagedParameters*>(plugin->stagedParameters()) : nullptr;
+        if (!staged) {
+            _refuse(QStringLiteral("no list of changes"));
             return;
         }
         staged->init();
@@ -180,6 +230,195 @@ private:
                  {QStringLiteral("message"), staged->message()}});
     }
 
+    /// The way of Plan View: a plan file is opened, then "Upload"
+    void _uploadMission(const QJsonObject &command)
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("test.plan"));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) {
+            _refuse(QStringLiteral("cannot write the plan file"));
+            return;
+        }
+        (void) file.write(QJsonDocument(_plan(vehicle, command)).toJson());
+        file.close();
+
+        const std::shared_ptr<PlanMasterController> plan(new PlanMasterController(), [](PlanMasterController *controller) { controller->deleteLater(); });
+        plan->setFlyView(false);
+        plan->start();
+        plan->loadFromFile(path);
+        if (plan->currentPlanFile().isEmpty()) {
+            _refuse(QStringLiteral("the app does not open this plan"));
+            return;
+        }
+        if (plan->readyForSaveState() != VisualMissionItem::ReadyForSave
+                || plan->missionController()->sendToVehiclePreCheck() != MissionController::SendToVehiclePreCheckStateOk) {
+            _refuse(QStringLiteral("the app does not send this plan"));
+            return;
+        }
+
+        // What the app knows about each part. A part that it has not come to is not uploaded either
+        struct Result {
+            QStringList uploaded;
+            QStringList messages;
+        };
+        const auto result = std::make_shared<Result>();
+        auto *const context = new QObject(this);
+        const auto watch = [context, result](auto *manager, const QString &part) {
+            using Manager = std::remove_pointer_t<decltype(manager)>;
+            (void) connect(manager, &Manager::sendComplete, context, [result, part](bool error) {
+                if (!error) {
+                    result->uploaded.append(part);
+                }
+            });
+            (void) connect(manager, &Manager::error, context, [result, part](int, const QString &message) {
+                result->messages.append(part + QStringLiteral(": ") + message);
+            });
+        };
+        watch(vehicle->missionManager(), QStringLiteral("mission"));
+        watch(vehicle->geoFenceManager(), QStringLiteral("fence"));
+        watch(vehicle->rallyPointManager(), QStringLiteral("rally"));
+
+        _busy = true;
+        // Queued: the signal comes from inside of the controller, which goes with the last copy of `plan`
+        (void) connect(plan.get(), &PlanMasterController::uploadFinished, context, [this, context, plan, result](bool success) {
+            context->deleteLater();
+            _busy = false;
+            QJsonArray missing;
+            for (const QString &part : {QStringLiteral("mission"), QStringLiteral("fence"), QStringLiteral("rally")}) {
+                if (!result->uploaded.contains(part)) {
+                    missing.append(part);
+                }
+            }
+            _answer({{QStringLiteral("ok"), success},
+                     {QStringLiteral("uploaded"), QJsonArray::fromStringList(result->uploaded)},
+                     {QStringLiteral("not_uploaded"), missing},
+                     {QStringLiteral("message"), result->messages.join(QStringLiteral("; "))}});
+        }, Qt::QueuedConnection);
+        plan->sendToVehicle();
+        if (!plan->uploading()) {
+            context->deleteLater();
+            _busy = false;
+            _refuse(QStringLiteral("the app did not start the upload"));
+        }
+    }
+
+    /// What the health indicator of the Fly view shows about the geofence, without starting a check
+    void _fenceWarning()
+    {
+        if (!_testVehicle()) {
+            return;
+        }
+        const QQuickItem *const health = _item(QStringLiteral("vehicleHealth"));
+        const QVariant warning = health ? health->property("_fenceWarning") : QVariant();
+        if (!warning.isValid() || !health->isVisible()) {
+            _refuse(QStringLiteral("the Fly view shows no health indicator"));
+            return;
+        }
+        _answer({{QStringLiteral("ok"), true}, {QStringLiteral("warning"), warning.toString()}});
+    }
+
+    /// The way of the user to "Arm", up to the slide: it is never moved. Answers when the check of the dialog is done
+    void _armDialog()
+    {
+        QQuickWindow *const window = _mainWindow();
+        if (!_testVehicle()) {
+            return;
+        }
+        auto *const plugin = qobject_cast<CustomPlugin*>(CustomPlugin::instance());
+        auto *const check = plugin ? qobject_cast<FenceCheck*>(plugin->fenceCheck()) : nullptr;
+        if (!check || !window) {
+            _refuse(QStringLiteral("no check of the geofence"));
+            return;
+        }
+        _busy = true;
+        _waiting = connect(check, &FenceCheck::checked, this, [this]() {
+            (void) disconnect(_waiting);
+            _busy = false;
+            const QQuickItem *const dialog = _item(QStringLiteral("guidedActionConfirm"));
+            if (!dialog || !dialog->isVisible()) {
+                _refuse(QStringLiteral("the dialog is not open"));
+                return;
+            }
+            _answer({{QStringLiteral("ok"), true},
+                     {QStringLiteral("warning"), dialog->property("_fenceWarning").toString()},
+                     {QStringLiteral("can_arm"), dialog->property("_blocked").toString().isEmpty()}});
+        }, Qt::QueuedConnection);
+        (void) QMetaObject::invokeMethod(window, "armVehicleRequest");
+    }
+
+    static QQuickWindow *_mainWindow()
+    {
+        for (QWindow *const window : QGuiApplication::topLevelWindows()) {
+            if (window->metaObject()->indexOfMethod("finishCloseProcess()") >= 0) {
+                return qobject_cast<QQuickWindow*>(window);
+            }
+        }
+        return nullptr;
+    }
+
+    static QQuickItem *_item(const QString &name)
+    {
+        const QQuickWindow *const window = _mainWindow();
+        QList<QQuickItem*> items = window ? QList<QQuickItem*>{window->contentItem()} : QList<QQuickItem*>();
+        while (!items.isEmpty()) {
+            QQuickItem *const item = items.takeLast();
+            if (item->objectName() == name) {
+                return item;
+            }
+            items += item->childItems();
+        }
+        return nullptr;
+    }
+
+    /// The command as a plan file of QGC
+    static QJsonObject _plan(const Vehicle *vehicle, const QJsonObject &command)
+    {
+        const QString version = QStringLiteral("version");
+        QJsonArray items;
+        for (const QJsonValue &value : command.value(QStringLiteral("mission")).toArray()) {
+            const QJsonObject item = value.toObject();
+            QJsonArray params = item.value(QStringLiteral("params")).toArray();
+            params.append(item.value(QStringLiteral("lat")).toDouble());
+            params.append(item.value(QStringLiteral("lon")).toDouble());
+            params.append(item.value(QStringLiteral("alt")).toDouble());
+            items.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("SimpleItem")},
+                                     {QStringLiteral("command"), item.value(QStringLiteral("command"))},
+                                     {QStringLiteral("frame"), item.value(QStringLiteral("frame"))},
+                                     {QStringLiteral("params"), params},
+                                     {QStringLiteral("autoContinue"), true},
+                                     {QStringLiteral("doJumpId"), items.count() + 1}});
+        }
+        QJsonArray polygons;
+        QJsonArray circles;
+        const QJsonObject fence = command.value(QStringLiteral("fence")).toObject();
+        for (const QJsonValue &value : fence.value(QStringLiteral("polygons")).toArray()) {
+            polygons.append(QJsonObject{{version, 1},
+                                        {QStringLiteral("inclusion"), value.toObject().value(QStringLiteral("inclusion"))},
+                                        {QStringLiteral("polygon"), value.toObject().value(QStringLiteral("points"))}});
+        }
+        for (const QJsonValue &value : fence.value(QStringLiteral("circles")).toArray()) {
+            circles.append(QJsonObject{{version, 1},
+                                       {QStringLiteral("inclusion"), value.toObject().value(QStringLiteral("inclusion"))},
+                                       {QStringLiteral("circle"), QJsonObject{{QStringLiteral("center"), value.toObject().value(QStringLiteral("center"))},
+                                                                              {QStringLiteral("radius"), value.toObject().value(QStringLiteral("radius"))}}}});
+        }
+        return {{QStringLiteral("fileType"), QStringLiteral("Plan")},
+                {QStringLiteral("groundStation"), QStringLiteral("test")},
+                {version, 1},
+                {QStringLiteral("mission"), QJsonObject{{version, 2},
+                                                        {QStringLiteral("firmwareType"), vehicle->firmwareType()},
+                                                        {QStringLiteral("vehicleType"), vehicle->vehicleType()},
+                                                        {QStringLiteral("plannedHomePosition"), command.value(QStringLiteral("home"))},
+                                                        {QStringLiteral("items"), items}}},
+                {QStringLiteral("geoFence"), QJsonObject{{version, 2}, {QStringLiteral("polygons"), polygons}, {QStringLiteral("circles"), circles}}},
+                {QStringLiteral("rallyPoints"), QJsonObject{{version, 2}, {QStringLiteral("points"), command.value(QStringLiteral("rally"))}}}};
+    }
+
     void _refuse(const QString &error) { _answer({{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}}); }
 
     /// The prefix keeps the answers apart from what libraries print
@@ -192,8 +431,12 @@ private:
     void _quit()
     {
         _stdin.setEnabled(false);
-        LinkManager::instance()->disconnectAll();
-        QTimer::singleShot(0, qApp, []() { QCoreApplication::exit(0); });
+        // The way of the user: the main window closes the connections, then itself, and the app ends with it
+        if (QQuickWindow *const window = _mainWindow()) {
+            (void) QMetaObject::invokeMethod(window, "finishCloseProcess", Qt::QueuedConnection);
+            return;
+        }
+        QCoreApplication::exit(1);
     }
 
     QSocketNotifier         _stdin;
