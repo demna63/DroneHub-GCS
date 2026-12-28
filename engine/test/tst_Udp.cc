@@ -139,7 +139,7 @@ TEST_CASE("a port that another program has is said, and opens when it is free")
     CHECK(heard.closings.size() == 1);
 }
 
-TEST_CASE("after close() comes nothing, the port is free, and no number is given twice")
+TEST_CASE("after close() comes nothing and the port is free; opened again it knows the addresses that were not forgotten")
 {
     asio::io_context loop;
     const uint16_t port = freePort(loop);
@@ -162,9 +162,20 @@ TEST_CASE("after close() comes nothing, the port is free, and no number is given
     heard.onData = {};
     transport.open(heard);
     REQUIRE(runs(loop, [&]() { return heard.openings == 2; }));
+    CHECK(transport.send(Bytes{9}, heard.data[0].first));       // before it speaks again
+    Bytes answer;
+    CHECK(runs(loop, [&]() { answer = remote.hears(); return !answer.empty(); }));
     remote.says({3});
     REQUIRE(runs(loop, [&]() { return heard.data.size() == 2; }));
-    CHECK(heard.data[1].first != heard.data[0].first);
+    CHECK(heard.data[1].first == heard.data[0].first);
+
+    transport.close();
+    transport.forget(heard.data[0].first);                      // also while it is closed
+    transport.open(heard);
+    CHECK_FALSE(transport.send(Bytes{9}, heard.data[0].first));
+    remote.says({4});
+    REQUIRE(runs(loop, [&]() { return heard.data.size() == 3; }));
+    CHECK(heard.data[2].first != heard.data[0].first);
 }
 
 TEST_CASE("a transport may go while it is reading")

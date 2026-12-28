@@ -90,32 +90,51 @@ TEST_CASE("a camera with the id of the vehicle at another address does not get i
     CHECK(world.wire->takeSent(2).empty());
 }
 
-TEST_CASE("an address that is silent for 10 s is forgotten, the others are not")
+TEST_CASE("an address where no vehicle was ever heard is forgotten after 10 s of silence")
+{
+    ManyWorld world;
+    Vehicle vehicle, camera{.componentId = MAV_COMP_ID_CAMERA, .type = MAV_TYPE_CAMERA, .autopilot = MAV_AUTOPILOT_INVALID};
+    const auto speaks = [&]() { world.wire->handler->received(vehicle.heartbeat(), 2); };
+    world.wire->handler->received(camera.heartbeat(), 1);       // with the id of the vehicle, but it is not the autopilot
+    speaks();
+    world.pass(9900ms, speaks);
+    CHECK(world.wire->forgotten.empty());
+    CHECK(world.wire->takeSent(1).size() == 10);
+    world.pass(100ms, speaks);
+    CHECK(world.wire->forgotten == std::vector<dh::Transport::Peer>{1});
+    (void) world.wire->takeSent(2);
+    world.pass(5s, speaks);
+    CHECK(world.wire->takeSent(1).empty());
+    CHECK(world.wire->takeSent(2).size() == 5);
+}
+
+TEST_CASE("when only the way from the vehicle breaks, it goes on hearing the heartbeat and commands")
 {
     ManyWorld world;
     Vehicle gone{.systemId = 1}, here{.systemId = 2};
     const auto speaks = [&]() { world.wire->handler->received(here.heartbeat(), 2); };
     world.wire->handler->received(gone.heartbeat(), 1);
     speaks();
-    world.pass(9900ms, speaks);
+    world.pass(30s, speaks);
+    CHECK(world.engine.vehicle(1)->lost);
     CHECK(world.wire->forgotten.empty());
-    CHECK(world.wire->takeSent(1).size() == 10);        // also while the vehicle is lost: it may still hear
+    CHECK(world.wire->takeSent(1).size() == 30);
+    (void) world.wire->takeSent(2);
+    world.pass(600s, speaks);
+    CHECK(world.wire->takeSent(1).size() == 600);               // there is no end to it
+    (void) world.wire->takeSent(2);
     CHECK(world.engine.send(commandTo(1)));
     CHECK(world.wire->takeSent(1).size() == 1);
-    world.pass(100ms, speaks);
-    CHECK(world.wire->forgotten == std::vector<dh::Transport::Peer>{1});
+    CHECK(world.wire->takeSent(2).empty());
 
-    (void) world.wire->takeSent(2);
-    world.pass(5s, speaks);
-    CHECK(world.wire->takeSent(1).empty());
-    CHECK(world.wire->takeSent(2).size() == 5);
-    CHECK_FALSE(world.engine.send(commandTo(1)));       // it is known, but nobody knows where it is
-    CHECK(world.wire->sent.empty());                    // not to the other vehicle either
-
+    // Until it is heard somewhere else: from then on its old address is one like any other
     world.wire->handler->received(gone.heartbeat(), 3);
     CHECK(world.count(Kind::VehicleBack) == 1);
+    world.pass(100ms, speaks);
+    CHECK(world.wire->forgotten == std::vector<dh::Transport::Peer>{1});
     CHECK(world.engine.send(commandTo(1)));
-    CHECK(world.wire->takeSent(3).size() == 1);
+    CHECK(world.wire->takeSent(1).empty());
+    CHECK(world.wire->takeSent(3).size() >= 1);
 }
 
 TEST_CASE("the only peer of a serial port is never forgotten")
@@ -184,18 +203,39 @@ TEST_CASE("strangers cannot fill the list, and do not push out a vehicle")
     CHECK(world.wire->sent.size() == 1);                // only the vehicle is left
 }
 
-TEST_CASE("a link that opens again knows no address of before")
+TEST_CASE("a link that opens again still knows where its vehicles are, and nobody else")
 {
     ManyWorld world;
     Vehicle vehicle;
     world.wire->handler->received(vehicle.heartbeat(), 1);
+    world.wire->handler->received(Bytes{1, 2, 3}, 2);
     world.wire->breaks();
+    CHECK_FALSE(world.engine.send(commandTo(1)));               // closed
+    CHECK(world.wire->forgotten == std::vector<dh::Transport::Peer>{2});
     world.pass(1s);
     REQUIRE(world.engine.linkOpen(world.id));
     world.wire->sent.clear();
-    world.pass(3s);
+    world.pass(30s);
+    CHECK(world.wire->takeSent(1).size() == 30);
     CHECK(world.wire->sent.empty());
-    CHECK_FALSE(world.engine.send(commandTo(1)));
+    CHECK(world.engine.send(commandTo(1)));
+}
+
+TEST_CASE("half a message from an address does not survive a reopening")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    world.wire->handler->received(vehicle.heartbeat(), 1);
+    int texts = 0;
+    world.engine.listen({.messageId = MAVLINK_MSG_ID_STATUSTEXT}, [&](const mavlink_message_t &, int) { ++texts; });
+    const Bytes text = vehicle.text("hello");
+    world.wire->handler->received(std::span(text).first(10), 1);
+    world.wire->breaks();
+    world.pass(1s);
+    world.wire->handler->received(std::span(text).subspan(10), 1);
+    CHECK(texts == 0);
+    world.wire->handler->received(text, 1);
+    CHECK(texts == 1);
 }
 
 TEST_CASE("a link that closes while a message of it is read delivers nothing more, and sends to nobody")

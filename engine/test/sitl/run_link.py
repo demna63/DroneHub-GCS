@@ -26,7 +26,6 @@ from vehicles import VEHICLES, Failed, Ports  # noqa: E402
 
 GCS, COMPONENT = 255, mavlink.MAV_COMP_ID_MISSIONPLANNER
 LOST_AFTER = 3.5            # seconds without a heartbeat of the vehicle
-FORGOTTEN_AFTER = 10        # seconds without a byte from an address
 AUTOPILOTS = {'arducopter': mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 'px4': mavlink.MAV_AUTOPILOT_PX4}
 
 Seen = namedtuple('Seen', 'time name system component cut')
@@ -39,13 +38,15 @@ class Recorder(Proxy):
         self.seen = {TO_APP: [], TO_VEHICLE: []}
         self.readers = {direction: self._parser() for direction in self.seen}
         self.seen_lock = threading.Lock()
+        self.deaf = False           # what the vehicle sends gets lost, what it is sent does not
         super().__init__(*ports)
 
     def _take(self, direction, data):
         with self.seen_lock:
             self.seen[direction] += [Seen(time.monotonic(), m.get_type(), m.get_srcSystem(), m.get_srcComponent(), self.cut)
                                      for m in self.readers[direction].parse_buffer(data) or []]
-        super()._take(direction, data)
+        if not (self.deaf and direction == TO_APP):
+            super()._take(direction, data)
 
     def since(self, start, direction=None):
         if direction is None:           # the one of Proxy
@@ -211,42 +212,63 @@ def link_disorder(run):
     run.check(twice >= 5 and overtaken >= 5, f'{rule.summary()}: too little, the step proves nothing')
 
 
+def last_heartbeat(run):
+    return [s for s in run.proxy.since(0, TO_APP) if s.name == 'HEARTBEAT' and s.component == 1][-1].time
+
+
+def check_lost(run, name, state, last):
+    lost = state['events'][-1]
+    run.check(state['vehicles'][0]['lost'] and lost['kind'] == 'VehicleLost', f'{name}: not lost, {state["events"][-2:]}')
+    # A heartbeat can have come between the look at the last one and the cut
+    run.check(LOST_AFTER - 0.1 <= lost['time'] - last <= LOST_AFTER + 1.3, f'{name}: lost {lost["time"] - last:.1f} s after the last heartbeat')
+
+
+def check_back(run, name, restored):
+    state = run.wait(f'{name}: the vehicle is back', lambda s: s['events'][-1]['kind'] == 'VehicleBack', 5)
+    run.check(state['events'][-1]['time'] >= restored - 0.1, f'{name}: back before the link was')
+    run.check(len(state['vehicles']) == 1 and not state['vehicles'][0]['lost'], f'{name}: {state["vehicles"]}')
+    run.answers(f'request after the {name}')
+
+
 def link_cut(run):
-    """Lost in time and back at once, as the same vehicle: after a short cut, and after one that is so long that the
-    address of the vehicle is forgotten"""
+    """Lost in time and back at once, as the same vehicle. The heartbeat goes on: the vehicle may still hear it"""
     run.connect()
-    for seconds in (6, FORGOTTEN_AFTER + 3):
+    for seconds in (6, 13):
         name = f'cut of {seconds} s'
-        last = [s for s in run.proxy.since(0, TO_APP) if s.name == 'HEARTBEAT' and s.component == 1][-1].time
+        last = last_heartbeat(run)
         run.proxy.cut = True
         cut = time.monotonic()
         time.sleep(seconds)
-        state = run.state()
+        check_lost(run, name, run.state(), last)
         restored = time.monotonic()
-        lost = state['events'][-1]
-        run.check(state['vehicles'][0]['lost'] and lost['kind'] == 'VehicleLost', f'{name}: not lost, {state["events"][-2:]}')
-        # A heartbeat can have come between the look at the last one and the cut
-        run.check(LOST_AFTER - 0.1 <= lost['time'] - last <= LOST_AFTER + 1.3, f'{name}: lost {lost["time"] - last:.1f} s after the last heartbeat')
-        # As long as the address is known the vehicle may still hear the ground station
-        known = min(seconds, FORGOTTEN_AFTER - 0.5)
-        run.problems += [f'{name}: {p}' for p in check_heartbeats(heartbeats(run, cut, cut + known), int(known) - 1, int(known) + 1)]
-        if seconds > FORGOTTEN_AFTER:
-            late = heartbeats(run, cut + FORGOTTEN_AFTER + 0.2, restored)
-            run.check(not late, f'{name}: {len(late)} heartbeats to an address that should be forgotten')
-            answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_AUTOPILOT_VERSION)
-            run.check('nobody' in answer.get('error', ''), f'{name}: a command to a forgotten address: {answer}')
-            restored = time.monotonic()
+        run.problems += [f'{name}: {p}' for p in check_heartbeats(heartbeats(run, cut, restored), seconds - 1, seconds + 1)]
         run.proxy.cut = False
-        state = run.wait(f'{name}: the vehicle is back', lambda s: s['events'][-1]['kind'] == 'VehicleBack', 5)
-        run.check(state['events'][-1]['time'] >= restored - 0.1, f'{name}: back before the link was')
-        run.check(len(state['vehicles']) == 1 and not state['vehicles'][0]['lost'], f'{name}: {state["vehicles"]}')
-        run.answers(f'request after the {name}')
+        check_back(run, name, restored)
         time.sleep(1.5)         # a heartbeat before the next cut
     kinds = [event['kind'] for event in run.state()['events']]
     run.check(kinds == ['LinkOpened', 'VehicleFound'] + ['VehicleLost', 'VehicleBack'] * 2, f'events: {kinds}')
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_heartbeat, link_delay, link_disorder, link_cut)}
+def link_one_way(run):
+    """Only the way from the vehicle breaks, for more than 30 s: it hears the heartbeat all the time, so its failsafe for a
+    lost ground station has no reason to act, and it still gets a command"""
+    run.connect()
+    name, last = 'deaf for 31 s', last_heartbeat(run)
+    run.proxy.deaf = True
+    start = time.monotonic()
+    time.sleep(31)
+    check_lost(run, name, run.state(), last)
+    run.problems += [f'{name}: {p}' for p in check_heartbeats(heartbeats(run, start, time.monotonic()), 30, 32)]
+    asked = time.monotonic()
+    answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_AUTOPILOT_VERSION)
+    run.check('no answer' in answer.get('error', ''), f'{name}: the answer should get lost: {answer}')
+    run.check(any(s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP)), f'{name}: the vehicle did not answer a command')
+    restored = time.monotonic()
+    run.proxy.deaf = False
+    check_back(run, name, restored)
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way)}
 
 
 def run_one(scenario, app_path, vehicle, files, work, ports):

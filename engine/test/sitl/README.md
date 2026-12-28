@@ -13,7 +13,8 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 | `link-heartbeat` | once a second from 255/190, and nothing else |
 | `link-delay` | 300 to 400 ms each way: the vehicle is not lost, a request is answered |
 | `link-disorder` | messages that come twice or behind later ones are counted once and none as lost |
-| `link-cut` | lost 3.5 s after the last heartbeat, back within 5 s as the same vehicle; after 6 s and after 13 s without a link. The heartbeat goes on for 10 s after the last byte from the vehicle, then its address is forgotten |
+| `link-cut` | lost 3.5 s after the last heartbeat, back within 5 s as the same vehicle; after 6 s and after 13 s without a link |
+| `link-one-way` | only the way from the vehicle breaks, for 31 s: the heartbeat goes on, and the vehicle still answers a command |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
