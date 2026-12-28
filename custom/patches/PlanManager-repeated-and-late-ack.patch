@@ -9,15 +9,16 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  
      emit progressPctChanged(0);
  
-@@ -134,6 +135,7 @@
+@@ -134,6 +135,8 @@
      }
  
      _retryCount = 0;
 +    _readRestartCount = 0;
++    _brokenOffAt = -1;
      _setTransactionInProgress(TransactionRead);
      _connectToMavlink();
      _requestList();
-@@ -146,6 +148,8 @@
+@@ -146,6 +149,8 @@
  
      _itemIndicesToRead.clear();
      _clearMissionItems();
@@ -26,7 +27,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  
      SharedLinkInterfacePtr  sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
      if (sharedLink){
-@@ -187,7 +191,12 @@
+@@ -187,7 +192,12 @@
          break;
      case AckMissionItem:
          // MISSION_ITEM expected
@@ -40,7 +41,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              _sendError(MaxRetryExceeded, tr("Mission read failed, maximum retries exceeded."));
              _finishTransaction(false);
          } else {
-@@ -198,7 +207,11 @@
+@@ -198,7 +208,11 @@
          break;
      case AckMissionRequest:
          // MISSION_REQUEST is expected, or MISSION_ACK to end sequence
@@ -53,7 +54,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              // Vehicle did not send final MISSION_ACK at end of sequence
              _sendError(ProtocolError, tr("Mission write failed, vehicle failed to send final ack."));
              _finishTransaction(false);
-@@ -324,6 +337,12 @@
+@@ -324,6 +338,12 @@
          // if there was a previous transaction with a different mission_type, it can happen that we receive
          // a stale message here, for example when the MAV ran into a timeout and sent a message twice
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionCount %1 Incorrect mission_type received expected:actual").arg(_planTypeString()) << _planType << missionCount.mission_type;
@@ -66,7 +67,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
          return;
      }
  
-@@ -461,6 +480,7 @@
+@@ -461,6 +481,7 @@
          }
  
          _missionItems.append(item);
@@ -74,7 +75,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      } else {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionItem %1 mission item received item index which was not requested, disregrarding:").arg(_planTypeString()) << seq;
          // We have to put the ack timeout back since it was removed above
-@@ -516,6 +536,7 @@
+@@ -516,6 +537,7 @@
      emit progressPctChanged((double)missionRequestSeq / (double)_writeMissionItems.count());
  
      _lastMissionRequest = missionRequestSeq;
@@ -82,7 +83,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      if (!_itemIndicesToWrite.contains(missionRequestSeq)) {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionRequest %1 sequence number requested which has already been sent, sending again:").arg(_planTypeString()) << missionRequestSeq;
      } else {
-@@ -573,6 +594,42 @@
+@@ -573,6 +595,45 @@
          return;
      }
  
@@ -109,12 +110,15 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +        _unclearError = true;
 +        return;
 +    }
-+    if (missionAck.type == MAV_MISSION_ERROR && _expectedAck == AckMissionItem && _readRestartCount < _maxReadRestartCount) {
++    if (missionAck.type == MAV_MISSION_ERROR && _expectedAck == AckMissionItem && _readRestartCount < _maxReadRestartCount
++            && !_itemIndicesToRead.isEmpty() && _itemIndicesToRead[0] != _brokenOffAt) {
 +        // PX4 ends the transfer when an old request comes behind two newer ones. The plan is all right: read it again.
++        // At the same item for the second time in a row it is no accident but the answer of the vehicle, an error as before.
 +        // More often than _maxRetryCount: this is no silence of the vehicle, each attempt takes only as long as the items do
 +        _readRestartCount++;
 +        _retryCount = 0;
 +        qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionAck %1 MAV_MISSION_ERROR, reading again").arg(_planTypeString()) << _readRestartCount;
++        _brokenOffAt = _itemIndicesToRead[0];
 +        // Not at once: requests of this attempt that are still on their way would end the next one, too. _ackTimeout asks
 +        _readRestartPending = true;
 +        _startAckTimeout(AckMissionCount);
@@ -136,11 +140,12 @@ diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
  
      /// Ack timeout used in unit tests (much shorter for faster tests)
      static constexpr int kTestAckTimeoutMs = 50;
-@@ -130,6 +131,9 @@
+@@ -130,6 +131,10 @@
      QTimer*             _ackTimeoutTimer =      nullptr;
      AckType_t           _expectedAck;
      int                 _retryCount;
 +    int                 _readRestartCount =     0;      ///< DroneHub: how often the vehicle has broken off this download
++    int                 _brokenOffAt =          -1;     ///< DroneHub: the item at which it was broken off last
 +    bool                _readRestartPending =   false;  ///< DroneHub: broken off, _ackTimeout asks for the list again
 +    bool                _unclearError =         false;  ///< DroneHub: MAV_MISSION_ERROR came in this transfer, perhaps for something else
  
