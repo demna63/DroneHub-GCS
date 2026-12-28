@@ -111,7 +111,8 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
 | `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
 
-A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app.
+A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app, and so does a stdin that
+cannot be waited for (`/dev/null` on macOS). With `--unittest` the driver does not start.
 
 The driver stops the connections that the app makes by itself (Pixhawk on USB, UDP 14550) and writes only to the vehicle on
 the test link: a real vehicle next to the computer is never touched. It also turns the video off, for this run only: the
