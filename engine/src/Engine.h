@@ -56,6 +56,8 @@ public:
 
     struct Event
     {
+        /// SameIdOnLink: another ground station has our id, or heartbeats of one vehicle keep coming from two addresses.
+        /// Those are most likely two vehicles, and a command goes to the one whose heartbeat came last
         enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink };
         Kind kind;
         LinkId link = 0;
@@ -87,7 +89,7 @@ public:
     /// knows that nobody is flying it
     void tick();
 
-    /// To the target_system in the message, only to where that vehicle was heard last; without a target or with 0 to
+    /// To the target_system in the message, only to where its last heartbeat came from; without a target or with 0 to
     /// everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here. False: there is nobody to send it to
     bool send(const mavlink_message_t &message);

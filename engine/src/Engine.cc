@@ -8,6 +8,7 @@ namespace {
 constexpr std::chrono::seconds kSampleEvery{1};
 constexpr std::chrono::seconds kLossOver{5};
 constexpr uint64_t kEnoughToJudge = 10;         ///< messages
+constexpr int kReturnsOfTwo = 3;                ///< One heartbeat that comes late after a change of address makes two
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -66,10 +67,28 @@ struct Engine::Path
 
     Time lastHeartbeat;
     bool alive = false;
-    Transport::Peer peer = Transport::kOnly;    ///< where the autopilot was heard last
+    Transport::Peer peer = Transport::kOnly;    ///< where the last heartbeat of the autopilot came from
+    std::map<Transport::Peer, Time> heartbeats; ///< the last one from each address, as long as it counts
+    int returns = 0;                            ///< to an address that has not been silent since
+    bool sameIdReported = false;
     Sequence sequence;
     std::deque<Sample> samples;
 
+    /// True: two vehicles seem to have this id, and it was not said yet. One that moves does not go back and forth
+    bool heartbeatFrom(Transport::Peer from, Time now, Clock::duration countsFor)
+    {
+        std::erase_if(heartbeats, [&](const auto &entry) { return now - entry.second >= countsFor; });
+        if (from != peer) {
+            returns = heartbeats.contains(from) ? returns + 1 : 0;
+        }
+        peer = from;
+        heartbeats[from] = lastHeartbeat = now;
+        if (heartbeats.size() == 1) {
+            returns = 0;
+            sameIdReported = false;
+        }
+        return returns >= kReturnsOfTwo && !std::exchange(sameIdReported, true);
+    }
     void breaks()
     {
         alive = false;
@@ -337,7 +356,6 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
     if (known != _vehicles.end()) {
         const auto path = known->second->paths.find(link.id);
         if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
-            path->second.peer = from;
             if (path->second.alive) {
                 path->second.sequence.add(message.seq);
             }
@@ -372,13 +390,16 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     }
     Vehicle &vehicle = known->vehicle;
     Path &path = known->paths[link.id];
-    path.lastHeartbeat = _now();
-    path.peer = from;                           // before the event: its handler may send to the vehicle
+    // Before the event of a new vehicle: its handler may send to it
+    const bool two = path.heartbeatFrom(from, _now(), _config.lostAfter);
     path.alive = true;
     if (first || vehicle.lost) {
         vehicle.link = link.id;
         vehicle.lost = false;
         _events.push_back({first ? Event::Kind::VehicleFound : Event::Kind::VehicleBack, link.id, message.sysid, {}});
+    }
+    if (two) {
+        _events.push_back({Event::Kind::SameIdOnLink, link.id, message.sysid, {}});
     }
     if (vehicle.link == link.id) {              // a slower link must not bring back an old mode
         vehicle.autopilot = values.autopilot;
