@@ -125,7 +125,7 @@ ColumnLayout {
     readonly property var _inRing: ["Arm", "Disarm", "Land", "Return to Launch", "Start Mission"]
 
     /// Bundled actions that PX4 answers with "unsupported"
-    readonly property var _notForPx4: ["Servo — On", "Servo — Off"]
+    readonly property var _notForPx4: ["Servo — On", "Servo — Off", "Relay 1 — On", "Relay 1 — Off", "Fence — Enable", "Fence — Disable"]
 
     FactPanelController { id: paramController }
 
