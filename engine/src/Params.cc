@@ -111,6 +111,7 @@ struct Params::Table
     std::optional<uint32_t> hash;
     bool hashChanged = false;
     bool unreadable = false;                    ///< one has come whose type is not known
+    bool tooMany = false;
     Time lastNew;                               ///< index, or the beginning of the phase
     std::optional<Time> pausedSince;            ///< two vehicles have the id
     Request request;                            ///< the one of the list, or of the check
@@ -157,7 +158,7 @@ struct Params::Table
         have.clear();
         gaps.clear();
         hash.reset();
-        hashChanged = unreadable = gapsDone = false;
+        hashChanged = unreadable = tooMany = gapsDone = false;
         status.count = 0;
         request = {now, 0};
         lastNew = now;
@@ -272,7 +273,8 @@ void Params::_received(const mavlink_message_t &message)
     const std::string name = nameOf(values.param_id);
     const uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);        // param_value, never as a float
     const bool loading = table.phase == Table::Phase::List || table.phase == Table::Phase::Check || table.phase == Table::Phase::Gaps;
-    if (loading && table.phase == Table::Phase::Check && table.asked && name == table.checkName) {
+    // With an index it is a late one of the list, which says how many there were
+    if (table.phase == Table::Phase::Check && table.asked && name == table.checkName && values.param_index == kNoIndex) {
         table.checked = values.param_count;
     }
     const auto vehicle = _engine.vehicle(message.sysid);
@@ -300,7 +302,9 @@ void Params::_received(const mavlink_message_t &message)
     if (!loading) {
         return;
     }
-    if (value) {
+    if (value && table.fresh.size() >= _config.mostParams && !table.fresh.contains(name)) {
+        table.tooMany = true;
+    } else if (value) {
         table.fresh[name] = {values.param_type, *value};
     } else {
         table.unreadable = true;
@@ -483,6 +487,9 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.beginRound(now);
     }
 
+    if (table.tooMany) {
+        return table.ends(State::Incomplete, "more names have come than a vehicle can have parameters");
+    }
     if (table.phase == Phase::List) {
         if (table.have.empty()) {
             if (table.request.tries > 0 && now - table.request.sent < _config.listAgainAfter) {

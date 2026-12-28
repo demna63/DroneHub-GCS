@@ -31,6 +31,7 @@ public:
         int mostReads = 5;                                  ///< of one parameter
         size_t mostOutstanding = 10;                        ///< ArduPilot keeps 20 requests of all ground stations and drops the others
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
+        size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
         std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
     };
 
@@ -38,8 +39,8 @@ public:
         None,           ///< never asked for
         Loading,
         Complete,
-        Incomplete,     ///< it has ended, and some are missing or doubtful: Status::why
-        Outdated,       ///< was complete, but it may be another vehicle now
+        Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
+        Outdated,       ///< It was complete, but the vehicle was lost or heard at two addresses and may be another one now
     };
 
     struct Param
