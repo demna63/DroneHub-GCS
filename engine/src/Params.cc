@@ -216,18 +216,16 @@ void Params::_received(const mavlink_message_t &message)
         mavlink_param_error_t values;
         mavlink_msg_param_error_decode(&message, &values);
         const char *const text = errorText(values.error);
-        if (!text) {
+        const Engine::Config &us = _engine.config();
+        if (!text || values.target_system != us.systemId || values.target_component != us.componentId) {
             return;
         }
+        // Only by the name. PX4 fills either the name or the index and leaves the other as it finds it in the memory
         const std::string name = nameOf(values.param_id);
         for (Table::Read &read : table.reads) {
-            if (values.param_index < 0 && read.request && !read.result && read.name == name) {
+            if (read.request && !read.result && read.name == name) {
                 read.result = ReadResult{{}, text};
             }
-        }
-        const auto gap = values.param_index < 0 ? table.gaps.end() : table.gaps.find(uint16_t(values.param_index));
-        if (gap != table.gaps.end()) {
-            gap->second = {Time(), _config.mostReads};
         }
         return;
     }
