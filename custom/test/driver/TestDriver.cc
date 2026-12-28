@@ -25,8 +25,10 @@
 #include <memory>
 #include <type_traits>
 
+#include <poll.h>
 #include <unistd.h>
 
+#include "AppMessages.h"
 #include "CustomPlugin.h"
 #include "Fact.h"
 #include "FenceCheck.h"
@@ -55,17 +57,34 @@ class TestDriver : public QObject
 public:
     explicit TestDriver(QObject *parent)
         : QObject(parent)
-        , _stdin(STDIN_FILENO, QSocketNotifier::Read)
+        , _stdin(QSocketNotifier::Read)      // off until the end of the constructor
     {
         LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
         // The app also waits for video on UDP 5600. Without GStreamer (sitl.yml) Qt opens it, for 20 s, and the app
-        // cannot end before that. No scenario is about video. Kept in the settings: run.py gives the app its own.
-        SettingsManager::instance()->videoSettings()->videoSource()->setRawValue(QString::fromUtf8(VideoSettings::videoDisabled));
+        // cannot end before that. No scenario is about video. Only for this run: a SettingsFact stores each change
+        // through a connection to itself, and without it the settings of the user keep their video source.
+        Fact *const videoSource = SettingsManager::instance()->videoSettings()->videoSource();
+        (void) disconnect(videoSource, &Fact::rawValueChanged, videoSource, nullptr);
+        videoSource->setRawValue(QString::fromUtf8(VideoSettings::videoDisabled));
         (void) connect(&_stdin, &QSocketNotifier::activated, this, [this]() { _read(); });
         _answer({{QStringLiteral("ready"), QString::fromLatin1(kMarker)}});
+        // Without a test program stdin is often /dev/null. Linux reads its end there (_read); poll() of macOS, which
+        // Qt uses, does not take it at all. Both are the end of stdin.
+        if (_canWaitForStdin()) {
+            _stdin.setSocket(STDIN_FILENO);
+            _stdin.setEnabled(true);
+        } else {
+            _quit();
+        }
     }
 
 private:
+    static bool _canWaitForStdin()
+    {
+        pollfd descriptor{STDIN_FILENO, POLLIN, 0};
+        return (::poll(&descriptor, 1, 0) >= 0 || errno == EINTR) && !(descriptor.revents & POLLNVAL);
+    }
+
     void _read()
     {
         char data[4096];
@@ -451,10 +470,16 @@ private:
     bool                    _busy = false;
 };
 
-/// Runs when the application object is made; the driver itself starts with the event loop, when QGC is ready
+/// Runs when the application object is made; the driver itself starts with the event loop, when QGC is ready.
+/// Not with --unittest: nobody gives commands then, and the driver would stop the connections and the video, and end the
+/// app at the end of stdin.
 void startTestDriver()
 {
-    QTimer::singleShot(0, qApp, []() { (void) new TestDriver(qApp); });
+    QTimer::singleShot(0, qApp, []() {
+        if (!QGC::runningUnitTests()) {
+            (void) new TestDriver(qApp);
+        }
+    });
 }
 
 } // namespace

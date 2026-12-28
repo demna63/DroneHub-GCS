@@ -8,6 +8,7 @@
 #include "ParameterManager.h"
 #include "Vehicle.h"
 
+#include <QtCore/QScopeGuard>
 #include <QtTest/QSignalSpy>
 
 void VehicleAnswerTest::init()
@@ -33,13 +34,14 @@ void VehicleAnswerTest::_confirmedInTheTypeOfTheVehicle()
     FactMetaData floatMetaData(FactMetaData::valueTypeFloat);
     FactMetaData *const ownMetaData = fact->metaData();
     fact->setMetaData(&floatMetaData);
+    // Also when a check below ends the test: the fact outlives floatMetaData
+    const auto restoreMetaData = qScopeGuard([fact, ownMetaData]() { fact->setMetaData(ownMetaData); });
     QSignalSpy written(manager, &ParameterManager::_paramSetSuccess);
     QSignalSpy failed(manager, &ParameterManager::_paramSetFailure);
 
     const int value = fact->rawValue().toInt() + 7;
     fact->forceSetRawValue(value);
     QTRY_VERIFY_WITH_TIMEOUT(!written.isEmpty() || !failed.isEmpty(), 10000);
-    fact->setMetaData(ownMetaData);
 
     QCOMPARE(failed.count(), 0);
     QCOMPARE(written.first().at(1).toString(), name);

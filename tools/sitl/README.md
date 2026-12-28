@@ -111,11 +111,12 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
 | `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
 
-A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app.
+A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app, and so does a stdin that
+cannot be waited for (`/dev/null` on macOS). With `--unittest` the driver does not start.
 
 The driver stops the connections that the app makes by itself (Pixhawk on USB, UDP 14550) and writes only to the vehicle on
-the test link: a real vehicle next to the computer is never touched. It also turns the video off, in the settings of the
-app: `run.py` starts the app with a home folder of its own.
+the test link: a real vehicle next to the computer is never touched. It also turns the video off, for this run only: the
+settings keep the video source.
 
 The driver can command a vehicle, so it is compiled only with `DRONEHUB_TEST_DRIVER=ON`, refused in a stable build, opens no
 port, and `tools/check-no-test-driver.sh` looks for it in every package that `build.yml` and `android.yml` make.
@@ -125,7 +126,8 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
 - Parameters: other names; integers are int32 and travel as their bytes in the float field, so also values that a float
   cannot hold must arrive exactly (`UXRCE_DDS_AG_IP`). They are sent one by one, not as a file. A parameter is listed only
   when some module has asked for it, so the first mission makes three more appear. `CAL_BARO0_OFF` changes by itself.
-- Mission: `DO_SET_SERVO`, `CONDITION_YAW` and `NAV_LOITER_TURNS` are refused; the scenarios have other commands there.
+- Mission: `DO_SET_SERVO`, `CONDITION_YAW` and `NAV_LOITER_TURNS` are refused (scenario `mission-refused`); the other
+  scenarios have other commands there.
   Home is not an item, so the items count from 0 and not from 1.
 - A geofence of one circle in place of a polygon stays. There is no `FENCE_TOTAL`.
 - It asks again for an item every 250 ms, for 5 s.
