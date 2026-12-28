@@ -1,7 +1,10 @@
 """python3 -m unittest discover tools/sitl: a vehicle gets the expectations that are written for it, and no other"""
+import hashlib
 import json
 import pathlib
+import tempfile
 import unittest
+from unittest import mock
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
@@ -41,6 +44,40 @@ class Link:
 
 def item(seq, command, param1=0):
     return mavlink.MAVLink_mission_item_int_message(240, 0, seq, 2, command, 0, 1, param1, 0, 0, 0, 0, 0, 0, 0)
+
+
+class CacheTest(unittest.TestCase):
+    """What sitl.yml keeps between the runs"""
+
+    def test_the_folders_are_those_of_fetch(self):
+        self.assertEqual(PX4.cache()[0], [f'px4-{PX4.version}'])
+        self.assertEqual(ArduCopter.cache()[0], ['arducopter', 'copter.parm'])
+
+    def test_another_version_is_another_cache(self):
+        class Other(ArduCopter):
+            files = {**ArduCopter.files, 'copter.parm': ('https://x', '0' * 64)}
+
+        class OtherPX4(PX4):
+            image = 'px4io/px4-sitl@sha256:' + '0' * 64
+        self.assertNotEqual(Other.cache()[1], ArduCopter.cache()[1])
+        self.assertNotEqual(OtherPX4.cache()[1], PX4.cache()[1])
+
+    def test_restored_files_need_no_server_and_damaged_ones_are_not_used(self):
+        good = b'the program'
+
+        class Small(ArduCopter):
+            files = {'arducopter': ('https://x/arducopter', hashlib.sha256(good).hexdigest())}
+        with tempfile.TemporaryDirectory() as folder, mock.patch('platform.system', return_value='Linux'), \
+                mock.patch('platform.machine', return_value='x86_64'), \
+                mock.patch('urllib.request.urlopen', side_effect=OSError('503')) as server:
+            path = pathlib.Path(folder) / 'arducopter'
+            path.write_bytes(good)
+            Small.fetch(pathlib.Path(folder))
+            server.assert_not_called()
+            path.write_bytes(b'damaged')
+            with self.assertRaises(OSError):
+                Small.fetch(pathlib.Path(folder))
+            server.assert_called_once()
 
 
 class ScenarioTest(unittest.TestCase):
