@@ -95,6 +95,7 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
   `groups.json` (CI-ის ჯგუფები), `test_*.py` (`python -m unittest discover tools/sitl`). აღწერა: `tools/sitl/README.md`.
 - `custom/test/driver/` — აპის მართვა stdin-იდან; მხოლოდ `-DDRONEHUB_TEST_DRIVER=ON`-ით, ნაგულისხმევად გამორთულია.
 - `custom/test/qgc/` — Qt ტესტები MockLink-ით; მხოლოდ Debug build-ში `-DQGC_BUILD_TESTING=ON`-ით (`DroneHubGCS --unittest:<სახელი>`).
+- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება.
 - გეგმის გადაცემა: `custom/patches/PlanManager-repeated-and-late-ack.patch`, `custom/patches/GeoFence-read-back-after-upload.patch`.
 - ⚠️ Mac-ზე `CustomOverrides.cmake` GStreamer-ს ძალით რთავს. CI-ის მსგავს build-ს მის გარეშე `CI=1` სჭირდება configure-ისა და build-ის დროს.
 
@@ -117,13 +118,13 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 
 ### CI (`.github/workflows/sitl.yml`)
 - `changes` → `build` (Release + driver) → `run`: 8 job (2 firmware × `plans`, `flights-a`, `flights-b`, `link`), სულ 40 გაშვება (20 სცენარი ორივე firmware-ზე).
-- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `EarlyParametersTest` და `FlyActionsUITest`.
+- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `EarlyParametersTest`, `ParametersStallTest` და `FlyActionsUITest`.
 - `scenarios` აჯამებს ყველას. თუ PR სცენარებს არ ეხება, დანარჩენი job-ები გამოტოვებულია და ის მაშინვე მწვანეა.
 - კომპილაციის ქეში (ccache) მხოლოდ master-ზე ინახება. PX4 და ArduCopter ქეშიდან აღდგება; key-ში ფაილების checksum არის.
 - #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
 
 ### ღია issue-ები
-- **#167** (ბრენჩი `fix/after-165-166`): PX4-ზე დამალული ღილაკების label-ები JSON-ს ედარება, `FlyActionsUITest` CI-შია, PX4-ის cache key-ში ფაილების checksum არის. დარჩა `RequestParameters`-ის ვადა.
+- **#167** (ბრენჩი `fix/after-165-166`): PX4-ზე დამალული ღილაკების label-ები JSON-ს ედარება, `FlyActionsUITest` CI-შია, PX4-ის cache key-ში ფაილების checksum არის, `RequestParameters`-ს ვადა აქვს. კოდი მზადაა, PR-ს ელოდება.
 - **#163:** ძრავა, `Params`: #161-ის review-ის ოთხი პუნქტი.
 - **#155:** ძრავა: ერთი დრონი ორი გზით ერთ UDP პორტზე; ნამდვილ დრონზე გამოყენებამდე.
 - **label `later-own-engine`:**
@@ -139,4 +140,4 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-#167: `RequestParameters`-ის ვადის რიცხვი მომხმარებელმა უნდა დაადასტუროს, მერე გასწორება და თანხმობა ატვირთვასა და PR-ზე.
+#167: თანხმობა ბრენჩის ატვირთვასა და draft PR-ზე.
