@@ -128,8 +128,10 @@ public:
 
 private:
     struct Table;
+    struct Request;
 
     Table &_table(uint8_t systemId);
+    bool _send(Request &request, const mavlink_message_t &message);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
     void _receivedVersion(const mavlink_message_t &message);
