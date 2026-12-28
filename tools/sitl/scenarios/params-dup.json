@@ -1,0 +1,155 @@
+{
+  "about": "Many messages come twice, in both directions: every parameter is there once, with its value.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. It has no MIS_TOTAL",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect",
+      "link": {
+        "to_app": {
+          "seed": 1,
+          "dup": 0.3,
+          "proves": {
+            "twice": [
+              "FILE_TRANSFER_PROTOCOL"
+            ]
+          }
+        },
+        "to_vehicle": {
+          "seed": 2,
+          "dup": 0.3,
+          "proves": {
+            "twice": [
+              "FILE_TRANSFER_PROTOCOL"
+            ]
+          }
+        }
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 sends its parameters one by one, not as a file",
+          "link": {
+            "to_app": {
+              "seed": 1,
+              "dup": 0.3,
+              "proves": {
+                "twice": [
+                  "PARAM_VALUE"
+                ]
+              }
+            },
+            "to_vehicle": {
+              "seed": 2,
+              "dup": 0.3,
+              "proves": {
+                "twice": [
+                  "FILE_TRANSFER_PROTOCOL"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "do": "compare_params"
+    },
+    {
+      "do": "set_params",
+      "values": {
+        "ACRO_BAL_PITCH": 0.75,
+        "ATC_RAT_PIT_D": 0.0041,
+        "ATC_RAT_PIT_NEF": 1,
+        "ATC_ANG_PIT_P": 4.75,
+        "ATC_ACC_P_MAX": 1050,
+        "AUTO_OPTIONS": 1,
+        "BATT_LOW_TIMER": 12,
+        "BATT_VOLT_PIN": -1,
+        "CIRCLE_RATE": -15.5,
+        "FENCE_ALT_MAX": 121.5,
+        "FHLD_XY_P": 0.2125,
+        "FLTMODE5": 0,
+        "GCS_PID_MASK": 3,
+        "INS_LOG_BAT_CNT": 2048,
+        "INS_POS1_Y": -0.015,
+        "LOIT_BRK_JRK_M": 6.25,
+        "NTF_LED_TYPES": 123078,
+        "PSC_D_ACC_P": 0.0525,
+        "RC10_MAX": 1910,
+        "RTL_OPTIONS": 4,
+        "SERVO12_FUNCTION": -1,
+        "SERVO16_TRIM": 1512,
+        "SERVO_ROB_POSMAX": 4000,
+        "TERRAIN_SPACING": 50,
+        "WP_ACC": 2.75
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 has other parameters, and stores integers as int32: two of them are too large for a float",
+          "values": {
+            "BAT1_CAPACITY": 5200,
+            "BAT1_V_EMPTY": 3.55,
+            "BAT_LOW_THR": 0.22,
+            "BAT1_N_CELLS": 6,
+            "CA_ROTOR0_KM": -0.045,
+            "COM_DL_LOSS_T": 25,
+            "COM_FLTMODE5": 2,
+            "COM_MODE0_HASH": -1234567891,
+            "CP_DIST": 4.5,
+            "EKF2_BARO_NOISE": 4.25,
+            "EKF2_GPS_CHECK": 1023,
+            "EKF2_IMU_POS_X": -0.015,
+            "FD_FAIL_R": 75,
+            "GF_ACTION": 1,
+            "GF_MAX_HOR_DIST": 1250.5,
+            "IMU_GYRO_CUTOFF": 62.5,
+            "MC_ROLLRATE_D": 0.0041,
+            "MC_ROLLRATE_K": 1.0525,
+            "MC_ROLL_P": 5.75,
+            "MC_YAWRATE_I": 0.125,
+            "MIS_TAKEOFF_ALT": 7.25,
+            "NAV_DLL_ACT": 2,
+            "RC10_REV": -1,
+            "SDLOG_UTC_OFFSET": -240,
+            "UXRCE_DDS_AG_IP": -1062731519
+          }
+        }
+      },
+      "link": {
+        "to_app": {
+          "seed": 1,
+          "dup": 0.3,
+          "proves": {
+            "twice": [
+              "PARAM_VALUE"
+            ]
+          }
+        },
+        "to_vehicle": {
+          "seed": 2,
+          "dup": 0.3,
+          "proves": {
+            "twice": [
+              "PARAM_SET"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "do": "compare_params"
+    }
+  ]
+}

@@ -124,5 +124,55 @@ class MessagesTest(unittest.TestCase):
         self.assertEqual(len(check_sent({'do': 'upload_mission'}, loss)), 1)
 
 
+class DownloadTest(unittest.TestCase):
+    """What the app has read"""
+
+    def setUp(self):
+        self.loss, self.app = Loss(), {}
+        for part, items in vehicle().items():
+            self.app[part] = [{'seq': i, 'command': m.command, 'frame': m.frame, 'params': [
+                m.param1, m.param2, m.param3, m.param4, *((m.x, m.y) if m.frame == 2 else (m.x / 1e7, m.y / 1e7)), m.z]}
+                for i, m in enumerate(items)]
+            self.loss.seen.update(f'MISSION_ITEM_INT:{part}:{i}:to app' for i in range(len(items) + 1))
+
+    def check(self, home=False, **said):
+        return plan.check_download(STEP, {'ok': True, 'message': '', **self.app, **said}, self.loss, home)
+
+    def assertWrong(self, text, problems):
+        self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_right(self):
+        self.assertEqual(self.check(), [])
+
+    def test_home_is_item_0(self):
+        home = {'seq': 0, 'command': 16, 'frame': 0, 'params': [0] * 7}
+        self.app['mission'] = [home] + [{**item, 'seq': item['seq'] + 1} for item in self.app['mission']]
+        self.assertEqual(self.check(home=True), [])
+        self.assertWrong('items instead of', self.check())
+
+    def test_an_item_twice(self):
+        items = self.app['mission']
+        self.assertWrong('have the numbers', self.check(mission=items[:3] + items[2:]))
+        self.assertWrong('items instead of', self.check(mission=items[:3] + items[2:]))
+
+    def test_an_item_is_missing(self):
+        self.assertWrong('have the numbers', self.check(mission=self.app['mission'][:2] + self.app['mission'][3:]))
+        self.assertWrong('points instead of', self.check(rally=self.app['rally'][:-1]))
+        self.assertWrong('not in the vehicle', self.check(fence=self.app['fence'][:-1]))
+
+    def test_two_items_have_changed_places(self):
+        items = self.app['mission']
+        self.assertWrong('have the numbers', self.check(mission=[items[0], items[2], items[1], *items[3:]]))
+        swapped = [{**items[i], 'seq': n} for n, i in enumerate([0, 2, 1, *range(3, len(items))])]
+        self.assertWrong('something else', self.check(mission=swapped))
+
+    def test_the_app_has_not_asked_the_vehicle(self):
+        self.loss.seen.clear()
+        self.assertWrong('never came from the vehicle', self.check())
+
+    def test_the_app_says_that_it_has_failed(self):
+        self.assertWrong('the app says: mission: x', self.check(ok=False, message='mission: x'))
+
+
 if __name__ == '__main__':
     unittest.main()

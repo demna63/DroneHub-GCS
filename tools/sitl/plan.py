@@ -3,6 +3,7 @@
 Compared is what the vehicle holds after the upload, not the messages that brought it there.
 """
 import time
+from types import SimpleNamespace
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
@@ -192,4 +193,27 @@ def check_upload(step, answer, after):
             problems += [f'{part}: reported as uploaded, but {text}' for text in found]
         elif part in missing and not found:
             problems.append(f'{part}: reported as not uploaded, but the vehicle has it')
+    return problems
+
+
+def check_download(step, answer, loss, home_is_item_0):
+    """What the app has read must be the plan of the upload step `step`, each item once and in its place."""
+    if 'error' in answer:
+        return [f'refused: {answer["error"]}']
+    problems = [] if answer['ok'] else [f'the app says: {answer["message"]}']
+    for part, wrong in WRONG.items():
+        numbers = [item['seq'] for item in answer[part]]
+        if numbers != list(range(len(numbers))):
+            problems.append(f'{part}: the items have the numbers {numbers}')
+        problems += [f'{part}: item {n} never came from the vehicle in this step' for n in numbers
+                     if not loss.seen[f'MISSION_ITEM_INT:{part}:{n}:to app']]
+        items = []
+        for item in answer[part]:
+            p = item['params']
+            scale = 1 if item['frame'] == mavlink.MAV_FRAME_MISSION else 1e7
+            items.append(SimpleNamespace(command=item['command'], frame=item['frame'], param1=p[0], param2=p[1], param3=p[2],
+                                         param4=p[3], x=p[4] * scale, y=p[5] * scale, z=p[6]))
+        if part == 'mission' and home_is_item_0:
+            del items[:1]
+        problems += [f'{part}: the app has something else: {text}' for text in wrong(step, items)]
     return problems

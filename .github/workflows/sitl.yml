@@ -3,7 +3,7 @@
 # checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
-# One job builds the app, six jobs run the scenarios with it (each autopilot, each group of tools/sitl/groups.json), and
+# One job builds the app, eight jobs run the scenarios with it (each autopilot, each group of tools/sitl/groups.json), and
 # "scenarios" is green when all of that is. It is the only one to require.
 #
 # Starts in every PR, so that "scenarios" can be a required check. The app is built only when QGC_TAG, the patches or the
@@ -187,7 +187,7 @@ jobs:
       fail-fast: false      # what one autopilot shows says nothing about the other
       matrix:
         vehicle: [arducopter, px4]
-        group: [plans, flights-a, flights-b]        # tools/sitl/groups.json
+        group: [plans, flights-a, flights-b, link]   # tools/sitl/groups.json
         include:
           - {vehicle: arducopter, name: ArduCopter}
           - {vehicle: px4, name: PX4}
@@ -294,7 +294,7 @@ jobs:
           CONCERNED: ${{ needs.changes.outputs.sitl }}
           CHANGES: ${{ needs.changes.result }}
           BUILD: ${{ needs.build.result }}
-          RUN: ${{ needs.run.result }}        # of all six: "success" only when each is
+          RUN: ${{ needs.run.result }}        # of all of them: "success" only when each is
         run: |
           echo "changes: $CHANGES, concerned: ${CONCERNED:-by hand}, build: $BUILD, run: $RUN"
           case "$CONCERNED/$CHANGES/$BUILD/$RUN" in

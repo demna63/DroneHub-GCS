@@ -23,7 +23,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 import flight
 import plan
-from proxy import Loss, Proxy
+from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Proxy
 from vehicles import VEHICLES, Failed, Ports, scenario_for, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -205,6 +205,48 @@ def check_fence_warning(step, answer):
     return problems
 
 
+def disorder_of(scenario, step):
+    """({direction: Disorder}, {direction: what the step has to show}) of `link`"""
+    names, rules, proofs = {'to_app': TO_APP, 'to_vehicle': TO_VEHICLE}, {}, {}
+    for name, values in {**scenario, **step}.get('link', {}).items():
+        values = dict(values)
+        proofs[names[name]] = values.pop('proves', {})
+        rules[names[name]] = Disorder(**values)
+    return rules, proofs
+
+
+def check_disorder(rules, proofs, log):
+    """A scenario whose messages came as always would pass and prove nothing. log: {direction: [line of link.log]}"""
+    problems = []
+    for direction, rule in rules.items():
+        problems += [f'{direction}: no answer {answer!r}, so the step proves nothing about it' for answer in proofs[direction].get('answers', [])
+                     if not any(re.fullmatch(answer, line) for line in log[direction])]
+        for what in proofs[direction].keys() - {'answers'}:
+            problems += [f'{direction}: no {name} was {what}, so the step proves nothing about it'
+                         for name in proofs[direction][what] if not any(getattr(rule, what)[n] for n in name.split('|'))]
+        if rule.delay and rule.messages and rule.shortest < rule.delay - 1e-6:        # (a + b) - a is not exactly b
+            problems.append(f'{direction}: a message came after {rule.shortest * 1000:.0f} ms, the delay is {rule.delay * 1000:.0f} ms')
+    return problems
+
+
+def check_params(scenario, answer, vehicle_has):
+    """The app has every parameter once, with the value of the vehicle. The ones that change by themselves can have another
+    value, but must be there."""
+    if 'error' in answer:
+        return [f'refused: {answer["error"]}']
+    may_change, may_become = re.compile(scenario['may_change']), scenario.get('may_become', {})
+    has, problems = answer['values'], [] if answer['ok'] else ['the app says that parameters are missing']
+    new = {name for name, (before, _) in may_become.items() if before is None}      # can have come after the download
+    if missing := sorted(vehicle_has.keys() - has.keys() - new):
+        problems.append(f'the app has {len(has)} parameters, the vehicle {len(vehicle_has)}, not in the app: {missing[:10]}')
+    if extra := sorted(has.keys() - vehicle_has.keys()):
+        problems.append(f'the app has {len(has)} parameters, the vehicle {len(vehicle_has)}, not in the vehicle: {extra[:10]}')
+    problems += [f'{name}: the app has {has[name]}, the vehicle {vehicle_has[name]}' for name in sorted(has.keys() & vehicle_has.keys())
+                 if (has[name] is None or not params.same(has[name], vehicle_has[name]))
+                 and not may_change.search(name) and has[name] not in may_become.get(name, [])]
+    return problems
+
+
 def check_others(scenario, asked, before, after):
     """may_change: names with any new value; may_become: {name: [from, to]}, that one change and no other."""
     may_change, may_become = re.compile(scenario['may_change']), scenario.get('may_become', {})
@@ -219,7 +261,7 @@ def check_others(scenario, asked, before, after):
 
 def run(scenario, app_path, vehicle, files, work, ports):
     simulator = proxy = app = watcher = None
-    problems, lost, mission = [], {}, []
+    problems, lost, mission, uploaded = [], {}, [], None
     units = scenario.get('units', 'metric')
     try:
         simulator = vehicle(files, work, ports)
@@ -235,6 +277,9 @@ def run(scenario, app_path, vehicle, files, work, ports):
                 watcher = None
                 raise Failed('a flight must be the end of the scenario')
             proxy.use(Loss(**step.get('loss', {})))
+            rules, proofs = disorder_of(scenario, step)
+            proxy.disorder(rules)
+            traced = proxy.traced()
             if step['do'] == 'connect':
                 answer = app.ask('connect', udp_port=ports.app, units=units)
                 app.ask('close_messages')       # that the units hold from now on
@@ -251,6 +296,10 @@ def run(scenario, app_path, vehicle, files, work, ports):
                     raise Failed(f'the scenario changes nothing with {already}')
                 answer = app.ask('upload_mission', **plan.command(step))
                 asked |= vehicle.totals        # what they count is compared item by item
+            elif step['do'] == 'download_mission':
+                answer = app.ask('download_mission')
+            elif step['do'] == 'compare_params':
+                answer = app.ask('params')
             elif step['do'] == 'other_station_clears_fence':
                 if not plan.read(simulator)['fence']:
                     raise Failed('there is no geofence to clear')
@@ -273,6 +322,10 @@ def run(scenario, app_path, vehicle, files, work, ports):
             name = f'{number} {step["do"]}'
             lost[name] = sorted(loss.lost)
             print(f'  {name}: {json.dumps(answer, ensure_ascii=False)[:160]}; lost {sum(loss.lost.values())}')
+            for direction, rule in rules.items():
+                print(f'    {direction}: {rule.summary()}')
+                lost[f'{name}, {direction}'] = {what: dict(getattr(rule, what)) for what in ('messages', 'twice', 'delayed', 'overtaken')}
+            problems += [f'{name}: {p}' for p in check_disorder(rules, proofs, proxy.since(traced))]
             problems += [f'{name}: {p}' for p in check_sent(step, loss, vehicle.most_item_sends)]
             for kind in step.get('loss', {}).get('messages', []):
                 if not any(key.split(':')[0] == kind for key in loss.lost):
@@ -287,9 +340,15 @@ def run(scenario, app_path, vehicle, files, work, ports):
                     break
             else:
                 wait_for_home(simulator)
+                if step['do'] == 'download_mission':
+                    problems += [f'{name}: {p}' for p in plan.check_download(uploaded, answer, loss, vehicle.home_is_item_0)]
                 if step['do'] == 'upload_mission':
+                    uploaded = step
                     problems += [f'{name}: {p}' for p in plan.check_upload(step, answer, plan.read(simulator))]
                 after = read_vehicle(work, simulator)
+                if step['do'] == 'compare_params':
+                    print(f'    the app has {len(answer.get("values", {}))} parameters, the vehicle {len(after)}')
+                    problems += [f'{name}: {p}' for p in check_params(scenario, answer, after)]
                 if step['do'] == 'set_params':
                     problems += [f'{name}: {p}' for p in check_set_params(step, answer, loss, before, after)]
                 problems += [f'{name}: {p}' for p in check_others(scenario, asked, before, after)]
@@ -308,6 +367,7 @@ def run(scenario, app_path, vehicle, files, work, ports):
             problems.append('the app did not end by itself')
         if proxy:
             proxy.close()
+            (work / 'link.log').write_text(proxy.log())
         if simulator:
             simulator.close()
     (work / 'lost.json').write_text(json.dumps(lost, indent=1))

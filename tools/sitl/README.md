@@ -4,8 +4,8 @@ What the app must achieve in the vehicle, written without a word about QGroundCo
 judge another engine later: it only has to answer the commands below.
 
 ```
-run.py ── commands on stdin ──> app <── UDP ──> proxy.py (loses messages) <── UDP ──> ArduCopter or PX4 (SITL)
-   └──────────── reads the vehicle on a link of its own, before and after ────────────────────┘
+run.py ── commands on stdin ──> app <── UDP ──> proxy.py (loses, repeats, delays messages) <── UDP ──> ArduCopter or PX4 (SITL)
+   └──────────── reads the vehicle on a link of its own, before and after ─────────────────────────────────────┘
 ```
 
 ```bash
@@ -70,6 +70,25 @@ Checked are
 lost; `seed` chooses which. The choice depends on the content and not on time, so every run loses the same ones
 (`lost.json`). `always` lists messages that never arrive, as `PARAM_SET:<name>` or `MISSION_ITEM_INT:<part>:<seq>`; `part`
 is `mission`, `fence` or `rally`. The names stand for both forms of a message (`MISSION_ITEM` and `MISSION_ITEM_INT`).
+
+`link` holds for one step, or for the whole scenario. `to_app` and `to_vehicle` each have their own `seed` and
+
+| | |
+|---|---|
+| `dup` | The part of the messages that comes twice |
+| `delay`, `jitter` | Milliseconds that every message takes, and up to how many more. The order stays |
+| `reorder` | Up to how many later messages overtake a message. Without later ones it goes on after 0.1 s |
+| `late` | `{"MISSION_REQUEST_INT:mission:3": 2}`: a further copy of this message comes behind the next 2 of the same name, whatever the timing |
+| `proves` | `twice` and `overtaken`: messages to which this must have happened (`A|B`: to one of them), or the step fails, because it would prove nothing. `answers`: lines of `link.log` (regular expressions) that must be there |
+
+Loss comes first. The choice depends on the seed, the content and how often the content has come, not on time. What was
+repeated, delayed and overtaken is in the output for each direction and by name in `lost.json`. `link.log` has the
+messages of the plan, of written parameters and of commands in the order in which they went on.
+
+| Step | |
+|---|---|
+| `compare_params` | The app has every parameter of the vehicle once, with the same value |
+| `download_mission` | The app reads the plan from the vehicle. It must be the one of the `upload_mission` before, item by item, numbered without a gap |
 
 In a mission `command` and `frame` are names of MAVLink. Item 1 is the first one after the home position, also as the
 target of `DO_JUMP`. Use only values that ArduPilot keeps: it stores no yaw of a waypoint, for example.
@@ -139,6 +158,8 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`) |
 | `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"message":…}`; values as the vehicle holds them |
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…}`; as in the scenarios, with numbers for `command` and `frame` |
+| `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`: all that the app has; `ok` is false when it knows that some are missing |
+| `{"cmd":"download_mission"}` | `{"ok":…,"message":…,"mission":[{"seq":0,"command":16,"frame":3,"params":[…]}],"fence":[…],"rally":[…]}`: read from the vehicle now |
 | `{"cmd":"fence_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the geofence now, empty when all is well |
 | `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
 | `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
@@ -175,6 +196,10 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
 - Mission: a waypoint counts as reached 10 m from it, in ArduCopter 2 m; an item can have its own radius only in PX4. ArduCopter
   never reports the landing as reached. On short legs PX4 climbs up to 4.6 m above the height of the mission: in its log the
   mission stays at 10 m and the path that it plans itself does not.
+- Messages that come twice or late (`mission-reorder`). ArduCopter answers the second copy of an item with `MISSION_ACK`: during
+  the upload `MAV_MISSION_INVALID_SEQUENCE`, after it `MAV_MISSION_ERROR`, although it has the plan. PX4 says nothing
+  during the upload, and afterwards accepts the last item again and answers others with `MAV_MISSION_ERROR`. It also ends a **download** when a request comes behind two newer ones or a second `MISSION_REQUEST_LIST` behind a request, with `MAV_MISSION_ERROR` and
+  `WPM: REJ. CMD: Req. WP was unexpected` in its log.
 - After a flight PX4 keeps what it has learned about its sensors, ArduCopter the throttle for hovering.
 
 ## Found with these scenarios
@@ -200,5 +225,17 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
 - When the parameter metadata of PX4 does not arrive, the app uses its own, where `RCn_REV` are float and not int32. It
   then took no confirmation for the right one: the vehicle had the value, the app said "not confirmed"
   (`custom/patches/ParameterManager-confirm-in-vehicle-type.patch`, scenario `params-loss`).
+- `MISSION_ACK` names only the part of the plan, not the transfer. The app took each one for the answer to what it was doing. When
+  ArduCopter's error for a repeated item overtook the "accepted", it said that nothing was uploaded, and did not send the geofence
+  and the rally points. `link.log` of `mission-reorder`:
+  ```
+  to vehicle MISSION_ITEM_INT:mission:15 (100 ms)
+  to vehicle MISSION_ITEM_INT:mission:15 (100 ms)
+  to app     MISSION_ACK:mission result 1 overtaken (79 ms)
+  to app     MISSION_ACK:mission result 0 overtaken (87 ms)
+  ```
+  A late "accepted" of an upload ended the next download with an error, and one request that came late on PX4 did, too. Now
+  the app waits after such an error for another answer (without one it is an error as before), ignores an old "accepted", and
+  reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
 - The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
   (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).

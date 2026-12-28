@@ -2,5 +2,6 @@
   "plans": ["fence-erased", "fence-lost-later", "mission-clean", "mission-loss", "mission-never-arrives", "mission-refused",
             "params-clean", "params-loss", "params-never-arrives"],
   "flights-a": ["link-loss", "takeoff-land", "takeoff-feet"],
-  "flights-b": ["mission-fly", "rtl", "arm-refused"]
+  "flights-b": ["mission-fly", "rtl", "arm-refused"],
+  "link": ["params-dup", "params-delay", "mission-reorder", "flight-delay"]
 }

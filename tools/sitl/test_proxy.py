@@ -5,7 +5,7 @@ import unittest
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
-from proxy import Loss, Proxy
+from proxy import TO_APP, TO_VEHICLE, Disorder, Line, Loss, Proxy
 
 NAMES = [f'P_{i}' for i in range(200)]
 
@@ -41,6 +41,83 @@ class LossTest(unittest.TestCase):
     def test_always(self):
         loss = Loss(always=['PARAM_SET:A'])
         self.assertEqual([loss.loses(param_set(n)) for n in 'ABA'], [True, False, True])
+
+
+def through(rule, names, step=0.001):
+    """Names in the order in which they come out, one sent every ms; [(name, seconds it took)]"""
+    line, mav, now, result = Line(), mavlink.MAVLink(None, srcSystem=1, srcComponent=1), 0.0, []
+    line.rule = rule
+    parser = mavlink.MAVLink(None)
+    sent = {}
+    for number in range(len(names) + 1000):
+        now = number * step
+        if number < len(names):
+            sent[names[number]] = now
+            line.add(parser.parse_buffer(param_set(names[number]).pack(mav))[0], now)
+        for data in line.due(now):
+            name = parser.parse_buffer(data)[0].param_id
+            result.append((name, round(now - sent[name], 4)))
+    assert not line.held and not line.delayed
+    return result
+
+
+class DisorderTest(unittest.TestCase):
+    def test_nothing_is_set(self):
+        rule = Disorder(seed=1)
+        self.assertEqual(through(rule, NAMES), [(name, 0) for name in NAMES])
+        self.assertEqual(sum((rule.twice + rule.delayed + rule.overtaken).values()), 0)
+
+    def test_dup(self):
+        rule = Disorder(seed=1, dup=0.3)
+        names = [name for name, _ in through(rule, NAMES)]
+        twice = [name for name in NAMES if names.count(name) == 2]
+        self.assertTrue(40 < len(twice) < 80, len(twice))
+        self.assertEqual(rule.twice['PARAM_SET'], len(twice))
+        self.assertEqual(names, [name for name in NAMES for _ in range(1 + (name in twice))])
+        again = [name for name, _ in through(Disorder(seed=1, dup=0.3), NAMES[::-1])]
+        self.assertEqual(sorted(again), sorted(names))      # the same ones, whatever comes before
+        self.assertNotEqual(sorted(name for name, _ in through(Disorder(seed=2, dup=0.3), NAMES)), sorted(names))
+
+    def test_the_second_transmission_has_its_own_luck(self):
+        rule = Disorder(seed=1, dup=0.5)
+        self.assertEqual({len(rule.copies(param_set('A'))[1]) for _ in range(20)}, {1, 2})
+
+    def test_delay_keeps_the_order(self):
+        rule = Disorder(seed=1, delay=300, jitter=100)
+        result = through(rule, NAMES)
+        self.assertEqual([name for name, _ in result], NAMES)
+        self.assertGreaterEqual(min(s for _, s in result), 0.3)
+        self.assertLessEqual(max(s for _, s in result), 0.402)
+        self.assertGreater(max(s for _, s in result) - min(s for _, s in result), 0.02)
+        self.assertEqual((rule.delayed['PARAM_SET'], rule.overtaken['PARAM_SET']), (200, 0))
+
+    def test_reorder(self):
+        rule = Disorder(seed=1, reorder=5)
+        names = [name for name, _ in through(rule, NAMES)]
+        self.assertEqual(sorted(names), sorted(NAMES))          # none is lost, none comes twice
+        overtaken = [name for i, name in enumerate(names) if any(NAMES.index(n) > NAMES.index(name) for n in names[:i])]
+        self.assertGreater(len(overtaken), 50)
+        self.assertEqual(rule.overtaken['PARAM_SET'], len(overtaken))
+        for i, name in enumerate(names):
+            self.assertLessEqual(sum(NAMES.index(n) > NAMES.index(name) for n in names[:i]), 5, name)
+
+    def test_one_message_that_comes_late(self):
+        rule = Disorder(late={'PARAM_SET:B': 2})
+        self.assertEqual([name for name, _ in through(rule, list('ABCDE'))], list('ABCDBE'))
+        self.assertEqual((rule.twice['PARAM_SET'], rule.overtaken['PARAM_SET']), (1, 1))
+
+    def test_nobody_comes_who_could_overtake_it(self):
+        self.assertEqual({name: s <= Line.HOLD + 0.001 for name, s in through(Disorder(seed=1, reorder=50), ['A', 'B'])},
+                         {'A': True, 'B': True})
+
+    def test_what_is_on_its_way_goes_before_what_comes_without_a_rule(self):
+        line, mav, parser = Line(), mavlink.MAVLink(None, srcSystem=1), mavlink.MAVLink(None)
+        line.rule = Disorder(delay=300)
+        line.add(parser.parse_buffer(param_set('A').pack(mav))[0], 0)
+        line.rule = None
+        line.add(parser.parse_buffer(param_set('B').pack(mav))[0], 0.1)
+        self.assertEqual(line.due(0.2), [])
+        self.assertEqual([parser.parse_buffer(d)[0].param_id for d in line.due(0.3)], ['A', 'B'])
 
 
 class ProxyTest(unittest.TestCase):
@@ -79,6 +156,41 @@ class ProxyTest(unittest.TestCase):
         packed = {name: param_set(name).pack(mav) for name in 'ABC'}
         self.vehicle.sendto(b''.join(packed.values()), ('127.0.0.1', self.port))
         self.assertEqual([self.app.recv(1000), self.app.recv(1000)], [packed['A'], packed['C']])
+
+    def test_each_direction_has_its_own_rule(self):
+        self.proxy.disorder({TO_APP: Disorder(dup=1.0), TO_VEHICLE: Disorder(delay=200)})
+        mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+        sent = param_set('A').pack(mav)
+        self.vehicle.sendto(sent, ('127.0.0.1', self.port))
+        got, proxy_address = self.app.recvfrom(1000)
+        self.assertEqual([got, self.app.recv(1000)], [sent, sent])
+        start = time.monotonic()
+        self.app.sendto(sent, proxy_address)
+        self.assertEqual(self.vehicle.recv(1000), sent)
+        self.assertTrue(0.19 < time.monotonic() - start < 1)
+        self.vehicle.settimeout(0.3)
+        self.assertRaises(TimeoutError, self.vehicle.recv, 1000)
+
+    def test_the_log_has_what_the_two_sides_agree_on(self):
+        mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+        ack = mav.mission_ack_encode(255, 190, mavlink.MAV_MISSION_ERROR, mavlink.MAV_MISSION_TYPE_FENCE)
+        self.vehicle.sendto(param_set('A').pack(mav), ('127.0.0.1', self.port))
+        self.app.recv(1000)
+        before = self.proxy.traced()
+        for message in (mav.system_time_encode(0, 0), ack):
+            self.vehicle.sendto(message.pack(mav), ('127.0.0.1', self.port))
+            self.app.recv(1000)
+        self.assertEqual(self.proxy.since(before), {TO_APP: ['MISSION_ACK:fence result 1'], TO_VEHICLE: []})
+        self.assertEqual(len(self.proxy.log().splitlines()), 2)
+
+    def test_what_is_lost_does_not_come_twice(self):
+        self.proxy.use(Loss(always=['PARAM_SET:B']))
+        self.proxy.disorder({TO_APP: Disorder(dup=1.0)})
+        mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+        packed = {name: param_set(name).pack(mav) for name in 'BA'}
+        self.vehicle.sendto(b''.join(packed.values()), ('127.0.0.1', self.port))
+        self.assertEqual([self.app.recv(1000), self.app.recv(1000)], [packed['A']] * 2)
+        self.assertEqual(self.proxy.use(Loss()).seen['PARAM_SET:A'], 1)     # the app has sent it once
 
 
 if __name__ == '__main__':

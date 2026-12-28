@@ -40,6 +40,7 @@
 #include "FirmwarePlugin.h"
 #include "GeoFenceManager.h"
 #include "LinkManager.h"
+#include "MissionItem.h"
 #include "MissionManager.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
@@ -128,6 +129,10 @@ private:
             _setParams(command.value(QStringLiteral("values")).toObject());
         } else if (name == QStringLiteral("upload_mission")) {
             _uploadMission(command);
+        } else if (name == QStringLiteral("params")) {
+            _params();
+        } else if (name == QStringLiteral("download_mission")) {
+            _downloadMission();
         } else if (name == QStringLiteral("fence_warning")) {
             _fenceWarning();
         } else if (name == QStringLiteral("arm_dialog")) {
@@ -286,6 +291,73 @@ private:
                  {QStringLiteral("written"), written},
                  {QStringLiteral("not_written"), notWritten},
                  {QStringLiteral("message"), staged->message()}});
+    }
+
+    /// Every parameter as the app has it now, nothing is read for it
+    void _params()
+    {
+        const Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        ParameterManager *const parameters = vehicle->parameterManager();
+        QJsonObject values;
+        for (const QString &name : parameters->parameterNames(ParameterManager::defaultComponentId)) {
+            values.insert(name, QJsonValue::fromVariant(parameters->getParameter(ParameterManager::defaultComponentId, name)->rawValue()));
+        }
+        _answer({{QStringLiteral("ok"), !parameters->missingParameters()}, {QStringLiteral("values"), values}});
+    }
+
+    /// The way of Plan View: "Download". Answers with what the app has got, item by item
+    void _downloadMission()
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        const std::shared_ptr<PlanMasterController> plan(new PlanMasterController(), [](PlanMasterController *controller) { controller->deleteLater(); });
+        plan->setFlyView(false);
+        plan->start();
+        if (plan->syncInProgress()) {
+            _refuse(QStringLiteral("another transfer is going on"));
+            return;
+        }
+        auto *const context = new QObject(this);
+        const auto messages = std::make_shared<QStringList>();
+        const auto watch = [context, messages](auto *manager, const QString &part) {
+            using Manager = std::remove_pointer_t<decltype(manager)>;
+            (void) connect(manager, &Manager::error, context, [messages, part](int, const QString &message) {
+                messages->append(part + QStringLiteral(": ") + message);
+            });
+        };
+        watch(vehicle->missionManager(), QStringLiteral("mission"));
+        watch(vehicle->geoFenceManager(), QStringLiteral("fence"));
+        watch(vehicle->rallyPointManager(), QStringLiteral("rally"));
+        _busy = true;
+        // The rally points come last
+        (void) connect(vehicle->rallyPointManager(), &RallyPointManager::loadComplete, context, [this, context, plan, messages, vehicle]() {
+            context->deleteLater();
+            _busy = false;
+            _answer({{QStringLiteral("ok"), messages->isEmpty()},
+                     {QStringLiteral("message"), messages->join(QStringLiteral("; "))},
+                     {QStringLiteral("mission"), _items(vehicle->missionManager())},
+                     {QStringLiteral("fence"), _items(vehicle->geoFenceManager())},
+                     {QStringLiteral("rally"), _items(vehicle->rallyPointManager())}});
+        }, Qt::QueuedConnection);
+        plan->loadFromVehicle();
+    }
+
+    static QJsonArray _items(PlanManager *manager)
+    {
+        QJsonArray items;
+        for (const MissionItem *const item : manager->missionItems()) {
+            items.append(QJsonObject{{QStringLiteral("seq"), item->sequenceNumber()},
+                                     {QStringLiteral("command"), item->command()},
+                                     {QStringLiteral("frame"), item->frame()},
+                                     {QStringLiteral("params"), QJsonArray{item->param1(), item->param2(), item->param3(), item->param4(),
+                                                                           item->param5(), item->param6(), item->param7()}}});
+        }
+        return items;
     }
 
     /// The way of Plan View: a plan file is opened, then "Upload"

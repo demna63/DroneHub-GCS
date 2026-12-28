@@ -1,9 +1,12 @@
 """python3 -m unittest discover tools/sitl: the checks of run.py must fail when the app or the vehicle is wrong"""
+import json
 import unittest
 from collections import Counter
 
-from proxy import Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, check_fence_warning, check_others, check_sent, check_set_params
+from proxy import TO_APP, TO_VEHICLE, Loss
+from run import GROUPS, MOST_SENDS, SCENARIOS, check_disorder, check_fence_warning, check_others, check_params, check_sent, \
+    check_set_params, disorder_of
+from vehicles import VEHICLES, scenario_for
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -34,6 +37,44 @@ class GroupsTest(unittest.TestCase):
 class CheckTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_every_parameter_of_the_app(self):
+        scenario = {'may_change': '^GYR$', 'may_become': {'TOTAL': [0, 1], 'NEW': [None, 5]}}
+        has = {'A': 1.0, 'INT': 1234567891, 'GYR': 0.25, 'TOTAL': 1}
+
+        def app(ok=True, without=(), **values):
+            return check_params(scenario, {'ok': ok, 'values': {n: v for n, v in {**has, **values}.items() if n not in without}}, has)
+        self.assertEqual(app() + app(GYR=0.5) + app(TOTAL=0), [])
+        self.assertEqual(check_params(scenario, {'ok': True, 'values': has}, {**has, 'NEW': 5}), [])
+        self.assertWrong('not in the app', app(without=['A']))
+        self.assertWrong('not in the app', app(without=['GYR']))
+        self.assertWrong('not in the vehicle', app(B=1.0))
+        self.assertWrong('A: the app has 1.001', app(A=1.001))
+        self.assertWrong('INT: the app has', app(INT=1234567936))
+        self.assertWrong('A: the app has None', app(A=None))        # not a number
+        self.assertWrong('TOTAL: the app has 2', app(TOTAL=2))
+        self.assertWrong('missing', app(ok=False))
+
+    def test_a_link_that_did_nothing(self):
+        both = {'to_app': {'dup': 1.0, 'proves': {'twice': ['PARAM_VALUE'], 'answers': [r'MISSION_ACK:\w+ result 1']}}, 'to_vehicle': {'delay': 300}}
+        rules, proofs = disorder_of({'link': both}, {})
+        log = {TO_APP: ['MISSION_ACK:fence result 1'], TO_VEHICLE: []}
+        self.assertWrong('no PARAM_VALUE was twice', check_disorder(rules, proofs, log))
+        rules[TO_APP].twice['PARAM_VALUE'] = 1
+        self.assertEqual(check_disorder(rules, proofs, log), [])
+        rules[TO_VEHICLE].messages['PARAM_SET'], rules[TO_VEHICLE].shortest = 1, 0.299
+        self.assertWrong('came after 299 ms', check_disorder(rules, proofs, log))
+        rules[TO_VEHICLE].shortest = 0.3 - 1e-12        # the rounding of the clock
+        self.assertEqual(check_disorder(rules, proofs, log), [])
+        self.assertEqual(check_disorder(rules, {TO_APP: {'twice': ['HEARTBEAT|PARAM_VALUE']}, TO_VEHICLE: {}}, log), [])
+        log[TO_APP] = ['MISSION_ACK:fence result 13']
+        self.assertWrong('no answer', check_disorder(rules, proofs, log))
+        self.assertEqual(disorder_of({'link': both}, {'link': {}}), ({}, {}))       # the step has its own
+
+    def test_a_flight_with_delay_must_be_the_same_flight(self):
+        delayed, usual = (json.loads((SCENARIOS / f'{name}.json').read_text()) for name in ('flight-delay', 'rtl'))
+        for name in VEHICLES:
+            self.assertEqual(scenario_for(delayed, name)['steps'], scenario_for(usual, name)['steps'])
 
     def test_right(self):
         self.assertEqual(check(answer(), {'A': 2.0, 'B': 5.0}), [])
