@@ -54,7 +54,7 @@ class FlightTest(unittest.TestCase):
             self.assertWrong('the altitude is', missing({'altitude': [10, 1]}, altitude=altitude))
         self.assertWrong('m from home', missing(right, position=(42.6601, 44.64)))
         self.assertWrong('m from near', missing(right, position=(42.6601, 44.64)))
-        reached = [(1, None, 5), (2, None, 9)]
+        reached = [(1, None, 10, 5), (2, None, 10, 9)]
         self.assertEqual(missing({'reached': [0, 1]}, -1, reached=reached), [])
         self.assertWrong('reached are the items', missing({'reached': [0, 1]}, 0, reached=reached))
         self.assertWrong('reached are the items', missing({'reached': [0, 1]}, -1, reached=reached[:1]))
@@ -104,19 +104,21 @@ class FlightTest(unittest.TestCase):
         self.assertWrong('was armed', refusal(App(messages=['Battery']), was_armed=True))
 
     def test_a_waypoint_is_reported_too_early(self):
-        step = {'reached_within': 3, 'reached_every': 30}
+        step = {'reached_within': 3, 'reached_every': 30, 'reached_altitude': [10, 1.5]}
 
         def places(*reached):
             return flight.places(step, watcher(reached), MISSION, -1)
         there = (42.66101, 44.64)
-        self.assertEqual(places((1, HOME[:2], 20), (2, there, 45)), [])
-        self.assertWrong('item 1 was reported', places((2, HOME[:2], 20)))
-        self.assertWrong('item 0 was reached 31 s', places((1, HOME[:2], 31), (2, there, 45)))
-        self.assertWrong('item 1 was reached 40 s', places((1, HOME[:2], 20), (2, there, 60)))
+        self.assertEqual(places((1, HOME[:2], 3, 20), (2, there, 8.6, 45)), [])      # the takeoff is no waypoint
+        for altitude in (3, 8.4, 11.6, 15, math.nan):
+            self.assertWrong('item 1 was reached at a height', places((2, there, altitude, 20)))
+        self.assertWrong('item 1 was reported', places((2, HOME[:2], 10, 20)))
+        self.assertWrong('item 0 was reached 31 s', places((1, HOME[:2], 10, 31), (2, there, 10, 45)))
+        self.assertWrong('item 1 was reached 40 s', places((1, HOME[:2], 10, 20), (2, there, 10, 60)))
 
     def test_the_order_of_the_items(self):
         for reached in ([2, 1], [2], [1, 3, 2], [1, 2, 3]):
-            found = watcher([(seq, None, seq) for seq in reached])
+            found = watcher([(seq, None, 10, seq) for seq in reached])
             self.assertWrong('reached are the items', flight.unfulfilled({'reached': [0, 1]}, found, HOME[:2], -1))
 
     def test_a_step(self):

@@ -98,7 +98,8 @@ A flight is the end of a scenario: the parameters are compared after it.
 `vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
 `home: m` and `near: [lat, lon, m]` (not farther than), `reached` (exactly these items, in this order, counted from 0). It must
 hold for `steady` seconds in a row and be reached in `within` seconds; nothing sleeps for a fixed time. `highest`: it was never
-higher. `reached_within`: a waypoint was reported no farther than this from it, and
+higher. `reached_within`: a waypoint was reported no farther than this from it,
+`reached_altitude: [m, tolerance]`: and at this height, whatever the mission says, and
 `reached_every`: no item took more seconds than this after the one before. Heights and distances here are always in meters.
 
 After each step the app has 5 s (`app_within`) to show the same as the vehicle: armed, mode, status, position, and the altitude
@@ -167,7 +168,7 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   (`FS_GCS_TIMEOUT`). Both do nothing by default (`NAV_DLL_ACT`, `FS_GCS_ENABLE`). When the link is back, PX4 sends again the
   events that the app has missed, so the user reads about the loss; ArduCopter does not repeat its message.
 - Mission: a waypoint counts as reached 10 m from it, in ArduCopter 2 m; an item can have its own radius only in PX4. ArduCopter
-  never reports the landing as reached. On short legs PX4 climbs up to 5 m above the height of the mission: in its log the
+  never reports the landing as reached. On short legs PX4 climbs up to 4.6 m above the height of the mission: in its log the
   mission stays at 10 m and the path that it plans itself does not.
 - After a flight PX4 keeps what it has learned about its sensors, ArduCopter the throttle for hovering.
 

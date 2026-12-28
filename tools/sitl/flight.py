@@ -29,7 +29,7 @@ class Watcher:
     def __init__(self, vehicle):
         self.vehicle = vehicle
         self.now = {}               # armed, mode, altitude (above home), position, landed, navigates (the estimator has a position)
-        self.reached = []           # [(seq, position, time)] of MISSION_ITEM_REACHED, each item once
+        self.reached = []           # [(seq, position, altitude, time)] of MISSION_ITEM_REACHED, each item once
         self.modes = []             # each change
         self.was_armed = False
         self.armed_at = None
@@ -96,7 +96,8 @@ class Watcher:
             self.now['navigates'] = bool(message.flags & mavlink.EKF_POS_HORIZ_ABS)
         elif name == 'MISSION_ITEM_REACHED':
             if message.seq not in [seq for seq, *_ in self.reached]:
-                self.reached.append((message.seq, self.now.get('position'), time.monotonic()))
+                self.reached.append((message.seq, self.now.get('position'), self.now.get('altitude', math.nan),
+                                     time.monotonic()))
         elif name == 'STATUSTEXT':
             self.texts.append(message.text)
 
@@ -207,9 +208,10 @@ def refusal(app, step, answer, watcher):
 
 
 def places(step, watcher, mission, numbering):
-    """Each waypoint was reported where it is, and each item in its time after the one before (the first: after arming)"""
+    """Each waypoint was reported where it is and at the height that the step names (the one in the mission could be wrong
+    too), and each item in its time after the one before (the first: after arming)"""
     problems, last = [], watcher.armed_at
-    for seq, position, when in watcher.reached if 'reached_within' in step else []:
+    for seq, position, altitude, when in watcher.reached if 'reached_within' in step else []:
         if when - last > step['reached_every']:
             problems.append(f'item {seq + numbering} was reached {when - last:.0f} s after the one before')
         last = when
@@ -218,6 +220,9 @@ def places(step, watcher, mission, numbering):
             distance = meters((item['lat'], item['lon']), position)
             if distance > step['reached_within']:
                 problems.append(f'item {seq + numbering} was reported as reached {distance:.1f} m from it')
+            target, tolerance = step['reached_altitude']
+            if not abs(altitude - target) <= tolerance:
+                problems.append(f'item {seq + numbering} was reached at a height of {altitude:.1f} m, not {target} ± {tolerance}')
     return problems
 
 
@@ -250,4 +255,5 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
     problems += [f'the user reads: {text!r}' for text in read if not (expected and re.fullmatch(expected, text))]
     if read:
         app.ask('close_messages')
-    return {'seconds': round(time.monotonic() - start, 1), 'vehicle': dict(watcher.now)}, problems
+    return {'seconds': round(time.monotonic() - start, 1), 'highest': round(watcher.highest, 1),
+            'reached at': [round(altitude, 1) for _, _, altitude, _ in watcher.reached], 'vehicle': dict(watcher.now)}, problems

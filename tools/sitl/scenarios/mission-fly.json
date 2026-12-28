@@ -216,13 +216,14 @@
         ]
       },
       "within": 150,
-      "highest": 11.5,
+      "highest": 11,
       "reached_within": 3,
+      "reached_altitude": [10, 1.5],
       "reached_every": 30,
       "on": {
         "px4": {
-          "why": "in its log the mission stays at 10 m, but the path that PX4 plans itself through these short legs climbs up to 5 m above it",
-          "highest": 16
+          "why": "in its log the mission stays at 10 m, but the path that PX4 plans itself through these short legs climbs above it: to 14.0-14.6 m in all runs so far",
+          "highest": 15
         },
         "arducopter": {
           "why": "it disarms on the ground and begins the mission anew, so it never reports the landing (item 4) as reached",
