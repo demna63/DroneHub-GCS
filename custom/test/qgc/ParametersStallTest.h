@@ -1,0 +1,15 @@
+#pragma once
+
+#include "BaseClasses/VehicleTestManualConnect.h"
+
+/// The connection does not wait for ever for parameters that nobody asks for any more
+class ParametersStallTest : public VehicleTestManualConnect
+{
+    Q_OBJECT
+
+private slots:
+    void init() override;
+    void _loadedBeforeItsTurn();
+    void _missingOneWhileOthersCome_data();
+    void _missingOneWhileOthersCome();
+};
