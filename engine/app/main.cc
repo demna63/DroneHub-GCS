@@ -208,7 +208,7 @@ private:
             changes.push_back({name, _value(value)});
         }
         const auto result = std::make_shared<std::optional<dh::Params::WriteResult>>();
-        _params.write(command.value("system", uint8_t(1)), std::move(changes), [result](const auto &all) { *result = all; });
+        _params.write(command.at("system").get<uint8_t>(), std::move(changes), [result](const auto &all) { *result = all; });
         _wait = [result]() -> std::optional<json> {
             if (!*result) {
                 return {};

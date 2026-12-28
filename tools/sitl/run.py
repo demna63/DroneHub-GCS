@@ -24,7 +24,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 import flight
 import plan
 from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Proxy
-from vehicles import VEHICLES, Failed, Ports, scenario_for, scenario_with, stop
+from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_with, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCENARIOS = HERE / 'scenarios'
@@ -296,7 +296,9 @@ def run(scenario, app_path, vehicle, files, work, ports):
                 already = [n for n, v in step['values'].items() if n not in before or params.same(before[n], v)]
                 if already:
                     raise Failed(f'the scenario changes nothing with {already}')
-                answer = app.ask('set_params', values=step['values'])
+                # The app writes to the vehicle that it shows; an engine has to be told which one
+                which = {'system': 1} if app.engine in ENGINES else {}
+                answer = app.ask('set_params', values=step['values'], **which)
                 asked |= set(step['values'])
             elif step['do'] == 'upload_mission':
                 has = plan.read(simulator)
