@@ -160,7 +160,8 @@ class PX4(Simulator):
 
     @classmethod
     def cache(cls):
-        return [f'px4-{cls.version}'], f'px4-sitl-{cls.image.split(":")[1]}'
+        digests = cls.image + ''.join(cls.trees.values())
+        return [f'px4-{cls.version}'], f'px4-sitl-{cls.version}-{hashlib.sha256(digests.encode()).hexdigest()[:16]}'
 
     @classmethod
     def fetch(cls, folder, built=None):
