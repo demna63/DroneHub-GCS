@@ -1163,6 +1163,171 @@ TEST_CASE("the link refuses to send: not sent, not unknown")
     CHECK(world.vehicle.sets.empty());
 }
 
+/// The write of P0001 switches others on: the answer to it says already how many there are now
+struct SwitchWorld : WriteWorld
+{
+    std::vector<State> states{State::Complete};
+    std::string why;                                    ///< while it was Outdated
+
+    explicit SwitchWorld(uint8_t autopilot) : WriteWorld(autopilot)
+    {
+        toVehicle = [this](const auto &message) {
+            if (isSet(message) && idOf(message) == "P0001" && vehicle.table.size() == 5) {
+                vehicle.insert(0, added(4));
+            }
+            return 1;
+        };
+        meanwhile = [this]() {
+            const auto is = status();
+            if (states.back() != is.state) {
+                states.push_back(is.state);
+            }
+            if (is.state == State::Outdated) {
+                why = is.why;
+            }
+        };
+    }
+    static std::string idOf(const mavlink_message_t &message)
+    {
+        char name[17] = {};
+        (void) mavlink_msg_param_set_get_param_id(&message, name);
+        return name;
+    }
+};
+
+TEST_CASE("a write switches other parameters on: the list is not right any more, and is read again")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        SwitchWorld world(autopilot);
+        const int lists = world.vehicle.lists;
+        CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);
+        world.run(10s);
+        CHECK(world.states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
+        CHECK_FALSE(world.why.empty());
+        CHECK(world.vehicle.lists == lists + 1);
+        CHECK(world.status().count == 9);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("a write switches other parameters on while it is armed: the long list is read only when it is not")
+{
+    SwitchWorld world(kArduPilot);
+    world.vehicle.armed = true;
+    world.run(2s);
+    const int lists = world.vehicle.lists;
+    CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);
+    world.run(20s);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.vehicle.lists == lists);
+    CHECK(world.has("P0001") == Number(9.f));
+    world.vehicle.armed = false;
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.vehicle.lists == lists + 1);
+    CHECK(world.right());
+}
+
+TEST_CASE("a write switches other parameters on: the rest of it is written, and the next one is not begun on an old list")
+{
+    SwitchWorld world(kArduPilot);
+    world.write({{"P0001", 9.f}, {"P0002", 9.f}});
+    world.write({{"P0000", 9.f}});
+    world.run(10s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[0][0].how == How::Written);
+    CHECK(world.results[0][1].how == How::Written);
+    CHECK(world.results[1][0].how == How::NotSent);
+    CHECK_FALSE(world.results[1][0].why.empty());
+    CHECK(world.vehicle.sets == std::vector<std::string>{"P0001", "P0002"});
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("a late message of the list says how many there were: that changes nothing")
+{
+    WriteWorld world(kArduPilot);
+    const int lists = world.vehicle.lists;
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[0], 0, 3)));
+    world.run(3s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.vehicle.lists == lists);
+}
+
+TEST_CASE("the vehicle contradicts itself about its encoding: a write says that, and not that the value is wrong")
+{
+    WriteWorld world(kArduPilot);
+    mavlink_autopilot_version_t values{};
+    values.capabilities = MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_BYTEWISE;
+    values.uid2[17] = world.vehicle.uid2;
+    mavlink_message_t message{};
+    (void) mavlink_msg_autopilot_version_encode(1, MAV_COMP_ID_AUTOPILOT1, &message, &values);
+    world.wire->handler->received(Vehicle::bytes(message));
+    const auto result = world.written({{"WHOLE", int64_t(5)}});
+    CHECK(result[0].how == How::NotSent);
+    CHECK(result[0].why == "it is not known how this autopilot sends whole numbers");
+    CHECK(world.vehicle.sets.empty());
+}
+
+TEST_CASE("writes count too: never more requests than ArduPilot has room for")
+{
+    // Nothing is answered, so whatever has been sent for the first time is still open
+    const auto name = [](const mavlink_message_t &message) {
+        char text[17] = {};
+        (void) (isSet(message) ? mavlink_msg_param_set_get_param_id(&message, text) : mavlink_msg_param_request_read_get_param_id(&message, text));
+        return (isSet(message) ? "set " : "read ") + std::string(text);
+    };
+    enum class Case { WriteFirst, ReadsFirst, Settled };
+    for (const Case order : {Case::WriteFirst, Case::ReadsFirst, Case::Settled}) {
+        CAPTURE(int(order));
+        ParamWorld world(ParamVehicle(kArduPilot, 60));
+        REQUIRE(world.load().state == State::Complete);
+        int written = 0, came = 0;
+        const auto write = [&](float value) {
+            world.params.write(1, {{"P0050", value}}, [&](const auto &result) { written += result[0].how == How::Written; });
+        };
+        const auto read = [&]() {
+            for (size_t i = 0; i < 40; ++i) {
+                world.params.read(1, world.vehicle.table[i].name, [&](const auto &result) { came += result.param.has_value(); });
+            }
+        };
+        if (order == Case::Settled) {
+            write(9.f);
+            world.run(1s);
+            REQUIRE(written == 1);
+            auto late = world.vehicle.table[50];
+            late.bits = std::bit_cast<uint32_t>(50.5f);
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(late, 65535, 60)));    // is asked about
+        }
+        std::set<std::string> open;
+        bool silent = true;
+        world.toVehicle = [&](const auto &message) {
+            if (silent && (isSet(message) || isRead(message))) {
+                open.insert(name(message));
+            }
+            return silent ? 0 : 1;
+        };
+        if (order == Case::ReadsFirst) {
+            read();
+            world.run(300ms);
+            write(9.f);
+        } else {
+            if (order == Case::WriteFirst) {
+                write(9.f);
+            }
+            read();
+        }
+        world.run(1s);
+        CHECK(open.size() == 10);
+        silent = false;
+        world.run(20s);
+        CHECK(written == 1);
+        CHECK(came == 40);
+        CHECK(world.right());
+    }
+}
+
 TEST_CASE("the answer to a write may ask for the next one")
 {
     WriteWorld world(kArduPilot);
