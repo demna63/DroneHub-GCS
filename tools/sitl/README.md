@@ -236,6 +236,7 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   ```
   A late "accepted" of an upload ended the next download with an error, and one request that came late on PX4 did, too. Now
   the app waits after such an error for another answer (without one it is an error as before), ignores an old "accepted", and
-  reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
+  reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times. A second error at the same
+  item, or two attempts in a row to begin that only an error has answered, are a refusal: the user hears of it (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
 - The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
   (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).
