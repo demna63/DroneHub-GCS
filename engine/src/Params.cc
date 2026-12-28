@@ -383,7 +383,7 @@ void Params::_received(const mavlink_message_t &message)
     const auto vehicle = _engine.vehicle(message.sysid);
     // ArduPilot repeats in the list, which has an index, how many there were when it began. PX4 counts anew every time
     const bool countsNow = values.param_index == kNoIndex || (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4);
-    if (table.status.state == State::Complete && !table.doubt && countsNow && values.param_count != table.status.count) {
+    if (table.status.state == State::Complete && countsNow && values.param_count != table.status.count) {
         table.countNow = values.param_count;
     }
     if (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 && name == kHash) {

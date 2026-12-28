@@ -1229,6 +1229,41 @@ TEST_CASE("a write switches other parameters on while it is armed: the long list
     CHECK(world.right());
 }
 
+TEST_CASE("it has another number of parameters, is lost, and nobody can tell whether the same one is back: not read by itself")
+{
+    SwitchWorld world(kArduPilot);
+    world.vehicle.armed = true;
+    world.run(2s);
+    CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);
+    world.run(1s);
+    REQUIRE(world.status().state == State::Outdated);
+    const int lists = world.vehicle.lists;
+    world.beats = false;
+    world.run(5s);
+    world.vehicle.armed = false;
+    world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION ? 0 : 1; };
+    world.beats = true;
+    world.run(20s);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.vehicle.lists == lists);
+}
+
+TEST_CASE("it is back with another number of parameters, and says so before it has said who it is: that is not forgotten")
+{
+    WriteWorld world(kArduPilot);
+    auto same = world.vehicle;
+    same.insert(0, added(4));
+    replace(world, same);
+    REQUIRE(world.status().state == State::Complete);       // nobody has looked yet
+    world.wire->handler->received(world.vehicle.heartbeat());
+    says(world, 1);                                         // the only one that says it
+    const int lists = world.vehicle.lists;
+    world.run(10s);
+    CHECK(world.vehicle.lists == lists + 1);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
 TEST_CASE("a write switches other parameters on: the rest of it is written, and the next one is not begun on an old list")
 {
     SwitchWorld world(kArduPilot);
@@ -1278,8 +1313,8 @@ TEST_CASE("writes count too: never more requests than ArduPilot has room for")
         (void) (isSet(message) ? mavlink_msg_param_set_get_param_id(&message, text) : mavlink_msg_param_request_read_get_param_id(&message, text));
         return (isSet(message) ? "set " : "read ") + std::string(text);
     };
-    enum class Case { WriteFirst, ReadsFirst, Settled };
-    for (const Case order : {Case::WriteFirst, Case::ReadsFirst, Case::Settled}) {
+    enum class Case { WriteFirst, ReadsFirst, Settled, SettledLast };
+    for (const Case order : {Case::WriteFirst, Case::ReadsFirst, Case::Settled, Case::SettledLast}) {
         CAPTURE(int(order));
         ParamWorld world(ParamVehicle(kArduPilot, 60));
         REQUIRE(world.load().state == State::Complete);
@@ -1292,13 +1327,18 @@ TEST_CASE("writes count too: never more requests than ArduPilot has room for")
                 world.params.read(1, world.vehicle.table[i].name, [&](const auto &result) { came += result.param.has_value(); });
             }
         };
-        if (order == Case::Settled) {
+        const auto lateOldValue = [&]() {                   // is asked about
+            auto late = world.vehicle.table[50];
+            late.bits = std::bit_cast<uint32_t>(50.5f);
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(late, 65535, 60)));
+        };
+        if (order == Case::Settled || order == Case::SettledLast) {
             write(9.f);
             world.run(1s);
             REQUIRE(written == 1);
-            auto late = world.vehicle.table[50];
-            late.bits = std::bit_cast<uint32_t>(50.5f);
-            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(late, 65535, 60)));    // is asked about
+        }
+        if (order == Case::Settled) {
+            lateOldValue();
         }
         std::set<std::string> open;
         bool silent = true;
@@ -1312,6 +1352,10 @@ TEST_CASE("writes count too: never more requests than ArduPilot has room for")
             read();
             world.run(300ms);
             write(9.f);
+        } else if (order == Case::SettledLast) {
+            read();
+            world.run(300ms);
+            lateOldValue();
         } else {
             if (order == Case::WriteFirst) {
                 write(9.f);
