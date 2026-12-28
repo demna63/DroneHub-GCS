@@ -30,12 +30,13 @@ class Watcher:
         self.vehicle = vehicle
         self.now = {}               # armed, mode, altitude (above home), position, landed, navigates (the estimator has a position)
         self.reached = []           # [(seq, position, altitude, time)] of MISSION_ITEM_REACHED, each item once
-        self.modes = []             # each change
+        self.modes = []             # [(mode, time)], each change
         self.was_armed = False
         self.armed_at = None
         self.highest = 0.0
         self.heartbeats = 0
         self.texts = []
+        self.step_texts = 0         # the ones before belong to earlier steps
         self.error = None
         self.changed = threading.Condition()
         self.stopping = False
@@ -84,7 +85,7 @@ class Watcher:
                 self.was_armed, self.armed_at = True, time.monotonic()
             mode = self.vehicle.mode_of(message.custom_mode)
             if mode != self.now.get('mode'):
-                self.modes.append(mode)
+                self.modes.append((mode, time.monotonic()))
             self.now['mode'] = mode
         elif name == 'GLOBAL_POSITION_INT':
             self.now['altitude'] = message.relative_alt / 1000
@@ -124,6 +125,8 @@ def unfulfilled(wanted, watcher, home, numbering):
             distance = meters(place, now['position']) if 'position' in now else math.nan
             if not distance <= most:
                 missing.append(f'{distance:.1f} m from {name}, not {most}')
+    if 'says' in wanted and not any(re.search(wanted['says'], text) for text in watcher.texts[watcher.step_texts:]):
+        missing.append(f'the vehicle has not said {wanted["says"]!r}')
     if 'reached' in wanted:
         reached = [seq + numbering for seq, *_ in watcher.reached]
         if reached != wanted['reached']:
@@ -207,6 +210,15 @@ def refusal(app, step, answer, watcher):
     return problems + (['the vehicle was armed'] if watcher.was_armed else [])
 
 
+def too_early(step, watcher, start):
+    """A mode that comes before `not_before` seconds has another cause than the one that the step is about"""
+    if 'not_before' not in step:
+        return []
+    after = [when - start for mode, when in watcher.modes if step['vehicle']['mode'] in mode and when >= start]
+    return [] if after and after[0] >= step['not_before'] else \
+        [f'the mode {step["vehicle"]["mode"]} came after {after} s, not before {step["not_before"]} s']
+
+
 def places(step, watcher, mission, numbering):
     """Each waypoint was reported where it is and at the height that the step names (the one in the mission could be wrong
     too), and each item in its time after the one before (the first: after arming)"""
@@ -230,6 +242,7 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
     """One step of a flight: (what to print, problems)"""
     numbering = -1 if vehicle.home_is_item_0 else 0
     problems, answer = [], {}
+    start, watcher.step_texts = time.monotonic(), len(watcher.texts)
     if step['do'] == 'act':
         answer = app.ask('act', **{key: step[key] for key in ('action', 'altitude', 'lat', 'lon') if key in step})
         if 'error' in answer:
@@ -240,13 +253,12 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
             return answer, [f'the altitude is {answer.get("altitude")} on the slider, not {step.get("altitude")}']
         if 'reason' in step:
             return answer, refusal(app, step, answer, watcher)
-    start = time.monotonic()
     problems += wait(step, watcher, HOME[:2], numbering)
     if problems:
         problems += [f'the vehicle says {watcher.texts[-5:]}, the app {app.ask("state")}']
     if watcher.highest > step.get('highest', math.inf):
         problems.append(f'it was {watcher.highest:.1f} m high, not more than {step["highest"]}')
-    problems += places(step, watcher, mission, numbering)
+    problems += places(step, watcher, mission, numbering) + too_early(step, watcher, start)
     state, wrong = app_agrees(app, watcher, link_lost, step.get('app_within', APP_AGREES), step.get('status'), units,
                               step.get('message'))
     problems += wrong
@@ -255,5 +267,6 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
     problems += [f'the user reads: {text!r}' for text in read if not (expected and re.fullmatch(expected, text))]
     if read:
         app.ask('close_messages')
-    return {'seconds': round(time.monotonic() - start, 1), 'highest': round(watcher.highest, 1),
+    return {'seconds': round(time.monotonic() - start, 1), 'modes': [(mode, round(when - start, 1)) for mode, when in watcher.modes if when >= start],
+            'highest': round(watcher.highest, 1),
             'reached at': [round(altitude, 1) for _, _, altitude, _ in watcher.reached], 'vehicle': dict(watcher.now)}, problems

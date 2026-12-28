@@ -18,8 +18,8 @@ STATE = {'ok': True, 'armed': True, 'mode': ['rtl'], 'altitude': '10.2 m', 'lat'
 MISSION = [{'command': 'MAV_CMD_NAV_TAKEOFF'}, {'command': 'MAV_CMD_NAV_WAYPOINT', 'lat': 42.661, 'lon': 44.64}]
 
 
-def watcher(reached=(), was_armed=False, **now):
-    return SimpleNamespace(now={**NOW, **now}, reached=list(reached), was_armed=was_armed, armed_at=0, highest=10.0, error=None, texts=[],
+def watcher(reached=(), was_armed=False, texts=(), modes=(), **now):
+    return SimpleNamespace(now={**NOW, **now}, reached=list(reached), was_armed=was_armed, armed_at=0, highest=10.0, error=None, texts=list(texts), step_texts=0, modes=list(modes),
                            changed=threading.Condition())
 
 
@@ -72,6 +72,19 @@ class FlightTest(unittest.TestCase):
         dead = watcher()
         dead.error = OSError('gone')
         self.assertWrong('cannot read', flight.wait({'vehicle': {'armed': True}, 'within': 1}, dead, HOME[:2]))
+
+    def test_who_has_turned_it_around(self):
+        """It returns: because the link is gone, or because somebody has told it to?"""
+        wanted = {'mode': 'rtl', 'says': '^GCS Failsafe'}
+        self.assertEqual(flight.unfulfilled(wanted, watcher(texts=['GCS Failsafe - RTL']), HOME[:2], 0), [])
+        self.assertWrong('has not said', flight.unfulfilled(wanted, watcher(texts=['Battery Failsafe']), HOME[:2], 0))
+        earlier = watcher(texts=['GCS Failsafe - RTL'])
+        earlier.step_texts = 1
+        self.assertWrong('has not said', flight.unfulfilled(wanted, earlier, HOME[:2], 0))
+        step = {'vehicle': wanted, 'not_before': 4}
+        self.assertEqual(flight.too_early(step, watcher(modes=[(['goto'], 90), (['rtl'], 104.2)]), 100), [])
+        self.assertWrong('came after', flight.too_early(step, watcher(modes=[(['rtl'], 101.0)]), 100))
+        self.assertWrong('came after', flight.too_early(step, watcher(modes=[(['rtl'], 90)]), 100))     # it did already
 
     def test_the_app_shows_another_state(self):
         self.assertEqual(flight.disagreement(STATE, NOW), [])

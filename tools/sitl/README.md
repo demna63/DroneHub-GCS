@@ -96,9 +96,11 @@ A flight is the end of a scenario: the parameters are compared after it.
 | `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
 
 `vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
-`home: m` and `near: [lat, lon, m]` (not farther than), `reached` (exactly these items, in this order, counted from 0). It must
+`home: m` and `near: [lat, lon, m]` (not farther than), `reached` (exactly these items, in this order, counted from 0). `says`: the vehicle
+itself has said this in the step (a STATUSTEXT). It must
 hold for `steady` seconds in a row and be reached in `within` seconds; nothing sleeps for a fixed time. `highest`: it was never
-higher. `reached_within`: a waypoint was reported no farther than this from it,
+higher. `not_before`: the mode did not come earlier than this, so something else would have caused it. (`link-loss` on
+ArduCopter: 5 s after the last heartbeat, which can be 1 s old at the cut; 3.8 leaves 0.2 s for a late heartbeat.) `reached_within`: a waypoint was reported no farther than this from it,
 `reached_altitude: [m, tolerance]`: and at this height, whatever the mission says, and
 `reached_every`: no item took more seconds than this after the one before. Heights and distances here are always in meters.
 

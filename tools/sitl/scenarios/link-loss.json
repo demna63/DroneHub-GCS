@@ -99,13 +99,20 @@
       "do": "cut_link",
       "vehicle": {
         "armed": true,
-        "mode": "rtl"
+        "mode": "rtl",
+        "says": "^GCS Failsafe"
       },
       "within": 15,
+      "not_before": 3.8,
       "on": {
         "px4": {
-          "why": "COM_DL_LOSS_T is 10 s, and it holds for COM_FAIL_ACT_T (5 s) before it acts; ArduPilot acts 5 s after the last heartbeat",
-          "within": 25
+          "why": "COM_DL_LOSS_T is 10 s, and it holds for COM_FAIL_ACT_T (5 s) before it acts; ArduPilot acts 5 s after the last heartbeat. The last heartbeat can be 1 s old at the cut. PX4 says the reason in an event and not as text: the app reads it in the next step",
+          "within": 25,
+          "not_before": 14,
+          "vehicle": {
+            "armed": true,
+            "mode": "rtl"
+          }
         }
       }
     },
