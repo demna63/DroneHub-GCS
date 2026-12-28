@@ -100,6 +100,10 @@ expectation, next to the common one and with the reason. It is possible for the 
 {"do": "arm_dialog", "expected": true, "on": {"px4": {"why": "PX4 keeps the circle", "expected": false}}}
 ```
 
+`with` does the same for another engine than the app, by the name in its `ready`. It may only be about the way to the result; what
+must be written and compared is the same for all (`test_run.py`). `connect_params` is a step of `dh-engine` alone: the vehicle is
+found and its parameters are read, but no plan.
+
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
 ### Flights
