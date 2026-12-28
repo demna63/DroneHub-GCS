@@ -162,8 +162,8 @@ def check_set_params(step, answer, loss, before, after):
         problems.append(f'the answer is about other parameters: {sorted(set(written + missing) ^ set(wanted))}')
     if answer['ok'] != (not missing):
         problems.append(f'ok is {answer["ok"]} with {len(missing)} not written')
-    if not expected_missing and missing:
-        problems.append(f'not written: {missing} ({answer.get("message")})')
+    if unexpected := [name for name in missing if name not in expected_missing]:
+        problems.append(f'not written: {unexpected} ({answer.get("message")})')
     if any(name not in missing for name in expected_missing):
         problems.append(f'should be reported as not written: {expected_missing}, reported: {missing}')
     for name, value in wanted.items():
