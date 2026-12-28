@@ -22,6 +22,8 @@ struct ParamVehicle : Vehicle
     uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
     uint8_t uid2 = 7;
     int versions = 0;                   ///< how often it was asked for them
+    uint32_t sinceBoot = 60000;         ///< ms
+    bool saysTime = true;               ///< since when it is on, when it is asked
     std::map<std::string, uint8_t> refuses;         ///< MAV_PARAM_ERROR
     std::map<std::string, uint32_t> insists;        ///< on this value, whatever is written
     int rubbish = 0;
@@ -63,6 +65,11 @@ struct ParamVehicle : Vehicle
             ++versions;
             _version = true;
         }
+        if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_target_system(&message) == systemId
+            && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE
+            && mavlink_msg_command_long_get_param1(&message) == float(MAVLINK_MSG_ID_SYSTEM_TIME)) {
+            _time = saysTime;
+        }
         if (message.msgid == MAVLINK_MSG_ID_PARAM_SET && mavlink_msg_param_set_get_target_system(&message) == systemId) {
             _set(message);
         }
@@ -87,6 +94,14 @@ struct ParamVehicle : Vehicle
     std::vector<mavlink_message_t> step()
     {
         std::vector<mavlink_message_t> out = std::exchange(_confirmed, {});
+        sinceBoot += 100;
+        if (std::exchange(_time, false)) {
+            mavlink_system_time_t values{};
+            values.time_boot_ms = sinceBoot;
+            mavlink_message_t message{};
+            (void) mavlink_msg_system_time_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
+            out.push_back(message);
+        }
         if (std::exchange(_version, false)) {
             out.push_back(version());
         }
@@ -132,6 +147,14 @@ struct ParamVehicle : Vehicle
         (void) mavlink_msg_autopilot_version_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
         return message;
     }
+    /// Whatever it was doing is forgotten. The parameters are kept
+    void reboot()
+    {
+        _confirmed.clear();
+        _queue.clear();
+        _streaming = _hashFirst = _version = _time = false;
+        sinceBoot = 0;
+    }
     size_t waiting() const { return _queue.size(); }    ///< requests that it has not answered yet
     size_t reached() const { return _next; }
 
@@ -171,7 +194,7 @@ struct ParamVehicle : Vehicle
     }
 
 private:
-    bool _version = false;
+    bool _version = false, _time = false;
     void _set(const mavlink_message_t &message)
     {
         char name[17] = {};

@@ -113,6 +113,17 @@ public:
     /// vehicle was lost. `done` is called once, from tick()
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
 
+    /// A value in list() is another one now, and not because of write(): another ground station or the vehicle itself has
+    /// changed it. Called from tick(). Not while a list is read: all of it may be new then
+    struct Changed
+    {
+        uint8_t systemId = 0;
+        std::string name;
+        Param before;
+        Param now;
+    };
+    void onChanged(std::function<void(const Changed &)> handler) { _onChanged = std::move(handler); }
+
     void tick();
 
 private:
@@ -133,6 +144,7 @@ private:
     const Config _config;
     const std::function<Time()> _now;
     std::vector<int> _listeners;
+    std::function<void(const Changed &)> _onChanged;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };
