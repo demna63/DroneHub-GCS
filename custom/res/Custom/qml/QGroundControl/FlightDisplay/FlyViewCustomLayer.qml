@@ -200,9 +200,10 @@ Item {
         return fact.valueString
     }
 
-    function _factWithUnit(fact, unit) {
+    /// The value is in the units of the settings, so the unit must come from the fact too
+    function _factWithUnit(fact) {
         var value = _factValue(fact)
-        return value === _t.emptyValue ? value : value + unit
+        return value === _t.emptyValue ? value : value + " " + fact.units
     }
 
     function _normalizeHeading(deg) {
@@ -323,12 +324,12 @@ Item {
             return _t.emptyValue
         }
         if (isNaN(dir)) {
-            return _factWithUnit(_activeVehicle.wind.speed, " m/s")
+            return _factWithUnit(_activeVehicle.wind.speed)
         }
         if (spd === _t.emptyValue) {
             return dir + "°"
         }
-        return dir + "° · " + spd + " m/s"
+        return dir + "° · " + _factWithUnit(_activeVehicle.wind.speed)
     }
 
     function _missionActive() {
@@ -648,12 +649,12 @@ Item {
     function _metricValue(key) {
         var v = _activeVehicle
         switch (key) {
-        case "altitude":       return _factWithUnit(v ? v.altitudeRelative : null, " m")
-        case "amsl":           return _factWithUnit(v ? v.altitudeAMSL : null, " m")
-        case "groundSpeed":    return _factWithUnit(v ? v.groundSpeed : null, " m/s")
-        case "airSpeed":       return _factWithUnit(v ? v.airSpeed : null, " m/s")
-        case "climbRate":      return _factWithUnit(v ? v.climbRate : null, " m/s")
-        case "distanceToHome": return _factWithUnit(v ? v.distanceToHome : null, " m")
+        case "altitude":       return _factWithUnit(v ? v.altitudeRelative : null)
+        case "amsl":           return _factWithUnit(v ? v.altitudeAMSL : null)
+        case "groundSpeed":    return _factWithUnit(v ? v.groundSpeed : null)
+        case "airSpeed":       return _factWithUnit(v ? v.airSpeed : null)
+        case "climbRate":      return _factWithUnit(v ? v.climbRate : null)
+        case "distanceToHome": return _factWithUnit(v ? v.distanceToHome : null)
         case "flightTime":     return _factValue(v ? v.flightTime : null)
         case "heading":        return _trueHeadingLabel()
         case "battery": {
@@ -668,7 +669,7 @@ Item {
         case "timeRemaining":  return _batteryTimeRemainingText()
         case "temperature": {
             var t = _factValue(_battery ? _battery.temperature : null)
-            return t === _t.emptyValue ? t : t + "°C"
+            return t === _t.emptyValue ? t : t + "°" + _battery.temperature.units
         }
         case "wind":           return _windText()
         case "satellites":     return _factValue(v ? v.gps.count : null)
@@ -2352,7 +2353,7 @@ Item {
                             Layout.preferredWidth:  1
                             label:                  qsTr("WP Distance")
                             valueText:              _root._factWithUnit(
-                                _activeVehicle ? _activeVehicle.distanceToNextWP : null, " m")
+                                _activeVehicle ? _activeVehicle.distanceToNextWP : null)
                             iconType:               "radar"
                         }
                         MetricRow {
