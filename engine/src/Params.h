@@ -33,6 +33,7 @@ public:
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
         size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
         std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
+        std::chrono::milliseconds bootedAgain{2000};        ///< started so much later than it said before: it has rebooted
         int mostWrites = 5;                                 ///< of one parameter
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
     };
@@ -99,7 +100,9 @@ public:
     Params(const Params &) = delete;
     Params &operator=(const Params &) = delete;
 
-    /// Reads all of them again. What was known before stays in list() until this has ended
+    /// Reads all of them again. What was known before stays in list() until this has ended. When the vehicle gets lost it is
+    /// Incomplete, and goes on by itself when it is back: with the missing ones, or from the beginning when it has rebooted or
+    /// may be another one
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading.
