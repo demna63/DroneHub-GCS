@@ -85,6 +85,22 @@ TEST_CASE("the request for the list is lost: again after 3 s, and not for ever")
     CHECK(sent == 4);
 }
 
+TEST_CASE("the request for the list is lost, and PX4 sends a value that has changed: that is no list")
+{
+    ParamWorld world(ParamVehicle(kPx4, 900));
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_LIST && ++sent == 1 ? 0 : 1; };
+    world.meanwhile = [&, step = 0]() mutable {
+        if (++step == 5) {                              // with its real index, as PX4 does
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[899], 899, 900)));
+        }
+    };
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+    CHECK(sent == 2);
+    CHECK(world.vehicle.reads.empty());
+}
+
 TEST_CASE("only what is missing is asked for again")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
