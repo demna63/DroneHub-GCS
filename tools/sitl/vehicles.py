@@ -86,6 +86,12 @@ class ArduCopter(Simulator):
     }
 
     @classmethod
+    def cache(cls):
+        """What fetch() puts into its folder, and a key that changes with it: sitl.yml keeps it between the runs"""
+        digests = ''.join(digest for _, digest in cls.files.values())
+        return list(cls.files), f'arducopter-sitl-{cls.version}-{hashlib.sha256(digests.encode()).hexdigest()[:16]}'
+
+    @classmethod
     def fetch(cls, folder, built=None):
         """built: one made on this computer, of the pinned version."""
         if built:
@@ -132,6 +138,10 @@ class PX4(Simulator):
     modes = {2: ['takeoff'], 3: ['goto', 'hold'], 4: ['mission'], 5: ['rtl'], 6: ['land']}      # sub modes of AUTO
     # The official image of the tag px4io/px4-sitl:v1.18.0. Only its files are used, nothing runs in a container.
     image = 'px4io/px4-sitl@sha256:2d6aedd3dd89f238b08afc64bcbbcba9150e579549f342e405a8279a4a175c13'
+
+    @classmethod
+    def cache(cls):
+        return [f'px4-{cls.version}'], f'px4-sitl-{cls.image.split(":")[1]}'
 
     @classmethod
     def fetch(cls, folder, built=None):

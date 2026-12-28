@@ -353,21 +353,28 @@ jobs:
             exit 1
           fi
 
-      # PX4.fetch() downloads nothing when the folder is there. The digest stands only in vehicles.py: another image is
-      # another entry. Docker Hub then is asked once for each image, not in every run
-      - name: Which PX4
-        if: matrix.vehicle == 'px4'
-        id: px4
+      # fetch() downloads nothing when the files are there, and it compares the checksums of ArduCopter also then. What
+      # is pinned stands only in vehicles.py: another version is another entry. So Docker Hub and firmware.ardupilot.org
+      # are asked once for each version, and one that does not answer cannot stop the scenarios of every run
+      - name: Which autopilot
+        id: autopilot
         working-directory: tools/sitl
-        run: python3 -c 'from vehicles import PX4; print(f"folder=sitl-work/files/px4-{PX4.version}\nkey=px4-sitl-{PX4.image.split(chr(58))[1]}")' >> "$GITHUB_OUTPUT"
+        env:
+          VEHICLE: ${{ matrix.vehicle }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'END'
+          import os
+          from vehicles import VEHICLES
+          names, key = VEHICLES[os.environ['VEHICLE']].cache()
+          print(f'key={key}', 'paths<<LIST', *(f'sitl-work/files/{name}' for name in names), 'LIST', sep='\n')
+          END
 
-      - name: Restore PX4
-        if: matrix.vehicle == 'px4'
-        id: px4-cache
+      - name: Restore the autopilot
+        id: autopilot-cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ steps.px4.outputs.folder }}
-          key: ${{ steps.px4.outputs.key }}
+          path: ${{ steps.autopilot.outputs.paths }}
+          key: ${{ steps.autopilot.outputs.key }}
 
       - name: Run the scenarios
         env:
@@ -378,13 +385,13 @@ jobs:
           xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} \
             --group ${{ matrix.group }} --work sitl-work
 
-      # Only after a run that is all right: a copy that was interrupted has the folder too. One of the three saves
-      - name: Save PX4
-        if: matrix.vehicle == 'px4' && matrix.group == 'plans' && steps.px4-cache.outputs.cache-hit != 'true'
+      # Only after a run that is all right: a copy that was interrupted has the folder too. One of the four saves
+      - name: Save the autopilot
+        if: matrix.group == 'plans' && steps.autopilot-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: ${{ steps.px4.outputs.folder }}
-          key: ${{ steps.px4.outputs.key }}
+          path: ${{ steps.autopilot.outputs.paths }}
+          key: ${{ steps.autopilot.outputs.key }}
 
       - name: Keep the logs
         if: always()
