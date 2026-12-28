@@ -242,5 +242,9 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   the rally points. The vehicle had the mission. Now the app reads the part back, compares it, and says "uploaded" when it is there.
   When it cannot be read the app says that it does not know (scenario `mission-ack-lost`, test `VehicleAnswerTest`). Compared are the
   number of items, the commands and the places, not the parameters: ArduPilot rounds some and drops others.
+- Upload twice, and a late "accepted" of the first upload could arrive after the last item of the second: the app said "uploaded" when
+  the vehicle had refused that item. The message does not say which upload it is about. Now, from the second upload on, the app asks
+  the vehicle for its number of items after an "accepted" and says "uploaded" only when it is the right one (test `VehicleAnswerTest`).
+  An old plan with the same number of items cannot be told apart this way.
 - The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
   (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).
