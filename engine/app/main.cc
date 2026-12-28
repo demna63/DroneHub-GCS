@@ -33,6 +33,10 @@ public:
             _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", event.link},
                                {"system", event.systemId}, {"text", event.text}});
         });
+        _params.onChanged([this](const dh::Params::Changed &change) {
+            _events.push_back({{"time", _time()}, {"kind", "ParamChanged"}, {"link", 0}, {"system", change.systemId}, {"text", change.name},
+                               {"before", _number(change.before)}, {"value", _number(change.now)}});
+        });
         _tick();
     }
 

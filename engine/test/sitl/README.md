@@ -59,6 +59,8 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
-The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle.
+The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle,
+or when nobody knows whether something was written. `ParamChanged` has the name as `text`, `before` and `value`: another ground
+station or the vehicle itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 
 `connect` promises the parameters and the plan (`tools/sitl/README.md`). The engine cannot read the plan yet and refuses it.
