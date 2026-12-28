@@ -114,7 +114,8 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app.
 
 The driver stops the connections that the app makes by itself (Pixhawk on USB, UDP 14550) and writes only to the vehicle on
-the test link: a real vehicle next to the computer is never touched.
+the test link: a real vehicle next to the computer is never touched. It also turns the video off, in the settings of the
+app: `run.py` starts the app with a home folder of its own.
 
 The driver can command a vehicle, so it is compiled only with `DRONEHUB_TEST_DRIVER=ON`, refused in a stable build, opens no
 port, and `tools/check-no-test-driver.sh` looks for it in every package that `build.yml` and `android.yml` make.
