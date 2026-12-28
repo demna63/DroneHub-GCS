@@ -5,7 +5,7 @@ add_custom_command(OUTPUT ${corpus}
     DEPENDS make_corpus.py VERBATIM)
 
 # Links only the core: it builds and runs without Asio
-add_executable(tst_link main.cc tst_Decoder.cc tst_Sequence.cc tst_Engine.cc tst_Transport.cc ${corpus})
+add_executable(tst_link main.cc tst_Decoder.cc tst_Sequence.cc tst_Engine.cc tst_Transport.cc tst_Peers.cc ${corpus})
 target_include_directories(tst_link PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(tst_link PRIVATE dh_link dh_doctest Threads::Threads)
 dh_warnings(tst_link)

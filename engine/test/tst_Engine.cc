@@ -7,18 +7,6 @@ using Kind = dh::Engine::Event::Kind;
 
 namespace {
 
-mavlink_message_t commandTo(uint8_t systemId)
-{
-    mavlink_message_t message{};
-    mavlink_command_long_t values{};
-    values.target_system = systemId;
-    values.target_component = 1;
-    values.command = MAV_CMD_REQUEST_MESSAGE;
-    values.param1 = 148;
-    (void) mavlink_msg_command_long_encode(99, 99, &message, &values);
-    return message;
-}
-
 int heartbeatsIn(const std::vector<mavlink_message_t> &messages)
 {
     return int(std::count_if(messages.begin(), messages.end(), [](const auto &m) { return m.msgid == MAVLINK_MSG_ID_HEARTBEAT; }));

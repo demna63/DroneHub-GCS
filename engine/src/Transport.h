@@ -14,11 +14,16 @@ namespace dh {
 class Transport
 {
 public:
+    /// Who is at the other end. A serial port and TCP have only one. Where many can speak (UDP), the transport gives each
+    /// address a number, never one that it has given before
+    using Peer = uint32_t;
+    static constexpr Peer kOnly = 0;
+
     class Handler
     {
     public:
         virtual void opened() = 0;
-        virtual void received(std::span<const uint8_t> data) = 0;       ///< Any piece of the stream, not one message
+        virtual void received(std::span<const uint8_t> data, Peer from = kOnly) = 0;    ///< Any piece of the stream of this peer, not one message
         virtual void closed(const std::string &reason) = 0;             ///< Also when it could not be opened
 
     protected:
@@ -29,8 +34,10 @@ public:
 
     /// Answers with opened() or closed(), at once or later. Called again after closed().
     virtual void open(Handler &handler) = 0;
-    /// Never waits. What cannot go out now is dropped: an old command must not arrive later.
-    virtual void send(std::span<const uint8_t> data) = 0;
+    /// Never waits. What cannot go out now is dropped: an old command must not arrive later. False: there is no such peer.
+    virtual bool send(std::span<const uint8_t> data, Peer to) = 0;
+    /// The engine will not send to it any more. When it speaks again, it is a new one.
+    virtual void forget(Peer) {}
     /// No call to the handler comes after this.
     virtual void close() = 0;
 };

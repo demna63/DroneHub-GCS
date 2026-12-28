@@ -63,7 +63,11 @@ public:
         _device.handler = &handler;
         _device.javaCalls([](Handler &h) { h.opened(); });      // later: the user has to allow the device first
     }
-    void send(std::span<const uint8_t> data) override { _device.written.emplace_back(data.begin(), data.end()); }
+    bool send(std::span<const uint8_t> data, Peer) override
+    {
+        _device.written.emplace_back(data.begin(), data.end());
+        return true;
+    }
     void close() override { _device.handler = nullptr; }
 
 private:

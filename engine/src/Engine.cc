@@ -15,7 +15,7 @@ struct Engine::Link final : Transport::Handler
     Link(Engine &owner, LinkId number, std::unique_ptr<Transport> carrier) : engine(owner), id(number), transport(std::move(carrier)) {}
 
     void opened() override;
-    void received(std::span<const uint8_t> data) override;
+    void received(std::span<const uint8_t> data, Transport::Peer from) override;
     void closed(const std::string &reason) override;
 
     Engine &engine;
@@ -97,7 +97,7 @@ void Engine::Link::opened()
     engine._events.push_back({Event::Kind::LinkOpened, id, 0, {}});
 }
 
-void Engine::Link::received(std::span<const uint8_t> data)
+void Engine::Link::received(std::span<const uint8_t> data, Transport::Peer)
 {
     decoder.feed(data, [this](const mavlink_message_t &message) { engine._received(*this, message); });
 }
@@ -235,8 +235,7 @@ bool Engine::_sendOn(Link &link, mavlink_message_t message)
                                            entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
-    link.transport->send({data, length});
-    return true;
+    return link.transport->send({data, length}, Transport::kOnly);
 }
 
 void Engine::_received(Link &link, const mavlink_message_t &message)

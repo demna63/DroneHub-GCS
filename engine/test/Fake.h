@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -17,13 +19,15 @@ struct Wire
     dh::Transport::Handler *handler = nullptr;      ///< null: closed
     bool opens = true;                              ///< false: there is no such device now
     int tries = 0;
-    Bytes sent;
+    bool many = false;                              ///< like UDP: only who has a number can be reached
+    std::map<dh::Transport::Peer, Bytes> sent;
+    std::vector<dh::Transport::Peer> forgotten;
 
-    std::vector<mavlink_message_t> takeSent()
+    std::vector<mavlink_message_t> takeSent(dh::Transport::Peer to = dh::Transport::kOnly)
     {
         std::vector<mavlink_message_t> messages;
-        dh::Decoder().feed(sent, [&](const mavlink_message_t &message) { messages.push_back(message); });
-        sent.clear();
+        dh::Decoder().feed(sent[to], [&](const mavlink_message_t &message) { messages.push_back(message); });
+        sent.erase(to);
         return messages;
     }
     void breaks(const char *reason = "unplugged")
@@ -47,7 +51,15 @@ public:
             handler.closed("no device");
         }
     }
-    void send(std::span<const uint8_t> data) override { _wire->sent.insert(_wire->sent.end(), data.begin(), data.end()); }
+    bool send(std::span<const uint8_t> data, Peer to) override
+    {
+        if (_wire->many == (to == kOnly)) {
+            return false;
+        }
+        _wire->sent[to].insert(_wire->sent[to].end(), data.begin(), data.end());
+        return true;
+    }
+    void forget(Peer peer) override { _wire->forgotten.push_back(peer); }
     void close() override { _wire->handler = nullptr; }
 
 private:
@@ -126,5 +138,17 @@ struct World
         return int(std::count_if(events.begin(), events.end(), [kind](const auto &event) { return event.kind == kind; }));
     }
 };
+
+inline mavlink_message_t commandTo(uint8_t systemId)
+{
+    mavlink_message_t message{};
+    mavlink_command_long_t values{};
+    values.target_system = systemId;
+    values.target_component = 1;
+    values.command = MAV_CMD_REQUEST_MESSAGE;
+    values.param1 = 148;
+    (void) mavlink_msg_command_long_encode(99, 99, &message, &values);
+    return message;
+}
 
 } // namespace fake
