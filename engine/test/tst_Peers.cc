@@ -53,12 +53,16 @@ TEST_CASE("the heartbeat goes to every address, a command only to the one of its
     CHECK(world.wire->sent.empty());
 }
 
-TEST_CASE("a command goes to where the vehicle was heard last, not to where it was before")
+TEST_CASE("a command goes to where the heartbeat of the vehicle came from last, not to where it was before")
 {
     ManyWorld world;
     Vehicle vehicle;
     world.wire->handler->received(vehicle.heartbeat(), 1);
-    world.wire->handler->received(vehicle.text("a new address"), 2);        // any message of the autopilot says it
+    world.wire->handler->received(vehicle.text("somebody with this id"), 2);    // only the heartbeat says where it is
+    CHECK(world.engine.send(commandTo(1)));
+    CHECK(world.wire->takeSent(1).size() == 1);
+    CHECK(world.wire->takeSent(2).empty());
+    world.wire->handler->received(vehicle.heartbeat(), 2);
     CHECK(world.engine.send(commandTo(1)));
     CHECK(world.wire->takeSent(1).empty());
     CHECK(world.wire->takeSent(2).size() == 1);
@@ -66,6 +70,45 @@ TEST_CASE("a command goes to where the vehicle was heard last, not to where it w
     world.pass(3s, [&]() { world.wire->handler->received(vehicle.heartbeat(), 2); });
     CHECK(world.wire->takeSent(1).size() == 3);         // the heartbeat still goes to both
     CHECK(world.wire->takeSent(2).size() == 3);
+}
+
+TEST_CASE("two vehicles with the same id at two addresses are reported, once as long as it lasts")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    const auto both = [&]() {
+        world.wire->handler->received(one.heartbeat(), 1);
+        world.wire->handler->received(two.heartbeat(), 2);
+    };
+    world.pass(5s, both);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.events.back().kind == Kind::SameIdOnLink);
+    CHECK(world.events.back().systemId == 1);
+    CHECK(world.events.back().link == world.id);
+    world.pass(60s, both);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    world.pass(10s, [&]() { world.wire->handler->received(one.heartbeat(), 1); });      // the other one is switched off
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    world.pass(5s, both);
+    CHECK(world.count(Kind::SameIdOnLink) == 2);
+    CHECK(world.engine.vehicles().size() == 1);
+}
+
+TEST_CASE("a vehicle that changes its address is not taken for two")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    dh::Transport::Peer peer = 1;
+    const auto speaks = [&]() { world.wire->handler->received(vehicle.heartbeat(), peer); };
+    world.pass(5s, speaks);
+    const Bytes late = vehicle.heartbeat();
+    peer = 2;
+    speaks();
+    world.wire->handler->received(late, 1);             // was still on its way
+    world.pass(5s, speaks);
+    peer = 1;                                           // and back
+    world.pass(5s, speaks);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
 }
 
 TEST_CASE("the command that is sent when a vehicle is found reaches it")
