@@ -1,0 +1,64 @@
+diff --git a/src/QGCApplication.cc b/src/QGCApplication.cc
+--- a/src/QGCApplication.cc
++++ b/src/QGCApplication.cc
+@@ -776,6 +776,9 @@ void QGCApplication::shutdown()
+ 
+     QGCCorePlugin::instance()->cleanup();
+ 
++    // DroneHub: nothing of QML holds a vehicle any more, and the application is still there for what a vehicle owns
++    MultiVehicleManager::instance()->deleteVehicles();
++
+     if (_runningUnitTests || _simpleBootTest) {
+         const QSettings settings;
+         const QString settingsFile = settings.fileName();
+diff --git a/src/Vehicle/MultiVehicleManager.cc b/src/Vehicle/MultiVehicleManager.cc
+--- a/src/Vehicle/MultiVehicleManager.cc
++++ b/src/Vehicle/MultiVehicleManager.cc
+@@ -20,6 +20,7 @@
+ #include "QGCLoggingCategory.h"
+ 
+ #include <QtCore/QApplicationStatic>
++#include <QtCore/QPointer>
+ #include <QtCore/QTimer>
+ 
+ QGC_LOGGING_CATEGORY(MultiVehicleManagerLog, "Vehicle.MultiVehicleManager")
+@@ -185,11 +186,26 @@ void MultiVehicleManager::_deleteVehiclePhase1(Vehicle *vehicle)
+     // until we get back to the main loop. So we set a short timer which will then fire after Qt has finished
+     // doing all of its internal nastiness to clean up the Qml. This works for both the normal running case
+     // as well as the unit testing case which of course has a different signal flow!
+-    QTimer::singleShot(20, this, [this, vehicle]() {
+-        _deleteVehiclePhase2(vehicle);
++    QTimer::singleShot(20, this, [this, vehicle = QPointer<Vehicle>(vehicle)]() {
++        if (vehicle) {  // DroneHub: not already deleted by deleteVehicles()
++            _deleteVehiclePhase2(vehicle);
++        }
+     });
+ }
+ 
++/// DroneHub: closing the window closes the links, but the event loop ends before the timer of _deleteVehiclePhase1 fires.
++/// The vehicle then lived on as a child of this object, which is destroyed after the application. The polygons of its
++/// geofence use qgcApp() in their destructors: a crash at exit.
++void MultiVehicleManager::deleteVehicles()
++{
++    _gcsHeartbeatTimer->stop();
++    _setActiveVehicle(nullptr);
++    _selectedVehicles->clear();
++    _vehicles->clear();
++    _offlineEditingVehicle = nullptr;
++    qDeleteAll(findChildren<Vehicle*>(Qt::FindDirectChildrenOnly));
++}
++
+ void MultiVehicleManager::_deleteVehiclePhase2(Vehicle *vehicle)
+ {
+     qCDebug(MultiVehicleManagerLog) << Q_FUNC_INFO << vehicle;
+diff --git a/src/Vehicle/MultiVehicleManager.h b/src/Vehicle/MultiVehicleManager.h
+--- a/src/Vehicle/MultiVehicleManager.h
++++ b/src/Vehicle/MultiVehicleManager.h
+@@ -30,6 +30,7 @@ class MultiVehicleManager : public QObject
+     static MultiVehicleManager *instance();
+ 
+     void init();
++    void deleteVehicles();  ///< DroneHub: at exit, while the application still exists
+     Q_INVOKABLE Vehicle *getVehicleById(int vehicleId) const;
+     Q_INVOKABLE void      selectVehicle(int vehicleId);
+     Q_INVOKABLE void    deselectVehicle(int vehicleId);
