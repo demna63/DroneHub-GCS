@@ -521,4 +521,95 @@ void VehicleAnswerTest::_lastAnswerIsLostAndNothingCanBeRead()
     QVERIFY2(text.contains(QStringLiteral("may have it or not")), qPrintable(text));
 }
 
+/// MISSION_REQUEST_INT of the vehicle for the mission, now
+void VehicleAnswerTest::_request(int seq)
+{
+    mavlink_message_t message{};
+    (void) mavlink_msg_mission_request_int_pack(static_cast<uint8_t>(_vehicle->id()), MAV_COMP_ID_AUTOPILOT1, &message,
+                                                MAVLinkProtocol::instance()->getSystemId(), MAVLinkProtocol::getComponentId(),
+                                                static_cast<uint16_t>(seq), MAV_MISSION_TYPE_MISSION);
+    emit _vehicle->mavlinkMessageReceived(message);
+}
+
+/// All items of the second upload have gone, and MAV_MISSION_ACCEPTED of the first one comes only now. The vehicle does not
+/// have the mission: it must not be reported as uploaded.
+void VehicleAnswerTest::_oldAcceptedAfterTheLastItem()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, MAV_MISSION_ERROR);
+    _whenAllHasArrived(2, [this]() {
+        mockLink()->resetMissionItemHandler();
+        _answer(MAV_MISSION_ACCEPTED);
+    });
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(sent.first().at(0).toBool(), true);
+    QCOMPARE(errors.count(), 1);
+}
+
+/// The same, but the last item was only lost: the vehicle asks for it again and must get it, although the app has begun to ask
+/// what the vehicle has
+void VehicleAnswerTest::_oldAcceptedAndTheLastItemIsWantedAgain()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, MAV_MISSION_ERROR);
+    _whenAllHasArrived(2, [this]() {
+        _answer(MAV_MISSION_ACCEPTED);
+        _answer(MAV_MISSION_DENIED);    // ArduPilot, asked for the list while it waits for an item
+        _request(1);
+    });
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(errors.count(), 0);
+    QCOMPARE(sent.first().at(0).toBool(), false);
+    QTRY_COMPARE_WITH_TIMEOUT(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_MISSION_ITEM_INT), 3, 1000);
+}
+
+/// The same, but the vehicle does not take the last item. The user reads why
+void VehicleAnswerTest::_oldAcceptedAndTheLastItemIsRefused()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, MAV_MISSION_ERROR);
+    _whenAllHasArrived(2, [this]() {
+        _answer(MAV_MISSION_ACCEPTED);
+        _answer(MAV_MISSION_UNSUPPORTED);
+    });
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(sent.first().at(0).toBool(), true);
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    const QString text = errors.first().at(1).toString();
+    QVERIFY2(text.contains(QStringLiteral("not supported")) && text.contains(QStringLiteral("#2 ")), qPrintable(text));
+}
+
+/// What it costs when all is well: two short messages, and nothing for the first upload
+void VehicleAnswerTest::_secondUploadAsksOnlyForTheNumber()
+{
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    for (int upload = 0; upload < 2; ++upload) {
+        mockLink()->clearReceivedMavlinkMessageCounts();
+        sent.clear();
+        manager->writeMissionItems(_threeItems());
+        QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+        QCOMPARE(sent.first().at(0).toBool(), false);
+        QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), upload);
+        QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_MISSION_REQUEST_INT), 0);
+        QCOMPARE(manager->missionItems().count(), 2);
+    }
+    QCOMPARE(errors.count(), 0);
+}
+
 UT_REGISTER_TEST(VehicleAnswerTest, TestLabel::Integration, TestLabel::Vehicle)

@@ -35,12 +35,17 @@ private slots:
     void _lastAnswerIsLostAndTheVehicleHasOther_data();
     void _lastAnswerIsLostAndTheVehicleHasOther();
     void _lastAnswerIsLostAndNothingCanBeRead();
+    void _oldAcceptedAfterTheLastItem();
+    void _oldAcceptedAndTheLastItemIsWantedAgain();
+    void _oldAcceptedAndTheLastItemIsRefused();
+    void _secondUploadAsksOnlyForTheNumber();
 
 private:
     void _connectAndUpload();
     void _connectAndWait(MAV_AUTOPILOT autopilot);
     void _answer(MAV_MISSION_RESULT result);
     void _count(int count);
+    void _request(int seq);
     void _whenAllHasArrived(int items, const std::function<void()> &then);
     QList<MissionItem*> _threeItems();
 };
