@@ -180,6 +180,7 @@ private:
         case Kind::VehicleBack: return "VehicleBack";
         case Kind::LinkChanged: return "LinkChanged";
         case Kind::SameIdOnLink: return "SameIdOnLink";
+        case Kind::SameIdEnded: return "SameIdEnded";
         }
         return "";
     }

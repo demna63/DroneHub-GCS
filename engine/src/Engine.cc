@@ -254,11 +254,24 @@ void Engine::tick()
     }
 }
 
-bool Engine::send(const mavlink_message_t &message)
+const char *Engine::Sent::text() const
 {
+    switch (why) {
+    case Why::Sent: return "sent";
+    case Why::UnknownMessage: return "no such message is known";
+    case Why::NoVehicle: return "there is no such vehicle";
+    case Why::SameId: return "two vehicles have this id";
+    case Why::LinkClosed: return "the link is closed";
+    }
+    return "";
+}
+
+Engine::Sent Engine::send(const mavlink_message_t &message)
+{
+    using Why = Sent::Why;
     const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(message.msgid);
     if (!entry) {
-        return false;
+        return {Why::UnknownMessage};
     }
     const Scope scope(*this);
     uint8_t target = 0;
@@ -269,17 +282,21 @@ bool Engine::send(const mavlink_message_t &message)
     if (target != 0) {
         const auto known = _vehicles.find(target);
         const auto link = known == _vehicles.end() ? _links.end() : _links.find(known->second->vehicle.link);
+        if (known == _vehicles.end()) {
+            return {Why::NoVehicle};
+        }
         if (link == _links.end()) {
-            return false;
+            return {Why::LinkClosed};
         }
         const auto path = known->second->paths.find(link->first);
-        return path != known->second->paths.end() && _sendTo(*link->second, path->second.peer, message);
+        const bool sent = path != known->second->paths.end() && _sendTo(*link->second, path->second.peer, message);
+        return {sent ? Why::Sent : Why::LinkClosed};
     }
     bool sent = false;
     for (const auto &[id, link] : _links) {
         sent = _sendToAll(*link, message) || sent;
     }
-    return sent;
+    return {sent ? Why::Sent : Why::NoVehicle};
 }
 
 bool Engine::_sendToAll(Link &link, const mavlink_message_t &message)
