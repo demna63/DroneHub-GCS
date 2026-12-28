@@ -30,15 +30,17 @@ public:
         std::chrono::milliseconds readAgainAfter{1500};
         int mostReads = 5;                                  ///< of one parameter
         size_t mostOutstanding = 10;                        ///< ArduPilot keeps 20 requests of all ground stations and drops the others
-        int mostRounds = 3;                                 ///< whole lists, when the parameters change meanwhile
+        int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
+        size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
+        std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
     };
 
     enum class State {
         None,           ///< never asked for
         Loading,
         Complete,
-        Incomplete,     ///< it has ended, and some are missing or doubtful: Status::why
-        Outdated,       ///< was complete, but it may be another vehicle now
+        Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
+        Outdated,       ///< It was complete, but the vehicle was lost or heard at two addresses and may be another one now
     };
 
     struct Param
@@ -75,6 +77,7 @@ public:
     /// Reads all of them again. What was known before stays in list() until this has ended
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
+    /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading.
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
@@ -89,6 +92,8 @@ private:
     Table &_table(uint8_t systemId);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
+    void _receivedVersion(const mavlink_message_t &message);
+    void _tickIdentity(uint8_t systemId, Table &table);
     void _tickLoad(uint8_t systemId, Table &table);
     void _tickReads(uint8_t systemId, Table &table);
 

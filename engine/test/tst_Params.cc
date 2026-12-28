@@ -257,6 +257,46 @@ TEST_CASE("parameters appear behind the place that the list has reached")
     CHECK(world.right());
 }
 
+TEST_CASE("a late message of the list is no answer to the question how many there are now")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 300));
+    bool grown = false;
+    int answers = 0;
+    world.meanwhile = [&]() {
+        if (!grown && world.vehicle.reached() == 200) {         // behind the place that the list has reached
+            grown = true;
+            world.vehicle.insert(10, {{"NEW_ONE", MAV_PARAM_TYPE_REAL32, 0}, {"NEW_TWO", MAV_PARAM_TYPE_REAL32, 0}});
+        }
+        if (!world.vehicle.names.empty() && answers == 0) {     // P0000 from the list, once more, with the number from before
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[0], 0, 300)));
+        }
+    };
+    world.toApp = [&](const auto &message) {                    // the first answer is late
+        return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !world.vehicle.names.empty()
+            && mavlink_msg_param_value_get_param_index(&message) == 65535 && ++answers == 1 ? 0 : 1;
+    };
+    CHECK(world.load().state == State::Complete);
+    CHECK(grown);
+    CHECK(world.right());
+}
+
+TEST_CASE("names without end: they do not fill the memory, and that is no complete list")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1500));
+    int n = 0;
+    world.meanwhile = [&]() {
+        for (int i = 0; i < 4000 && world.status().state == State::Loading; ++i) {
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value({"X" + std::to_string(++n), MAV_PARAM_TYPE_REAL32, 0}, 65535, 1500)));
+        }
+    };
+    const auto status = world.load();
+    CHECK(status.state == State::Incomplete);
+    CHECK_FALSE(status.why.empty());
+    CHECK(status.known <= 10000);
+    CHECK(world.params.list(1).size() <= 10000);
+    CHECK(status.lists == 1);
+}
+
 TEST_CASE("parameters are gone at the next load: they do not stay in the list")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 100));
@@ -413,6 +453,128 @@ TEST_CASE("no such vehicle, a vehicle that is lost, and one that gets lost meanw
     CHECK(world.load().state == State::Incomplete);     // still lost
 }
 
+namespace {
+/// The vehicle is gone for 5 s, and `next` comes in its place
+void replace(ParamWorld &world, ParamVehicle next)
+{
+    world.beats = false;
+    world.vehicle.answers = false;
+    world.run(5s);
+    REQUIRE(world.engine.vehicle(1)->lost);
+    world.vehicle = std::move(next);
+    world.beats = true;
+    world.beat = 0;
+}
+
+ParamVehicle other(uint8_t autopilot, int count)
+{
+    ParamVehicle vehicle(autopilot, count);
+    vehicle.uid2 = 8;
+    for (auto &entry : vehicle.table) {
+        entry.bits = std::bit_cast<uint32_t>(-1.f);
+    }
+    return vehicle;
+}
+
+/// It sends one by itself, as after a write of another ground station
+void says(ParamWorld &world, size_t index)
+{
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[index], 65535, uint16_t(world.vehicle.table.size()))));
+}
+} // namespace
+
+TEST_CASE("another vehicle comes with the id of the one that is gone: nothing is mixed, and its own list is read")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool old : {false, true}) {          // the field in which the hardware has its number
+            CAPTURE(int(autopilot));
+            CAPTURE(old);
+            ParamWorld world(ParamVehicle(autopilot, 50));
+            world.vehicle.uid2 = old ? 0 : 7;
+            world.vehicle.uid = 100;
+            CHECK(world.load().state == State::Complete);
+            auto next = other(autopilot, 40);
+            next.uid2 = old ? 0 : 8;
+            next.uid = old ? 101 : 100;
+            replace(world, std::move(next));
+            world.wire->handler->received(world.vehicle.heartbeat());
+            says(world, 3);
+            bool outdated = false, mixed = false;
+            for (int i = 0; i < 100; ++i) {
+                const auto list = world.params.list(1);
+                const auto foreign = std::count_if(list.begin(), list.end(), [](const auto &one) { return one.second.value.value == std::variant<int64_t, float>(-1.f); });
+                mixed = mixed || (foreign != 0 && size_t(foreign) != list.size());
+                world.step();
+                outdated = outdated || world.status().state == State::Outdated;
+                CHECK((world.status().state != State::Complete || world.right()));
+            }
+            CHECK_FALSE(mixed);
+            CHECK(outdated);
+            CHECK(world.status().state == State::Complete);
+            CHECK(world.right());
+            CHECK(world.vehicle.lists == 1);
+        }
+    }
+}
+
+TEST_CASE("the same vehicle comes back: its list is right again without being read, also when the first question for its number is lost")
+{
+    ParamWorld world(ParamVehicle(kPx4, 50));
+    CHECK(world.load().state == State::Complete);
+    auto same = world.vehicle;
+    same.answers = true;
+    replace(world, same);
+    world.vehicle.versions = 0;
+    world.toApp = [n = 0](const auto &message) mutable { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION && ++n == 1 ? 0 : 1; };
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 1);                    // the first one
+    CHECK(world.vehicle.versions == 2);
+    world.vehicle.table[3].bits = std::bit_cast<uint32_t>(4.f);
+    says(world, 3);
+    CHECK(world.right());
+}
+
+TEST_CASE("nobody can tell whether it is the same vehicle: not complete any more, not mixed, and not asked for ever")
+{
+    for (const bool answers : {false, true}) {          // it says that it has no number, or nothing
+        CAPTURE(answers);
+        ParamWorld world(ParamVehicle(kArduPilot, 50));
+        world.vehicle.uid2 = 0;
+        CHECK(world.load().state == State::Complete);
+        auto next = other(kArduPilot, 50);
+        next.uid2 = 0;
+        next.answers = answers;
+        replace(world, std::move(next));
+        int questions = 0;
+        world.toVehicle = [&](const auto &message) { questions += message.msgid == MAVLINK_MSG_ID_COMMAND_LONG; return 1; };
+        world.run(20s);
+        says(world, 3);
+        CHECK(world.status().state == State::Outdated);
+        CHECK_FALSE(world.status().why.empty());
+        CHECK(world.params.list(1).at("P0003").value.value == std::variant<int64_t, float>(3.5f));
+        CHECK(world.vehicle.lists == 0);
+        CHECK(questions >= 1);
+        CHECK(questions <= 5);
+        world.vehicle.answers = true;
+        CHECK(world.load().state == State::Complete);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("the vehicle is gone while its list is read, and another one comes: its own list is read")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.params.load(1);
+    world.run(500ms);
+    replace(world, other(kArduPilot, 40));
+    CHECK(world.status().state == State::Incomplete);
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
 TEST_CASE("one parameter is read by its name, now")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
@@ -433,6 +595,41 @@ TEST_CASE("one parameter is read by its name, now")
         CHECK(world.vehicle.names.back() == "P0020");
         world.run(10s);
         CHECK(results.size() == 1);
+    }
+}
+
+TEST_CASE("single ones that somebody reads count too: never more requests than ArduPilot has room for")
+{
+    for (const bool loading : {false, true}) {
+        CAPTURE(loading);
+        ParamWorld world(ParamVehicle(kArduPilot, 600));
+        world.toApp = [&world](const auto &message) {       // half of the list is lost
+            return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && world.vehicle.reads.empty() && world.vehicle.names.empty()
+                && mavlink_msg_param_value_get_param_index(&message) % 2 ? 0 : 1;
+        };
+        if (loading) {
+            world.params.load(1);
+            for (int i = 0; i < 300 && world.vehicle.reads.empty(); ++i) {
+                world.step();
+            }
+            REQUIRE_FALSE(world.vehicle.reads.empty());
+        }
+        int came = 0;
+        for (int i = 0; i < 40; ++i) {
+            world.params.read(1, world.vehicle.table[size_t(i)].name, [&, i](const auto &result) {
+                came += result.param && result.param->value.value == std::variant<int64_t, float>(float(i) + 0.5f);
+            });
+        }
+        // What the vehicle has not answered, and what is on its way to it
+        size_t most = 0;
+        world.meanwhile = [&]() { most = std::max(most, world.vehicle.waiting()); };
+        world.run(3s);
+        CHECK(came == 40);                                  // they do not wait until the list has ended
+        world.run(40s);
+        CHECK(most <= 10);
+        CHECK(world.vehicle.dropped == 0);
+        CHECK(world.status().state == (loading ? State::Complete : State::None));
+        CHECK((!loading || world.right()));
     }
 }
 
@@ -462,6 +659,45 @@ TEST_CASE("one parameter that cannot be read: why, at once when the vehicle says
     world.run(200ms);
     REQUIRE(results.size() == 4);
     CHECK(sent == 5);
+}
+
+TEST_CASE("PX4 has no such parameter: said at once, whatever index stands in the error")
+{
+    for (const int index : {0, 3, 4711, -2}) {
+        CAPTURE(index);
+        ParamWorld world(ParamVehicle(kPx4, 5));
+        world.vehicle.rubbish = index;
+        std::vector<dh::Params::ReadResult> results;
+        world.params.read(1, "NO_SUCH", [&](const auto &result) { results.push_back(result); });
+        world.run(500ms);
+        REQUIRE(results.size() == 1);
+        CHECK_FALSE(results[0].param);
+        CHECK(results[0].why.find("no such parameter") != std::string::npos);
+    }
+}
+
+TEST_CASE("an error about a name does not end the reading of the index that happens to stand in it")
+{
+    ParamWorld world(ParamVehicle(kPx4, 100));
+    world.toApp = [n = 0](const auto &message) mutable {
+        return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && mavlink_msg_param_value_get_param_index(&message) == 40 && ++n <= 3 ? 0 : 1;
+    };
+    world.meanwhile = [&]() { world.wire->handler->received(Vehicle::bytes(world.vehicle.error("NO_SUCH", 40, MAV_PARAM_ERROR_DOES_NOT_EXIST))); };
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("an error for another ground station is no answer to us")
+{
+    ParamWorld world(ParamVehicle(kPx4, 5));
+    std::vector<dh::Params::ReadResult> results;
+    world.toVehicle = [n = 0](const auto &message) mutable { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && ++n == 1 ? 0 : 1; };
+    world.params.read(1, "P0001", [&](const auto &result) { results.push_back(result); });
+    world.run(500ms);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.error("P0001", 0, MAV_PARAM_ERROR_PERMISSION_DENIED, 240)));
+    world.run(3s);
+    REQUIRE(results.size() == 1);
+    CHECK(results[0].param);
 }
 
 TEST_CASE("what the vehicle says about a value that somebody has written is no answer to a reading")
@@ -514,7 +750,7 @@ struct TwoWorld : World
     std::shared_ptr<Wire> wire;
     int id = 0, beat = 0;
     ParamVehicle one{kArduPilot, 1500}, two{kArduPilot, 1500};     ///< 1.5 s: the second one comes meanwhile
-    bool secondSpeaks = false;
+    bool firstSpeaks = true, secondSpeaks = false;
     dh::Params params{engine, [this]() { return now; }};
     TwoWorld()
     {
@@ -534,7 +770,7 @@ struct TwoWorld : World
                 for (const auto &message : wire->takeSent(peer)) {
                     vehicle->handle(message);
                 }
-                if (peer == 2 && !secondSpeaks) {
+                if (!(peer == 1 ? firstSpeaks : secondSpeaks)) {
                     continue;
                 }
                 if (full) {
@@ -582,6 +818,59 @@ TEST_CASE("a second vehicle with the same id: its parameters are not mixed in, a
     CHECK(world.params.list(1).size() == 1500);
     CHECK(world.onlyOne());
     CHECK(world.one.lists == 2);
+}
+
+TEST_CASE("a second vehicle with the same id does not go away: the loading ends, and says why")
+{
+    TwoWorld world;
+    world.params.load(1);
+    world.run(200ms);
+    world.secondSpeaks = true;
+    world.run(60s);
+    CHECK(world.params.status(1).state == State::Incomplete);
+    CHECK(world.params.status(1).why.find("two addresses") != std::string::npos);
+    CHECK(world.onlyOne());
+}
+
+TEST_CASE("a second vehicle with the same id comes and goes: the list does not begin again for ever")
+{
+    TwoWorld world;
+    world.one.answers = false;
+    world.params.load(1);
+    for (int i = 0; i < 8; ++i) {
+        world.run(1s);
+        world.secondSpeaks = true;
+        world.run(2s);
+        CHECK(world.engine.vehicle(1)->twoAddresses);
+        world.secondSpeaks = false;
+        world.run(7s);
+        CHECK_FALSE(world.engine.vehicle(1)->twoAddresses);
+    }
+    CHECK(world.params.status(1).state == State::Incomplete);
+    CHECK_FALSE(world.params.status(1).why.empty());
+    world.one.answers = true;                       // a new load() has all its rounds again
+    world.params.load(1);
+    world.run(5s);
+    CHECK(world.params.status(1).state == State::Complete);
+}
+
+TEST_CASE("a second vehicle with the same id after the list, and the first one goes: the list of the second one is read")
+{
+    TwoWorld world;
+    world.two.uid2 = 8;
+    world.params.load(1);
+    world.run(3s);
+    CHECK(world.params.status(1).state == State::Complete);
+    world.secondSpeaks = true;
+    world.run(3s);
+    CHECK(world.params.status(1).state == State::Outdated);
+    CHECK(world.onlyOne());
+    world.firstSpeaks = false;
+    world.run(20s);
+    CHECK(world.params.status(1).state == State::Complete);
+    const auto list = world.params.list(1);
+    CHECK(list.size() == 1500);
+    CHECK(std::all_of(list.begin(), list.end(), [](const auto &one) { return one.second.value.value == std::variant<int64_t, float>(-1.f); }));
 }
 
 TEST_CASE("a second vehicle with the same id after the list: the values stay, and nobody calls them right any more")

@@ -120,6 +120,7 @@ public:
     /// The sender and the sequence number are set here
     Sent send(const mavlink_message_t &message);
 
+    const Config &config() const { return _config; }
     std::vector<Vehicle> vehicles() const;
     std::optional<Vehicle> vehicle(uint8_t systemId) const;
 

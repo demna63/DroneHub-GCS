@@ -3,8 +3,10 @@
 
   engine/test/sitl/run_params.py engine/build/dh-engine --arducopter FILE [--instance 7] [--work DIR] [scenario ...]
 """
+import time
+
 from run_link import Failed, main
-from proxy import Loss
+from proxy import TO_APP, Loss
 from run import read_vehicle
 
 
@@ -51,6 +53,8 @@ def params_read(run):
     run.check(answer['ok'] and answer['value'] == before[name], f'read_param {name}: {answer}, expected {before[name]}')
     answer = run.app.ask('read_param', 15, system=1, name='DH_NO_SUCH')
     run.check(not answer['ok'], f'read_param of one that is not there: {answer}')
+    if run.vehicle.name == 'px4':           # ArduPilot does not always say so
+        run.check('no such parameter' in answer.get('error', ''), f'PX4 says that it does not exist, the engine: {answer}')
 
 
 def params_list_lost(run):
@@ -92,7 +96,30 @@ def params_one_missing(run):
     check_all(run, before)
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (params_read, params_list_lost, params_lost, params_one_missing)}
+def params_back(run):
+    """The link is gone for 6 s. The vehicle that comes back says that it is the same one, so its list is not read again"""
+    before = independent(run)
+    connect(run, ok=True, params=len(before))
+    asked = time.monotonic()
+    run.proxy.cut = True
+    time.sleep(6)
+    vehicle = run.app.ask('state', 5)['vehicles'][0]
+    run.check(vehicle['lost'], f'not lost after 6 s: {vehicle}')
+    run.proxy.cut = False
+    end, state = time.monotonic() + 15, None
+    while time.monotonic() < end:
+        state = run.app.ask('params_state', 5, system=1)
+        if not run.app.ask('state', 5)['vehicles'][0]['lost'] and state['state'] == 'complete' and any(
+                s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP)):
+            break
+        time.sleep(0.2)
+    else:
+        run.check(False, f'not complete 15 s after the link is there again: {state}')
+    run.check(state['requests'] == {'list': 1, 'read': 1}, f'it was read again: {state["requests"]}')
+    check_all(run, before)
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (params_read, params_list_lost, params_lost, params_one_missing, params_back)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)

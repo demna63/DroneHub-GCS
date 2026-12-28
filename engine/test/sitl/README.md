@@ -26,6 +26,7 @@ its own, before and after; one that is another then changes by itself.
 | `params-list-lost` | the first request for the list is lost: asked for again, and the list is complete |
 | `params-lost` | every tenth value and every tenth request for a single one is lost the first time: only what is missing is read again |
 | `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
+| `params-back` | the link is gone for 6 s: the vehicle that comes back says by the number of its hardware that it is the same, and its list is not read again |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 

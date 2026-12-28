@@ -19,6 +19,10 @@ struct ParamVehicle : Vehicle
     std::vector<Entry> table;
     uint32_t hash = 1000;               ///< PX4
     bool answers = true;
+    uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
+    uint8_t uid2 = 7;
+    int versions = 0;                   ///< how often it was asked for them
+    int rubbish = 0;
 
     // What it was asked for
     int lists = 0;
@@ -50,6 +54,12 @@ struct ParamVehicle : Vehicle
             _index = 0;
             _counted = uint16_t(table.size());
         }
+        if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_target_system(&message) == systemId
+            && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE
+            && mavlink_msg_command_long_get_param1(&message) == float(MAVLINK_MSG_ID_AUTOPILOT_VERSION)) {
+            ++versions;
+            _version = true;
+        }
         if (message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && mavlink_msg_param_request_read_get_target_system(&message) == systemId) {
             const int index = mavlink_msg_param_request_read_get_param_index(&message);
             char name[17] = {};
@@ -71,6 +81,9 @@ struct ParamVehicle : Vehicle
     std::vector<mavlink_message_t> step()
     {
         std::vector<mavlink_message_t> out;
+        if (std::exchange(_version, false)) {
+            out.push_back(version());
+        }
         for (size_t i = 0; !_queue.empty() && i < (px4() ? 1000u : 6u); ++i) {
             const auto [index, name] = _queue.front();
             _queue.pop_front();
@@ -84,7 +97,8 @@ struct ParamVehicle : Vehicle
                 const uint16_t at = px4() ? uint16_t(entry - table.begin()) : index >= 0 ? uint16_t(index) : uint16_t(65535);
                 out.push_back(value(*entry, at, uint16_t(table.size())));
             } else if (index < 0 || px4()) {
-                out.push_back(error(name, int16_t(index), MAV_PARAM_ERROR_DOES_NOT_EXIST));
+                // PX4 leaves the index of an error about a name as it finds it in the memory
+                out.push_back(error(name, index < 0 && px4() ? int16_t(rubbish) : int16_t(index), MAV_PARAM_ERROR_DOES_NOT_EXIST));
             }
         }
         if (_streaming && std::exchange(_hashFirst, false)) {
@@ -102,6 +116,17 @@ struct ParamVehicle : Vehicle
         }
         return out;
     }
+    mavlink_message_t version()
+    {
+        mavlink_autopilot_version_t values{};
+        values.capabilities = px4() ? MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_BYTEWISE : MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST;
+        values.uid = uid;
+        values.uid2[17] = uid2;
+        mavlink_message_t message{};
+        (void) mavlink_msg_autopilot_version_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
+        return message;
+    }
+    size_t waiting() const { return _queue.size(); }    ///< requests that it has not answered yet
     size_t reached() const { return _next; }
 
     /// New ones appear before `at`, as when another one is switched on. The list goes on from the parameter that was next
@@ -126,10 +151,10 @@ struct ParamVehicle : Vehicle
         return message;
     }
     mavlink_message_t hashNow() { return value({"_HASH_CHECK", MAV_PARAM_TYPE_UINT32, hash}, 65535, uint16_t(table.size())); }
-    mavlink_message_t error(const std::string &name, int16_t index, uint8_t what)
+    mavlink_message_t error(const std::string &name, int16_t index, uint8_t what, uint8_t station = 255)
     {
         mavlink_param_error_t values{};
-        values.target_system = 255;
+        values.target_system = station;
         values.target_component = MAV_COMP_ID_MISSIONPLANNER;
         values.param_index = index;
         values.error = what;
@@ -140,6 +165,7 @@ struct ParamVehicle : Vehicle
     }
 
 private:
+    bool _version = false;
     std::deque<std::pair<int, std::string>> _queue;
     bool _streaming = false, _hashFirst = false;
     size_t _next = 0;
