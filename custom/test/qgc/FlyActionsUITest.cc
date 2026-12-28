@@ -178,6 +178,7 @@ void FlyActionsUITest::_bundledActionsThatPx4Refuses()
 /// A message that goes away is not enough: the light of the toolbar says it as long as parameters are missing (#167)
 void FlyActionsUITest::_incompleteParametersStayInTheToolbar()
 {
+    ignoreLogMessage("Utilities.QGCStateMachine", QtWarningMsg, QRegularExpression("Timeout \"PARAM_REQUEST_READ:WaitForParamResponseState\""));
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("showAppMessage"));
     runWithMockLink(
         [] { return MockLink::startPX4MockLink(MockConfiguration::OptionNone, MockConfiguration::FailMissingParamOnAllRequests); },

@@ -2,6 +2,7 @@
 
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
+#include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 
 #include "LinkInterface.h"
@@ -21,6 +22,7 @@ void ParametersStallTest::init()
     ignoreLogMessage("ComponentInformation.CompInfoGeneral", QtWarningMsg, QRegularExpression("schema validation"));
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("showAppMessage"));
     ignoreLogMessage("Utilities.StateMachine.RetryableRequestMessageState", QtWarningMsg, QRegularExpression("Max retries exhausted"));
+    ignoreLogMessage("Utilities.QGCStateMachine", QtWarningMsg, QRegularExpression("Timeout \"PARAM_REQUEST_READ:WaitForParamResponseState\""));
     ignoreLogMessage("default", QtInfoMsg, QRegularExpression("."));
 }
 
@@ -160,4 +162,21 @@ void ParametersStallTest::_connectedWithoutTheMissingOne()
     QTRY_VERIFY_WITH_TIMEOUT(_vehicle->parameterManager()->parametersReady(), TestTimeout::longMs());
     QVERIFY(!_vehicle->parameterManager()->missingParameters());
     QVERIFY(warning(_vehicle).isEmpty());
+}
+
+/// The vehicle does not answer the question for the list at all
+void ParametersStallTest::_noAnswerToTheList()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailParamNoResponseToRequestList);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_vehicle->isInitialConnectComplete());
+    QVERIFY(!_vehicle->parameterManager()->parametersReady());
+    QVERIFY(!warning(_vehicle).isEmpty());
+
+    // It asks on
+    QSignalSpy given(_vehicle->parameterManager(), &ParameterManager::initialParametersRequestFailed);
+    QTRY_VERIFY_WITH_TIMEOUT(given.count() >= 1, TestTimeout::longMs());
+    QVERIFY(!warning(_vehicle).isEmpty());
 }
