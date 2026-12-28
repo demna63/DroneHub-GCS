@@ -7,7 +7,9 @@
 /// Pixhawk on USB and to UDP 14550; the driver stops that, so that a test never writes to a real vehicle.
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDeadlineTimer>
 #include <QtCore/QFile>
+#include <QtCore/QHash>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -15,7 +17,10 @@
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QTextDocumentFragment>
 #include <QtGui/QWindow>
+#include <QtPositioning/QGeoCoordinate>
+#include <QtQml/QJSValue>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
@@ -32,6 +37,7 @@
 #include "CustomPlugin.h"
 #include "Fact.h"
 #include "FenceCheck.h"
+#include "FirmwarePlugin.h"
 #include "GeoFenceManager.h"
 #include "LinkManager.h"
 #include "MissionManager.h"
@@ -42,6 +48,7 @@
 #include "SettingsManager.h"
 #include "StagedParameters.h"
 #include "UDPLink.h"
+#include "UnitsSettings.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 #include "VideoSettings.h"
@@ -116,7 +123,7 @@ private:
         } else if (_busy) {
             _refuse(QStringLiteral("busy"));
         } else if (name == QStringLiteral("connect")) {
-            _connect(command.value(QStringLiteral("udp_port")).toInt());
+            _connect(command.value(QStringLiteral("udp_port")).toInt(), command.value(QStringLiteral("units")).toString());
         } else if (name == QStringLiteral("set_params")) {
             _setParams(command.value(QStringLiteral("values")).toObject());
         } else if (name == QStringLiteral("upload_mission")) {
@@ -125,13 +132,36 @@ private:
             _fenceWarning();
         } else if (name == QStringLiteral("arm_dialog")) {
             _armDialog();
+        } else if (name == QStringLiteral("act")) {
+            _act(command);
+        } else if (name == QStringLiteral("state")) {
+            _state();
+        } else if (name == QStringLiteral("status_menu")) {
+            _statusMenu();
+        } else if (name == QStringLiteral("close_messages")) {
+            _closeMessages();
         } else {
             _refuse(QStringLiteral("unknown command: ") + name);
         }
     }
 
+    /// The units that the user has chosen. Before the vehicle: its values take them when they are made. Never left to the
+    /// app, whose first choice follows the computer
+    static bool _setUnits(const QString &name)
+    {
+        const bool metric = name == QStringLiteral("metric");
+        if (!metric && name != QStringLiteral("imperial")) {
+            return false;
+        }
+        UnitsSettings *const units = SettingsManager::instance()->unitsSettings();
+        units->verticalDistanceUnits()->setRawValue(metric ? UnitsSettings::VerticalDistanceUnitsMeters : UnitsSettings::VerticalDistanceUnitsFeet);
+        units->horizontalDistanceUnits()->setRawValue(metric ? UnitsSettings::HorizontalDistanceUnitsMeters : UnitsSettings::HorizontalDistanceUnitsFeet);
+        units->speedUnits()->setRawValue(metric ? UnitsSettings::SpeedUnitsMetersPerSecond : UnitsSettings::SpeedUnitsMilesPerHour);
+        return true;
+    }
+
     /// Answers when the app has read the vehicle: all parameters, then its plan
-    void _connect(int port)
+    void _connect(int port, const QString &units)
     {
         if (port <= 0 || port > 65535) {
             _refuse(QStringLiteral("no udp_port"));
@@ -139,6 +169,10 @@ private:
         }
         if (!LinkManager::instance()->links().isEmpty()) {  // made before the driver could stop it
             _refuse(QStringLiteral("the app has another connection already"));
+            return;
+        }
+        if (!_setUnits(units)) {
+            _refuse(QStringLiteral("units: metric or imperial"));
             return;
         }
         auto *const configuration = new UDPConfiguration(QStringLiteral("test"));
@@ -375,6 +409,229 @@ private:
         (void) QMetaObject::invokeMethod(window, "armVehicleRequest");
     }
 
+    /// The way of the user in the Fly view: the button of the action, then the slide to the end. An action that the app
+    /// does not offer now is not sent: "offered" is false. Answers when the app has sent it, not when the vehicle has done it
+    void _act(const QJsonObject &command)
+    {
+        // The keys of the ring of functions (FlyViewCustomLayer.qml)
+        static const QHash<QString, QString> keys = {
+            {QStringLiteral("arm"), QStringLiteral("arm")},   {QStringLiteral("takeoff"), QStringLiteral("takeoff")},
+            {QStringLiteral("land"), QStringLiteral("land")}, {QStringLiteral("rtl"), QStringLiteral("return")},
+            {QStringLiteral("goto"), QStringLiteral("goto")}, {QStringLiteral("start_mission"), QStringLiteral("mission")},
+        };
+        if (!_testVehicle()) {
+            return;
+        }
+        const QString key = keys.value(command.value(QStringLiteral("action")).toString());
+        QQuickItem *const ring = _itemWith("_functionState(QVariant)");
+        const QQuickItem *const dialog = _item(QStringLiteral("guidedActionConfirm"));
+        QObject *const actions = dialog ? dialog->property("guidedController").value<QObject*>() : nullptr;
+        if (key.isEmpty() || !ring || !actions) {
+            _refuse(QStringLiteral("no such action"));
+            return;
+        }
+        QVariant state;
+        (void) QMetaObject::invokeMethod(ring, "_functionState", Q_RETURN_ARG(QVariant, state), Q_ARG(QVariant, key));
+        const QVariantMap button = state.value<QJSValue>().toVariant().toMap();
+        if (!button.value(QStringLiteral("enabled")).toBool()) {
+            QVariant reason;
+            (void) QMetaObject::invokeMethod(ring, "_functionReason", Q_RETURN_ARG(QVariant, reason), Q_ARG(QVariant, key));
+            _answer({{QStringLiteral("ok"), true}, {QStringLiteral("offered"), false}, {QStringLiteral("message"), reason.toString()}});
+            return;
+        }
+        if (button.value(QStringLiteral("pick")).toBool()) {    // the user picks the point on the map
+            const QGeoCoordinate point(command.value(QStringLiteral("lat")).toDouble(), command.value(QStringLiteral("lon")).toDouble());
+            (void) QMetaObject::invokeMethod(actions, "confirmAction", Q_ARG(QVariant, button.value(QStringLiteral("action"))),
+                                             Q_ARG(QVariant, QVariant::fromValue(point)), Q_ARG(QVariant, QVariant()));
+        } else {
+            (void) QMetaObject::invokeMethod(ring, "_runFunction", Q_ARG(QVariant, key));
+        }
+        _busy = true;
+        _confirm(command, QDeadlineTimer(5000));    // a mission opens its dialog a second later
+    }
+
+    void _confirm(const QJsonObject &command, const QDeadlineTimer &deadline)
+    {
+        const QQuickItem *const dialog = _item(QStringLiteral("guidedActionConfirm"));
+        if (!dialog || !dialog->isVisible()) {
+            if (deadline.hasExpired()) {
+                _busy = false;
+                _refuse(QStringLiteral("the dialog is not open"));
+                return;
+            }
+            QTimer::singleShot(50, this, [this, command, deadline]() { _confirm(command, deadline); });
+            return;
+        }
+        if (const QString blocked = dialog->property("_blocked").toString(); !blocked.isEmpty()) {     // the slide does not move
+            (void) QMetaObject::invokeMethod(_item(QStringLiteral("guidedActionConfirm")), "confirmCancelled", Q_ARG(QVariant, QVariant()));
+            _busy = false;
+            _answer({{QStringLiteral("ok"), true}, {QStringLiteral("offered"), false}, {QStringLiteral("message"), blocked}});
+            return;
+        }
+        QJsonObject answer{{QStringLiteral("ok"), true},
+                           {QStringLiteral("offered"), true},
+                           {QStringLiteral("message"), dialog->property("_detail").toString()}};
+        const QString altitude = QStringLiteral("altitude");
+        QObject *const slider = dialog->property("guidedValueSlider").value<QObject*>();
+        if (command.contains(altitude)) {
+            const double wanted = command.value(altitude).toDouble();   // the number that the user sees, in the units of the settings
+            if (!slider || !slider->property("visible").toBool()) {
+                _busy = false;
+                _refuse(QStringLiteral("the dialog asks for no altitude"));
+                return;
+            }
+            (void) QMetaObject::invokeMethod(slider, "setCurrentValue", Q_ARG(QVariant, wanted), Q_ARG(QVariant, false));
+            (void) slider->setProperty("touched", true);
+            QVariant chosen;
+            (void) QMetaObject::invokeMethod(slider, "getOutputValue", Q_RETURN_ARG(QVariant, chosen));
+            answer.insert(altitude, chosen.toDouble());
+        }
+        QQuickItem *const slide = _itemWith("accept()", dialog);
+        if (!slide) {
+            _busy = false;
+            _refuse(QStringLiteral("the dialog has no slide"));
+            return;
+        }
+        // Returns when the app has done its part: it can wait for another mode or for the motors first
+        (void) QMetaObject::invokeMethod(slide, "accept");
+        _busy = false;
+        _answer(answer);
+    }
+
+    /// What the app holds for the state of the vehicle, and what it shows
+    void _state()
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        const FirmwarePlugin *const firmware = vehicle->firmwarePlugin();
+        const QString mode = vehicle->flightMode();
+        QJsonArray modes;       // one mode can serve for more: ArduPilot takes off in Guided
+        for (const auto &[name, own] : {std::pair(QStringLiteral("takeoff"), firmware->takeOffFlightMode()),
+                                        std::pair(QStringLiteral("goto"), firmware->gotoFlightMode()),
+                                        std::pair(QStringLiteral("hold"), firmware->pauseFlightMode()),
+                                        std::pair(QStringLiteral("mission"), firmware->missionFlightMode()),
+                                        std::pair(QStringLiteral("rtl"), firmware->rtlFlightMode()),
+                                        std::pair(QStringLiteral("land"), firmware->landFlightMode())}) {
+            if (mode == own) {
+                modes.append(name);
+            }
+        }
+        // The main status label, by the name of the text that it shows
+        QString status;
+        if (const QQuickItem *const label = _itemWith("mainStatusText()")) {
+            for (const char *const name : {"_commLostText", "_readyToFlyText", "_notReadyToFlyText", "_armedText", "_flyingText", "_landingText"}) {
+                if (label->property("text") == label->property(name)) {
+                    status = QString::fromLatin1(name).mid(1).chopped(4);
+                }
+            }
+        }
+        QVariant shownAltitude;
+        if (QQuickItem *const hud = _itemWith("_metricValue(QVariant)")) {
+            (void) QMetaObject::invokeMethod(hud, "_metricValue", Q_RETURN_ARG(QVariant, shownAltitude), Q_ARG(QVariant, QStringLiteral("altitude")));
+        }
+        QJsonArray messages;
+        for (const QObject *const message : _openMessages()) {
+            const QVariant text = message->property(message->objectName() == kVehicleMessage ? "criticalVehicleMessage" : "text");
+            messages.append(QTextDocumentFragment::fromHtml(text.toString()).toPlainText());
+        }
+        const QGeoCoordinate position = vehicle->coordinate();
+        _answer({{QStringLiteral("ok"), true},
+                 {QStringLiteral("armed"), vehicle->armed()},
+                 {QStringLiteral("flying"), vehicle->flying()},
+                 {QStringLiteral("mode"), modes},
+                 {QStringLiteral("mode_name"), mode},
+                 {QStringLiteral("altitude"), shownAltitude.toString()},
+                 {QStringLiteral("lat"), position.latitude()},
+                 {QStringLiteral("lon"), position.longitude()},
+                 {QStringLiteral("link_lost"), vehicle->vehicleLinkManager()->communicationLost()},
+                 {QStringLiteral("status"), status},
+                 {QStringLiteral("messages"), messages}});
+    }
+
+    /// The windows that say something to the user: the one of the app and the one with a critical message of the vehicle
+    static QList<QObject*> _openMessages()
+    {
+        QList<QObject*> messages;
+        const QQuickWindow *const window = _mainWindow();
+        for (QObject *const object : window ? window->findChildren<QObject*>() : QList<QObject*>()) {
+            if ((object->objectName() == kVehicleMessage || QByteArrayView(object->metaObject()->className()).startsWith("QGCSimpleMessageDialog"))
+                    && object->property("visible").toBool()) {
+                messages.append(object);
+            }
+        }
+        return messages;
+    }
+
+    /// The user has read them
+    static void _closeMessages()
+    {
+        for (QObject *const message : _openMessages()) {
+            (void) QMetaObject::invokeMethod(message, "close");
+        }
+        _answer({{QStringLiteral("ok"), true}});
+    }
+
+    /// The user taps the main status: the messages of the vehicle and what keeps it from arming
+    void _statusMenu()
+    {
+        QQuickWindow *const window = _mainWindow();
+        QQuickItem *const menu = _itemWith("dropMainStatusIndicator()");
+        if (!_testVehicle()) {
+            return;
+        }
+        if (!menu || !window) {
+            _refuse(QStringLiteral("no status menu"));
+            return;
+        }
+        (void) QMetaObject::invokeMethod(menu, "dropMainStatusIndicator");
+        _busy = true;
+        QTimer::singleShot(500, this, [this, window]() {    // it opens with an animation
+            _busy = false;
+            _answer({{QStringLiteral("ok"), true}, {QStringLiteral("shown"), _shownTexts()}});
+            (void) QMetaObject::invokeMethod(window, "closeIndicatorDrawer");
+        });
+    }
+
+    /// Every text that is visible in the main window now
+    static QJsonArray _shownTexts()
+    {
+        const QQuickWindow *const window = _mainWindow();
+        QList<QQuickItem*> items = window ? QList<QQuickItem*>{window->contentItem()} : QList<QQuickItem*>();
+        QJsonArray texts;
+        while (!items.isEmpty()) {
+            const QQuickItem *const item = items.takeLast();
+            if (!item->isVisible() || item->opacity() <= 0) {
+                continue;
+            }
+            const QVariant text = item->property("text");
+            if (text.typeId() == QMetaType::QString && !text.toString().isEmpty()) {
+                const QString plain = QTextDocumentFragment::fromHtml(text.toString()).toPlainText().trimmed();
+                if (!plain.isEmpty() && !texts.contains(plain)) {
+                    texts.append(plain);
+                }
+            }
+            items += item->childItems();
+        }
+        return texts;
+    }
+
+    /// The first item that has this method or signal
+    static QQuickItem *_itemWith(const char *method, const QQuickItem *in = nullptr)
+    {
+        const QQuickWindow *const window = _mainWindow();
+        QList<QQuickItem*> items = in ? in->childItems() : window ? window->contentItem()->childItems() : QList<QQuickItem*>();
+        while (!items.isEmpty()) {
+            QQuickItem *const item = items.takeLast();
+            if (item->metaObject()->indexOfMethod(method) >= 0) {
+                return item;
+            }
+            items += item->childItems();
+        }
+        return nullptr;
+    }
+
     static QQuickWindow *_mainWindow()
     {
         for (QWindow *const window : QGuiApplication::topLevelWindows()) {
@@ -462,6 +719,8 @@ private:
         }
         QCoreApplication::exit(1);
     }
+
+    static constexpr QLatin1StringView kVehicleMessage{"criticalVehicleMessage_popup"};
 
     QSocketNotifier         _stdin;
     QByteArray              _buffer;
