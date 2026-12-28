@@ -87,6 +87,12 @@ class PlanTest(unittest.TestCase):
         self.assertWrong('the user is not told why', self.check(answer(['fence']), not_uploaded=['fence']))
         self.assertWrong('not told that this part', self.check(answer(['fence'], 'rally: no answer'), not_uploaded=['fence']))
 
+    def test_another_part_has_failed_too(self):
+        self.has['mission'] = self.has['rally'] = []
+        said = answer(['mission', 'rally'], 'mission: no answer; rally: no answer')
+        self.assertWrong("not uploaded: ['rally']", self.check(said, not_uploaded=['mission']))
+        self.assertEqual(self.check(said, not_uploaded=['mission', 'rally']), [])
+
     def test_the_number_of_the_refused_item(self):
         self.has['mission'] = []
         step = {'not_uploaded': ['mission'], 'says': '#3 '}

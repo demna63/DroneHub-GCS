@@ -96,6 +96,11 @@ class CheckTest(unittest.TestCase):
     def test_not_written_without_a_reason(self):
         self.assertWrong('not written', check(answer(['A'], ['B']), {'A': 2.0}))
 
+    def test_another_one_was_not_written_too(self):
+        said = {**answer([], ['A', 'B']), 'message': 'A, B: no answer'}
+        self.assertWrong("not written: ['A']", check(said, {}, lost={'A': 1, 'B': 1}, not_written=['B']))
+        self.assertEqual(check(said, {}, lost={'A': 1, 'B': 1}, not_written=['A', 'B']), [])
+
     def test_a_flood(self):
         self.assertWrong('sent', check(answer(), {'A': 2.0, 'B': 5.0}, {'A': MOST_SENDS + 1, 'B': 1}))
 
