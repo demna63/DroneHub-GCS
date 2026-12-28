@@ -13117,8 +13117,12 @@ VTOL</translation>
   <context>
     <name>GeoFenceManager</name>
     <message>
+      <source>Another transfer of the geofence was going on. Upload the plan again</source>
+      <translation>geofence-ის სხვა გადაცემა მიდიოდა. გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
       <source>It could not be read back, so the vehicle may not have it. Upload the plan again before the flight</source>
-      <translation>უკან წაკითხვა ვერ მოხერხდა, ამიტომ შეიძლება დრონში არ იყოს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+      <translation>ხელახლა წაკითხვა ვერ მოხერხდა, ამიტომ შეიძლება დრონში არ იყოს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
     </message>
     <message>
       <source>The vehicle accepted it, but has no geofence now. Upload the plan again before the flight</source>

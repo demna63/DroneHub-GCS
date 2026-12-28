@@ -14,6 +14,22 @@ diff --git a/src/MissionManager/GeoFenceController.cc b/src/MissionManager/GeoFe
  
      (void) connect(_managerVehicle, &Vehicle::capabilityBitsChanged, this, [this](uint64_t capabilityBits) {
          Q_UNUSED(capabilityBits);
+@@ -230,6 +236,7 @@
+         qCCritical(GeoFenceControllerLog) << "GeoFenceController::loadFromVehicle called while offline";
+     } else if (syncInProgress()) {
+         qCCritical(GeoFenceControllerLog) << "GeoFenceController::loadFromVehicle called while syncInProgress";
++        _geoFenceManager->loadFromVehicle();    // DroneHub: starts nothing, but signals the end to who waits for it
+     } else {
+         _itemsRequested = true;
+         _geoFenceManager->loadFromVehicle();
+@@ -242,6 +249,7 @@
+         qCCritical(GeoFenceControllerLog) << "GeoFenceController::sendToVehicle called while offline";
+     } else if (syncInProgress()) {
+         qCCritical(GeoFenceControllerLog) << "GeoFenceController::sendToVehicle called while syncInProgress";
++        _geoFenceManager->sendToVehicle(_breachReturnPoint, _polygons, _circles);    // DroneHub: starts nothing, but signals the end to who waits for it
+     } else {
+         qCDebug(GeoFenceControllerLog) << "GeoFenceController::sendToVehicle";
+         _geoFenceManager->sendToVehicle(_breachReturnPoint, _polygons, _circles);
 diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFenceManager.cc
 --- a/src/MissionManager/GeoFenceManager.cc
 +++ b/src/MissionManager/GeoFenceManager.cc
@@ -53,11 +69,14 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
  GeoFenceManager::~GeoFenceManager()
  {
  
-@@ -24,6 +39,11 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
+@@ -24,6 +39,14 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
                                      QmlObjectListModel&     polygons,
                                      QmlObjectListModel&     circles)
  {
 +    if (inProgress() || _vehicle->isOfflineEditingVehicle()) {
++        // Who sends a plan waits for the signal
++        emit error(InternalError, tr("Another transfer of the geofence was going on. Upload the plan again"));
++        emit sendComplete(true /* error */);
 +        return;
 +    }
 +    _cancelCheck();
@@ -65,7 +84,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      QList<MissionItem*> fenceItems;
  
      _sendPolygons.clear();
-@@ -89,12 +109,21 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
+@@ -89,12 +112,21 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
          fenceItems.append(item);
      }
  
@@ -87,13 +106,17 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      _polygons.clear();
      _circles.clear();
      _breachReturnPoint = QGeoCoordinate();
-@@ -102,9 +131,104 @@ void GeoFenceManager::removeAll(void)
+@@ -102,19 +134,121 @@ void GeoFenceManager::removeAll(void)
      PlanManager::removeAll();
  }
  
 +void GeoFenceManager::loadFromVehicle(void)
 +{
-+    if (inProgress()) {
++    if (_step == StepNone && _transactionInProgress == TransactionRead) {
++        return;     // The read that is going on signals loadComplete. Now it would show an old geofence as the one of the vehicle
++    }
++    if (inProgress() || _vehicle->isOfflineEditingVehicle()) {
++        emit loadComplete();    // Who loads a plan waits for the signal
 +        return;
 +    }
 +    _cancelCheck();
@@ -133,7 +156,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
  void GeoFenceManager::_sendComplete(bool error)
  {
      if (error) {
-+        _finishUpload(true, false);
++        _finishUpload(true, KeepNone);
 +        return;
 +    }
 +    _step = StepWait;
@@ -184,28 +207,29 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
 +    return CheckSame;
 +}
 +
-+void GeoFenceManager::_finishUpload(bool error, bool keepRead)
++void GeoFenceManager::_finishUpload(bool error, Keep_t keep)
 +{
-+    if (keepRead) {
-+        // polygons() and circles() are the ones that were read back
-+    } else if (error) {
++    if (keep == KeepNone) {
          _polygons.clear();
          _circles.clear();
          _breachReturnPoint = QGeoCoordinate();
-@@ -114,7 +238,12 @@ void GeoFenceManager::_sendComplete(bool error)
+-    } else {
++    } else if (keep == KeepSent) {
+         _polygons = _sendPolygons;
+         _circles = _sendCircles;
      }
      _sendPolygons.clear();
      _sendCircles.clear();
 +    _step = StepNone;
 +    emit inProgressChanged(false);
      emit sendComplete(error);
-+    if (keepRead) {
++    if (error && keep != KeepNone) {
 +        emit vehicleHasOther();
 +    }
  }
  
  void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
-@@ -123,6 +252,39 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -123,6 +257,40 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
  
      Q_UNUSED(removeAllRequested);
  
@@ -216,7 +240,8 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
 +            emit error(NotInVehicle, tr("It could not be read back, so the vehicle may not have it. Upload the plan again before the flight"));
 +        }
 +        if (found == CheckFailed || found == CheckSame) {
-+            _finishUpload(found == CheckFailed, false);
++            // The vehicle has accepted it. When it cannot be read, what was sent is still the best that is known.
++            _finishUpload(found == CheckFailed, KeepSent);
 +            emit vehicleChecked(found);
 +            return;
 +        }
@@ -245,7 +270,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      _polygons.clear();
      _circles.clear();
  
-@@ -179,6 +341,20 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -179,6 +347,20 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
          _breachReturnPoint = QGeoCoordinate();
      }
  
@@ -253,7 +278,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
 +        emit error(NotInVehicle, found == CheckNoneInVehicle
 +                   ? tr("The vehicle accepted it, but has no geofence now. Upload the plan again before the flight")
 +                   : tr("The vehicle has another geofence than the one that was sent. Upload the plan again before the flight"));
-+        _finishUpload(true, true);
++        _finishUpload(true, KeepRead);
 +        emit vehicleChecked(found);
 +        return;
 +    }
@@ -313,12 +338,12 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
      } ErrorCode_t;
  
  signals:
-@@ -56,13 +79,37 @@ class GeoFenceManager : public PlanManager
+@@ -56,13 +79,38 @@ class GeoFenceManager : public PlanManager
      void error              (int errorCode, const QString& errorMsg);
      void removeAllComplete  (bool error);
      void sendComplete       (bool error);
 +    void vehicleChecked     (int checkResult);  ///< DroneHub: also after an upload, which ends with the same comparison
-+    void vehicleHasOther    (void);             ///< DroneHub: polygons() and circles() are now what was found in the vehicle
++    void vehicleHasOther    (void);             ///< DroneHub: polygons() and circles() have changed without loadComplete: found in the vehicle, or sent but not confirmed
 +
 +protected:
 +    bool _itemsWanted(int count) override;
@@ -333,6 +358,7 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
 +    // DroneHub: the ack of the vehicle does not prove that it keeps the geofence. ArduCopter 4.7.3 accepts one circle in
 +    // place of a polygon and erases it up to 100 ms later (AC_PolyFence_loader::update). So it is read back and compared.
 +    enum Step_t { StepNone, StepWrite, StepWait, StepReadBack, StepCheck };
++    enum Keep_t { KeepNone, KeepSent, KeepRead };   ///< What polygons() and circles() are after an upload
 +    struct FenceItem {
 +        MAV_CMD command;
 +        double  param1;
@@ -347,11 +373,11 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
 +    static QList<FenceItem> _itemsOf(const QList<MissionItem*>& items);
 +    CheckResult_t _compare(void) const;
 +    void _cancelCheck(void);
-+    void _finishUpload(bool error, bool keepRead);
++    void _finishUpload(bool error, Keep_t keep);
  
      QList<QGCFencePolygon>  _polygons;
      QList<QGCFenceCircle>   _circles;
-@@ -70,4 +117,10 @@ private slots:
+@@ -70,4 +118,10 @@ private slots:
      bool                    _firstParamLoadComplete = false;
      QList<QGCFencePolygon>  _sendPolygons;
      QList<QGCFenceCircle>   _sendCircles;
