@@ -23,9 +23,7 @@ public:
     uint64_t skippedBytes() const { return _skipped; }      ///< that belonged to no message
 
 private:
-    std::vector<uint8_t> _candidate;        ///< the bytes since the start of the message that is being read
-    mavlink_message_t _buffer{};
-    mavlink_status_t _status{};
+    std::vector<uint8_t> _pending;          ///< not read yet: the start of a message that is not complete
     uint64_t _skipped = 0;
 };
 

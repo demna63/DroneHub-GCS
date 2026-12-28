@@ -159,3 +159,52 @@ TEST_CASE("a link that is removed is closed, and its vehicle is lost")
     world.pass(5s);
     CHECK(wire->tries == 1);
 }
+
+TEST_CASE("a listener may remove the link that is just being read")
+{
+    World world;
+    const auto [wire, id] = world.link();
+    int texts = 0;
+    world.engine.listen({.messageId = MAVLINK_MSG_ID_STATUSTEXT}, [&, link = id](const mavlink_message_t &, int) {
+        ++texts;
+        world.engine.removeLink(link);
+    });
+    Vehicle vehicle;
+    Bytes data = vehicle.heartbeat();
+    for (int i = 0; i < 3; ++i) {
+        const Bytes text = vehicle.text("hello");
+        data.insert(data.end(), text.begin(), text.end());
+    }
+    wire->handler->received(data);
+    CHECK(texts == 1);                                  // the rest of the piece comes from a link that is no more
+    CHECK(wire->handler == nullptr);
+    CHECK(world.engine.vehicle(1)->lost);
+    world.pass(2s);
+}
+
+TEST_CASE("links may be added and removed while an event is reported")
+{
+    World world;
+    std::shared_ptr<Wire> added;
+    const auto [first, firstId] = world.link();
+    const auto [second, secondId] = world.link();
+    Vehicle vehicle;
+    first->handler->received(vehicle.heartbeat());
+    world.engine.onEvent([&, one = firstId, two = secondId](const dh::Engine::Event &event) {
+        world.events.push_back(event);
+        if (event.kind == Kind::VehicleLost) {
+            world.engine.removeLink(one);
+            world.engine.removeLink(two);
+            added = world.link().first;
+        }
+    });
+    world.pass(5s);
+    REQUIRE(added);
+    CHECK(first->handler == nullptr);
+    CHECK(second->handler == nullptr);
+    CHECK(world.count(Kind::VehicleLost) == 1);
+    CHECK(world.events.back().kind == Kind::LinkOpened);
+    added->handler->received(vehicle.heartbeat());
+    CHECK(world.count(Kind::VehicleBack) == 1);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+}

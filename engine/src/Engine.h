@@ -97,14 +97,29 @@ public:
 
 private:
     struct Link;
+    struct Path;
     struct Known;
+    struct Scope;
+    using Entry = std::pair<Filter, Listener>;
+
+    void _received(Link &link, const mavlink_message_t &message);
+    void _heartbeatOf(Link &link, const mavlink_message_t &message);
+    void _deliver(const mavlink_message_t &message, LinkId link);
+    void _breakPaths(LinkId link);
+    void _judge(Known &known);              ///< Lost, or on another link?
+    bool _sendOn(Link &link, mavlink_message_t message);
+    void _report();                         ///< Hands out the events, when nothing is being changed
 
     std::function<Time()> _now;
     Config _config;
     std::function<void(const Event &)> _onEvent;
     std::map<LinkId, std::unique_ptr<Link>> _links;
     std::map<uint8_t, std::unique_ptr<Known>> _vehicles;
-    std::map<int, std::pair<Filter, Listener>> _listeners;
+    std::map<int, std::shared_ptr<const Entry>> _listeners;
+    std::vector<std::unique_ptr<Link>> _removed;        ///< until the next tick: one of them may be calling right now
+    std::deque<Event> _events;
+    int _changing = 0;
+    bool _reporting = false;
     int _lastId = 0;
     Time _nextHeartbeat;
 };
