@@ -1103,6 +1103,25 @@ TEST_CASE("the vehicle gets lost while it is written: not known, and never sent 
     CHECK(sent == before);
 }
 
+TEST_CASE("while it is written the vehicle says that it is another one: nothing more is sent to it")
+{
+    WriteWorld world(kPx4);
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { sent += isSet(message); return isSet(message) ? 0 : 1; };
+    world.write({{"P0001", 9.f}, {"P0002", 9.f}});
+    world.run(300ms);
+    CHECK(sent == 1);
+    world.vehicle.uid2 = 8;
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.version()));
+    world.run(20s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::Unknown);
+    CHECK(world.results[0][1].how == How::NotSent);
+    CHECK(sent == 1);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
 TEST_CASE("the link refuses to send: not sent, not unknown")
 {
     WriteWorld world(kPx4);
