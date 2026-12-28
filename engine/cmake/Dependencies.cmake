@@ -45,6 +45,9 @@ if(NOT EXISTS ${_mavlink_header})
 endif()
 add_library(dh_mavlink INTERFACE)
 target_include_directories(dh_mavlink SYSTEM INTERFACE ${_mavlink_include}/${DH_MAVLINK_DIALECT})
+# mavlink_message_t is packed and can lie at any address. The default reads its numbers as if they were aligned: undefined,
+# and a crash on some 32 bit ARM
+target_compile_definitions(dh_mavlink INTERFACE MAVLINK_ALIGNED_FIELDS=0)
 
 add_library(dh_asio INTERFACE)
 target_include_directories(dh_asio SYSTEM INTERFACE ${asio_SOURCE_DIR}/asio/include)
