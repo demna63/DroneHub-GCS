@@ -153,6 +153,10 @@ class PX4(Simulator):
     modes = {2: ['takeoff'], 3: ['goto', 'hold'], 4: ['mission'], 5: ['rtl'], 6: ['land']}      # sub modes of AUTO
     # The official image of the tag px4io/px4-sitl:v1.18.0. Only its files are used, nothing runs in a container.
     image = 'px4io/px4-sitl@sha256:2d6aedd3dd89f238b08afc64bcbbcba9150e579549f342e405a8279a4a175c13'
+    trees = {        # tree_digest() of /opt/px4 in that image, for each kind of computer
+        'x86_64': 'd9642d7fae9a7349409dc659d03c0922d3f7aa0751f39072e0e822f580469dfa',
+        'aarch64': 'a1d6d37098eab58e303729e7505a511e1fe5ce3b95d540d70b9f0f4721429f39',
+    }
 
     @classmethod
     def cache(cls):
@@ -171,12 +175,17 @@ class PX4(Simulator):
                 shutil.copytree(built / part, target / part, symlinks=True)
         elif platform.system() != 'Linux':
             sys.exit('no PX4 to download for this system: build it and give it with --px4 (README.md)')
-        elif not target.exists():
+        elif platform.machine() not in cls.trees:
+            sys.exit(f'no PX4 to download for {platform.machine()}: build it and give it with --px4 (README.md)')
+        elif tree_digest(target) != cls.trees[platform.machine()]:
+            shutil.rmtree(target, ignore_errors=True)       # docker cp would put the files into it
             container = subprocess.check_output(['docker', 'create', cls.image], text=True).strip()
             try:
                 subprocess.check_call(['docker', 'cp', f'{container}:/opt/px4', target])
             finally:
                 subprocess.check_call(['docker', 'rm', container], stdout=subprocess.DEVNULL)
+            if tree_digest(target) != cls.trees[platform.machine()]:
+                raise Failed(f'{cls.image}: wrong checksum of its files')
 
     def __init__(self, files, work, ports):
         self.ports = ports
