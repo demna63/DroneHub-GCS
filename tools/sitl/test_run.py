@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 
 from proxy import Loss
-from run import MOST_SENDS, check_fence_warning, check_others, check_sent, check_set_params
+from run import GROUPS, MOST_SENDS, SCENARIOS, check_fence_warning, check_others, check_sent, check_set_params
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -18,6 +18,17 @@ def check(answer, after, seen=None, lost=None, **step):
     loss.seen = Counter({f'PARAM_SET:{n}': c for n, c in (seen or {'A': 1, 'B': 1}).items()})
     loss.lost = Counter({f'PARAM_SET:{n}': c for n, c in (lost or {}).items()})
     return check_set_params({**STEP, **step}, answer, loss, BEFORE, {**BEFORE, **after})
+
+
+class GroupsTest(unittest.TestCase):
+    def test_every_scenario_is_in_one_group(self):
+        """CI runs only groups: a scenario in none would never run there"""
+        self.assertEqual(sorted(name for group in GROUPS.values() for name in group),
+                         sorted(path.stem for path in SCENARIOS.glob('*.json')))
+
+    def test_the_workflow_runs_every_group(self):
+        workflow = (SCENARIOS.parents[2] / '.github' / 'workflows' / 'sitl.yml').read_text()
+        self.assertIn(f'        group: [{", ".join(GROUPS)}] ', workflow)
 
 
 class CheckTest(unittest.TestCase):
