@@ -47,7 +47,8 @@ struct Serial::Session final : Stream<asio::serial_port>
             (void) io.set_option(Port::stop_bits(Port::stop_bits::one), error);
         }
         if (!error) {
-            // On Windows this also switches DTR and RTS on, which asio has switched off when it opened the port
+            // Must stay, also though there is no flow control: on Windows this is what switches DTR (as QGC does) and RTS on.
+            // asio has switched both off when it opened the port, and no test would see it missing here. See #172
             (void) io.set_option(Port::flow_control(Port::flow_control::none), error);
         }
         if (!error) {
