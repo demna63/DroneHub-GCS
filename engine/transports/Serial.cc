@@ -89,12 +89,12 @@ void Serial::open(Handler &handler)
     _session->begin();
 }
 
-bool Serial::send(std::span<const uint8_t> data, Peer to)
+bool Serial::_send(std::span<const uint8_t> data, Peer to, bool vital)
 {
     if (to != kOnly || !_session || !_session->opened()) {
         return false;
     }
-    _session->send(data);
+    _session->send(data, vital);
     return true;
 }
 

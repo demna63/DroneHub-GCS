@@ -78,12 +78,12 @@ void Tcp::open(Handler &handler)
     _session->connect(_host, _port, _timeout);
 }
 
-bool Tcp::send(std::span<const uint8_t> data, Peer to)
+bool Tcp::_send(std::span<const uint8_t> data, Peer to, bool vital)
 {
     if (to != kOnly || !_session || !_session->opened()) {
         return false;
     }
-    _session->send(data);
+    _session->send(data, vital);
     return true;
 }
 

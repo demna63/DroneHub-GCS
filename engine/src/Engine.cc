@@ -309,7 +309,8 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
                                            entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
-    return link.transport->send({data, length}, peer);
+    return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
+                                                     : link.transport->send({data, length}, peer);
 }
 
 bool Engine::_isVehicle(LinkId link, Transport::Peer peer) const
