@@ -172,6 +172,18 @@ TEST_CASE("the vehicle falls silent after the list, but its heartbeat goes on: i
     CHECK(status.missing.size() == 500);
 }
 
+TEST_CASE("the vehicle falls silent when the missing ones are asked for: hundreds of them do not take minutes")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.toApp = losesFirst([](int index) { return index % 2 == 0; });
+    world.toVehicle = [](const auto &message) {
+        return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && mavlink_msg_param_request_read_get_param_index(&message) >= 0 ? 0 : 1;
+    };
+    const auto status = world.load(15s);
+    CHECK(status.state == State::Incomplete);
+    CHECK(status.missing.size() == 500);
+}
+
 TEST_CASE("twice and in another order: the same list")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
@@ -207,6 +219,27 @@ TEST_CASE("parameters appear before the place that the list has reached: not com
         CHECK(world.right());
         CHECK(world.vehicle.lists == 2);
     }
+}
+
+TEST_CASE("ArduPilot confirms the switch that makes parameters appear: their places are not asked for one by one")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 600));
+    bool done = false;
+    world.meanwhile = [&]() {
+        if (!done && world.vehicle.reached() >= 300) {
+            done = true;
+            world.vehicle.insert(100, added(13));
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[99], 65535, 613)));
+        }
+        if (world.vehicle.reached() == 613 && world.vehicle.lists == 1) {          // and again, after the last of the list
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[99], 65535, 613)));
+        }
+    };
+    CHECK(world.load().state == State::Complete);
+    REQUIRE(done);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 2);
+    CHECK(world.vehicle.reads.empty());
 }
 
 TEST_CASE("parameters appear behind the place that the list has reached")
@@ -343,6 +376,21 @@ TEST_CASE("an autopilot whose encoding is not known: no numbers that may be nons
     CHECK(world.params.list(1).size() == 20);
 }
 
+TEST_CASE("what one autopilot has said of its encoding does not hold for another one with its id")
+{
+    ParamWorld world(ParamVehicle(kPx4, 50));
+    mavlink_autopilot_version_t values{};
+    values.capabilities = MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_BYTEWISE;
+    mavlink_message_t message{};
+    (void) mavlink_msg_autopilot_version_encode_status(1, 1, &world.vehicle.status, &message, &values);
+    world.wire->handler->received(Vehicle::bytes(message));
+    CHECK(world.load().state == State::Complete);
+    world.vehicle = ParamVehicle(kArduPilot, 60);
+    world.run(2s);
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+}
+
 TEST_CASE("no such vehicle, a vehicle that is lost, and one that gets lost meanwhile")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 1000));
@@ -414,6 +462,19 @@ TEST_CASE("one parameter that cannot be read: why, at once when the vehicle says
     world.run(200ms);
     REQUIRE(results.size() == 4);
     CHECK(sent == 5);
+}
+
+TEST_CASE("what the vehicle says about a value that somebody has written is no answer to a reading")
+{
+    ParamWorld world(ParamVehicle(kPx4, 5));
+    std::vector<dh::Params::ReadResult> results;
+    world.toVehicle = [n = 0](const auto &message) mutable { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && ++n == 1 ? 0 : 1; };
+    world.params.read(1, "P0001", [&](const auto &result) { results.push_back(result); });
+    world.run(500ms);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.error("P0001", -1, MAV_PARAM_ERROR_TYPE_MISMATCH)));
+    world.run(3s);
+    REQUIRE(results.size() == 1);
+    CHECK(results[0].param);
 }
 
 TEST_CASE("two vehicles: each has a list of its own")
