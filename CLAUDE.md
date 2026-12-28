@@ -88,7 +88,7 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - გრძელი ლოგის წასაკითხად subagent გამოიყენე
 - ფონური ამოცანის სტატუსი მოკლედ შეამოწმე, მთელი output არ წაიკითხო
 
-## SITL ტესტები და მდგომარეობა (2026-12-28)
+## SITL ტესტები და მდგომარეობა (2026-12-29)
 
 ### სად რა დევს
 - `tools/sitl/` — სცენარები ნამდვილ ავტოპილოტებზე (ArduCopter 4.7.3, PX4 v1.18.0 SIH): `run.py`, MAVLink proxy, `scenarios/*.json`,
@@ -117,16 +117,15 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 
 ### CI (`.github/workflows/sitl.yml`)
 - `changes` → `build` (Release + driver) → `run`: 8 job (2 firmware × `plans`, `flights-a`, `flights-b`, `link`), სულ 40 გაშვება (20 სცენარი ორივე firmware-ზე).
-- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest` და `EarlyParametersTest`.
+- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `EarlyParametersTest` და `FlyActionsUITest`.
 - `scenarios` აჯამებს ყველას. თუ PR სცენარებს არ ეხება, დანარჩენი job-ები გამოტოვებულია და ის მაშინვე მწვანეა.
-- კომპილაციის ქეში (ccache) მხოლოდ master-ზე ინახება. PX4 და ArduCopter ქეშიდან აღდგება.
+- კომპილაციის ქეში (ccache) მხოლოდ master-ზე ინახება. PX4 და ArduCopter ქეშიდან აღდგება; key-ში ფაილების checksum არის.
 - #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
 
 ### ღია issue-ები
-- **#153:** მიზეზი ნაპოვნია, გასწორებულია ბრენჩზე `fix/servo-and-early-parameters`. PX4 შეცვლილ პარამეტრს თვითონ აგზავნის; თუ ის პარამეტრების ეტაპამდე მოვიდა, აპი ჩატვირთვას თავისით იწყებდა და მის დასასრულს მერე უსასრულოდ ელოდა (`ParameterManager-values-before-the-load.patch`, `EarlyParametersTest`).
-- **#162:** PX4 1.18 Servo-ს, Relay-სა და Fence Enable/Disable-ს `UNSUPPORTED`-ით პასუხობს; Fly view-ში PX4-ზე დამალულია იმავე ბრენჩზე (`FlyActionsUITest`).
+- **#167** (ბრენჩი `fix/after-165-166`): PX4-ზე დამალული ღილაკების label-ები JSON-ს ედარება, `FlyActionsUITest` CI-შია, PX4-ის cache key-ში ფაილების checksum არის. დარჩა `RequestParameters`-ის ვადა.
 - **#163:** ძრავა, `Params`: #161-ის review-ის ოთხი პუნქტი.
-- **#159:** PX4 ქეშიდან checksum-ით მოწმდება; გასწორებულია ბრენჩზე `fix/px4-checksum`.
+- **#155:** ძრავა: ერთი დრონი ორი გზით ერთ UDP პორტზე; ნამდვილ დრონზე გამოყენებამდე.
 - **label `later-own-engine`:**
   - #137 arm-ზე geofence-ის მხოლოდ რაოდენობა: გადაადგილებულ წერტილს arm-ისას ვეღარ დავინახავდით.
   - #139 `ParameterManagerTest`, 1 წმ: QGC-ის ტესტია, ჩვენს ცვლილებამდეც ვარდებოდა ASan-ით. ASan-ის გარეშე ერთი გაშვება: 21-ვე გავიდა.
@@ -140,4 +139,4 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-თანხმობა ორი ბრენჩის ატვირთვასა და PR-ებზე: `fix/servo-and-early-parameters` (Fly view-ის Servo, Relay და Fence PX4-ზე, #162; #153) და `fix/px4-checksum` (#159).
+#167: `RequestParameters`-ის ვადის რიცხვი მომხმარებელმა უნდა დაადასტუროს, მერე გასწორება და თანხმობა ატვირთვასა და PR-ზე.
