@@ -1,0 +1,21 @@
+diff --git a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
+--- a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
++++ b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
+@@ -201,8 +201,7 @@
+         MAV_CMD_DO_JUMP,
+         MAV_CMD_DO_DIGICAM_CONTROL,
+         MAV_CMD_DO_SET_CAM_TRIGG_DIST,
+-        MAV_CMD_DO_SET_SERVO,
+-        MAV_CMD_DO_SET_ACTUATOR,
++        MAV_CMD_DO_SET_ACTUATOR,    // DroneHub: not DO_SET_SERVO and CONDITION_YAW, PX4 refuses a mission with them
+         MAV_CMD_DO_CHANGE_SPEED,
+         MAV_CMD_DO_SET_HOME,
+         MAV_CMD_DO_LAND_START,
+@@ -212,7 +211,6 @@
+         MAV_CMD_SET_CAMERA_MODE,
+         MAV_CMD_IMAGE_START_CAPTURE, MAV_CMD_IMAGE_STOP_CAPTURE, MAV_CMD_VIDEO_START_CAPTURE, MAV_CMD_VIDEO_STOP_CAPTURE,
+         MAV_CMD_NAV_DELAY,
+-        MAV_CMD_CONDITION_YAW,
+         MAV_CMD_NAV_LOITER_TO_ALT,
+         MAV_CMD_DO_GRIPPER
+     };
