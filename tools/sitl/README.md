@@ -61,7 +61,8 @@ Checked are
   points. It is read back with the mission protocol on the link of `run.py` (`plan.py`), so how the app has sent it does
   not matter. Positions may differ by 1 cm, altitudes by 1 cm. Of each part that is reported as not uploaded, the vehicle
   must not have all of it, and the app must give a reason, for each part that the scenario expects to fail;
-- the app sends no plan in a step that does not ask for an upload.
+- the app sends no plan in a step that does not ask for an upload, and no command to arm, fly or land in a step that does
+  not ask for an action.
 
 ## Scenarios (`scenarios/*.json`)
 
@@ -81,6 +82,34 @@ expectation, next to the common one and with the reason. It is possible for the 
 ```
 
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
+
+### Flights
+
+`flight.py` watches the vehicle on the link of `run.py`: HEARTBEAT, GLOBAL_POSITION_INT, EXTENDED_SYS_STATE,
+MISSION_ITEM_REACHED and whether the estimator has a position. It sends no heartbeat, so it does not hold back the failsafe.
+A flight is the end of a scenario: the parameters are compared after it.
+
+| Step | |
+|---|---|
+| `act` | The user presses a button of the Fly view and slides to confirm. `action`: `arm`, `takeoff` (`altitude`: the number on the slider, in the units of the user), `goto` (`lat`, `lon`), `start_mission`, `rtl`, `land`. `offered: false`: the app must not offer it. `reason`: the vehicle must refuse, stay disarmed for `steady` seconds, and the user must read this |
+| `wait` | Only waits for `vehicle` |
+| `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
+
+`vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
+`home: m` and `near: [lat, lon, m]` (not farther than), `reached` (exactly these items, in this order, counted from 0). `says`: the vehicle
+itself has said this in the step (a STATUSTEXT). It must
+hold for `steady` seconds in a row and be reached in `within` seconds; nothing sleeps for a fixed time. `highest`: it was never
+higher. `not_before`: the mode did not come earlier than this, so something else would have caused it. (`link-loss` on
+ArduCopter: 5 s after the last heartbeat, which can be 1 s old at the cut; 3.8 leaves 0.2 s for a late heartbeat.) `reached_within`: a waypoint was reported no farther than this from it,
+`reached_altitude: [m, tolerance]`: and at this height, whatever the mission says, and
+`reached_every`: no item took more seconds than this after the one before. Heights and distances here are always in meters.
+
+After each step the app has 5 s (`app_within`) to show the same as the vehicle: armed, mode, status, position, and the altitude
+of the head-up display with the right unit. `status` asks for one status. While the link is cut it must show that. A message that
+opens in front of the user is a fault, unless the step has it as `message`.
+
+`units` of a scenario: `metric` (default) or `imperial`. The driver always sets them, because the first choice of the app follows
+the computer. `takeoff-feet` is for the user of feet.
 
 Several runs can go on at the same time: give each its own `--instance` (0 to 9) and its own `--work`.
 
@@ -104,11 +133,15 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 
 | Command | Answer when it is done |
 |---|---|
-| `{"cmd":"connect","udp_port":14560}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read |
+| `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`) |
 | `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"message":…}`; values as the vehicle holds them |
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…}`; as in the scenarios, with numbers for `command` and `frame` |
 | `{"cmd":"fence_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the geofence now, empty when all is well |
 | `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
+| `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
+| `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"messages":[…]}`. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
+| `{"cmd":"status_menu"}` | `{"ok":true,"shown":[…]}`: all texts after the user has opened the main status |
+| `{"cmd":"close_messages"}` | `{"ok":true}`: the user has read the messages |
 | `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app, and so does a stdin that
@@ -131,6 +164,15 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   Home is not an item, so the items count from 0 and not from 1.
 - A geofence of one circle in place of a polygon stays. There is no `FENCE_TOTAL`.
 - It asks again for an item every 250 ms, for 5 s.
+- Arming: PX4 reports its checks all the time, so the app does not offer to arm, and the status menu has the reason. ArduCopter
+  is asked and refuses; the reason comes as a message.
+- The link is lost: PX4 waits 10 s (`COM_DL_LOSS_T`), holds for 5 s and returns; ArduCopter returns after 5 s
+  (`FS_GCS_TIMEOUT`). Both do nothing by default (`NAV_DLL_ACT`, `FS_GCS_ENABLE`). When the link is back, PX4 sends again the
+  events that the app has missed, so the user reads about the loss; ArduCopter does not repeat its message.
+- Mission: a waypoint counts as reached 10 m from it, in ArduCopter 2 m; an item can have its own radius only in PX4. ArduCopter
+  never reports the landing as reached. On short legs PX4 climbs up to 4.6 m above the height of the mission: in its log the
+  mission stays at 10 m and the path that it plans itself does not.
+- After a flight PX4 keeps what it has learned about its sensors, ArduCopter the throttle for hovering.
 
 ## Found with these scenarios
 
@@ -155,3 +197,5 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
 - When the parameter metadata of PX4 does not arrive, the app uses its own, where `RCn_REV` are float and not int32. It
   then took no confirmation for the right one: the vehicle had the value, the app said "not confirmed"
   (`custom/patches/ParameterManager-confirm-in-vehicle-type.patch`, scenario `params-loss`).
+- The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
+  (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).

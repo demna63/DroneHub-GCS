@@ -32,11 +32,15 @@ def key_of(message):
         return f'{name}:{data[3]}:{data[5]}:{int.from_bytes(bytes(data[8:12]), "little")}'
     if name.startswith('MISSION_') and hasattr(message, 'mission_type'):
         # The old and the _INT form are the same item and the same request
+        if name == 'MISSION_ITEM' and message.current == 2:       # ArduPilot: fly there now, no part of a plan
+            return 'GUIDED_ITEM'
         name = {'MISSION_ITEM': 'MISSION_ITEM_INT', 'MISSION_REQUEST': 'MISSION_REQUEST_INT'}.get(name, name)
         key = f'{name}:{MISSION_TYPES.get(message.mission_type, message.mission_type)}'
         if hasattr(message, 'seq'):
             key += f':{message.seq}'
         return key if message.target_system == VEHICLE else f'{key}:to app'
+    if name in ('COMMAND_LONG', 'COMMAND_INT'):
+        return f'{name}:{mavlink.enums["MAV_CMD"][message.command].name if message.command in mavlink.enums["MAV_CMD"] else message.command}'
     return name
 
 
@@ -74,6 +78,7 @@ class Proxy:
         self.app_side.bind(('127.0.0.1', 0))
         self.parsers = {TO_APP: self._parser(), TO_VEHICLE: self._parser()}
         self.loss = Loss()
+        self.cut = False            # nothing gets through, in both directions
         self.lock = threading.Lock()
         self.error = None
         self.stopping = False
@@ -119,7 +124,7 @@ class Proxy:
         for message in self.parsers[direction].parse_buffer(data) or []:
             with self.lock:
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
-            if not lost:
+            if not lost and not self.cut:
                 try:
                     side.sendto(bytes(message.get_msgbuf()), address)
                 except ConnectionError:

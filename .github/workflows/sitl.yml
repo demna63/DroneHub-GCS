@@ -64,7 +64,10 @@ jobs:
               - custom/src/StagedParameters.*
               - custom/src/CustomPlugin.*
               - custom/src/FenceCheck.*
-              - custom/res/Custom/qml/QGroundControl/FlightDisplay/GuidedActionConfirm.qml
+              - custom/res/Custom/qml/QGroundControl/Controls/FlyViewToolBar.qml
+              - custom/res/Custom/qml/QGroundControl/Controls/SliderSwitch.qml
+              - custom/res/Custom/qml/QGroundControl/FlightDisplay/**
+              - custom/res/Custom/qml/QGroundControl/MainWindow/MainWindow.qml
               - custom/res/Custom/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml
               - custom/patches/**
 

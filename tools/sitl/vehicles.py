@@ -76,6 +76,8 @@ class ArduCopter(Simulator):
     totals = {'MIS_TOTAL', 'FENCE_TOTAL', 'RALLY_TOTAL'}    # parameters in which it counts the items of the plan
     home_is_item_0 = True
     most_item_sends = 10
+    # What a mode is used for, by the same names as in the answers of the app
+    modes = {3: ['mission'], 4: ['takeoff', 'goto'], 6: ['rtl'], 9: ['land'], 17: ['hold']}
     files = {
         'arducopter': (f'https://firmware.ardupilot.org/Copter/stable-{version}/SITL_x86_64_linux_gnu/arducopter',
                        '37e8502e9dd7ed19f4e825c37e2992f4128d41f1cc92837c1dc07a172b62cb1e'),
@@ -115,6 +117,10 @@ class ArduCopter(Simulator):
     def connect(self):
         return socket.create_connection(('127.0.0.1', self.ports.reader), 5)
 
+    @classmethod
+    def mode_of(cls, custom_mode):
+        return cls.modes.get(custom_mode, [])
+
 
 class PX4(Simulator):
     """With SIH: the simulation of the vehicle is a module of PX4 itself, nothing else runs."""
@@ -123,6 +129,7 @@ class PX4(Simulator):
     totals = frozenset()
     home_is_item_0 = False
     most_item_sends = 21        # it asks again for an item every 250 ms, for 5 s
+    modes = {2: ['takeoff'], 3: ['goto', 'hold'], 4: ['mission'], 5: ['rtl'], 6: ['land']}      # sub modes of AUTO
     # The official image of the tag px4io/px4-sitl:v1.18.0. Only its files are used, nothing runs in a container.
     image = 'px4io/px4-sitl@sha256:2d6aedd3dd89f238b08afc64bcbbcba9150e579549f342e405a8279a4a175c13'
 
@@ -177,6 +184,11 @@ class PX4(Simulator):
         link.bind(('127.0.0.1', self.ports.reader_udp))
         link.connect(('127.0.0.1', self.ports.px4_reader))
         return link
+
+    @classmethod
+    def mode_of(cls, custom_mode):
+        main, sub = custom_mode >> 16 & 0xff, custom_mode >> 24
+        return cls.modes.get(sub, []) if main == 4 else []
 
 
 VEHICLES = {vehicle.name: vehicle for vehicle in (ArduCopter, PX4)}
