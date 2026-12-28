@@ -1,0 +1,54 @@
+{
+  "about": "Every message takes 300 to 400 ms, in both directions: the parameters are read, one is written.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. It has no MIS_TOTAL",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {}
+    }
+  },
+  "link": {
+    "to_app": {
+      "seed": 1,
+      "delay": 300,
+      "jitter": 100
+    },
+    "to_vehicle": {
+      "seed": 2,
+      "delay": 300,
+      "jitter": 100
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "compare_params"
+    },
+    {
+      "do": "set_params",
+      "values": {
+        "WP_ACC": 2.75
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 has other parameters",
+          "values": {
+            "MIS_TAKEOFF_ALT": 7.25
+          }
+        }
+      }
+    },
+    {
+      "do": "compare_params"
+    }
+  ]
+}
