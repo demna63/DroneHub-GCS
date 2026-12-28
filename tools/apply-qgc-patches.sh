@@ -39,18 +39,32 @@ if [ ${#patches[@]} -eq 0 ]; then
   exit 0
 fi
 
+# The files that a patch creates and that are there: git checkout does not remove them
+created_by() {
+  awk '/^--- \/dev\/null/ { new = 1; next } new && /^\+\+\+ / { sub(/^\+\+\+ b\//, ""); sub(/[\t\r].*$/, ""); print } { new = 0 }' "$1" \
+    | while IFS= read -r file; do
+        if [ -e "$QGC_DIR/$file" ]; then echo "$file"; fi
+      done
+}
+
 failed=()
 for patch in "${patches[@]}"; do
   name="$(basename "$patch")"
   if patch -p1 --forward --dry-run -d "$QGC_DIR" -i "$patch" >/dev/null 2>&1; then
     patch -p1 --forward -d "$QGC_DIR" -i "$patch"
     echo "Applied $name"
-  elif patch -p1 --reverse --dry-run -d "$QGC_DIR" -i "$patch" >/dev/null 2>&1; then
+  # --force: else Apple's patch finds that the patch is not applied, asks "Ignore -R?", says yes to itself and ends with 0
+  elif patch -p1 --reverse --force --dry-run -d "$QGC_DIR" -i "$patch" >/dev/null 2>&1; then
     echo "Skipped $name (already applied)"
   else
     # Neither applies nor is already applied: the tree holds an older/partial version of
     # this patch or upstream changed. Building on would silently ship a half-patched core.
     echo "apply-qgc-patches: CONFLICT $name — reset the engine tree (git -C \"$QGC_DIR\" checkout -- src test tools) or rebase the patch" >&2
+    while IFS= read -r file; do
+      if [ -n "$file" ]; then
+        echo "apply-qgc-patches: the reset does not remove a file that this patch creates: rm \"$QGC_DIR/$file\"" >&2
+      fi
+    done <<<"$(created_by "$patch")"
     failed+=("$name")
   fi
 done

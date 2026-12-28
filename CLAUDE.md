@@ -60,7 +60,7 @@ PR-ზე (`checks.yml`): HUD tokens, თარგმანი/ტერმი�
 ნამდვილ ავტოპილოტზე (SITL): იგივე ტესტი `DRONEHUB_TEST_UDP=<port>`-ით + დამოუკიდებელი შედარება `tools/check-params-sitl.py`.
 ⚠️ პარამეტრის მნიშვნელობას `fact.valueString`-ით არ ვაჩვენებთ და არ ვწერთ (ამრგვალებს) — `stagedParameters.numberText(fact, value)`.
 QGC-ის საკუთარი UI ტესტები ჩვენს ნავიგაციას მიჰყვება `custom/patches/Tests-dronehub-navigation.patch`-ით: ყველა უნდა გადიოდეს. ახალი ჩავარდნა ჯერ აპის ხარვეზად განიხილე; ტესტი მხოლოდ მაშინ შეცვალე, როცა DroneHub განზრახ სხვანაირად იქცევა.
-`apply-qgc-patches.sh` CONFLICT-ზე configure-ს აჩერებს → `git -C qgroundcontrol checkout -- src test tools`.
+`apply-qgc-patches.sh` CONFLICT-ზე configure-ს აჩერებს → `git -C qgroundcontrol checkout -- src test tools`. ეს patch-ის შექმნილ ფაილს არ შლის: თუ დარჩა, სკრიპტი თვითონ წერს, რომელი უნდა წაიშალოს.
 
 ⚠️ upstream rebase-ის ტვირთი: რაც მეტი QML სრულად vendor-დება, მით მეტი merge-ი — patch უმჯობესია სადაც შესაძლებელია.
 
