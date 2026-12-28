@@ -1,0 +1,112 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Decoder.h"
+#include "Sequence.h"
+#include "Transport.h"
+
+namespace dh {
+
+/// Links, vehicles and the way of the messages between them. Bytes and time come in, bytes and events go out: it has no
+/// thread, no timer and no socket. Everything is called on one thread.
+class Engine
+{
+public:
+    using Clock = std::chrono::steady_clock;
+    using Time = Clock::time_point;
+    using LinkId = int;
+
+    struct Config
+    {
+        uint8_t systemId = 255;         ///< ArduPilot takes only this one for its ground station (MAV_GCS_SYSID)
+        uint8_t componentId = MAV_COMP_ID_MISSIONPLANNER;
+        std::chrono::milliseconds heartbeatEvery{1000};
+        std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
+        std::chrono::milliseconds reopenAfter{1000};
+    };
+
+    struct Vehicle
+    {
+        uint8_t systemId = 0;
+        uint8_t componentId = 0;
+        uint8_t autopilot = 0;          ///< MAV_AUTOPILOT
+        uint8_t type = 0;               ///< MAV_TYPE
+        uint8_t baseMode = 0;
+        uint32_t customMode = 0;
+        uint8_t status = 0;             ///< MAV_STATE
+        bool lost = false;
+        LinkId link = 0;                ///< on which messages go to it
+        uint64_t messagesReceived = 0;  ///< of the autopilot on this link
+        uint64_t messagesLost = 0;
+        std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
+    };
+
+    struct Event
+    {
+        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink };
+        Kind kind;
+        LinkId link = 0;
+        uint8_t systemId = 0;           ///< of the vehicle; 0 for a link
+        std::string text;               ///< why a link has closed
+    };
+
+    /// Which messages a listener gets. Empty: all
+    struct Filter
+    {
+        std::optional<uint8_t> systemId;
+        std::optional<uint8_t> componentId;
+        std::optional<uint32_t> messageId;
+    };
+    using Listener = std::function<void(const mavlink_message_t &, LinkId)>;
+
+    explicit Engine(std::function<Time()> now = Clock::now) : Engine(Config(), std::move(now)) {}
+    explicit Engine(Config config, std::function<Time()> now = Clock::now);
+    ~Engine();
+    Engine(const Engine &) = delete;
+    Engine &operator=(const Engine &) = delete;
+
+    /// Opens it, and again whenever it closes
+    LinkId addLink(std::unique_ptr<Transport> transport);
+    void removeLink(LinkId id);
+    bool linkOpen(LinkId id) const;
+
+    /// To be called some times a second. The heartbeat comes from here: when the engine hangs it ends, and the vehicle
+    /// knows that nobody is flying it
+    void tick();
+
+    /// To the target_system in the message, on the link of that vehicle; without a target or with 0 on every open link.
+    /// The sender and the sequence number are set here. False: there is nobody to send it to
+    bool send(const mavlink_message_t &message);
+
+    std::vector<Vehicle> vehicles() const;
+    std::optional<Vehicle> vehicle(uint8_t systemId) const;
+
+    void onEvent(std::function<void(const Event &)> handler) { _onEvent = std::move(handler); }
+    int listen(Filter filter, Listener listener);
+    void unlisten(int id);
+
+private:
+    struct Link;
+    struct Known;
+
+    std::function<Time()> _now;
+    Config _config;
+    std::function<void(const Event &)> _onEvent;
+    std::map<LinkId, std::unique_ptr<Link>> _links;
+    std::map<uint8_t, std::unique_ptr<Known>> _vehicles;
+    std::map<int, std::pair<Filter, Listener>> _listeners;
+    int _lastId = 0;
+    Time _nextHeartbeat;
+};
+
+} // namespace dh

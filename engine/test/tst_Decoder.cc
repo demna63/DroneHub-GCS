@@ -1,0 +1,125 @@
+#include <doctest.h>
+
+#include <random>
+
+#include "Decoder.h"
+#include "corpus.h"
+
+using dh::Decoder;
+using Bytes = std::vector<uint8_t>;
+
+namespace {
+
+std::vector<mavlink_message_t> decode(Decoder &decoder, const Bytes &data, size_t piece = SIZE_MAX)
+{
+    std::vector<mavlink_message_t> messages;
+    for (size_t at = 0; at < data.size(); at += std::min(piece, data.size() - at)) {
+        decoder.feed(std::span(data).subspan(at, std::min(piece, data.size() - at)), [&](const mavlink_message_t &m) { messages.push_back(m); });
+    }
+    return messages;
+}
+
+Bytes all()
+{
+    Bytes data;
+    for (const Packed &packed : corpus) {
+        data.insert(data.end(), packed.data.begin(), packed.data.end());
+    }
+    return data;
+}
+
+void checkAll(const std::vector<mavlink_message_t> &messages)
+{
+    REQUIRE(messages.size() == corpus.size());
+    for (size_t i = 0; i < corpus.size(); ++i) {
+        CAPTURE(corpus[i].name);
+        CHECK(messages[i].msgid == corpus[i].id);
+        CHECK(messages[i].seq == corpus[i].sequence);
+        CHECK(messages[i].sysid == 1);
+    }
+}
+
+} // namespace
+
+TEST_CASE("reads what pymavlink has packed, in pieces of any size")
+{
+    for (const size_t piece : {size_t(1), size_t(2), size_t(7), size_t(64), SIZE_MAX}) {
+        CAPTURE(piece);
+        Decoder decoder;
+        checkAll(decode(decoder, all(), piece));
+        CHECK(decoder.skippedBytes() == 0);
+    }
+}
+
+TEST_CASE("the values arrive")
+{
+    Decoder decoder;
+    const auto messages = decode(decoder, all());
+    REQUIRE(messages.size() == corpus.size());
+    for (const size_t first : {size_t(0), size_t(5)}) {     // MAVLink 1, then 2
+        CHECK(mavlink_msg_heartbeat_get_custom_mode(&messages[first]) == 0x01020304);
+        CHECK(mavlink_msg_param_value_get_param_value(&messages[first + 1]) == 2.5f);
+        CHECK(mavlink_msg_global_position_int_get_relative_alt(&messages[first + 3]) == 10000);
+        CHECK(mavlink_msg_global_position_int_get_hdg(&messages[first + 3]) == 36000);
+        CHECK(mavlink_msg_command_ack_get_result(&messages[first + 4]) == 0);
+    }
+}
+
+TEST_CASE("noise between the messages costs none of them")
+{
+    std::mt19937 random(1);
+    for (int run = 0; run < 200; ++run) {
+        Bytes data;
+        for (const Packed &packed : corpus) {
+            for (unsigned i = random() % 20; i > 0; --i) {
+                // Often a byte that looks like the start of a message
+                data.push_back(random() % 3 ? uint8_t(random()) : random() % 2 ? MAVLINK_STX : MAVLINK_STX_MAVLINK1);
+            }
+            data.insert(data.end(), packed.data.begin(), packed.data.end());
+        }
+        data.insert(data.end(), 300, 0);        // a wrong start can wait for the longest message
+        Decoder decoder;
+        CAPTURE(run);
+        checkAll(decode(decoder, data, 1 + random() % 50));
+    }
+}
+
+TEST_CASE("a broken message is dropped, the ones after it are not")
+{
+    for (size_t broken = 0; broken < corpus.size(); ++broken) {
+        for (size_t at = 0; at < corpus[broken].data.size(); ++at) {
+            // The signature is not checked, and the flags that the engine does not know end the message
+            if (std::string_view(corpus[broken].name).ends_with("signed") && at >= corpus[broken].data.size() - MAVLINK_SIGNATURE_BLOCK_LEN) {
+                continue;
+            }
+            Bytes data;
+            for (size_t i = 0; i < corpus.size(); ++i) {
+                Bytes copy = corpus[i].data;
+                if (i == broken) {
+                    copy[at] ^= 0x55;
+                }
+                data.insert(data.end(), copy.begin(), copy.end());
+            }
+            data.insert(data.end(), 300, 0);
+            CAPTURE(corpus[broken].name);
+            CAPTURE(at);
+            Decoder decoder;
+            const auto messages = decode(decoder, data);
+            REQUIRE(messages.size() == corpus.size() - 1);
+            for (size_t i = 0, got = 0; i < corpus.size(); ++i) {
+                if (i != broken) {
+                    CHECK(messages[got++].msgid == corpus[i].id);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("half a message is forgotten when the link opens again")
+{
+    const Bytes &whole = corpus[0].data;
+    Decoder decoder;
+    CHECK(decode(decoder, Bytes(whole.begin(), whole.begin() + 9)).empty());
+    decoder.reset();
+    CHECK(decode(decoder, whole).size() == 1);
+}
