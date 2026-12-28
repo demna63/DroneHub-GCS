@@ -1,5 +1,7 @@
 #include <doctest.h>
 
+#include <cstring>
+
 #include <random>
 
 #include "Decoder.h"
@@ -122,4 +124,29 @@ TEST_CASE("half a message is forgotten when the link opens again")
     CHECK(decode(decoder, Bytes(whole.begin(), whole.begin() + 9)).empty());
     decoder.reset();
     CHECK(decode(decoder, whole).size() == 1);
+}
+
+TEST_CASE("the values can be read wherever the message lies in memory")
+{
+    // The type is packed, so the compiler may put it at any address. A plain read of a float there is undefined: a 32 bit
+    // ARM can crash on it, and UBSan says so
+    mavlink_message_t packed{};
+    mavlink_command_long_t values{};
+    values.param1 = 1.5f;
+    values.param7 = -2.25f;
+    values.command = MAV_CMD_REQUEST_MESSAGE;
+    values.target_system = 7;
+    (void) mavlink_msg_command_long_encode(1, 1, &packed, &values);
+    std::vector<uint8_t> memory(sizeof(packed) + 8);
+    for (size_t at = 0; at < 8; ++at) {
+        CAPTURE(at);
+        std::memcpy(memory.data() + at, &packed, sizeof(packed));
+        const auto *const message = reinterpret_cast<const mavlink_message_t *>(memory.data() + at);
+        CHECK(mavlink_msg_command_long_get_param1(message) == 1.5f);
+        mavlink_command_long_t read{};
+        mavlink_msg_command_long_decode(message, &read);
+        CHECK(read.param7 == -2.25f);
+        CHECK(read.command == MAV_CMD_REQUEST_MESSAGE);
+        CHECK(read.target_system == 7);
+    }
 }
