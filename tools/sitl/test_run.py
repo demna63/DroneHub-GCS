@@ -32,6 +32,11 @@ class CheckTest(unittest.TestCase):
         self.assertWrong('A: reported as written', check(answer(), {'A': 1.0, 'B': 5.0}))
         self.assertWrong('A: reported as written', check(answer(), {'A': 2.00001, 'B': 5.0}))
 
+    def test_a_large_integer_is_rounded(self):
+        """float32 has only every 128th of these"""
+        for has, problems in ((1234567891, 0), (1234567936, 1)):
+            self.assertEqual(len(check(answer(), {'A': has, 'B': 5.0}, values={'A': 1234567891, 'B': 5.0})), problems)
+
     def test_a_loss_is_not_reported(self):
         self.assertWrong('should be reported as not written',
                          check(answer(), {'A': 2.0}, {'A': 1, 'B': 3}, {'B': 3}, not_written=['B']))

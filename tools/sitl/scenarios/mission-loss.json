@@ -4,6 +4,17 @@
   "may_become": {
     "MIS_TOTAL": [0, 1]
   },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. The others: PX4 shows a parameter only when something has asked for it; the check of a mission asks for these",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {
+        "FW_LND_ANG": [null, 5],
+        "MIS_DIST_1WP": [null, 10000],
+        "MIS_TKO_LAND_REQ": [null, 0]
+      }
+    }
+  },
   "steps": [
     {
       "do": "connect"
@@ -42,7 +53,14 @@
         },
         {
           "command": "MAV_CMD_DO_SET_SERVO",
-          "params": [9, 1650, 0, 0]
+          "params": [9, 1650, 0, 0],
+          "on": {
+            "px4": {
+              "why": "PX4 refuses DO_SET_SERVO (scenario mission-refused) and has DO_SET_ACTUATOR for the same",
+              "command": "MAV_CMD_DO_SET_ACTUATOR",
+              "params": [0.5, -0.25, 0, 1]
+            }
+          }
         },
         {
           "command": "MAV_CMD_DO_SET_CAM_TRIGG_DIST",
@@ -58,7 +76,14 @@
         },
         {
           "command": "MAV_CMD_CONDITION_YAW",
-          "params": [90, 20, 1, 0]
+          "params": [90, 20, 1, 0],
+          "on": {
+            "px4": {
+              "why": "PX4 refuses CONDITION_YAW",
+              "command": "MAV_CMD_NAV_DELAY",
+              "params": [4, -1, -1, -1]
+            }
+          }
         },
         {
           "command": "MAV_CMD_NAV_LOITER_TURNS",
@@ -66,7 +91,14 @@
           "params": [2, 0, 20, 0],
           "lat": 42.6631,
           "lon": 44.6381,
-          "alt": 60
+          "alt": 60,
+          "on": {
+            "px4": {
+              "why": "PX4 refuses NAV_LOITER_TURNS",
+              "command": "MAV_CMD_NAV_LOITER_TO_ALT",
+              "params": [1, 20, 0, 0]
+            }
+          }
         },
         {
           "command": "MAV_CMD_DO_SET_CAM_TRIGG_DIST",

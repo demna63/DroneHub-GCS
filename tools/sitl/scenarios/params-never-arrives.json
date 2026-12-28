@@ -4,6 +4,13 @@
   "may_become": {
     "MIS_TOTAL": [0, 1]
   },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. It has no MIS_TOTAL",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {}
+    }
+  },
   "steps": [
     {
       "do": "connect"
@@ -24,6 +31,22 @@
         "FENCE_ALT_MAX": 121.5,
         "SERVO12_FUNCTION": -1,
         "WP_ACC": 2.75
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 has other parameters",
+          "loss": {
+            "always": ["PARAM_SET:GF_MAX_HOR_DIST"]
+          },
+          "not_written": ["GF_MAX_HOR_DIST"],
+          "values": {
+            "COM_DL_LOSS_T": 25,
+            "GF_MAX_HOR_DIST": 1250.5,
+            "MC_ROLL_P": 5.75,
+            "NAV_DLL_ACT": 2,
+            "RC10_REV": -1
+          }
+        }
       }
     }
   ]

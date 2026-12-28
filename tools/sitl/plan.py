@@ -2,14 +2,12 @@
 
 Compared is what the vehicle holds after the upload, not the messages that brought it there.
 """
-import socket
 import time
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 PARTS = {'mission': mavlink.MAV_MISSION_TYPE_MISSION, 'fence': mavlink.MAV_MISSION_TYPE_FENCE,
          'rally': mavlink.MAV_MISSION_TYPE_RALLY}
-TOTALS = {'MIS_TOTAL', 'FENCE_TOTAL', 'RALLY_TOTAL'}    # ArduPilot counts the items in these parameters
 VEHICLE, AUTOPILOT, READER = 1, 1, 240
 
 VERTEX = {True: mavlink.MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION,
@@ -25,20 +23,20 @@ class Unreadable(Exception):
     pass
 
 
-def clear_fence(port, timeout=10):
+def clear_fence(vehicle, timeout=10):
     """What another ground station does; the app gets no word of it but the parameter FENCE_TOTAL."""
     mav = mavlink.MAVLink(None, srcSystem=READER)
     mav.robust_parsing = True
     message = mavlink.MAVLink_mission_clear_all_message(VEHICLE, AUTOPILOT, PARTS['fence']).pack(mav)
     end = time.monotonic() + timeout
-    with socket.create_connection(('127.0.0.1', port), 5) as link:
+    with vehicle.connect() as link:
         link.settimeout(0.5)
         while time.monotonic() < end:
             link.sendall(message)
             again = time.monotonic() + 1
             while time.monotonic() < again:
                 try:
-                    data = link.recv(4096)
+                    data = link.recv(65535)
                 except TimeoutError:
                     continue
                 if any(m.get_type() == 'MISSION_ACK' and m.target_system == READER for m in mav.parse_buffer(data) or []):
@@ -46,13 +44,13 @@ def clear_fence(port, timeout=10):
     raise Unreadable('the vehicle did not clear the geofence')
 
 
-def read(port, timeout=30):
-    """{'mission': [...], 'fence': [...], 'rally': [...]} of MISSION_ITEM_INT; the mission without its item 0, which
-    is the home position in ArduPilot."""
+def read(vehicle, timeout=30):
+    """{'mission': [...], 'fence': [...], 'rally': [...]} of MISSION_ITEM_INT; the mission without its item 0 when
+    that is the home position (ArduPilot)."""
     mav = mavlink.MAVLink(None, srcSystem=READER)
     mav.robust_parsing = True
     end, plan = time.monotonic() + timeout, {}
-    with socket.create_connection(('127.0.0.1', port), 5) as link:
+    with vehicle.connect() as link:
         link.settimeout(0.5)
 
         def ask(message, kind, wanted):
@@ -63,7 +61,7 @@ def read(port, timeout=30):
                 again = time.monotonic() + 1
                 while time.monotonic() < again:
                     try:
-                        data = link.recv(4096)
+                        data = link.recv(65535)
                     except TimeoutError:
                         continue
                     if not data:
@@ -78,7 +76,15 @@ def read(port, timeout=30):
                         'MISSION_COUNT', lambda m: m.mission_type == number).count
             items = [ask(mavlink.MAVLink_mission_request_int_message(VEHICLE, AUTOPILOT, i, number),
                          'MISSION_ITEM_INT', lambda m: m.mission_type == number and m.seq == i) for i in range(count)]
-            plan[part] = items[1:] if part == 'mission' else items
+            # The end of the reading: without it PX4 waits for more questions and complains
+            link.sendall(mavlink.MAVLink_mission_ack_message(VEHICLE, AUTOPILOT, mavlink.MAV_MISSION_ACCEPTED, number).pack(mav))
+            plan[part] = items
+    if vehicle.home_is_item_0:
+        del plan['mission'][:1]
+    else:       # the vehicle counts from 0; in a scenario the first item is 1, also as a target
+        for item in plan['mission']:
+            if item.command == mavlink.MAV_CMD_DO_JUMP:
+                item.param1 += 1
     return plan
 
 
@@ -174,6 +180,8 @@ def check_upload(step, answer, after):
         problems.append(f'{missing} not uploaded, and the user is not told why')
     problems += [f'{part}: the user is not told that this part has failed ({answer.get("message")})'
                  for part in expected_missing if f'{part}: ' not in (answer.get('message') or '')]
+    if step.get('says', '') not in (answer.get('message') or ''):
+        problems.append(f'the user should read {step["says"]!r}, shown is: {answer.get("message")!r}')
     if not expected_missing and missing:
         problems.append(f'not uploaded: {missing} ({answer.get("message")})')
     if any(part not in missing for part in expected_missing):
