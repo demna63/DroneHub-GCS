@@ -75,6 +75,7 @@ public:
     /// Reads all of them again. What was known before stays in list() until this has ended
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
+    /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading.
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
@@ -89,6 +90,8 @@ private:
     Table &_table(uint8_t systemId);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
+    void _receivedVersion(const mavlink_message_t &message);
+    void _tickIdentity(uint8_t systemId, Table &table);
     void _tickLoad(uint8_t systemId, Table &table);
     void _tickReads(uint8_t systemId, Table &table);
 
