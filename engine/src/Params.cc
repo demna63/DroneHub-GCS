@@ -166,6 +166,7 @@ struct Params::Table
     bool versionCame = false;
     Request version;
     bool wasComplete = false;                   ///< until it was lost: right again when it is the same
+    std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
 
     // The load() that is going on
     Phase phase = Phase::Idle;
@@ -279,6 +280,7 @@ void Params::load(uint8_t systemId)
     table.hash.reset();
     table.round = 0;
     table.pausedSince.reset();
+    table.countNow.reset();
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -376,6 +378,11 @@ void Params::_received(const mavlink_message_t &message)
         table.checked = values.param_count;
     }
     const auto vehicle = _engine.vehicle(message.sysid);
+    // ArduPilot repeats in the list, which has an index, how many there were when it began. PX4 counts anew every time
+    const bool countsNow = values.param_index == kNoIndex || (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4);
+    if (table.status.state == State::Complete && !table.doubt && countsNow && values.param_count != table.status.count) {
+        table.countNow = values.param_count;
+    }
     if (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 && name == kHash) {
         if (loading) {
             table.hashChanged = table.hashChanged || (table.hash && *table.hash != bits);
@@ -490,6 +497,14 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         }
         table.list.clear();
         return load(systemId);
+    }
+    if (table.countNow && table.status.state == State::Complete) {
+        table.status.state = State::Outdated;
+        table.status.why = "the vehicle has " + std::to_string(*table.countNow) + " parameters now, and not "
+            + std::to_string(table.status.count) + " any more";
+        table.phase = Table::Phase::Idle;
+    } else if (table.countNow && !table.doubt && table.writes.empty() && !(vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED)) {
+        return load(systemId);                  // not in flight: it takes the link for some time
     }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
