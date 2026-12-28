@@ -208,7 +208,6 @@ def params_cut_write(run):
     def deaf():
         run.proxy.deaf = True
     run.proxy.at('PARAM_SET', 1, deaf)
-    # The program of before needs no `system`, the one after it does
     answer = run.app.ask('set_params', 30, system=1, values={name: value, other: before[other] + 0.5})
     run.check(answer.get('not_written') == [name] and answer.get('not_sent') == [other] and answer['why'].get(name) == 'unknown', f'{answer}')
     run.wait('the vehicle is lost', is_lost, 10)

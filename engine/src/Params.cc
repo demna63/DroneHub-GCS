@@ -200,7 +200,7 @@ struct Params::Table
     std::optional<uint16_t> checked;            ///< how many there are, said after the list
     bool gapsDone = false;
     std::map<uint16_t, Request> gaps;
-    std::optional<Time> booted;                 ///< by our clock. The least delayed message says it best: the earliest
+    std::optional<Time> booted;                 ///< by our clock
     std::optional<Time> bootedNow;              ///< the same, after the cut
     Request time;                               ///< to say it
 
@@ -380,8 +380,7 @@ void Params::_received(const mavlink_message_t &message)
     Table &table = *found->second;
     if (message.msgid == MAVLINK_MSG_ID_SYSTEM_TIME) {
         const Time booted = _now() - std::chrono::milliseconds(mavlink_msg_system_time_get_time_boot_ms(&message));
-        auto &said = table.phase == Table::Phase::Cut ? table.bootedNow : table.booted;
-        said = std::min(said.value_or(booted), booted);
+        (table.phase == Table::Phase::Cut ? table.bootedNow : table.booted) = booted;
         return;
     }
     if (message.msgid == MAVLINK_MSG_ID_PARAM_ERROR) {
