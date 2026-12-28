@@ -582,11 +582,12 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     using How = Written::How;
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle || vehicle->lost || vehicle->twoAddresses) {
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
         for (Table::Write &write : table.writes) {
             if (!write.ended) {
                 write.ends(write.sent ? How::Unknown : How::NotSent, !vehicle ? "there is no such vehicle" : vehicle->lost
-                           ? "the vehicle is lost" : "the vehicle is heard at two addresses");
+                           ? "the vehicle is lost" : vehicle->twoAddresses ? "the vehicle is heard at two addresses"
+                           : "it may be another vehicle now");
             }
         }
         return;
@@ -634,7 +635,7 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
 {
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle || vehicle->lost || vehicle->twoAddresses) {
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
         table.settled.clear();
         return;
     }
