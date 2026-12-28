@@ -3,42 +3,30 @@
 # checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
-# Builds the whole app with its tests, so it is not a check of every PR: it runs when QGC_TAG, the patches or
-# the files of this test change, in the pull request and again on master. Run it by hand before a release.
+# Starts in every PR, so that the jobs can be required checks. They build the whole app, so they do it only when QGC_TAG,
+# the patches or the files of this test change; otherwise all their steps are skipped and the jobs are green. The same
+# on master. Run it by hand before a release: that always does everything.
 
 name: DroneHub SITL
 
 on:
   workflow_dispatch:
   pull_request:
-    # A new version of QGC is a change of QGC_TAG below; checks.yml sees to it that it is changed here too
-    paths: &paths
-      - .github/workflows/sitl.yml
-      - tools/sitl/**
-      - tools/check-params-sitl.py
-      - tools/check-no-test-driver.sh
-      - custom/test/driver/**
-      - custom/CMakeLists.txt
-      - custom/src/StagedParameters.*
-      - custom/src/CustomPlugin.*
-      - custom/src/FenceCheck.*
-      - custom/res/Custom/qml/QGroundControl/FlightDisplay/GuidedActionConfirm.qml
-      - custom/res/Custom/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml
-      - custom/patches/**
   # After a merge: fills the compiler cache that pull requests start from
   push:
     branches: [master]
-    paths: *paths
 
 permissions:
   contents: read
+  pull-requests: read     # the list of the changed files
 
 env:
   QGC_TAG: v5.1.5
   QT_VERSION: 6.11.1
 
 concurrency:
-  group: sitl-${{ github.ref }}
+  # On master each run has its own: a merge that changes nothing here must not cancel the one that fills the cache
+  group: sitl-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -57,7 +45,31 @@ jobs:
         with:
           persist-credentials: false
 
+      # A step and not `if` of the job: a skipped job with a matrix has the name "scenarios (${{ matrix.name }})", and a
+      # required check would wait for the right one for ever. By hand this step is skipped, and the others run.
+      - name: Does this change concern the scenarios?
+        id: changed
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A new version of QGC is a change of QGC_TAG above; checks.yml sees to it that it is changed here too
+          filters: |
+            sitl:
+              - .github/workflows/sitl.yml
+              - tools/sitl/**
+              - tools/check-params-sitl.py
+              - tools/check-no-test-driver.sh
+              - custom/test/driver/**
+              - custom/CMakeLists.txt
+              - custom/src/StagedParameters.*
+              - custom/src/CustomPlugin.*
+              - custom/src/FenceCheck.*
+              - custom/res/Custom/qml/QGroundControl/FlightDisplay/GuidedActionConfirm.qml
+              - custom/res/Custom/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml
+              - custom/patches/**
+
       - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+        if: steps.changed.outputs.sitl != 'false'
         run: |
           git clone --recursive --branch "$QGC_TAG" --depth 1 \
             https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
@@ -70,6 +82,7 @@ jobs:
             -o qgroundcontrol/custom/res/fonts/NotoSansGeorgian.ttf
 
       - name: Install build deps
+        if: steps.changed.outputs.sitl != 'false'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
@@ -78,6 +91,7 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
 
       - name: Cache CPM deps
+        if: steps.changed.outputs.sitl != 'false'
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.cpm-cache
@@ -86,6 +100,7 @@ jobs:
       # A new entry per run (the old one is only a start): most of QGC does not change between runs.
       # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
       - name: Restore compiler output
+        if: steps.changed.outputs.sitl != 'false'
         uses: actions/cache/restore@v4
         with:
           path: qgroundcontrol/.ccache
@@ -93,11 +108,13 @@ jobs:
           restore-keys: ccache-sitl-${{ env.QGC_TAG }}-
 
       - name: Set up Python 3.12
+        if: steps.changed.outputs.sitl != 'false'
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.changed.outputs.sitl != 'false'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -113,6 +130,7 @@ jobs:
       # Release like the shipped app, plus the test driver. This build is never uploaded, not even from one job
       # to the other: each builds its own.
       - name: Configure
+        if: steps.changed.outputs.sitl != 'false'
         working-directory: qgroundcontrol
         run: |
           cmake -S . -B build -G Ninja \
@@ -124,13 +142,14 @@ jobs:
             -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache"
 
       - name: Build
+        if: steps.changed.outputs.sitl != 'false'
         working-directory: qgroundcontrol
         run: cmake --build build --target DroneHubGCS
 
       # Only from master: an entry of another branch can be read only there, and it pushes others out.
       # Both jobs compile the same, so one saves for both.
       - name: Save compiler output
-        if: github.ref == 'refs/heads/master' && matrix.vehicle == 'arducopter'
+        if: steps.changed.outputs.sitl != 'false' && github.ref == 'refs/heads/master' && matrix.vehicle == 'arducopter'
         uses: actions/cache/save@v4
         with:
           path: qgroundcontrol/.ccache
@@ -138,6 +157,7 @@ jobs:
 
       # build.yml and android.yml trust this script: it must refuse a build that has the driver
       - name: The release check sees this driver
+        if: steps.changed.outputs.sitl != 'false'
         run: |
           # The reason counts: a script that fails for another one has not seen the driver
           if said="$(tools/check-no-test-driver.sh qgroundcontrol/build/Release/DroneHubGCS 2>&1)" \
@@ -147,6 +167,7 @@ jobs:
           fi
 
       - name: Run the scenarios
+        if: steps.changed.outputs.sitl != 'false'
         env:
           QT_QPA_PLATFORM: xcb      # the display of xvfb-run; run.py would take "offscreen"
         run: |
@@ -155,7 +176,7 @@ jobs:
           xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} --work sitl-work
 
       - name: Keep the logs
-        if: always()
+        if: always() && steps.changed.outputs.sitl != 'false'
         uses: actions/upload-artifact@v7
         with:
           name: sitl-logs-${{ matrix.vehicle }}
