@@ -3,7 +3,9 @@
 #include <asio/io_context.hpp>
 #include <asio/post.hpp>
 #include <asio/steady_timer.hpp>
+#include <cmath>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -81,6 +83,10 @@ private:
                 _paramsState(command.at("system").get<uint8_t>());
             } else if (name == "read_param") {
                 _readParam(command);
+            } else if (name == "set_params") {
+                _setParams(command);
+            } else if (name == "close_messages") {
+                _answer({{"ok", true}});            // there is no window with messages
             } else if (name == "state") {
                 _state();
             } else if (name == "request_message") {
@@ -193,6 +199,34 @@ private:
         };
     }
 
+    /// The three lists mean what they do in tools/sitl/README.md. `why` says more: `not_written` is also what may be written
+    void _setParams(const json &command)
+    {
+        std::vector<dh::Params::Change> changes;
+        for (const auto &[name, value] : command.at("values").items()) {
+            changes.push_back({name, _value(value)});
+        }
+        const auto result = std::make_shared<std::optional<dh::Params::WriteResult>>();
+        _params.write(command.value("system", uint8_t(1)), std::move(changes), [result](const auto &all) { *result = all; });
+        _wait = [result]() -> std::optional<json> {
+            if (!*result) {
+                return {};
+            }
+            using How = dh::Params::Written::How;
+            json written = json::array(), notWritten = json::array(), notSent = json::array(), why = json::object();
+            std::string message;
+            for (const dh::Params::Written &one : **result) {
+                (one.how == How::Written ? written : one.how == How::NotSent ? notSent : notWritten).push_back(one.name);
+                if (!one.why.empty()) {
+                    why[one.name] = _name(one.how);
+                    message = one.name + ": " + one.why;
+                }
+            }
+            return json{{"ok", notWritten.empty() && notSent.empty()}, {"written", written}, {"not_written", notWritten},
+                        {"not_sent", notSent}, {"message", message}, {"why", why}};
+        };
+    }
+
     void _state()
     {
         json vehicles = json::array();
@@ -290,6 +324,32 @@ private:
         case dh::Params::State::Outdated: return "outdated";
         }
         return "";
+    }
+
+    static const char *_name(dh::Params::Written::How how)
+    {
+        switch (how) {
+        case dh::Params::Written::How::Written: return "written";
+        case dh::Params::Written::How::OldValue: return "old_value";
+        case dh::Params::Written::How::OtherValue: return "other_value";
+        case dh::Params::Written::How::Refused: return "refused";
+        case dh::Params::Written::How::Unknown: return "unknown";
+        case dh::Params::Written::How::NotSent: return "not_sent";
+        }
+        return "";
+    }
+
+    /// A whole number stays one also when it is written as 5.0: as a float it could be rounded to another one, unnoticed
+    static std::variant<int64_t, float> _value(const json &value)
+    {
+        const double number = value.get<double>();
+        if (value.is_number_integer() && !(value.is_number_unsigned() && value.get<uint64_t>() > uint64_t(INT64_MAX))) {
+            return value.get<int64_t>();
+        }
+        if (number == std::trunc(number) && std::abs(number) < 1e15) {
+            return int64_t(number);
+        }
+        return float(number);
     }
 
     static json _number(const dh::Params::Param &param)
