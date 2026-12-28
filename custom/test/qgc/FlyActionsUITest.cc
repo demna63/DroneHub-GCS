@@ -36,15 +36,16 @@ QQuickItem *hudIn(QQuickItem *item)
 
 }  // namespace
 
-void FlyActionsUITest::_servoOnlyForArduPilot_data()
+void FlyActionsUITest::_refusedByPx4OnlyForArduPilot_data()
 {
     QTest::addColumn<bool>("px4");
     QTest::newRow("PX4") << true;
     QTest::newRow("ArduPilot") << false;
 }
 
-/// PX4 v1.18.0 answers MAV_CMD_DO_SET_SERVO with MAV_RESULT_UNSUPPORTED (#138). What the user has written stays
-void FlyActionsUITest::_servoOnlyForArduPilot()
+/// PX4 v1.18.0 answers DO_SET_SERVO, DO_SET_RELAY and DO_FENCE_ENABLE with MAV_RESULT_UNSUPPORTED (#162). What the user has
+/// written stays
+void FlyActionsUITest::_refusedByPx4OnlyForArduPilot()
 {
     QFETCH(bool, px4);
     runWithMockLink(
@@ -60,7 +61,12 @@ void FlyActionsUITest::_servoOnlyForArduPilot()
             };
             add("Servo — On", MAV_CMD_DO_SET_SERVO);
             add("Servo — Off", MAV_CMD_DO_SET_SERVO);
+            add("Relay 1 — On", MAV_CMD_DO_SET_RELAY);
+            add("Relay 1 — Off", MAV_CMD_DO_SET_RELAY);
+            add("Fence — Enable", MAV_CMD_DO_FENCE_ENABLE);
+            add("Fence — Disable", MAV_CMD_DO_FENCE_ENABLE);
             add("My winch", MAV_CMD_DO_SET_SERVO);
+            add("My lamp", MAV_CMD_DO_SET_RELAY);
             add("Log — Start", MAV_CMD_LOGGING_START);
 
             QQmlComponent component(qmlEngine(hud));
@@ -81,9 +87,11 @@ void FlyActionsUITest::_servoOnlyForArduPilot()
                 labels += action.value<QObject *>()->property("label").toString();
             }
             labels.sort();
-            QStringList expected = {QStringLiteral("Log — Start"), QStringLiteral("My winch")};
+            QStringList expected = {QStringLiteral("Log — Start"), QStringLiteral("My lamp"), QStringLiteral("My winch")};
             if (!px4) {
-                expected << QStringLiteral("Servo — Off") << QStringLiteral("Servo — On");
+                expected << QStringLiteral("Servo — Off") << QStringLiteral("Servo — On") << QStringLiteral("Relay 1 — Off") << QStringLiteral("Relay 1 — On")
+                         << QStringLiteral("Fence — Disable") << QStringLiteral("Fence — Enable");
+                expected.sort();
             }
             QCOMPARE(labels, expected);
         });

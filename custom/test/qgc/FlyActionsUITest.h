@@ -8,6 +8,6 @@ class FlyActionsUITest : public QmlUITestBase
     Q_OBJECT
 
 private slots:
-    void _servoOnlyForArduPilot_data();
-    void _servoOnlyForArduPilot();
+    void _refusedByPx4OnlyForArduPilot_data();
+    void _refusedByPx4OnlyForArduPilot();
 };
