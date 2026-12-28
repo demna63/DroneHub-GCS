@@ -10,4 +10,5 @@ class FlyActionsUITest : public QmlUITestBase
 private slots:
     void _refusedByPx4OnlyForArduPilot_data();
     void _refusedByPx4OnlyForArduPilot();
+    void _bundledActionsThatPx4Refuses();
 };
