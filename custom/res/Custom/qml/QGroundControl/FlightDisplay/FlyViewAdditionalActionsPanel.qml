@@ -124,6 +124,9 @@ ColumnLayout {
     /// Bundled actions that the ring of functions around the HUD lens offers, with its own checks
     readonly property var _inRing: ["Arm", "Disarm", "Land", "Return to Launch", "Start Mission"]
 
+    /// Bundled actions that PX4 answers with "unsupported"
+    readonly property var _notForPx4: ["Servo — On", "Servo — Off"]
+
     FactPanelController { id: paramController }
 
     /// True when the vehicle says that this part is not set up
@@ -168,6 +171,9 @@ ColumnLayout {
             const action = mavlinkActions.get(i)
             if (action) {
                 if (!isPx4 && action.label && action.label.indexOf("PX4 —") === 0) {
+                    continue
+                }
+                if (isPx4 && _notForPx4.includes(action.label)) {
                     continue
                 }
                 if (_inRing.includes(action.label) || (_translatableActionText.includes(action.label) && _missingHardware(action.label))) {
