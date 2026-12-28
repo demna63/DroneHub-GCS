@@ -15,7 +15,7 @@ class Transport
 {
 public:
     /// Who is at the other end. A serial port and TCP have only one. Where many can speak (UDP), the transport gives each
-    /// address a number, never one that it has given before
+    /// address a number, never one that it has given before. The address keeps it until forget(), also over a closing
     using Peer = uint32_t;
     static constexpr Peer kOnly = 0;
 

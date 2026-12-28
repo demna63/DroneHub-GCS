@@ -1,7 +1,9 @@
 #pragma once
 
 #include <asio/io_context.hpp>
+#include <asio/ip/udp.hpp>
 #include <cstdint>
+#include <map>
 #include <memory>
 
 #include "Transport.h"
@@ -26,7 +28,10 @@ private:
     asio::io_context &_loop;
     const uint16_t _port;
     std::shared_ptr<Socket> _socket;        ///< null: closed
-    Peer _lastPeer = kOnly;                 ///< goes on over all openings: a number is never given twice
+    // Over all openings
+    Peer _lastPeer = kOnly;
+    std::map<asio::ip::udp::endpoint, Peer> _numbers;
+    std::map<Peer, asio::ip::udp::endpoint> _addresses;
 };
 
 } // namespace dh

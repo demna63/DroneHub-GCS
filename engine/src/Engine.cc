@@ -21,21 +21,32 @@ struct Engine::Station
 
 struct Engine::Link final : Transport::Handler
 {
-    Link(Engine &owner, LinkId number, std::unique_ptr<Transport> carrier) : engine(owner), id(number), transport(std::move(carrier)) { forgetStations(); }
+    Link(Engine &owner, LinkId number, std::unique_ptr<Transport> carrier) : engine(owner), id(number), transport(std::move(carrier))
+    {
+        // The transport knows whether there is an only one. It is there before it has said anything
+        stations.emplace(Transport::kOnly, std::make_shared<Station>());
+    }
 
     void opened() override;
     void received(std::span<const uint8_t> data, Transport::Peer from) override;
     void closed(const std::string &reason) override;
 
     /// Also ends the reading of a piece that is just going on
-    void forgetStations()
+    void resetDecoders()
     {
         for (const auto &[peer, station] : stations) {
             station->decoder.reset();
         }
-        stations.clear();
-        // The transport knows whether there is an only one. It is there before it has said anything
-        stations.emplace(Transport::kOnly, std::make_shared<Station>());
+    }
+    void forgetIf(const std::function<bool(Transport::Peer, const Station &)> &unwanted)
+    {
+        std::erase_if(stations, [&](const auto &entry) {
+            if (entry.first == Transport::kOnly || engine._isVehicle(id, entry.first) || !unwanted(entry.first, *entry.second)) {
+                return false;
+            }
+            transport->forget(entry.first);
+            return true;
+        });
     }
 
     Engine &engine;
@@ -130,7 +141,8 @@ void Engine::Link::closed(const std::string &reason)
 {
     const Scope scope(engine);
     open = false;
-    forgetStations();
+    resetDecoders();
+    forgetIf([](Transport::Peer, const Station &) { return true; });
     reopenAt = engine._now() + engine._config.reopenAfter;
     if (!closedReported) {
         closedReported = true;
@@ -167,7 +179,7 @@ void Engine::removeLink(LinkId id)
     Link &link = *found->second;
     link.transport->close();
     link.open = false;
-    link.forgetStations();
+    link.resetDecoders();
     _removed.push_back(std::move(found->second));
     _links.erase(found);
     _breakPaths(id);
@@ -188,13 +200,7 @@ void Engine::tick()
     _removed.clear();
     const Time now = _now();
     for (const auto &[id, link] : _links) {
-        std::erase_if(link->stations, [&, carrier = link->transport.get()](const auto &entry) {
-            const bool silent = entry.first != Transport::kOnly && now - entry.second->lastHeard >= _config.forgetPeerAfter;
-            if (silent) {
-                carrier->forget(entry.first);
-            }
-            return silent;
-        });
+        link->forgetIf([&](Transport::Peer, const Station &station) { return now - station.lastHeard >= _config.forgetPeerAfter; });
         if (link->reopenAt && now >= *link->reopenAt) {
             link->reopenAt.reset();
             link->transport->open(*link);

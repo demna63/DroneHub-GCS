@@ -33,7 +33,8 @@ public:
         std::chrono::milliseconds heartbeatEvery{1000};
         std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
         std::chrono::milliseconds reopenAfter{1000};
-        std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP)
+        std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
+                                                                ///< Never the last address of a vehicle: it may still hear us
         size_t mostPeers = 16;          ///< on one link
     };
 
@@ -107,7 +108,7 @@ private:
     using Entry = std::pair<Filter, Listener>;
 
     std::shared_ptr<Station> _stationOf(Link &link, Transport::Peer peer);      ///< Null: no room for another one
-    bool _isVehicle(LinkId link, Transport::Peer peer) const;
+    bool _isVehicle(LinkId link, Transport::Peer peer) const;                   ///< The last address of one
     void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _deliver(const mavlink_message_t &message, LinkId link);

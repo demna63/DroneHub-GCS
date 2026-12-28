@@ -2,8 +2,6 @@
 
 #include <array>
 #include <asio/buffer.hpp>
-#include <asio/ip/udp.hpp>
-#include <map>
 
 namespace dh {
 
@@ -27,10 +25,10 @@ struct Udp::Socket : std::enable_shared_from_this<Udp::Socket>
             return;
         }
         if (!error) {
-            auto number = numbers.find(from);
-            if (number == numbers.end()) {
-                number = numbers.emplace(from, ++owner->_lastPeer).first;
-                addresses.emplace(number->second, from);
+            auto number = owner->_numbers.find(from);
+            if (number == owner->_numbers.end()) {
+                number = owner->_numbers.emplace(from, ++owner->_lastPeer).first;
+                owner->_addresses.emplace(number->second, from);
             }
             handler.received({data.data(), size}, number->second);
         } else if (error != asio::error::connection_refused && error != asio::error::connection_reset
@@ -51,8 +49,6 @@ struct Udp::Socket : std::enable_shared_from_this<Udp::Socket>
     udp::socket socket;
     udp::endpoint from;
     std::array<uint8_t, 65536> data;
-    std::map<udp::endpoint, Peer> numbers;
-    std::map<Peer, udp::endpoint> addresses;
 };
 
 Udp::Udp(asio::io_context &loop, uint16_t port) : _loop(loop), _port(port) {}
@@ -89,8 +85,8 @@ bool Udp::send(std::span<const uint8_t> data, Peer to)
     if (!_socket) {
         return false;
     }
-    const auto address = _socket->addresses.find(to);
-    if (address == _socket->addresses.end()) {
+    const auto address = _addresses.find(to);
+    if (address == _addresses.end()) {
         return false;
     }
     asio::error_code dropped;           // no route now, or no room: the next one may get through
@@ -100,13 +96,10 @@ bool Udp::send(std::span<const uint8_t> data, Peer to)
 
 void Udp::forget(Peer peer)
 {
-    if (!_socket) {
-        return;
-    }
-    const auto address = _socket->addresses.find(peer);
-    if (address != _socket->addresses.end()) {
-        _socket->numbers.erase(address->second);
-        _socket->addresses.erase(address);
+    const auto address = _addresses.find(peer);
+    if (address != _addresses.end()) {
+        _numbers.erase(address->second);
+        _addresses.erase(address);
     }
 }
 
