@@ -35,6 +35,10 @@ private slots:
     void _lastAnswerIsLostAndTheVehicleHasOther_data();
     void _lastAnswerIsLostAndTheVehicleHasOther();
     void _lastAnswerIsLostAndNothingCanBeRead();
+    void _lastAnswerIsLostAndOneItemDiffers_data();
+    void _lastAnswerIsLostAndOneItemDiffers();
+    void _noAnswerAndNoReadBackFails();
+    void _noAnswerAndAnotherPlanFails();
     void _oldAcceptedAfterTheLastItem();
     void _oldAcceptedAndTheLastItemIsWantedAgain();
     void _oldAcceptedAndTheLastItemIsRefused();
@@ -47,5 +51,6 @@ private:
     void _count(int count);
     void _request(int seq);
     void _whenAllHasArrived(int items, const std::function<void()> &then);
+    void _replaceInVehicle(int seq, int command, int frame, float param1, double lat, float alt);
     QList<MissionItem*> _threeItems();
 };

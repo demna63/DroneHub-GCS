@@ -521,6 +521,93 @@ void VehicleAnswerTest::_lastAnswerIsLostAndNothingCanBeRead()
     QVERIFY2(text.contains(QStringLiteral("may have it or not")), qPrintable(text));
 }
 
+/// The simulated vehicle keeps the last item that it gets for a number
+void VehicleAnswerTest::_replaceInVehicle(int seq, int command, int frame, float param1, double lat, float alt)
+{
+    mavlink_message_t message{};
+    (void) mavlink_msg_mission_item_int_pack(MAVLinkProtocol::instance()->getSystemId(), MAVLinkProtocol::getComponentId(), &message,
+                                             static_cast<uint8_t>(_vehicle->id()), MAV_COMP_ID_AUTOPILOT1, static_cast<uint16_t>(seq),
+                                             static_cast<uint8_t>(frame), static_cast<uint16_t>(command), 0, 1, param1, 0, 0, 0,
+                                             qRound(lat * 1e7), qRound(44.64 * 1e7), alt, MAV_MISSION_TYPE_MISSION);
+    uint8_t buffer[MAVLINK_MAX_PACKET_LEN];
+    const uint16_t length = mavlink_msg_to_send_buffer(buffer, &message);
+    mockLink()->writeBytesThreadSafe(reinterpret_cast<const char*>(buffer), length);
+}
+
+void VehicleAnswerTest::_lastAnswerIsLostAndOneItemDiffers_data()
+{
+    QTest::addColumn<int>("command");
+    QTest::addColumn<int>("frame");
+    QTest::addColumn<float>("param1");
+    QTest::addColumn<double>("lat");
+    QTest::addColumn<float>("alt");
+    QTest::addColumn<bool>("error");
+    const int waypoint = MAV_CMD_NAV_WAYPOINT;
+    const int relative = MAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
+    QTest::newRow("the same") << waypoint << relative << 0.f << 42.662 << 30.f << false;
+    QTest::newRow("command") << static_cast<int>(MAV_CMD_NAV_LAND) << relative << 0.f << 42.662 << 30.f << true;
+    QTest::newRow("frame") << waypoint << static_cast<int>(MAV_FRAME_GLOBAL_INT) << 0.f << 42.662 << 30.f << true;
+    QTest::newRow("parameter") << waypoint << relative << 5.f << 42.662 << 30.f << true;
+    QTest::newRow("place") << waypoint << relative << 0.f << 42.6621 << 30.f << true;
+    QTest::newRow("altitude") << waypoint << relative << 0.f << 42.662 << 31.f << true;
+}
+
+/// No answer, and one item in the vehicle is not the one that was sent: for example the last one of the plan before
+void VehicleAnswerTest::_lastAnswerIsLostAndOneItemDiffers()
+{
+    QFETCH(int, command);
+    QFETCH(int, frame);
+    QFETCH(float, param1);
+    QFETCH(double, lat);
+    QFETCH(float, alt);
+    QFETCH(bool, error);
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, MAV_MISSION_ERROR);
+    _whenAllHasArrived(2, [this, command, frame, param1, lat, alt]() { _replaceInVehicle(1, command, frame, param1, lat, alt); });
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(sent.first().at(0).toBool(), error);
+    QCOMPARE(errors.count(), error ? 1 : 0);
+}
+
+/// FailWriteFinalAckNoResponse of MissionManagerTest may succeed only when the plan was read back and is the same. These two
+/// must be errors with and without the read back
+void VehicleAnswerTest::_noAnswerAndNoReadBackFails()
+{
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, MAV_MISSION_ERROR);
+    _whenAllHasArrived(2, [this]() {
+        mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequestListNoResponse, MAV_MISSION_ERROR);
+    });
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(sent.first().at(0).toBool(), true);
+    QCOMPARE(errors.count(), 1);
+}
+
+void VehicleAnswerTest::_noAnswerAndAnotherPlanFails()
+{
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, MAV_MISSION_ERROR);
+    _whenAllHasArrived(2, [this]() { _replaceInVehicle(1, MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, 0, 42.7, 60); });
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(sent.first().at(0).toBool(), true);
+    QCOMPARE(errors.count(), 1);
+}
+
 /// MISSION_REQUEST_INT of the vehicle for the mission, now
 void VehicleAnswerTest::_request(int seq)
 {
