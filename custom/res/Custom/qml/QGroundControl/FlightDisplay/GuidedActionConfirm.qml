@@ -54,15 +54,19 @@ Item {
         return !_startsFlight ? "" : check.warning !== "" ? check.warning
                                   : check.failed ? qsTr("The geofence in the vehicle could not be checked") : ""
     }
-    readonly property bool _alarm: _emergencyAction || _blocked !== "" || _batteryWarning !== "" || _fenceWarning !== ""
+    /// The last upload brought only a part of the plan to the vehicle. Only said, like the one about the geofence
+    readonly property string _planWarning: (_startsFlight || action === guidedController.actionContinueMission) && guidedController._activeVehicle
+                                           ? guidedController._activeVehicle.planWarning : ""
+    readonly property bool _warned: _batteryWarning !== "" || _fenceWarning !== "" || _planWarning !== ""
+    readonly property bool _alarm: _emergencyAction || _blocked !== "" || _warned
 
     /// Return also says how far it is. No time: QGC works it out from the momentary speed.
     readonly property string _detail: {
         if (_blocked !== "") {
             return _blocked
         }
-        if (_batteryWarning !== "" || _fenceWarning !== "") {
-            return [_batteryWarning, _fenceWarning].filter(text => text !== "").join("\n")
+        if (_warned) {
+            return [_batteryWarning, _planWarning, _fenceWarning].filter(text => text !== "").join("\n")
         }
         const distance = guidedController._activeVehicle ? guidedController._activeVehicle.distanceToHome : null
         return action === guidedController.actionRTL && distance && !isNaN(distance.rawValue)
@@ -203,7 +207,7 @@ Item {
                     // The warning of the emergency stop is never cut off or left out
                     visible:            text !== "" && (!control.compact || control._alarm)
                     text:               control._detail
-                    color:              control._blocked !== "" || control._batteryWarning !== "" || control._fenceWarning !== "" ? Theme.danger : Theme.textSecondary
+                    color:              control._blocked !== "" || control._warned ? Theme.danger : Theme.textSecondary
                     font.family:        Theme.fontFamilyUi
                     font.pixelSize:     13 * control._k
                     wrapMode:           Text.WordWrap

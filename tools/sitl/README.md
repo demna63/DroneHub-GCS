@@ -247,5 +247,8 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   the vehicle had refused that item. The message does not say which upload it is about. Now, from the second upload on, the app asks
   the vehicle for its number of items after an "accepted" and says "uploaded" only when it is the right one (test `VehicleAnswerTest`).
   An old plan with the same number of items cannot be told apart this way.
+- After the first part of a plan that failed the app did not send the others, and no check said so. Now it sends all three, tells the
+  errors in one message, and the Plan view, the Fly view and the arm dialog say that the plan in the vehicle is incomplete, and what is
+  missing, until an upload brings all of it (`PlanUploadTest`, scenarios `mission-refused`, `mission-never-arrives`, `fence-erased`).
 - The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
   (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).

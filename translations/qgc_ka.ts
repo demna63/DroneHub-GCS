@@ -22198,6 +22198,22 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <source>There is no link to the vehicle. Upload the plan when it is back.</source>
       <translation>დრონთან კავშირი არ არის. გეგმა ატვირთეთ, როცა კავშირი დაბრუნდება.</translation>
     </message>
+    <message>
+      <source>mission</source>
+      <translation>მისია</translation>
+    </message>
+    <message>
+      <source>geofence</source>
+      <translation>geofence</translation>
+    </message>
+    <message>
+      <source>rally points</source>
+      <translation>სათადარიგო წერტილები</translation>
+    </message>
+    <message>
+      <source>The vehicle does not support it</source>
+      <translation>აპარატს ეს არ აქვს მხარდაჭერილი</translation>
+    </message>
   </context>
   <context>
     <name>PlanToolBarIndicators</name>
@@ -26967,6 +26983,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>No response to operator control request</source>
       <translation>არ არის პასუხი ოპერატორის კონტროლის მოთხოვნაზე</translation>
     </message>
+    <message>
+      <source>The plan in the vehicle is incomplete. Not uploaded: %1. Upload the plan again before the flight</source>
+      <translation>აპარატში გეგმა არასრულია. არ აიტვირთა: %1. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
   </context>
   <context>
     <name>Vehicle Class</name>
@@ -27275,6 +27295,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Loss %1%</source>
       <translation>დანაკარგი %1%</translation>
+    </message>
+    <message>
+      <source>Plan</source>
+      <translation>გეგმა</translation>
     </message>
   </context>
   <context>
