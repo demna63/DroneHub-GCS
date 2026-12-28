@@ -1,0 +1,13 @@
+diff --git a/test/MissionManager/MissionManagerTest.cc b/test/MissionManager/MissionManagerTest.cc
+--- a/test/MissionManager/MissionManagerTest.cc
++++ b/test/MissionManager/MissionManagerTest.cc
+@@ -202,7 +202,8 @@ void MissionManagerTest::_testWriteFailureHandlingWorker()
+         {"FailWriteRequest1IncorrectSequence", MockLinkMissionItemHandler::FailWriteRequest1IncorrectSequence, true},
+         {"FailWriteRequest0ErrorAck", MockLinkMissionItemHandler::FailWriteRequest0ErrorAck, true},
+         {"FailWriteRequest1ErrorAck", MockLinkMissionItemHandler::FailWriteRequest1ErrorAck, true},
+-        {"FailWriteFinalAckNoResponse", MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, true},
++        // DroneHub: the app reads the plan back, and every item is there. VehicleAnswerTest: no read back or another plan is an error
++        {"FailWriteFinalAckNoResponse", MockLinkMissionItemHandler::FailWriteFinalAckNoResponse, false},
+         {"FailWriteFinalAckErrorAck", MockLinkMissionItemHandler::FailWriteFinalAckErrorAck, true},
+         {"FailWriteFinalAckMissingRequests", MockLinkMissionItemHandler::FailWriteFinalAckMissingRequests, true},
+     };
