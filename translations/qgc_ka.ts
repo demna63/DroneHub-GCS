@@ -22179,6 +22179,11 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <translation>გეგმის შენახვის შეცდომა %1 : %2</translation>
     </message>
     <message>
+      <location line="+1"/>
+      <source>PX4 will refuse this plan because of these commands: %1</source>
+      <translation>PX4 ამ გეგმას არ მიიღებს ამ ბრძანებების გამო: %1</translation>
+    </message>
+    <message>
       <location line="+27"/>
       <source>KML save error %1 : %2</source>
       <translation>KML შენახვის შეცდომა %1 : %2</translation>

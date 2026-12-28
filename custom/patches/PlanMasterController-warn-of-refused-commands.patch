@@ -1,0 +1,31 @@
+diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
+--- a/src/MissionManager/PlanMasterController.cc
++++ b/src/MissionManager/PlanMasterController.cc
+@@ -22,6 +22,9 @@
+ 
+ QGC_LOGGING_CATEGORY(PlanMasterControllerLog, "PlanManager.PlanMasterController")
+ 
++#include "MissionCommandTree.h"     // DroneHub
++#include "SimpleMissionItem.h"
++
+ PlanMasterController::PlanMasterController(QObject* parent)
+     : QObject               (parent)
+     , _multiVehicleMgr      (MultiVehicleManager::instance())
+@@ -481,6 +484,17 @@
+         _currentPlanFile = QString::asprintf("%s/%s.%s", fileInfo.path().toLocal8Bit().data(), fileInfo.completeBaseName().toLocal8Bit().data(), AppSettings::planFileExtension);
+         emit currentPlanFileChanged();
+         _setDirtyStates(false /* dirtyForSave */, true /* dirtyForUpload */);
++        // DroneHub: PX4 refuses a whole mission with one of these. The Plan view does not offer them, a saved plan can have them
++        QStringList refused;
++        for (int i=0; _controllerVehicle->px4Firmware() && i<_missionController.visualItems()->count(); i++) {
++            const SimpleMissionItem* const item = _missionController.visualItems()->value<SimpleMissionItem*>(i);
++            if (item && (item->command() == MAV_CMD_DO_SET_SERVO || item->command() == MAV_CMD_CONDITION_YAW)) {
++                refused += QStringLiteral("#%1 %2").arg(item->sequenceNumber()).arg(MissionCommandTree::instance()->friendlyName(static_cast<MAV_CMD>(item->command())));
++            }
++        }
++        if (!refused.isEmpty()) {
++            QGC::showAppMessage(tr("PX4 will refuse this plan because of these commands: %1").arg(refused.join(QStringLiteral(", "))));
++        }
+     } else {
+         _clearCurrentPlanFile();
+     }
