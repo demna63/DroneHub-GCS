@@ -202,6 +202,8 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryState.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryWatch.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/BatteryWatch.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceCheck.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceCheck.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossMonitor.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossMonitor.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossWindow.h

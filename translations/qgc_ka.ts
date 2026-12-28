@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ka_GE" sourcelanguage="en">
   <context>
+    <name>FenceCheck</name>
+    <message>
+      <source>There is no geofence in the vehicle any more. Upload the plan again</source>
+      <translation>დრონში geofence აღარ არის. გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
+      <source>The geofence in the vehicle is not the one of the app any more. Look at the map or upload the plan again</source>
+      <translation>დრონში უკვე სხვა geofence-ია და არა ის, რომელიც აპმა იცის. ნახეთ რუკაზე ან გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+  </context>
+  <context>
     <name>APMAdvancedTuningCopterComponent</name>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml" line="+27"/>
@@ -13106,6 +13117,18 @@ VTOL</translation>
   <context>
     <name>GeoFenceManager</name>
     <message>
+      <source>It could not be read back, so the vehicle may not have it. Upload the plan again before the flight</source>
+      <translation>უკან წაკითხვა ვერ მოხერხდა, ამიტომ შეიძლება დრონში არ იყოს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
+      <source>The vehicle accepted it, but has no geofence now. Upload the plan again before the flight</source>
+      <translation>დრონმა მიიღო, მაგრამ geofence ახლა დრონში არ არის. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
+      <source>The vehicle has another geofence than the one that was sent. Upload the plan again before the flight</source>
+      <translation>დრონში სხვა geofence-ია და არა ის, რომელიც გაიგზავნა. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
       <location filename="../qgroundcontrol/src/MissionManager/GeoFenceManager.cc" line="+146"/>
       <source>GeoFence load: Vertex count change mid-polygon - actual:expected</source>
       <translation>GeoFence დატვირთვა: წვეროების რაოდენობის ცვლილება შუა მრავალკუთხედში - ფაქტობრივი: მოსალოდნელია</translation>
@@ -13644,6 +13667,10 @@ VTOL</translation>
   </context>
   <context>
     <name>GuidedActionConfirm</name>
+    <message>
+      <source>The geofence in the vehicle could not be checked</source>
+      <translation>დრონში geofence-ის შემოწმება ვერ მოხერხდა</translation>
+    </message>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/FlightDisplay/GuidedActionConfirm.qml" line="+41"/>
       <location filename="../qgroundcontrol/src/FlyView/GuidedActionConfirm.qml" line="+41"/>
@@ -27073,6 +27100,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
   </context>
   <context>
     <name>VehicleHealthIndicator</name>
+    <message>
+      <source>Geofence</source>
+      <translation>Geofence</translation>
+    </message>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml" line="+80"/>
       <location filename="../qgroundcontrol/src/Toolbar/VehicleHealthIndicator.qml" line="+80"/>

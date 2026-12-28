@@ -13,6 +13,7 @@ import Custom
 
 Item {
     id:             control
+    objectName:     "vehicleHealth"
     width:          statusRow.width
     anchors.top:    parent.top
     anchors.bottom: parent.bottom
@@ -60,8 +61,10 @@ Item {
                                             : _activeVehicle.rcRSSI.rawValue < 30 ? _levelCrit : _activeVehicle.rcRSSI.rawValue < 60 ? _levelWarn : _levelOk
     readonly property int _gpsLevel:    _gpsLock <= 0 ? _levelCrit
                                             : _gpsCount < 6 || (!isNaN(_gpsHdop) && _gpsHdop > 2.0) ? _levelWarn : _levelOk
+    /// Stays here until the geofence is right again: arming with the RC transmitter goes past the app
+    readonly property string _fenceWarning: _activeVehicle ? QGroundControl.corePlugin.fenceCheck.warning : ""
     readonly property int _worstLevel:  !_activeVehicle ? _levelIdle
-                                            : _linkLost ? _levelCrit : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel)
+                                            : _linkLost || _fenceWarning !== "" ? _levelCrit : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel)
 
     /// What the light stands for, in words; empty when all is well
     readonly property string _reasons: {
@@ -71,6 +74,9 @@ Item {
         const list = []
         if (_linkLost || _linkLevel !== _levelOk) {
             list.push(qsTr("Link") + ": " + _linkSummary())
+        }
+        if (_fenceWarning !== "") {
+            list.push(_fenceWarning)
         }
         if (_batteryLevel !== _levelOk) {
             list.push(qsTr("Battery") + ": " + _batterySummary() + (_batteryMismatch ? "\n" + _batteryMismatch : ""))
@@ -85,6 +91,9 @@ Item {
     }
 
     function _shortLabel() {
+        if (_fenceWarning !== "" && !_linkLost) {
+            return qsTr("Geofence")
+        }
         if (_showLoss) {
             return qsTr("Loss %1%").arg(Math.round(LinkMonitor.lossPercent))
         }

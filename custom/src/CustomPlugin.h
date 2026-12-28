@@ -21,6 +21,7 @@ class DroneHubCloudForwarder;
 class StagedParameters;
 class PlanDraft;
 class BatteryWatch;
+class FenceCheck;
 class LinkLossMonitor;
 class LostVehicles;
 class McpProtocol;
@@ -91,6 +92,11 @@ public:
     Q_PROPERTY(QObject* batteryWatch READ batteryWatch CONSTANT)
 
     QObject* batteryWatch() const;
+
+    /// Whether the active vehicle still has the geofence that the app knows (FenceCheck).
+    Q_PROPERTY(QObject* fenceCheck READ fenceCheck CONSTANT)
+
+    QObject* fenceCheck() const;
 
     /// Message loss of the active vehicle over the last seconds (LinkLossMonitor).
     Q_PROPERTY(QObject* linkLoss READ linkLoss CONSTANT)
@@ -166,6 +172,7 @@ private:
     StagedParameters*               _stagedParameters = nullptr;
     PlanDraft*                      _planDraft = nullptr;
     BatteryWatch*                   _batteryWatch = nullptr;
+    FenceCheck*                     _fenceCheck = nullptr;
     LinkLossMonitor*                _linkLoss = nullptr;
     LostVehicles*                   _lostVehicles = nullptr;
 

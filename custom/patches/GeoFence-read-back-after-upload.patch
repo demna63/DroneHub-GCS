@@ -1,0 +1,388 @@
+diff --git a/src/MissionManager/GeoFenceController.cc b/src/MissionManager/GeoFenceController.cc
+--- a/src/MissionManager/GeoFenceController.cc
++++ b/src/MissionManager/GeoFenceController.cc
+@@ -92,6 +92,12 @@
+     connect(_geoFenceManager, &GeoFenceManager::sendComplete,                   this, &GeoFenceController::_managerSendComplete);
+     connect(_geoFenceManager, &GeoFenceManager::removeAllComplete,              this, &GeoFenceController::_managerRemoveAllComplete);
+     connect(_geoFenceManager, &GeoFenceManager::inProgressChanged,              this, &GeoFenceController::syncInProgressChanged);
++    // DroneHub: the Fly view shows what the vehicle has, the Plan view keeps the plan of the user
++    connect(_geoFenceManager, &GeoFenceManager::vehicleHasOther, this, [this]() {
++        if (_flyView) {
++            showPlanFromManagerVehicle();
++        }
++    });
+ 
+     (void) connect(_managerVehicle, &Vehicle::capabilityBitsChanged, this, [this](uint64_t capabilityBits) {
+         Q_UNUSED(capabilityBits);
+diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFenceManager.cc
+--- a/src/MissionManager/GeoFenceManager.cc
++++ b/src/MissionManager/GeoFenceManager.cc
+@@ -3,18 +3,33 @@
+ #include "QmlObjectListModel.h"
+ #include "QGCLoggingCategory.h"
+ 
++#include <QtCore/QTimer>
++
+ QGC_LOGGING_CATEGORY(GeoFenceManagerLog, "PlanManager.GeoFenceManager")
+ 
+ GeoFenceManager::GeoFenceManager(Vehicle* vehicle)
+     : PlanManager       (vehicle, MAV_MISSION_TYPE_FENCE)
+ {
+-    connect(this, &PlanManager::inProgressChanged,          this, &GeoFenceManager::inProgressChanged);
+-    connect(this, &PlanManager::error,                      this, &GeoFenceManager::error);
++    connect(this, &PlanManager::inProgressChanged,          this, [this](bool inProgress) {
++        if (_step == StepNone) {
++            emit inProgressChanged(inProgress);
++        }
++    });
++    connect(this, &PlanManager::error,                      this, &GeoFenceManager::_planManagerError);
+     connect(this, &PlanManager::removeAllComplete,          this, &GeoFenceManager::removeAllComplete);
+     connect(this, &PlanManager::sendComplete,               this, &GeoFenceManager::_sendComplete);
+     connect(this, &PlanManager::newMissionItemsAvailable,   this, &GeoFenceManager::_planManagerLoadComplete);
+ }
+ 
++QList<GeoFenceManager::FenceItem> GeoFenceManager::_itemsOf(const QList<MissionItem*>& items)
++{
++    QList<FenceItem> result;
++    for (const MissionItem* const item : items) {
++        result.append({item->command(), item->param1(), item->param5(), item->param6()});
++    }
++    return result;
++}
++
+ GeoFenceManager::~GeoFenceManager()
+ {
+ 
+@@ -24,6 +39,11 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
+                                     QmlObjectListModel&     polygons,
+                                     QmlObjectListModel&     circles)
+ {
++    if (inProgress() || _vehicle->isOfflineEditingVehicle()) {
++        return;
++    }
++    _cancelCheck();
++
+     QList<MissionItem*> fenceItems;
+ 
+     _sendPolygons.clear();
+@@ -89,12 +109,21 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
+         fenceItems.append(item);
+     }
+ 
++    _expected = _itemsOf(fenceItems);
++    _other.reset();
++    _step = StepWrite;
++    emit inProgressChanged(true);
++
+     // Plan manager takes control of MissionItems, so no need to delete
+     writeMissionItems(fenceItems);
+ }
+ 
+ void GeoFenceManager::removeAll(void)
+ {
++    _cancelCheck();
++    _expected = QList<FenceItem>();
++    _other.reset();
++
+     _polygons.clear();
+     _circles.clear();
+     _breachReturnPoint = QGeoCoordinate();
+@@ -102,9 +131,104 @@ void GeoFenceManager::removeAll(void)
+     PlanManager::removeAll();
+ }
+ 
++void GeoFenceManager::loadFromVehicle(void)
++{
++    if (inProgress()) {
++        return;
++    }
++    _cancelCheck();
++    _readFailed = false;
++    PlanManager::loadFromVehicle();
++}
++
++bool GeoFenceManager::checkVehicle(bool onlyCount)
++{
++    if (_step != StepNone || PlanManager::inProgress() || _vehicle->isOfflineEditingVehicle()) {
++        return false;
++    }
++    _step = StepCheck;
++    _readFailed = false;
++    _onlyCount = onlyCount;
++    _countKnown = false;
++    PlanManager::loadFromVehicle();
++    return true;
++}
++
++bool GeoFenceManager::_itemsWanted(int count)
++{
++    if (_step == StepCheck && _onlyCount && _expected) {
++        _countKnown = count == (_other ? _other : _expected)->count();
++    }
++    return !_countKnown;
++}
++
++void GeoFenceManager::_cancelCheck(void)
++{
++    if (_step == StepCheck) {
++        _readFailed = true;
++        _finishTransaction(false);  // ends in _planManagerLoadComplete
++    }
++}
++
+ void GeoFenceManager::_sendComplete(bool error)
+ {
+     if (error) {
++        _finishUpload(true, false);
++        return;
++    }
++    _step = StepWait;
++    QTimer::singleShot(_readBackDelayMsecs, this, &GeoFenceManager::_readBack);
++}
++
++void GeoFenceManager::_readBack(void)
++{
++    _step = StepReadBack;
++    _readFailed = false;
++    PlanManager::loadFromVehicle();
++}
++
++void GeoFenceManager::_planManagerError(int errorCode, const QString& errorMsg)
++{
++    _readFailed = true;
++    if (_step == StepReadBack || _step == StepCheck) {
++        // The user did not ask for a read: "read failed" would not tell what that means
++        qCDebug(GeoFenceManagerLog) << "Read for the comparison:" << errorMsg;
++        return;
++    }
++    emit error(errorCode, errorMsg);
++}
++
++GeoFenceManager::CheckResult_t GeoFenceManager::_compare(void) const
++{
++    if (_readFailed) {
++        return CheckFailed;
++    }
++    if (!_expected) {
++        return CheckSame;       // The first read failed: there is nothing to compare with
++    }
++    const CheckResult_t other = _missionItems.isEmpty() ? CheckNoneInVehicle : CheckOtherInVehicle;
++    if (_missionItems.count() != _expected->count()) {
++        return other;
++    }
++    for (int i=0; i<_missionItems.count(); i++) {
++        const FenceItem& expected = _expected->at(i);
++        const MissionItem* const item = _missionItems[i];
++        // Positions travel in steps of 1e-7 degrees. Some versions of ArduPilot keep the radius in whole meters.
++        if (item->command() != expected.command
++                || qAbs(item->param1() - expected.param1) >= 1.0
++                || qAbs(item->param5() - expected.latitude) > 2e-7
++                || qAbs(item->param6() - expected.longitude) > 2e-7) {
++            return other;
++        }
++    }
++    return CheckSame;
++}
++
++void GeoFenceManager::_finishUpload(bool error, bool keepRead)
++{
++    if (keepRead) {
++        // polygons() and circles() are the ones that were read back
++    } else if (error) {
+         _polygons.clear();
+         _circles.clear();
+         _breachReturnPoint = QGeoCoordinate();
+@@ -114,7 +238,12 @@ void GeoFenceManager::_sendComplete(bool error)
+     }
+     _sendPolygons.clear();
+     _sendCircles.clear();
++    _step = StepNone;
++    emit inProgressChanged(false);
+     emit sendComplete(error);
++    if (keepRead) {
++        emit vehicleHasOther();
++    }
+ }
+ 
+ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -123,6 +252,39 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+ 
+     Q_UNUSED(removeAllRequested);
+ 
++    const Step_t step = _step;
++    const CheckResult_t found = _compare();
++    if (step == StepReadBack) {
++        if (found == CheckFailed) {
++            emit error(NotInVehicle, tr("It could not be read back, so the vehicle may not have it. Upload the plan again before the flight"));
++        }
++        if (found == CheckFailed || found == CheckSame) {
++            _finishUpload(found == CheckFailed, false);
++            emit vehicleChecked(found);
++            return;
++        }
++        _other = _itemsOf(_missionItems);
++        _breachReturnPoint = QGeoCoordinate();
++    } else if (step == StepCheck) {
++        _step = StepNone;
++        if (_countKnown && !_readFailed) {
++            _countKnown = false;
++            emit vehicleChecked(!_other ? CheckSame : _other->isEmpty() ? CheckNoneInVehicle : CheckOtherInVehicle);
++            return;
++        }
++        // Repeated in the background: polygons() and circles() change only when something new was found
++        const std::optional<QList<FenceItem>> other = found == CheckSame ? std::nullopt : std::make_optional(_itemsOf(_missionItems));
++        if (found == CheckFailed || other == _other) {
++            emit vehicleChecked(found);
++            return;
++        }
++        _other = other;
++        _breachReturnPoint = QGeoCoordinate();
++    } else if (!_readFailed) {
++        _expected = _itemsOf(_missionItems);
++        _other.reset();
++    }
++
+     _polygons.clear();
+     _circles.clear();
+ 
+@@ -179,6 +341,20 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+         _breachReturnPoint = QGeoCoordinate();
+     }
+ 
++    if (step == StepReadBack) {
++        emit error(NotInVehicle, found == CheckNoneInVehicle
++                   ? tr("The vehicle accepted it, but has no geofence now. Upload the plan again before the flight")
++                   : tr("The vehicle has another geofence than the one that was sent. Upload the plan again before the flight"));
++        _finishUpload(true, true);
++        emit vehicleChecked(found);
++        return;
++    }
++    if (step == StepCheck) {
++        emit vehicleHasOther();
++        emit vehicleChecked(found);
++        return;
++    }
++
+     emit loadComplete();
+ }
+ 
+diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceManager.h
+--- a/src/MissionManager/GeoFenceManager.h
++++ b/src/MissionManager/GeoFenceManager.h
+@@ -6,6 +6,8 @@
+ #include "QGCFenceCircle.h"
+ #include "PlanManager.h"
+ 
++#include <optional>
++
+ class Vehicle;
+ class QmlObjectListModel;
+ 
+@@ -23,6 +25,26 @@ class GeoFenceManager : public PlanManager
+ 
+     bool supported(void) const;
+ 
++    /// DroneHub: an upload goes on until the geofence is read back. A check in the background is not shown as progress.
++    bool inProgress(void) const { return _step == StepNone ? PlanManager::inProgress() : _step != StepCheck; }
++
++    /// Signals loadComplete when done
++    void loadFromVehicle(void);
++
++    /// DroneHub: reads the geofence and compares it with the one that the app has sent or read last. Any other transfer
++    /// goes first and cancels it. Signals vehicleChecked when done.
++    ///     @param onlyCount Asks for the number of items and reads them only when it is not the known one. For checks that
++    ///         repeat: two short messages instead of the whole geofence. Does not see a change that keeps the number.
++    ///     @return false: busy, nothing started
++    bool checkVehicle(bool onlyCount);
++
++    typedef enum {
++        CheckSame,
++        CheckNoneInVehicle,     ///< There should be a geofence, the vehicle has none
++        CheckOtherInVehicle,
++        CheckFailed,            ///< Not known: no answer, or cancelled by another transfer
++    } CheckResult_t;
++
+     /// Signals sendComplete when done
+     void sendToVehicle(const QGeoCoordinate&    breachReturn,   ///< Breach return point
+                        QmlObjectListModel&      polygons,       ///< List of QGCFencePolygons
+@@ -48,6 +70,7 @@ class GeoFenceManager : public PlanManager
+         UnsupportedCommand,     ///< Usupported command in mission type
+         BadPolygonItemFormat,   ///< Error re-creating polygons from mission items
+         InvalidCircleRadius,
++        NotInVehicle,           ///< DroneHub: accepted, but the vehicle does not have what was sent
+     } ErrorCode_t;
+ 
+ signals:
+@@ -56,13 +79,37 @@ class GeoFenceManager : public PlanManager
+     void error              (int errorCode, const QString& errorMsg);
+     void removeAllComplete  (bool error);
+     void sendComplete       (bool error);
++    void vehicleChecked     (int checkResult);  ///< DroneHub: also after an upload, which ends with the same comparison
++    void vehicleHasOther    (void);             ///< DroneHub: polygons() and circles() are now what was found in the vehicle
++
++protected:
++    bool _itemsWanted(int count) override;
+ 
+ private slots:
+     void _sendComplete              (bool error);
+     void _planManagerLoadComplete   (bool removeAllRequested);
++    void _planManagerError          (int errorCode, const QString& errorMsg);
++    void _readBack                  (void);
+ 
+ private:
++    // DroneHub: the ack of the vehicle does not prove that it keeps the geofence. ArduCopter 4.7.3 accepts one circle in
++    // place of a polygon and erases it up to 100 ms later (AC_PolyFence_loader::update). So it is read back and compared.
++    enum Step_t { StepNone, StepWrite, StepWait, StepReadBack, StepCheck };
++    struct FenceItem {
++        MAV_CMD command;
++        double  param1;
++        double  latitude;
++        double  longitude;
++        bool operator==(const FenceItem&) const = default;
++    };
++
++    static constexpr int _readBackDelayMsecs = 1000;
++
+     void _sendError(ErrorCode_t errorCode, const QString& errorMsg);
++    static QList<FenceItem> _itemsOf(const QList<MissionItem*>& items);
++    CheckResult_t _compare(void) const;
++    void _cancelCheck(void);
++    void _finishUpload(bool error, bool keepRead);
+ 
+     QList<QGCFencePolygon>  _polygons;
+     QList<QGCFenceCircle>   _circles;
+@@ -70,4 +117,10 @@ private slots:
+     bool                    _firstParamLoadComplete = false;
+     QList<QGCFencePolygon>  _sendPolygons;
+     QList<QGCFenceCircle>   _sendCircles;
++    Step_t                  _step = StepNone;
++    std::optional<QList<FenceItem>> _expected;  ///< What the vehicle should have: sent or read last. Not changed by a check
++    std::optional<QList<FenceItem>> _other;     ///< What a comparison has found instead, null: the same
++    bool                    _readFailed = false;
++    bool                    _onlyCount = false;
++    bool                    _countKnown = false;
+ };
+diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.cc
+--- a/src/MissionManager/PlanManager.cc
++++ b/src/MissionManager/PlanManager.cc
+@@ -335,7 +335,7 @@ void PlanManager::_handleMissionCount(const mavlink_message_t& message)
+ 
+     _retryCount = 0;
+ 
+-    if (missionCount.count == 0) {
++    if (missionCount.count == 0 || !_itemsWanted(missionCount.count)) {
+         _readTransactionComplete();
+     } else {
+         // Prime read list
+diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
+--- a/src/MissionManager/PlanManager.h
++++ b/src/MissionManager/PlanManager.h
+@@ -100,6 +100,8 @@ private slots:
+     void _startAckTimeout(AckType_t ack);
+     bool _checkForExpectedAck(AckType_t receivedAck);
+     void _readTransactionComplete(void);
++    /// DroneHub: false ends the read after MISSION_COUNT, without the items
++    virtual bool _itemsWanted(int count) { Q_UNUSED(count); return true; }
+     void _handleMissionCount(const mavlink_message_t& message);
+     void _handleMissionItem(const mavlink_message_t& message);
+     void _handleMissionRequest(const mavlink_message_t& message);

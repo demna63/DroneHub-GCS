@@ -10,6 +10,7 @@
 #include "SearchMatch.h"
 #include "PlanDraft.h"
 #include "BatteryWatch.h"
+#include "FenceCheck.h"
 #include "LinkLossMonitor.h"
 #include "LostVehicles.h"
 #include "PlanSafety.h"
@@ -72,6 +73,7 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _stagedParameters(new StagedParameters(this))
     , _planDraft(new PlanDraft(this))
     , _batteryWatch(new BatteryWatch(this))
+    , _fenceCheck(new FenceCheck(this))
     , _linkLoss(new LinkLossMonitor(this))
     , _lostVehicles(new LostVehicles(this))
     , _cloudForwarder(new DroneHubCloudForwarder(this))
@@ -166,6 +168,7 @@ void CustomPlugin::init()
 
     _roundStoredAltitudes();
     _batteryWatch->init();
+    _fenceCheck->init();
     _linkLoss->init();
     _lostVehicles->init();
 
@@ -649,6 +652,11 @@ QString CustomPlugin::planWarning(QObject* planMasterController) const
 QObject* CustomPlugin::batteryWatch() const
 {
     return _batteryWatch;
+}
+
+QObject* CustomPlugin::fenceCheck() const
+{
+    return _fenceCheck;
 }
 
 QObject* CustomPlugin::linkLoss() const
