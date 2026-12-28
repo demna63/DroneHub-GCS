@@ -4,6 +4,7 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
 #include <QtQml/QJSValue>
 #include <QtQml/QQmlComponent>
@@ -34,6 +35,20 @@ QQuickItem *hudIn(QQuickItem *item)
     for (QQuickItem *const child : children) {
         if (QQuickItem *const hud = hudIn(child)) {
             return hud;
+        }
+    }
+    return nullptr;
+}
+
+QQuickItem *itemNamed(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name) {
+        return item;
+    }
+    const auto children = item->childItems();
+    for (QQuickItem *const child : children) {
+        if (QQuickItem *const found = itemNamed(child, name)) {
+            return found;
         }
     }
     return nullptr;
@@ -157,5 +172,24 @@ void FlyActionsUITest::_bundledActionsThatPx4Refuses()
             for (const QString &label : std::as_const(labelsOfRefused)) {
                 QVERIFY2(!offered.contains(label), qPrintable(label));
             }
+        });
+}
+
+/// A message that goes away is not enough: the light of the toolbar says it as long as parameters are missing (#167)
+void FlyActionsUITest::_incompleteParametersStayInTheToolbar()
+{
+    ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("showAppMessage"));
+    runWithMockLink(
+        [] { return MockLink::startPX4MockLink(MockConfiguration::OptionNone, MockConfiguration::FailMissingParamOnAllRequests); },
+        [this](QPointer<MockLink>, Vehicle *vehicle) {
+            QTRY_VERIFY_WITH_TIMEOUT(vehicle->parameterManager()->parametersReady(), TestTimeout::longMs());
+            QVERIFY(vehicle->parameterManager()->missingParameters());
+            const QString warning = vehicle->parameterManager()->property("loadWarning").toString();
+            QVERIFY(!warning.isEmpty());
+            QQuickItem *const health = itemNamed(_rootItem, QStringLiteral("vehicleHealth"));
+            QVERIFY(health);
+            QTRY_VERIFY_WITH_TIMEOUT(health->isVisible(), TestTimeout::mediumMs());
+            QVERIFY(health->property("_reasons").toString().contains(warning));
+            QVERIFY(health->property("_worstLevel").toInt() != health->property("_levelOk").toInt());
         });
 }

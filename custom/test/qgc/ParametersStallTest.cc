@@ -81,3 +81,83 @@ void ParametersStallTest::_missingOneWhileOthersCome()
     QVERIFY(_vehicle->parameterManager()->parametersReady());
     QVERIFY(!_vehicle->parameterManager()->missingParameters());
 }
+
+namespace {
+
+/// The one parameter that the list has lost does not come when it is asked for either
+void answerNoQuestion(Vehicle *vehicle, bool none)
+{
+    const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
+    if (MockLink *const mock = qobject_cast<MockLink *>(link.get())) {
+        mock->setParamRequestReadFailureMode(none ? MockLink::FailParamRequestReadNoResponse : MockLink::FailParamRequestReadNone);
+    }
+}
+
+QString warning(const Vehicle *vehicle)
+{
+    return vehicle->parameterManager()->property("loadWarning").toString();
+}
+
+}  // namespace
+
+/// After five questions the app gives the parameter up and goes on. The user must see that until it has come, and the app asks on
+void ParametersStallTest::_warningUntilTheMissingOneComes()
+{
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, this, [](Vehicle *vehicle) {
+        answerNoQuestion(vehicle, true);
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailMissingParamOnInitialRequest);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const ParameterManager *const parameters = _vehicle->parameterManager();
+    QVERIFY(parameters->parametersReady());
+    QVERIFY(parameters->missingParameters());
+    QVERIFY(!warning(_vehicle).isEmpty());
+
+    QTest::qWait(6000);     // longer than one period of the tests
+    QVERIFY(!warning(_vehicle).isEmpty());
+    QVERIFY(parameters->missingParameters());
+
+    answerNoQuestion(_vehicle, false);
+    QTRY_VERIFY_WITH_TIMEOUT(warning(_vehicle).isEmpty(), TestTimeout::longMs());
+    QVERIFY(!parameters->missingParameters());
+}
+
+/// Another station writes a parameter again and again, so the load does not come to its end, and the missing one does not come
+void ParametersStallTest::_connectedWithoutTheMissingOne()
+{
+    QTimer station;
+    station.setInterval(100);
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, &station, [&station](Vehicle *vehicle) {
+        answerNoQuestion(vehicle, true);
+        (void) connect(&station, &QTimer::timeout, vehicle, [vehicle] {
+            const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
+            const MockLink *const mock = qobject_cast<MockLink *>(link.get());
+            if (!mock) {
+                return;
+            }
+            mavlink_param_union_t value{};
+            value.param_int32 = mock->paramValue(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("SYS_AUTOSTART")).toInt();
+            const char name[MAVLINK_MSG_PARAM_SET_FIELD_PARAM_ID_LEN] = "SYS_AUTOSTART";
+            mavlink_message_t message{};
+            (void) mavlink_msg_param_set_pack_chan(1, MAV_COMP_ID_MISSIONPLANNER, link->mavlinkChannel(), &message, vehicle->id(), MAV_COMP_ID_AUTOPILOT1, name, value.param_float, MAV_PARAM_TYPE_INT32);
+            (void) vehicle->sendMessageOnLinkThreadSafe(link.get(), message);
+        });
+        station.start();
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailMissingParamOnInitialRequest);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_vehicle->isInitialConnectComplete());
+    QVERIFY(!_vehicle->parameterManager()->parametersReady());
+    QVERIFY(!warning(_vehicle).isEmpty());
+
+    answerNoQuestion(_vehicle, false);      // the station goes on
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->parameterManager()->parametersReady(), TestTimeout::longMs());
+    QVERIFY(!_vehicle->parameterManager()->missingParameters());
+    QVERIFY(warning(_vehicle).isEmpty());
+}

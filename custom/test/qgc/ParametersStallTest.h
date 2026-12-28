@@ -12,4 +12,6 @@ private slots:
     void _loadedBeforeItsTurn();
     void _missingOneWhileOthersCome_data();
     void _missingOneWhileOthersCome();
+    void _warningUntilTheMissingOneComes();
+    void _connectedWithoutTheMissingOne();
 };
