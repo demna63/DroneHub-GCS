@@ -1002,6 +1002,37 @@ TEST_CASE("nothing is written to a vehicle whose parameters are not known, are b
     CHECK(world.vehicle.sets.empty());
 }
 
+TEST_CASE("another value comes while ours is on its way: that is no answer, and ours is written all the same")
+{
+    WriteWorld world(kArduPilot);
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { return isSet(message) && ++sent == 1 ? 0 : 1; };
+    world.write({{"P0001", 9.f}});
+    world.run(300ms);
+    world.vehicle.table[1].bits = std::bit_cast<uint32_t>(4.f);         // another ground station
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[1], 65535, 5)));
+    world.run(200ms);
+    CHECK(world.results.empty());
+    world.run(3s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::Written);
+    CHECK(world.right());
+}
+
+TEST_CASE("nothing is written while the list is read again, though the old one is there")
+{
+    WriteWorld world(kPx4);
+    world.params.load(1);
+    world.write({{"P0001", 9.f}});
+    world.run(200ms);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::NotSent);
+    CHECK_FALSE(world.results[0][0].why.empty());
+    world.run(5s);
+    CHECK(world.vehicle.sets.empty());
+    CHECK(world.status().state == State::Complete);
+}
+
 TEST_CASE("a list that waits for a write to end does not disturb it")
 {
     WriteWorld world(kPx4);

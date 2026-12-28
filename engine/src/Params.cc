@@ -412,7 +412,7 @@ void Params::_received(const mavlink_message_t &message)
         } else if (const auto settled = table.settled.find(name); settled != table.settled.end()) {
             auto &request = settled->second.request;
             const bool same = param->value.value == known->second.value.value;
-            if (!same && !(request && request->tries > 0) && (request || _now() < settled->second.until)) {
+            if (!same && !(request && request->tries > 0)) {
                 param = known->second;
                 request = Table::Request();
             } else {
@@ -550,9 +550,6 @@ void Params::tick()
 std::string Params::_begin(uint8_t systemId, Table &table)
 {
     Table::Write &write = table.writes.front();
-    if (table.status.state == State::Outdated) {
-        return table.status.why;
-    }
     const ParamEncoding encoding = _encoding(systemId);
     std::set<std::string> names;
     std::vector<Table::Item> items;
