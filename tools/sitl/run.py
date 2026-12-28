@@ -28,6 +28,7 @@ from vehicles import VEHICLES, Failed, Ports, scenario_for, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCENARIOS = HERE / 'scenarios'
+GROUPS = json.loads((HERE / 'groups.json').read_text())      # of about the same time, for jobs that run beside each other
 
 FENCE_NOTICED = 45                          # seconds for the app to see by itself that the geofence is gone or right again
 MOST_SENDS = 10                             # more transmissions of one parameter than this is a flood; for items: vehicles.py
@@ -317,6 +318,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('app', type=pathlib.Path)
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
+    parser.add_argument('--group', choices=GROUPS, help='the scenarios of this group (groups.json)')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
     parser.add_argument('--arducopter', type=pathlib.Path, metavar='FILE',
@@ -326,9 +328,11 @@ def main():
     parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9',
                         help='for runs at the same time: its own ports; give each its own --work too')
     arguments = parser.parse_args()
+    if arguments.group and arguments.scenarios:
+        parser.error('names or a group, not both')
     vehicle = VEHICLES[arguments.vehicle]
     scenarios = {name: scenario_for(json.loads((SCENARIOS / f'{name}.json').read_text()), vehicle.name)
-                 for name in arguments.scenarios or sorted(p.stem for p in SCENARIOS.glob('*.json'))}
+                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in SCENARIOS.glob('*.json'))}
     work = arguments.work.resolve()
     (work / 'files').mkdir(parents=True, exist_ok=True)
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))

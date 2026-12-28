@@ -113,6 +113,9 @@ the computer. `takeoff-feet` is for the user of feet.
 
 Several runs can go on at the same time: give each its own `--instance` (0 to 9) and its own `--work`.
 
+CI builds the app once and runs the groups of `groups.json` beside each other, on both autopilots (`--group flights-a`). A new
+scenario has to be in one group, else `test_run.py` fails. Put it where it keeps their times about the same.
+
 ### With AddressSanitizer
 
 Shows whether the app also ends cleanly. Build it with `-DCMAKE_BUILD_TYPE=Debug -DQGC_BUILD_TESTING=ON -DQGC_ENABLE_ASAN=ON

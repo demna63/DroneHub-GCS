@@ -3,9 +3,12 @@
 # checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
-# Starts in every PR, so that the jobs can be required checks. They build the whole app, so they do it only when QGC_TAG,
-# the patches or the files of this test change; otherwise all their steps are skipped and the jobs are green. The same
-# on master. Run it by hand before a release: that always does everything.
+# One job builds the app, six jobs run the scenarios with it (each autopilot, each group of tools/sitl/groups.json), and
+# "scenarios" is green when all of that is. It is the only one to require.
+#
+# Starts in every PR, so that "scenarios" can be a required check. The app is built only when QGC_TAG, the patches or the
+# files of this test change; otherwise the other jobs are skipped and "scenarios" is green at once. The same on master.
+# Run it by hand before a release: that always does everything.
 
 name: DroneHub SITL
 
@@ -30,25 +33,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  scenarios:
-    name: scenarios (${{ matrix.name }})
+  changes:
+    name: does this change concern the scenarios?
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false      # what one autopilot shows says nothing about the other
-      matrix:
-        include:
-          - {name: ArduCopter, vehicle: arducopter}
-          - {name: PX4, vehicle: px4}
+    timeout-minutes: 5
+    outputs:
+      sitl: ${{ steps.changed.outputs.sitl }}       # empty when started by hand: everything runs
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # A step and not `if` of the job: a skipped job with a matrix has the name "scenarios (${{ matrix.name }})", and a
-      # required check would wait for the right one for ever. By hand this step is skipped, and the others run.
-      - name: Does this change concern the scenarios?
-        id: changed
+      - id: changed
         if: github.event_name != 'workflow_dispatch'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
@@ -71,8 +67,18 @@ jobs:
               - custom/res/Custom/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml
               - custom/patches/**
 
+  build:
+    name: build
+    needs: changes
+    if: needs.changes.outputs.sitl != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
-        if: steps.changed.outputs.sitl != 'false'
         run: |
           git clone --recursive --branch "$QGC_TAG" --depth 1 \
             https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
@@ -85,7 +91,6 @@ jobs:
             -o qgroundcontrol/custom/res/fonts/NotoSansGeorgian.ttf
 
       - name: Install build deps
-        if: steps.changed.outputs.sitl != 'false'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build ccache libgl1-mesa-dev libxkbcommon-dev \
@@ -94,7 +99,6 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
 
       - name: Cache CPM deps
-        if: steps.changed.outputs.sitl != 'false'
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.cpm-cache
@@ -103,7 +107,6 @@ jobs:
       # A new entry per run (the old one is only a start): most of QGC does not change between runs.
       # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
       - name: Restore compiler output
-        if: steps.changed.outputs.sitl != 'false'
         uses: actions/cache/restore@v4
         with:
           path: qgroundcontrol/.ccache
@@ -111,13 +114,11 @@ jobs:
           restore-keys: ccache-sitl-${{ env.QGC_TAG }}-
 
       - name: Set up Python 3.12
-        if: steps.changed.outputs.sitl != 'false'
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Install Qt ${{ env.QT_VERSION }}
-        if: steps.changed.outputs.sitl != 'false'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -130,10 +131,9 @@ jobs:
           # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
           aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
 
-      # Release like the shipped app, plus the test driver. This build is never uploaded, not even from one job
-      # to the other: each builds its own.
+      # Release like the shipped app, plus the test driver. Only the jobs below get this build, for a day; it is
+      # no release artifact, and check-no-test-driver.sh would refuse it as one.
       - name: Configure
-        if: steps.changed.outputs.sitl != 'false'
         working-directory: qgroundcontrol
         run: |
           cmake -S . -B build -G Ninja \
@@ -145,14 +145,12 @@ jobs:
             -DCPM_SOURCE_CACHE="${GITHUB_WORKSPACE}/.cpm-cache"
 
       - name: Build
-        if: steps.changed.outputs.sitl != 'false'
         working-directory: qgroundcontrol
         run: cmake --build build --target DroneHubGCS
 
       # Only from master: an entry of another branch can be read only there, and it pushes others out.
-      # Both jobs compile the same, so one saves for both.
       - name: Save compiler output
-        if: steps.changed.outputs.sitl != 'false' && github.ref == 'refs/heads/master' && matrix.vehicle == 'arducopter'
+        if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@v4
         with:
           path: qgroundcontrol/.ccache
@@ -160,7 +158,6 @@ jobs:
 
       # build.yml and android.yml trust this script: it must refuse a build that has the driver
       - name: The release check sees this driver
-        if: steps.changed.outputs.sitl != 'false'
         run: |
           # The reason counts: a script that fails for another one has not seen the driver
           if said="$(tools/check-no-test-driver.sh qgroundcontrol/build/Release/DroneHubGCS 2>&1)" \
@@ -169,21 +166,139 @@ jobs:
             exit 1
           fi
 
+      # In a tar: the upload would drop the mode of the files
+      - name: Pack the app
+        run: tar --zstd -cf app.tar.zst -C qgroundcontrol/build Release && ls -lh app.tar.zst
+
+      - name: Hand the app over
+        uses: actions/upload-artifact@v7
+        with:
+          name: sitl-app-with-test-driver
+          path: app.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  run:
+    name: ${{ matrix.name }}, ${{ matrix.group }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false      # what one autopilot shows says nothing about the other
+      matrix:
+        vehicle: [arducopter, px4]
+        group: [plans, flights-a, flights-b]        # tools/sitl/groups.json
+        include:
+          - {vehicle: arducopter, name: ArduCopter}
+          - {vehicle: px4, name: PX4}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install what the app needs to run
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libopengl0 libegl1 libgl1-mesa-dri libxkbcommon0 \
+            libxkbcommon-x11-0 libvulkan1 libpulse0 libpulse-mainloop-glib0 libspeechd2 libflite1 libasound2t64 \
+            xvfb xauth libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # The app looks for Qt where the build job had it: the same path here
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver
+          cache: true
+          setup-python: false
+          # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
+
+      - name: Take the app
+        uses: actions/download-artifact@v8
+        with:
+          name: sitl-app-with-test-driver
+
+      - name: Unpack the app
+        run: |
+          mkdir -p qgroundcontrol/build
+          tar --zstd -xf app.tar.zst -C qgroundcontrol/build
+          if ldd qgroundcontrol/build/Release/DroneHubGCS | grep 'not found'; then
+            echo "::error::the app has not all its libraries in this job"
+            exit 1
+          fi
+
+      # PX4.fetch() downloads nothing when the folder is there. The digest stands only in vehicles.py: another image is
+      # another entry. Docker Hub then is asked once for each image, not in every run
+      - name: Which PX4
+        if: matrix.vehicle == 'px4'
+        id: px4
+        working-directory: tools/sitl
+        run: python3 -c 'from vehicles import PX4; print(f"folder=sitl-work/files/px4-{PX4.version}\nkey=px4-sitl-{PX4.image.split(chr(58))[1]}")' >> "$GITHUB_OUTPUT"
+
+      - name: Restore PX4
+        if: matrix.vehicle == 'px4'
+        id: px4-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.px4.outputs.folder }}
+          key: ${{ steps.px4.outputs.key }}
+
       - name: Run the scenarios
-        if: steps.changed.outputs.sitl != 'false'
         env:
           QT_QPA_PLATFORM: xcb      # the display of xvfb-run; run.py would take "offscreen"
         run: |
           pip install 'pymavlink==2.4.50'
           python3 -m unittest discover tools/sitl
-          xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} --work sitl-work
+          xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} \
+            --group ${{ matrix.group }} --work sitl-work
+
+      # Only after a run that is all right: a copy that was interrupted has the folder too. One of the three saves
+      - name: Save PX4
+        if: matrix.vehicle == 'px4' && matrix.group == 'plans' && steps.px4-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.px4.outputs.folder }}
+          key: ${{ steps.px4.outputs.key }}
 
       - name: Keep the logs
-        if: always() && steps.changed.outputs.sitl != 'false'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: sitl-logs-${{ matrix.vehicle }}
+          name: sitl-logs-${{ matrix.vehicle }}-${{ matrix.group }}
           path: |
             sitl-work/*/*.log
             sitl-work/*/lost.json
           if-no-files-found: ignore
+
+  # The required check. A skipped job counts as green for GitHub, also one that is skipped because the build has failed:
+  # so this one always runs and looks at every result itself
+  scenarios:
+    name: scenarios
+    needs: [changes, build, run]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Is everything green?
+        env:
+          CONCERNED: ${{ needs.changes.outputs.sitl }}
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+          RUN: ${{ needs.run.result }}        # of all six: "success" only when each is
+        run: |
+          echo "changes: $CHANGES, concerned: ${CONCERNED:-by hand}, build: $BUILD, run: $RUN"
+          case "$CONCERNED/$CHANGES/$BUILD/$RUN" in
+            false/success/skipped/skipped) echo "nothing here has changed" ;;
+            true/success/success/success | /success/success/success) echo "all scenarios passed" ;;
+            *) echo "::error::not all scenarios have passed"; exit 1 ;;
+          esac
