@@ -17,15 +17,16 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      _setTransactionInProgress(TransactionRead);
      _connectToMavlink();
      _requestList();
-@@ -146,6 +148,7 @@
+@@ -146,6 +148,8 @@
  
      _itemIndicesToRead.clear();
      _clearMissionItems();
++    _readRestartPending = false;
 +    _unclearError = false;
  
      SharedLinkInterfacePtr  sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
      if (sharedLink){
-@@ -187,7 +190,12 @@
+@@ -187,7 +191,12 @@
          break;
      case AckMissionItem:
          // MISSION_ITEM expected
@@ -39,7 +40,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              _sendError(MaxRetryExceeded, tr("Mission read failed, maximum retries exceeded."));
              _finishTransaction(false);
          } else {
-@@ -198,7 +206,11 @@
+@@ -198,7 +207,11 @@
          break;
      case AckMissionRequest:
          // MISSION_REQUEST is expected, or MISSION_ACK to end sequence
@@ -52,7 +53,20 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              // Vehicle did not send final MISSION_ACK at end of sequence
              _sendError(ProtocolError, tr("Mission write failed, vehicle failed to send final ack."));
              _finishTransaction(false);
-@@ -516,6 +528,7 @@
+@@ -324,6 +337,12 @@
+         // if there was a previous transaction with a different mission_type, it can happen that we receive
+         // a stale message here, for example when the MAV ran into a timeout and sent a message twice
+         qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionCount %1 Incorrect mission_type received expected:actual").arg(_planTypeString()) << _planType << missionCount.mission_type;
++        return;
++    }
++
++    if (_readRestartPending && _expectedAck == AckMissionCount) {
++        // DroneHub: a second copy of the one before. The list has not been asked for again yet
++        qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionCount %1 ignoring an old MISSION_COUNT").arg(_planTypeString());
+         return;
+     }
+ 
+@@ -516,6 +535,7 @@
      emit progressPctChanged((double)missionRequestSeq / (double)_writeMissionItems.count());
  
      _lastMissionRequest = missionRequestSeq;
@@ -60,7 +74,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      if (!_itemIndicesToWrite.contains(missionRequestSeq)) {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionRequest %1 sequence number requested which has already been sent, sending again:").arg(_planTypeString()) << missionRequestSeq;
      } else {
-@@ -570,8 +583,43 @@
+@@ -570,8 +590,44 @@
          // As far as I'm concerned this is incorrect protocol implementation but we need to deal with it anyway. So we just
          // ignore it and if things really go haywire the timeouts will fire to fail the overall transaction.
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionAck ArduPilot sending possibly bogus MAV_MISSION_INVALID_SEQUENCE").arg(_planTypeString()) << _planType;
@@ -97,6 +111,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +        _retryCount = 0;
 +        qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionAck %1 MAV_MISSION_ERROR, reading again").arg(_planTypeString()) << _readRestartCount;
 +        // Not at once: requests of this attempt that are still on their way would end the next one, too. _ackTimeout asks
++        _readRestartPending = true;
 +        _startAckTimeout(AckMissionCount);
 +        _ackTimeoutTimer->start(_retryTimeoutMilliseconds);
 +        return;
@@ -115,11 +130,12 @@ diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
  
      /// Ack timeout used in unit tests (much shorter for faster tests)
      static constexpr int kTestAckTimeoutMs = 50;
-@@ -130,6 +131,8 @@
+@@ -130,6 +131,9 @@
      QTimer*             _ackTimeoutTimer =      nullptr;
      AckType_t           _expectedAck;
      int                 _retryCount;
 +    int                 _readRestartCount =     0;      ///< DroneHub: how often the vehicle has broken off this download
++    bool                _readRestartPending =   false;  ///< DroneHub: broken off, _ackTimeout asks for the list again
 +    bool                _unclearError =         false;  ///< DroneHub: MAV_MISSION_ERROR came in this transfer, perhaps for something else
  
      TransactionType_t   _transactionInProgress;
