@@ -1,15 +1,37 @@
 #include <doctest.h>
 
 #include <asio.hpp>
+#ifndef _WIN32
 #include <cstdlib>
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
+#endif
 
 #include "Loop.h"
 #include "Serial.h"
 
 using namespace fake;
+
+#ifdef _WIN32
+
+// There is no pseudo terminal, and a pair of virtual ports needs a driver: the cases with a cable run only on the others
+
+TEST_CASE("serial: no such device is said, and only once")
+{
+    asio::io_context loop;
+    Heard heard;
+    dh::Serial missing(loop, "no-such-device", 57600);
+    missing.open(heard);
+    REQUIRE(runs(loop, [&]() { return heard.closings.size() == 1; }));
+    settles(loop);
+    CHECK(heard.closings.size() == 1);
+    CHECK(heard.closings[0].find("no-such-device") != std::string::npos);
+    CHECK(heard.openings == 0);
+    CHECK_FALSE(missing.send(Bytes{1}, dh::Transport::kOnly));
+}
+
+#else
 
 // With a pseudo terminal: what is written on one side comes out at the other, as with a cable
 
@@ -147,3 +169,5 @@ TEST_CASE("serial: the heartbeat is not dropped when the queue is full")
     const Cable cable;
     checkHeartbeatInFullQueue(loop, std::make_unique<dh::Serial>(loop, cable.device, 57600), 5000, 1, []() {}, [&]() { return cable.hears(); });
 }
+
+#endif
