@@ -22145,6 +22145,11 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <translation>არ იღებს რაიმე მისიის ბრძანებებს.</translation>
     </message>
     <message>
+      <location line="+3"/>
+      <source>The vehicle has cancelled the transfer.</source>
+      <translation>დრონმა გადაცემა შეწყვიტა.</translation>
+    </message>
+    <message>
       <location line="+4"/>
       <source>Unknown error: %1.</source>
       <translation>უცნობი შეცდომა: %1.</translation>
@@ -22172,6 +22177,11 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <location line="+6"/>
       <source>Plan save error %1 : %2</source>
       <translation>გეგმის შენახვის შეცდომა %1 : %2</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>PX4 will refuse this plan because of these commands: %1</source>
+      <translation>PX4 ამ გეგმას არ მიიღებს ამ ბრძანებების გამო: %1</translation>
     </message>
     <message>
       <location line="+27"/>

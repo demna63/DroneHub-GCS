@@ -2,14 +2,21 @@
 
 #include "GeoFenceController.h"
 #include "GeoFenceManager.h"
+#include "MissionCommandTree.h"
 #include "MissionController.h"
 #include "MissionManager.h"
 #include "MockLink.h"
 #include "PlanMasterController.h"
+#include "QmlObjectListModel.h"
 #include "RallyPointController.h"
 #include "RallyPointManager.h"
 #include "Vehicle.h"
 
+#include <QtCore/QFile>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QTemporaryDir>
 #include <QtTest/QSignalSpy>
 
 namespace {
@@ -168,6 +175,64 @@ void PlanUploadTest::_partThatTheVehicleDoesNotSupport()
     QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 30000);
     QCOMPARE(finished.first().first().toBool(), true);
     QVERIFY(_vehicle->planWarning().isEmpty());
+}
+
+void PlanUploadTest::_openedPlanHasCommandsThatPX4Refuses_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::addColumn<bool>("saved");        // with the commands, or without them
+    QTest::addColumn<bool>("warned");
+    QTest::newRow("PX4") << static_cast<int>(MAV_AUTOPILOT_PX4) << true << true;
+    QTest::newRow("PX4, other commands") << static_cast<int>(MAV_AUTOPILOT_PX4) << false << false;
+    QTest::newRow("ArduPilot") << static_cast<int>(MAV_AUTOPILOT_ARDUPILOTMEGA) << true << false;
+}
+
+/// The Plan view does not offer the two commands any more, but a saved plan can have them. The user hears it when the plan
+/// is opened, not after the upload (#138). The plan is opened as it is
+void PlanUploadTest::_openedPlanHasCommandsThatPX4Refuses()
+{
+    QFETCH(int, autopilot);
+    QFETCH(bool, saved);
+    QFETCH(bool, warned);
+    PlanMasterController plan;
+    plan.setFlyView(false);
+    plan.start();
+    _connectMockLink(static_cast<MAV_AUTOPILOT>(autopilot));
+    QVERIFY(_vehicle);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->initialPlanRequestComplete(), 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(!plan.syncInProgress(), 10000);
+
+    QJsonArray items;
+    const QList<int> commands = saved ? QList<int>{MAV_CMD_NAV_WAYPOINT, MAV_CMD_DO_SET_SERVO, MAV_CMD_CONDITION_YAW}
+                                      : QList<int>{MAV_CMD_NAV_WAYPOINT, MAV_CMD_DO_SET_ACTUATOR, MAV_CMD_DO_CHANGE_SPEED};
+    for (const int command : commands) {
+        const bool place = command == MAV_CMD_NAV_WAYPOINT;
+        items.append(QJsonObject{{"type", "SimpleItem"}, {"command", command}, {"autoContinue", true}, {"doJumpId", items.count() + 1},
+                                 {"frame", place ? MAV_FRAME_GLOBAL_RELATIVE_ALT : MAV_FRAME_MISSION},
+                                 {"params", place ? QJsonArray{0, 0, 0, 0, kPlace.latitude(), kPlace.longitude(), 30} : QJsonArray{1, 1, 0, 0, 0, 0, 0}}});
+    }
+    const QJsonObject json{{"fileType", "Plan"}, {"groundStation", "test"}, {"version", 1},
+                           {"mission", QJsonObject{{"version", 2}, {"firmwareType", autopilot}, {"vehicleType", MAV_TYPE_QUADROTOR},
+                                                   {"plannedHomePosition", QJsonArray{kPlace.latitude(), kPlace.longitude(), 1750}}, {"items", items}}},
+                           {"geoFence", QJsonObject{{"version", 2}, {"polygons", QJsonArray()}, {"circles", QJsonArray()}}},
+                           {"rallyPoints", QJsonObject{{"version", 2}, {"points", QJsonArray()}}}};
+    QTemporaryDir folder;
+    QFile file(folder.filePath(QStringLiteral("saved.plan")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    (void) file.write(QJsonDocument(json).toJson());
+    file.close();
+
+    if (warned) {   // any other message is an error of the test
+        MissionCommandTree *const tree = MissionCommandTree::instance();
+        expectAppMessage(QRegularExpression(QStringLiteral("PX4.*#2 %1, #3 %2").arg(QRegularExpression::escape(tree->friendlyName(MAV_CMD_DO_SET_SERVO)),
+                                                                                  QRegularExpression::escape(tree->friendlyName(MAV_CMD_CONDITION_YAW)))));
+    }
+    plan.loadFromFile(file.fileName());
+    if (warned) {
+        verifyExpectedLogMessage();
+    }
+    QVERIFY(!plan.currentPlanFile().isEmpty());
+    QCOMPARE(plan.missionController()->visualItems()->count(), 1 + commands.count());
 }
 
 UT_REGISTER_TEST(PlanUploadTest, TestLabel::Integration, TestLabel::Vehicle)

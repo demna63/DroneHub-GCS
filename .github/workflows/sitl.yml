@@ -4,7 +4,7 @@
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
 #
 # One job builds the app, eight jobs run the scenarios with it (each autopilot, each group of tools/sitl/groups.json), and
-# another one builds it with the unit tests of QGC and runs the two of the plan transfer. "scenarios" is green when all of
+# another one builds it with the unit tests of QGC and runs those of the plan transfer. "scenarios" is green when all of
 # that is. It is the only one to require.
 #
 # Starts in every PR, so that "scenarios" can be a required check. The app is built only when QGC_TAG, the patches or the
@@ -277,7 +277,7 @@ jobs:
         run: |
           mkdir -p unit-logs
           bad=0
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest; do
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest; do
             timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
               || { echo "::error::$test has failed"; bad=1; }
             grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true
@@ -382,6 +382,9 @@ jobs:
         run: |
           pip install 'pymavlink==2.4.50'
           python3 -m unittest discover tools/sitl
+          if [ "${{ matrix.vehicle }}-${{ matrix.group }}" = arducopter-link ]; then      # needs two of them
+            xvfb-run -a tools/sitl/exit_two.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
+          fi
           xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} \
             --group ${{ matrix.group }} --work sitl-work
 

@@ -112,10 +112,10 @@ class ArduCopter(Simulator):
                 path.write_bytes(data)
             path.chmod(0o755)
 
-    def __init__(self, files, work, ports):
+    def __init__(self, files, work, ports, system=1):
         self.ports = ports
         self.address = f'tcp:127.0.0.1:{ports.reader}'
-        self._start([files / 'arducopter', f'-I{ports.instance}', '--model', '+', '--speedup', '1',
+        self._start([files / 'arducopter', f'-I{ports.instance}', '--sysid', str(system), '--model', '+', '--speedup', '1',
                      '--defaults', files / 'copter.parm', '--home', ','.join(map(str, HOME)) + ',0',
                      '--serial1', f'udpclient:127.0.0.1:{ports.vehicle}'],
                     work, f'SERIAL0 on TCP port {ports.reader}')

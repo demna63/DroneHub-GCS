@@ -14,6 +14,9 @@ class VehicleAnswerTest : public VehicleTestManualConnect
 private slots:
     void init() override;
     void _confirmedInTheTypeOfTheVehicle();
+    void _cancelledUploadHasAText();
+    void _onlyCommandsThatTheVehicleTakes_data();
+    void _onlyCommandsThatTheVehicleTakes();
     void _refusedItemHasTheNumberOfThePlan_data();
     void _refusedItemHasTheNumberOfThePlan();
     void _errorForARepeatedItemOvertakesTheAnswer_data();

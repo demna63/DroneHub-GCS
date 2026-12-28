@@ -3,6 +3,8 @@
 #include "Fact.h"
 #include "FactMetaData.h"
 #include "MAVLinkProtocol.h"
+#include "MissionCommandTree.h"
+#include "MissionCommandUIInfo.h"
 #include "MissionItem.h"
 #include "MissionManager.h"
 #include "MockLink.h"
@@ -49,6 +51,51 @@ void VehicleAnswerTest::_confirmedInTheTypeOfTheVehicle()
     QCOMPARE(failed.count(), 0);
     QCOMPARE(written.first().at(1).toString(), name);
     QCOMPARE(fact->rawValue().toInt(), value);
+}
+
+/// ArduCopter ends an upload with this answer when an item never arrives (#134)
+void VehicleAnswerTest::_cancelledUploadHasAText()
+{
+    _connectAndWait(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteRequest1ErrorAck, MAV_MISSION_OPERATION_CANCELLED);
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(errors.count(), 1, 20000);
+    const QString text = errors.first().at(1).toString();
+    QVERIFY2(text.contains(QStringLiteral("The vehicle has cancelled the transfer.")), qPrintable(text));
+}
+
+void VehicleAnswerTest::_onlyCommandsThatTheVehicleTakes_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::addColumn<bool>("offered");
+    QTest::newRow("PX4") << static_cast<int>(MAV_AUTOPILOT_PX4) << false;
+    QTest::newRow("ArduPilot") << static_cast<int>(MAV_AUTOPILOT_ARDUPILOTMEGA) << true;
+}
+
+/// parse_mavlink_mission_item() of PX4 1.18.0 has neither of the two: the vehicle refuses the whole mission (#138).
+/// The Plan view offers what getCommandsForCategory() says. A plan that has them already still shows them by name
+void VehicleAnswerTest::_onlyCommandsThatTheVehicleTakes()
+{
+    QFETCH(int, autopilot);
+    QFETCH(bool, offered);
+    _connectAndWait(static_cast<MAV_AUTOPILOT>(autopilot));
+    MissionCommandTree *const tree = MissionCommandTree::instance();
+    QList<int> commands;
+    for (const QString &category : tree->categoriesForVehicle(_vehicle)) {
+        for (const QVariant &info : tree->getCommandsForCategory(_vehicle, category, true)) {
+            commands.append(static_cast<int>(info.value<MissionCommandUIInfo*>()->command()));
+        }
+    }
+    QVERIFY(commands.contains(MAV_CMD_NAV_WAYPOINT));
+    if (!offered) {     // what PX4 has for a servo
+        QVERIFY(commands.contains(MAV_CMD_DO_SET_ACTUATOR));
+    }
+    for (const MAV_CMD command : {MAV_CMD_DO_SET_SERVO, MAV_CMD_CONDITION_YAW}) {
+        QVERIFY2(commands.contains(command) == offered, qPrintable(tree->rawName(command)));
+        QVERIFY(tree->getUIInfo(_vehicle, QGCMAVLink::VehicleClassGeneric, command));
+    }
 }
 
 void VehicleAnswerTest::_refusedItemHasTheNumberOfThePlan_data()

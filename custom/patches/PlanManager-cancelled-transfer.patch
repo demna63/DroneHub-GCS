@@ -1,0 +1,13 @@
+diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.cc
+--- a/src/MissionManager/PlanManager.cc
++++ b/src/MissionManager/PlanManager.cc
+@@ -989,6 +989,9 @@
+     case MAV_MISSION_DENIED:
+         error = tr("Not accepting any mission commands.");
+         break;
++    case MAV_MISSION_OPERATION_CANCELLED:   // DroneHub: ArduPilot, when an item never arrives
++        error = tr("The vehicle has cancelled the transfer.");
++        break;
+     default:
+         qCWarning(PlanManagerLog) << QStringLiteral("Fell off end of switch statement %1 %2").arg(_planTypeString()).arg(result);
+         error = tr("Unknown error: %1.").arg(result);
