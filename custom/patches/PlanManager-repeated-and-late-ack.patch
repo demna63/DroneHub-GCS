@@ -66,7 +66,15 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
          return;
      }
  
-@@ -516,6 +535,7 @@
+@@ -461,6 +480,7 @@
+         }
+ 
+         _missionItems.append(item);
++        _unclearError = false; // DroneHub: the vehicle goes on, so the error was for another transfer
+     } else {
+         qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionItem %1 mission item received item index which was not requested, disregrarding:").arg(_planTypeString()) << seq;
+         // We have to put the ack timeout back since it was removed above
+@@ -516,6 +536,7 @@
      emit progressPctChanged((double)missionRequestSeq / (double)_writeMissionItems.count());
  
      _lastMissionRequest = missionRequestSeq;
@@ -74,13 +82,10 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      if (!_itemIndicesToWrite.contains(missionRequestSeq)) {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionRequest %1 sequence number requested which has already been sent, sending again:").arg(_planTypeString()) << missionRequestSeq;
      } else {
-@@ -570,8 +590,44 @@
-         // As far as I'm concerned this is incorrect protocol implementation but we need to deal with it anyway. So we just
-         // ignore it and if things really go haywire the timeouts will fire to fail the overall transaction.
-         qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionAck ArduPilot sending possibly bogus MAV_MISSION_INVALID_SEQUENCE").arg(_planTypeString()) << _planType;
-+        return;
-+    }
-+
+@@ -573,6 +594,42 @@
+         return;
+     }
+ 
 +    // DroneHub: an ack names only the type of the plan and not the transfer, so it can be late, or the answer to a message
 +    // that came twice.
 +    if (missionAck.type == MAV_MISSION_ACCEPTED
@@ -88,8 +93,8 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +                || (_expectedAck == AckMissionRequest && !_itemIndicesToWrite.isEmpty()))) {
 +        // Accepted is an upload with all its items. This is the one before
 +        qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionAck %1 ignoring an old MAV_MISSION_ACCEPTED").arg(_planTypeString());
-         return;
-     }
++        return;
++    }
 +    if (missionAck.type == MAV_MISSION_ERROR && _expectedAck == AckMissionRequest) {
 +        // Also the answer to an item that belongs to no upload any more: the second copy of the last one, for example. It can
 +        // overtake MAV_MISSION_ACCEPTED. The error counts when nothing else comes (_ackTimeout)
@@ -116,9 +121,10 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +        _ackTimeoutTimer->start(_retryTimeoutMilliseconds);
 +        return;
 +    }
- 
++
      // Save the retry ack before calling _checkForExpectedAck since we'll need it to determine what
      // type of a protocol sequence we are in.
+     AckType_t savedExpectedAck = _expectedAck;
 diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
 --- a/src/MissionManager/PlanManager.h
 +++ b/src/MissionManager/PlanManager.h
