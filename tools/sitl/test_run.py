@@ -12,8 +12,8 @@ STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
 
 
-def answer(written=('A', 'B'), not_written=()):
-    return {'ok': not not_written, 'written': list(written), 'not_written': list(not_written)}
+def answer(written=('A', 'B'), not_written=(), not_sent=()):
+    return {'ok': not not_written and not not_sent, 'written': list(written), 'not_written': list(not_written), 'not_sent': list(not_sent)}
 
 
 def check(answer, after, seen=None, lost=None, **step):
@@ -100,6 +100,17 @@ class CheckTest(unittest.TestCase):
         said = {**answer([], ['A', 'B']), 'message': 'A, B: no answer'}
         self.assertWrong("not written: ['A']", check(said, {}, lost={'A': 1, 'B': 1}, not_written=['B']))
         self.assertEqual(check(said, {}, lost={'A': 1, 'B': 1}, not_written=['A', 'B']), [])
+
+    def test_not_sent_is_not_the_same_as_not_written(self):
+        said, sent = answer([], ['A'], ['B']), {'A': 3, 'B': 0}
+        right = {'seen': sent, 'lost': {'A': 3}, 'not_written': ['A']}
+        self.assertEqual(check(said, {}, **right, not_sent=['B']), [])
+        self.assertWrong('should be reported as not sent: []', check(said, {}, **right))
+        self.assertWrong("should be reported as not sent: ['B']", check(answer([], ['A', 'B']), {}, **right, not_sent=['B']))
+        self.assertWrong('B: reported as not written, but it was never sent', check(answer([], ['A', 'B']), {}, **right, not_sent=['B']))
+        self.assertWrong('B: reported as not sent, but', check(said, {'B': 5.0}, **right, not_sent=['B']))
+        self.assertWrong('B: reported as not sent, but', check(said, {}, {'A': 3, 'B': 1}, {'A': 3}, not_written=['A'], not_sent=['B']))
+        self.assertWrong('ok is', check({**said, 'ok': True}, {}, **right, not_sent=['B']))
 
     def test_a_flood(self):
         self.assertWrong('sent', check(answer(), {'A': 2.0, 'B': 5.0}, {'A': MOST_SENDS + 1, 'B': 1}))
