@@ -1,0 +1,491 @@
+#include "Engine.h"
+
+#include <algorithm>
+
+namespace dh {
+
+namespace {
+constexpr std::chrono::seconds kSampleEvery{1};
+constexpr std::chrono::seconds kLossOver{5};
+constexpr uint64_t kEnoughToJudge = 10;         ///< messages
+} // namespace
+
+/// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
+/// messages by them
+struct Engine::Station
+{
+    Time lastHeard;
+    Decoder decoder;
+    mavlink_status_t sending{};
+};
+
+struct Engine::Link final : Transport::Handler
+{
+    Link(Engine &owner, LinkId number, std::unique_ptr<Transport> carrier) : engine(owner), id(number), transport(std::move(carrier))
+    {
+        // The transport knows whether there is an only one. It is there before it has said anything
+        stations.emplace(Transport::kOnly, std::make_shared<Station>());
+    }
+
+    void opened() override;
+    void received(std::span<const uint8_t> data, Transport::Peer from) override;
+    void closed(const std::string &reason) override;
+
+    /// Also ends the reading of a piece that is just going on
+    void resetDecoders()
+    {
+        for (const auto &[peer, station] : stations) {
+            station->decoder.reset();
+        }
+    }
+    void forgetIf(const std::function<bool(Transport::Peer, const Station &)> &unwanted)
+    {
+        std::erase_if(stations, [&](const auto &entry) {
+            if (entry.first == Transport::kOnly || engine._isVehicle(id, entry.first) || !unwanted(entry.first, *entry.second)) {
+                return false;
+            }
+            transport->forget(entry.first);
+            return true;
+        });
+    }
+
+    Engine &engine;
+    const LinkId id;
+    std::unique_ptr<Transport> transport;
+    std::map<Transport::Peer, std::shared_ptr<Station>> stations;
+    std::optional<Time> reopenAt;
+    bool open = false;
+    bool closedReported = false;
+    bool sameIdReported = false;
+};
+
+/// A vehicle on one link
+struct Engine::Path
+{
+    struct Sample { Time time; uint64_t received; uint64_t lost; };
+
+    Time lastHeartbeat;
+    bool alive = false;
+    Transport::Peer peer = Transport::kOnly;    ///< where the autopilot was heard last
+    Sequence sequence;
+    std::deque<Sample> samples;
+
+    void breaks()
+    {
+        alive = false;
+        sequence.restart();
+        samples.clear();
+    }
+    void sample(Time now)
+    {
+        if (samples.empty() || now - samples.back().time >= kSampleEvery) {
+            samples.push_back({now, sequence.received(), sequence.lost()});
+        }
+        while (now - samples.front().time > kLossOver) {
+            samples.pop_front();
+        }
+    }
+    std::optional<double> lossPercent() const
+    {
+        if (samples.empty()) {
+            return {};
+        }
+        const uint64_t received = sequence.received() - samples.front().received;
+        // What was missing at the start of the time may have come late since
+        const uint64_t lost = sequence.lost() - std::min(sequence.lost(), samples.front().lost);
+        if (received + lost < kEnoughToJudge) {
+            return {};
+        }
+        return 100. * double(lost) / double(received + lost);
+    }
+};
+
+struct Engine::Known
+{
+    Vehicle vehicle;
+    std::map<LinkId, Path> paths;
+};
+
+/// While something is being changed nobody outside is called; the events go out at the end
+struct Engine::Scope
+{
+    explicit Scope(Engine &owner) : engine(owner) { ++engine._changing; }
+    ~Scope()
+    {
+        --engine._changing;
+        engine._report();
+    }
+    Scope(const Scope &) = delete;
+    Scope &operator=(const Scope &) = delete;
+    Engine &engine;
+};
+
+void Engine::Link::opened()
+{
+    const Scope scope(engine);
+    open = true;
+    closedReported = false;
+    engine._events.push_back({Event::Kind::LinkOpened, id, 0, {}});
+}
+
+void Engine::Link::received(std::span<const uint8_t> data, Transport::Peer from)
+{
+    // Held here: a listener may close the link
+    const std::shared_ptr<Station> station = engine._stationOf(*this, from);
+    if (station) {
+        station->decoder.feed(data, [this, from](const mavlink_message_t &message) { engine._received(*this, message, from); });
+    }
+}
+
+void Engine::Link::closed(const std::string &reason)
+{
+    const Scope scope(engine);
+    open = false;
+    resetDecoders();
+    forgetIf([](Transport::Peer, const Station &) { return true; });
+    reopenAt = engine._now() + engine._config.reopenAfter;
+    if (!closedReported) {
+        closedReported = true;
+        engine._events.push_back({Event::Kind::LinkClosed, id, 0, reason});
+    }
+    engine._breakPaths(id);
+}
+
+Engine::Engine(Config config, std::function<Time()> now) : _now(std::move(now)), _config(config) {}
+
+Engine::~Engine()
+{
+    for (const auto &[id, link] : _links) {
+        link->transport->close();
+    }
+}
+
+Engine::LinkId Engine::addLink(std::unique_ptr<Transport> transport)
+{
+    const Scope scope(*this);
+    const LinkId id = ++_lastId;
+    Link &link = *_links.emplace(id, std::make_unique<Link>(*this, id, std::move(transport))).first->second;
+    link.transport->open(link);
+    return id;
+}
+
+void Engine::removeLink(LinkId id)
+{
+    const auto found = _links.find(id);
+    if (found == _links.end()) {
+        return;
+    }
+    const Scope scope(*this);
+    Link &link = *found->second;
+    link.transport->close();
+    link.open = false;
+    link.resetDecoders();
+    _removed.push_back(std::move(found->second));
+    _links.erase(found);
+    _breakPaths(id);
+    for (const auto &[systemId, known] : _vehicles) {
+        known->paths.erase(id);
+    }
+}
+
+bool Engine::linkOpen(LinkId id) const
+{
+    const auto found = _links.find(id);
+    return found != _links.end() && found->second->open;
+}
+
+void Engine::tick()
+{
+    const Scope scope(*this);
+    _removed.clear();
+    const Time now = _now();
+    for (const auto &[id, link] : _links) {
+        link->forgetIf([&](Transport::Peer, const Station &station) { return now - station.lastHeard >= _config.forgetPeerAfter; });
+        if (link->reopenAt && now >= *link->reopenAt) {
+            link->reopenAt.reset();
+            link->transport->open(*link);
+        }
+    }
+    if (now >= _nextHeartbeat) {
+        _nextHeartbeat += _config.heartbeatEvery;
+        if (_nextHeartbeat <= now) {            // the first one, or after a pause
+            _nextHeartbeat = now + _config.heartbeatEvery;
+        }
+        mavlink_message_t message{};
+        mavlink_heartbeat_t values{};
+        values.type = MAV_TYPE_GCS;
+        values.autopilot = MAV_AUTOPILOT_INVALID;
+        values.system_status = MAV_STATE_ACTIVE;
+        mavlink_status_t status{};
+        (void) mavlink_msg_heartbeat_encode_status(_config.systemId, _config.componentId, &status, &message, &values);
+        for (const auto &[id, link] : _links) {
+            (void) _sendToAll(*link, message);
+        }
+    }
+    for (const auto &[systemId, known] : _vehicles) {
+        for (auto &[id, path] : known->paths) {
+            if (path.alive && now - path.lastHeartbeat >= _config.lostAfter) {
+                path.breaks();
+            }
+            if (path.alive) {
+                path.sample(now);
+            }
+        }
+        _judge(*known);
+    }
+}
+
+bool Engine::send(const mavlink_message_t &message)
+{
+    const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(message.msgid);
+    if (!entry) {
+        return false;
+    }
+    const Scope scope(*this);
+    uint8_t target = 0;
+    // Zeros at the end of a message are cut off
+    if ((entry->flags & MAV_MSG_ENTRY_FLAG_HAVE_TARGET_SYSTEM) && entry->target_system_ofs < message.len) {
+        target = uint8_t(_MAV_PAYLOAD(&message)[entry->target_system_ofs]);
+    }
+    if (target != 0) {
+        const auto known = _vehicles.find(target);
+        const auto link = known == _vehicles.end() ? _links.end() : _links.find(known->second->vehicle.link);
+        if (link == _links.end()) {
+            return false;
+        }
+        const auto path = known->second->paths.find(link->first);
+        return path != known->second->paths.end() && _sendTo(*link->second, path->second.peer, message);
+    }
+    bool sent = false;
+    for (const auto &[id, link] : _links) {
+        sent = _sendToAll(*link, message) || sent;
+    }
+    return sent;
+}
+
+bool Engine::_sendToAll(Link &link, const mavlink_message_t &message)
+{
+    std::vector<Transport::Peer> peers;         // a link that closes while it sends forgets them
+    for (const auto &[peer, station] : link.stations) {
+        peers.push_back(peer);
+    }
+    bool sent = false;
+    for (const Transport::Peer peer : peers) {
+        sent = _sendTo(link, peer, message) || sent;
+    }
+    return sent;
+}
+
+bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message)
+{
+    const auto station = link.stations.find(peer);
+    const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(message.msgid);
+    if (!link.open || !entry || station == link.stations.end()) {
+        return false;
+    }
+    if (message.len < entry->max_msg_len) {
+        std::fill(_MAV_PAYLOAD_NON_CONST(&message) + message.len, _MAV_PAYLOAD_NON_CONST(&message) + entry->max_msg_len, char(0));
+    }
+    (void) mavlink_finalize_message_buffer(&message, _config.systemId, _config.componentId, &station->second->sending,
+                                           entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
+    uint8_t data[MAVLINK_MAX_PACKET_LEN];
+    const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
+    return link.transport->send({data, length}, peer);
+}
+
+bool Engine::_isVehicle(LinkId link, Transport::Peer peer) const
+{
+    return std::any_of(_vehicles.begin(), _vehicles.end(), [&](const auto &entry) {
+        const auto path = entry.second->paths.find(link);
+        return path != entry.second->paths.end() && path->second.peer == peer;
+    });
+}
+
+std::shared_ptr<Engine::Station> Engine::_stationOf(Link &link, Transport::Peer peer)
+{
+    auto found = link.stations.find(peer);
+    if (found == link.stations.end()) {
+        if (link.stations.size() - link.stations.count(Transport::kOnly) >= _config.mostPeers) {
+            auto oldest = link.stations.end();
+            for (auto it = link.stations.begin(); it != link.stations.end(); ++it) {
+                if (it->first != Transport::kOnly && !_isVehicle(link.id, it->first)
+                    && (oldest == link.stations.end() || it->second->lastHeard < oldest->second->lastHeard)) {
+                    oldest = it;
+                }
+            }
+            if (oldest == link.stations.end()) {
+                link.transport->forget(peer);
+                return nullptr;
+            }
+            const Transport::Peer number = oldest->first;
+            link.stations.erase(oldest);
+            link.transport->forget(number);
+        }
+        found = link.stations.emplace(peer, std::make_shared<Station>()).first;
+    }
+    found->second->lastHeard = _now();
+    return found->second;
+}
+
+void Engine::_received(Link &link, const mavlink_message_t &message, Transport::Peer from)
+{
+    if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
+        const Scope scope(*this);
+        _heartbeatOf(link, message, from);
+    }
+    const auto known = _vehicles.find(message.sysid);
+    if (known != _vehicles.end()) {
+        const auto path = known->second->paths.find(link.id);
+        if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
+            path->second.peer = from;
+            if (path->second.alive) {
+                path->second.sequence.add(message.seq);
+            }
+        }
+        if (known->second->vehicle.link != link.id) {
+            return;                             // the same comes on the other link
+        }
+    }
+    _deliver(message, link.id);
+}
+
+void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from)
+{
+    if (message.sysid == _config.systemId) {
+        if (!link.sameIdReported) {
+            link.sameIdReported = true;
+            _events.push_back({Event::Kind::SameIdOnLink, link.id, message.sysid, {}});
+        }
+        return;
+    }
+    mavlink_heartbeat_t values;
+    mavlink_msg_heartbeat_decode(&message, &values);
+    if (message.compid != MAV_COMP_ID_AUTOPILOT1 || values.autopilot == MAV_AUTOPILOT_INVALID || values.type == MAV_TYPE_GCS) {
+        return;
+    }
+    auto &known = _vehicles[message.sysid];
+    const bool first = !known;
+    if (first) {
+        known = std::make_unique<Known>();
+        known->vehicle.systemId = message.sysid;
+        known->vehicle.componentId = message.compid;
+    }
+    Vehicle &vehicle = known->vehicle;
+    Path &path = known->paths[link.id];
+    path.lastHeartbeat = _now();
+    path.peer = from;                           // before the event: its handler may send to the vehicle
+    path.alive = true;
+    if (first || vehicle.lost) {
+        vehicle.link = link.id;
+        vehicle.lost = false;
+        _events.push_back({first ? Event::Kind::VehicleFound : Event::Kind::VehicleBack, link.id, message.sysid, {}});
+    }
+    if (vehicle.link == link.id) {              // a slower link must not bring back an old mode
+        vehicle.autopilot = values.autopilot;
+        vehicle.type = values.type;
+        vehicle.baseMode = values.base_mode;
+        vehicle.customMode = values.custom_mode;
+        vehicle.status = values.system_status;
+    }
+}
+
+void Engine::_deliver(const mavlink_message_t &message, LinkId link)
+{
+    // A listener may add and remove listeners, itself too
+    for (auto it = _listeners.begin(); it != _listeners.end();) {
+        const int id = it->first;
+        const std::shared_ptr<const Entry> entry = it->second;
+        const Filter &filter = entry->first;
+        if ((!filter.systemId || *filter.systemId == message.sysid)
+            && (!filter.componentId || *filter.componentId == message.compid)
+            && (!filter.messageId || *filter.messageId == message.msgid)) {
+            entry->second(message, link);
+        }
+        it = _listeners.upper_bound(id);
+    }
+}
+
+void Engine::_breakPaths(LinkId link)
+{
+    for (const auto &[systemId, known] : _vehicles) {
+        const auto path = known->paths.find(link);
+        if (path != known->paths.end()) {
+            path->second.breaks();
+            _judge(*known);
+        }
+    }
+}
+
+void Engine::_judge(Known &known)
+{
+    Vehicle &vehicle = known.vehicle;
+    const auto current = known.paths.find(vehicle.link);
+    if (vehicle.lost || (current != known.paths.end() && current->second.alive)) {
+        return;
+    }
+    const auto best = std::max_element(known.paths.begin(), known.paths.end(), [](const auto &a, const auto &b) {
+        return std::pair(a.second.alive, a.second.lastHeartbeat) < std::pair(b.second.alive, b.second.lastHeartbeat);
+    });
+    if (best != known.paths.end() && best->second.alive) {
+        vehicle.link = best->first;
+        _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, {}});
+    } else {
+        vehicle.lost = true;
+        _events.push_back({Event::Kind::VehicleLost, vehicle.link, vehicle.systemId, {}});
+    }
+}
+
+void Engine::_report()
+{
+    if (_changing > 0 || _reporting) {
+        return;
+    }
+    _reporting = true;
+    while (!_events.empty()) {
+        const Event event = std::move(_events.front());
+        _events.pop_front();
+        if (const auto handler = _onEvent) {
+            handler(event);
+        }
+    }
+    _reporting = false;
+}
+
+std::vector<Engine::Vehicle> Engine::vehicles() const
+{
+    std::vector<Vehicle> all;
+    for (const auto &[systemId, known] : _vehicles) {
+        all.push_back(*vehicle(systemId));
+    }
+    return all;
+}
+
+std::optional<Engine::Vehicle> Engine::vehicle(uint8_t systemId) const
+{
+    const auto known = _vehicles.find(systemId);
+    if (known == _vehicles.end()) {
+        return {};
+    }
+    Vehicle vehicle = known->second->vehicle;
+    const auto path = known->second->paths.find(vehicle.link);
+    if (path != known->second->paths.end()) {
+        vehicle.messagesReceived = path->second.sequence.received();
+        vehicle.messagesLost = path->second.sequence.lost();
+        vehicle.lossPercent = path->second.lossPercent();
+    }
+    return vehicle;
+}
+
+int Engine::listen(Filter filter, Listener listener)
+{
+    const int id = ++_lastId;
+    _listeners.emplace(id, std::make_shared<const Entry>(filter, std::move(listener)));
+    return id;
+}
+
+void Engine::unlisten(int id)
+{
+    _listeners.erase(id);
+}
+
+} // namespace dh

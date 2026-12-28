@@ -1,0 +1,126 @@
+# DroneHub engine (engine/): its unit tests, and the link scenarios with real autopilots in simulation.
+#
+# Has nothing to do with QGroundControl and does not build it. What is tested and how: engine/test/sitl/README.md.
+# The simulators and the proxy are the ones of tools/sitl, so a change there starts this too.
+#
+# Not a required check. With `paths` it could not be one as it stands: GitHub would wait for ever for a run that never starts.
+
+name: DroneHub Engine
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['engine/**', 'tools/sitl/**']
+  push:
+    branches: [master]
+    paths: ['engine/**', 'tools/sitl/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: unit tests${{ matrix.asan == 'ON' && ', ASan + UBSan' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        asan: ['OFF', 'ON']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          pip install 'pymavlink==2.4.50'
+
+      - name: Configure
+        run: cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDH_ENGINE_ASAN=${{ matrix.asan }} -DPython3_EXECUTABLE="$(which python3)"
+
+      - name: Build
+        run: cmake --build engine/build
+
+      # Also the ones of the serial port: a pseudo terminal can be opened here. The number of programs and of cases counts
+      # too: a test that is no longer built would say nothing
+      - name: Run the tests
+        run: |
+          ctest --test-dir engine/build --no-tests=error --verbose > unit.log 2>&1 || { cat unit.log; exit 1; }
+          grep -E 'test cases:|tests passed' unit.log
+          [ "$(grep -c 'test cases:' unit.log)" -ge 4 ] || { echo "::error::a test program is missing"; exit 1; }
+          python3 -m unittest discover engine/test/sitl
+
+      - name: Hand the program over
+        if: matrix.asan == 'OFF'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dh-engine
+          path: engine/build/dh-engine
+          retention-days: 1
+
+  scenarios:
+    name: ${{ matrix.name }}
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false      # what one autopilot shows says nothing about the other
+      matrix:
+        include:
+          - {vehicle: arducopter, name: ArduCopter}
+          - {vehicle: px4, name: PX4}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Take the program
+        uses: actions/download-artifact@v8
+        with:
+          name: dh-engine
+
+      # The entry that sitl.yml saves on master: the same path and the same key. Without it Docker Hub is asked
+      - name: Which PX4
+        if: matrix.vehicle == 'px4'
+        id: px4
+        working-directory: tools/sitl
+        run: python3 -c 'from vehicles import PX4; print(f"folder=sitl-work/files/px4-{PX4.version}\nkey=px4-sitl-{PX4.image.split(chr(58))[1]}")' >> "$GITHUB_OUTPUT"
+
+      - name: Restore PX4
+        if: matrix.vehicle == 'px4'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.px4.outputs.folder }}
+          key: ${{ steps.px4.outputs.key }}
+
+      # All of them, also link-serial with a pseudo terminal
+      - name: Run the scenarios
+        run: |
+          pip install 'pymavlink==2.4.50'
+          chmod +x dh-engine
+          engine/test/sitl/run_link.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-logs-${{ matrix.vehicle }}
+          path: sitl-work/*/*.log
+          if-no-files-found: ignore

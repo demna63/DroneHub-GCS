@@ -1,0 +1,45 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+
+namespace dh {
+
+/// Carries bytes to a vehicle and back: UDP, TCP, a serial port, or what the platform has (USB serial of Android, in Java).
+/// It knows nothing of MAVLink, and never opens again by itself: the engine does that, the same way for all.
+///
+/// Everything here is called on the one thread of the engine, in both directions. A transport that reads on another thread
+/// has to hand its data over to that thread first.
+class Transport
+{
+public:
+    /// Who is at the other end. A serial port and TCP have only one. Where many can speak (UDP), the transport gives each
+    /// address a number, never one that it has given before. The address keeps it until forget(), also over a closing
+    using Peer = uint32_t;
+    static constexpr Peer kOnly = 0;
+
+    class Handler
+    {
+    public:
+        virtual void opened() = 0;
+        virtual void received(std::span<const uint8_t> data, Peer from = kOnly) = 0;    ///< Any piece of the stream of this peer, not one message
+        virtual void closed(const std::string &reason) = 0;             ///< Also when it could not be opened
+
+    protected:
+        ~Handler() = default;
+    };
+
+    virtual ~Transport() = default;
+
+    /// Answers with opened() or closed(), at once or later. Called again after closed().
+    virtual void open(Handler &handler) = 0;
+    /// Never waits. What cannot go out now is dropped: an old command must not arrive later. False: there is no such peer.
+    virtual bool send(std::span<const uint8_t> data, Peer to) = 0;
+    /// The engine will not send to it any more. When it speaks again, it is a new one.
+    virtual void forget(Peer) {}
+    /// No call to the handler comes after this.
+    virtual void close() = 0;
+};
+
+} // namespace dh

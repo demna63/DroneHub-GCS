@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""Checks the link of the engine with a real autopilot in simulation (README.md).
+
+  engine/test/sitl/run_link.py engine/build/dh-engine --arducopter FILE [--instance 7] [--work DIR] [scenario ...]
+
+The simulators, the proxy and the talk with the app are the ones of tools/sitl, unchanged.
+"""
+import argparse
+import contextlib
+import itertools
+import json
+import os
+import pathlib
+import pty
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import tty
+from collections import namedtuple
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / 'tools' / 'sitl'))
+
+from pymavlink.dialects.v20 import ardupilotmega as mavlink  # noqa: E402
+
+from proxy import TO_APP, TO_VEHICLE, Disorder, Proxy  # noqa: E402
+from run import App  # noqa: E402
+from vehicles import VEHICLES, Failed, Ports  # noqa: E402
+
+GCS, COMPONENT = 255, mavlink.MAV_COMP_ID_MISSIONPLANNER
+LOST_AFTER = 3.5            # seconds without a heartbeat of the vehicle
+AUTOPILOTS = {'arducopter': mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 'px4': mavlink.MAV_AUTOPILOT_PX4}
+
+Seen = namedtuple('Seen', 'time name system component cut')
+
+
+def sender_of(message):
+    """(system, component), from the bytes: PX4 also sends messages that this pymavlink does not know"""
+    data = message.get_msgbuf()
+    if message.get_type() == 'BAD_DATA':
+        return 0, 0
+    return (data[5], data[6]) if data[0] == 0xfd else (data[3], data[4])
+
+
+class Recorder(Proxy):
+    """Also keeps what has come in, before anything is lost, delayed or repeated"""
+
+    def __init__(self, *ports):
+        self.seen = {TO_APP: [], TO_VEHICLE: []}
+        self.readers = {direction: self._parser() for direction in self.seen}
+        self.seen_lock = threading.Lock()
+        self.deaf = False           # what the vehicle sends gets lost, what it is sent does not
+        super().__init__(*ports)
+
+    def _take(self, direction, data):
+        with self.seen_lock:
+            self.seen[direction] += [Seen(time.monotonic(), m.get_type(), *sender_of(m), self.cut)
+                                     for m in self.readers[direction].parse_buffer(data) or []]
+        if not (self.deaf and direction == TO_APP):
+            super()._take(direction, data)
+
+    def since(self, start, direction=None):
+        if direction is None:           # the one of Proxy
+            return super().since(start)
+        with self.seen_lock:
+            return [seen for seen in self.seen[direction] if seen.time >= start]
+
+
+class Bridge:
+    """Between the proxy, which speaks UDP, and an engine on TCP or on a serial port. unplug() and plug(): the other end
+    goes away and comes back"""
+
+    def __init__(self, port):
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind(('127.0.0.1', port))
+        self.proxy = None               # known from its first packet
+        self.lock = threading.Lock()
+        self.stopping = False
+        self.plug()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stopping = True
+        self.thread.join(2)
+        self.unplug()
+        self.udp.close()
+
+    def _run(self):
+        while not self.stopping:
+            with self.lock:
+                sources = [self.udp, *self.sources()]
+                for ready in select.select(sources, [], [], 0.02)[0]:
+                    if ready is self.udp:
+                        with contextlib.suppress(ConnectionError):
+                            data, self.proxy = self.udp.recvfrom(65535)
+                            self.write(data)
+                    elif (data := self.read(ready)) and self.proxy:
+                        self.udp.sendto(data, self.proxy)
+            time.sleep(0)               # for who wants to unplug
+
+
+class TcpBridge(Bridge):
+    def plug(self):
+        with self.lock:
+            self.client = None
+            self.server = socket.create_server(('127.0.0.1', self.udp.getsockname()[1]))
+
+    def unplug(self):
+        with self.lock:
+            for one in filter(None, (self.client, self.server)):
+                one.close()
+            self.client = self.server = None
+
+    def sources(self):
+        return [one for one in (self.client, self.server) if one]
+
+    def read(self, ready):
+        if ready is self.server:
+            self.client = self.server.accept()[0]
+            return b''
+        data = self.client.recv(65535)
+        if not data:
+            self.client.close()
+            self.client = None
+        return data
+
+    def write(self, data):
+        if self.client:
+            with contextlib.suppress(ConnectionError):
+                self.client.sendall(data)
+
+
+class SerialBridge(Bridge):
+    """A pseudo terminal, always under the same name, like the port of a cable that is plugged in again"""
+
+    def __init__(self, port, device):
+        self.device, self.master = device, None
+        super().__init__(port)
+
+    def plug(self):
+        with self.lock:
+            self.master, other = pty.openpty()
+            tty.setraw(other)
+            os.symlink(os.ttyname(other), self.device)
+            os.close(other)
+            os.set_blocking(self.master, False)
+
+    def unplug(self):
+        with self.lock:
+            if self.master is not None:
+                os.close(self.master)
+                self.device.unlink()
+            self.master = None
+
+    def sources(self):
+        return [] if self.master is None else [self.master]
+
+    def read(self, _):
+        try:
+            return os.read(self.master, 65535)
+        except OSError:                 # nobody has the port open: Linux says so with an error
+            time.sleep(0.01)
+            return b''
+
+    def write(self, data):
+        if self.master is not None:
+            with contextlib.suppress(OSError):          # nobody reads: lost, as on a cable
+                os.write(self.master, data)
+
+
+class Run:
+    """What a scenario works with. wrong(): it goes on, and has failed."""
+
+    def __init__(self, vehicle, simulator, proxy, app, ports, work):
+        self.vehicle, self.simulator, self.proxy, self.app, self.ports, self.work = vehicle, simulator, proxy, app, ports, work
+        self.problems = []
+
+    def wrong(self, text):
+        self.problems.append(text)
+
+    def check(self, right, text):
+        if not right:
+            self.wrong(text)
+
+    def state(self):
+        """The times of the events in the time of this program"""
+        state = self.app.ask('state', 5)
+        now = time.monotonic()
+        for event in state['events']:
+            event['time'] += now - state['time']
+        return state
+
+    def wait(self, what, so, timeout):
+        """The first state for which `so` holds"""
+        end = time.monotonic() + timeout
+        while True:
+            state = self.state()
+            if so(state):
+                return state
+            if time.monotonic() > end:
+                raise Failed(f'{what}: not in {timeout} s. {json.dumps(state["vehicles"])}, {json.dumps(state["events"])[-300:]}')
+            time.sleep(0.05)
+
+    def connect(self, **where):
+        answer = self.app.ask('connect_link', 10, **(where or {'udp_port': self.ports.app}))
+        if not answer['ok']:
+            raise Failed(f'connect_link: {answer}')
+        return self.wait('the vehicle is found', lambda state: state['vehicles'], 10)
+
+    def answers(self, when):
+        """A message to the vehicle and its answer. Returns how long it took"""
+        start = time.monotonic()
+        answer = self.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_AUTOPILOT_VERSION)
+        self.check(answer['ok'], f'{when}: {answer.get("error")}')
+        return time.monotonic() - start
+
+    def stays(self, seconds):
+        """The vehicle is there the whole time, and only once"""
+        time.sleep(seconds)
+        state = self.state()
+        kinds = [event['kind'] for event in state['events']]
+        self.check(kinds == ['LinkOpened', 'VehicleFound'], f'the vehicle should be found once and stay: {kinds}')
+        return state
+
+    def counts_all(self):
+        """Every message of the autopilot once, none as lost. Asked for until it is so: more of them come all the time"""
+        found = next(event['time'] for event in self.state()['events'] if event['kind'] == 'VehicleFound')
+        sent = [s for s in self.proxy.since(0, TO_APP) if s.component == 1]
+        first = [s.time for s in sent if s.name == 'HEARTBEAT' and s.time < found][-1]       # it is not known before
+
+        def right(state):
+            vehicle = state['vehicles'][0]
+            vehicle['passed'] = sum(s.component == 1 for s in self.proxy.since(first, TO_APP))
+            return vehicle['messages_lost'] == 0 and vehicle['messages_received'] == vehicle['passed']
+        self.wait('every message is counted once and none as lost', right, 5)
+        broken = sum(s.name == 'BAD_DATA' for s in self.proxy.since(first, TO_APP))
+        self.check(not broken, f'{broken} pieces from the vehicle that are no message, so the count proves nothing')
+
+
+def read_heartbeat(simulator):
+    """What the vehicle says of itself, on a link that the engine has no part in"""
+    parser = mavlink.MAVLink(None)
+    parser.robust_parsing = True
+    end = time.monotonic() + 30
+    with simulator.connect() as link:
+        link.settimeout(0.5)
+        while time.monotonic() < end:
+            try:
+                data = link.recv(65535)
+            except TimeoutError:
+                continue
+            for message in parser.parse_buffer(data) or []:
+                if message.get_type() == 'HEARTBEAT' and message.get_srcComponent() == 1:
+                    return message
+    raise Failed('the vehicle sends no heartbeat')
+
+
+def check_heartbeats(seen, least, most):
+    """The heartbeat of the ground station: once a second, from the right ids"""
+    problems = [f'heartbeat from {s.system}/{s.component}' for s in seen if (s.system, s.component) != (GCS, COMPONENT)][:1]
+    if not least <= len(seen) <= most:
+        problems.append(f'{len(seen)} heartbeats, expected {least} to {most}')
+    gaps = [b.time - a.time for a, b in itertools.pairwise(seen)]
+    if gaps and not (0.8 <= min(gaps) and max(gaps) <= 1.2):
+        problems.append(f'{min(gaps):.2f} to {max(gaps):.2f} s between two heartbeats')
+    return problems
+
+
+def heartbeats(run, start, end=float('inf')):
+    return [s for s in run.proxy.since(start, TO_VEHICLE) if s.name == 'HEARTBEAT' and s.time < end]
+
+
+def link_found(run):
+    """The vehicle is found, described as it is, and answers"""
+    is_so = read_heartbeat(run.simulator)
+    start = time.monotonic()
+    answer = run.app.ask('connect', 5, udp_port=run.ports.app, units='metric')
+    run.check(not answer['ok'], 'this engine cannot do yet what `connect` promises (parameters, plan), and must say so')
+    vehicle = run.connect()['vehicles'][0]
+    expected = dict(system=1, component=1, autopilot=AUTOPILOTS[run.vehicle.name], type=is_so.type,
+                    base_mode=is_so.base_mode, custom_mode=is_so.custom_mode, lost=False)
+    has = {name: vehicle[name] for name in expected}
+    run.check(has == expected, f'the engine says {has}, the vehicle {expected}')
+    run.answers('request')
+    state = run.stays(3)
+    run.check(len(state['vehicles']) == 1, f'{len(state["vehicles"])} vehicles')
+    run.check(state['vehicles'][0]['messages_lost'] == 0, f'{state["vehicles"][0]["messages_lost"]} messages lost')
+    names = sorted({s.name for s in run.proxy.since(start, TO_VEHICLE)})
+    run.check(names == ['COMMAND_LONG', 'HEARTBEAT'], f'sent to the vehicle: {names}')
+
+
+def link_heartbeat(run):
+    """Once a second, and nothing else"""
+    run.connect()
+    start = time.monotonic()
+    run.stays(12)
+    run.problems += check_heartbeats(heartbeats(run, start), 11, 13)
+    others = sorted({s.name for s in run.proxy.since(start, TO_VEHICLE)} - {'HEARTBEAT'})
+    run.check(not others, f'sent without being asked: {others}')
+
+
+def link_delay(run):
+    """300 to 400 ms each way: slow, not lost"""
+    rules = {direction: Disorder(seed=1, delay=300, jitter=100) for direction in (TO_APP, TO_VEHICLE)}
+    run.proxy.disorder(rules)
+    run.connect()
+    took = run.answers('request with a delay')
+    run.check(took >= 0.6, f'the answer came after {took:.2f} s, so the step proves nothing about the delay')
+    start = time.monotonic()
+    state = run.stays(12)
+    run.check(state['vehicles'][0]['messages_lost'] == 0, f'{state["vehicles"][0]["messages_lost"]} messages lost')
+    run.problems += check_heartbeats(heartbeats(run, start), 11, 13)
+    for direction, rule in rules.items():
+        run.check(rule.messages and rule.shortest >= 0.3 - 1e-6, f'{direction}: {rule.summary()}: no delay, the step proves nothing')
+
+
+def link_disorder(run):
+    """Messages that come twice or behind later ones: counted once, none as lost"""
+    run.connect()
+    rule = Disorder(seed=2, dup=0.3, reorder=5)
+    run.proxy.disorder({TO_APP: rule})
+    for number in range(5):
+        run.answers(f'request {number + 1}')
+    run.stays(12)
+    run.proxy.disorder({})
+    run.counts_all()
+    run.stays(0)
+    twice, overtaken = sum(rule.twice.values()), sum(rule.overtaken.values())
+    run.check(twice >= 5 and overtaken >= 5, f'{rule.summary()}: too little, the step proves nothing')
+
+
+def last_heartbeat(run):
+    return [s for s in run.proxy.since(0, TO_APP) if s.name == 'HEARTBEAT' and s.component == 1][-1].time
+
+
+def check_lost(run, name, state, last):
+    lost = state['events'][-1]
+    run.check(state['vehicles'][0]['lost'] and lost['kind'] == 'VehicleLost', f'{name}: not lost, {state["events"][-2:]}')
+    # A heartbeat can have come between the look at the last one and the cut
+    run.check(LOST_AFTER - 0.1 <= lost['time'] - last <= LOST_AFTER + 1.3, f'{name}: lost {lost["time"] - last:.1f} s after the last heartbeat')
+
+
+def check_back(run, name, restored):
+    state = run.wait(f'{name}: the vehicle is back', lambda s: s['events'][-1]['kind'] == 'VehicleBack', 5)
+    run.check(state['events'][-1]['time'] >= restored - 0.1, f'{name}: back before the link was')
+    run.check(len(state['vehicles']) == 1 and not state['vehicles'][0]['lost'], f'{name}: {state["vehicles"]}')
+    run.answers(f'request after the {name}')
+
+
+def link_cut(run):
+    """Lost in time and back at once, as the same vehicle. The heartbeat goes on: the vehicle may still hear it"""
+    run.connect()
+    for seconds in (6, 13):
+        name = f'cut of {seconds} s'
+        last = last_heartbeat(run)
+        run.proxy.cut = True
+        cut = time.monotonic()
+        time.sleep(seconds)
+        check_lost(run, name, run.state(), last)
+        restored = time.monotonic()
+        run.problems += [f'{name}: {p}' for p in check_heartbeats(heartbeats(run, cut, restored), seconds - 1, seconds + 1)]
+        run.proxy.cut = False
+        check_back(run, name, restored)
+        time.sleep(1.5)         # a heartbeat before the next cut
+    kinds = [event['kind'] for event in run.state()['events']]
+    run.check(kinds == ['LinkOpened', 'VehicleFound'] + ['VehicleLost', 'VehicleBack'] * 2, f'events: {kinds}')
+
+
+def link_one_way(run):
+    """Only the way from the vehicle breaks, for more than 30 s: it hears the heartbeat all the time, so its failsafe for a
+    lost ground station has no reason to act, and it still gets a command"""
+    run.connect()
+    name, last = 'deaf for 31 s', last_heartbeat(run)
+    run.proxy.deaf = True
+    start = time.monotonic()
+    time.sleep(31)
+    check_lost(run, name, run.state(), last)
+    run.problems += [f'{name}: {p}' for p in check_heartbeats(heartbeats(run, start, time.monotonic()), 30, 32)]
+    asked = time.monotonic()
+    answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_AUTOPILOT_VERSION)
+    run.check('no answer' in answer.get('error', ''), f'{name}: the answer should get lost: {answer}')
+    run.check(any(s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP)), f'{name}: the vehicle did not answer a command')
+    restored = time.monotonic()
+    run.proxy.deaf = False
+    check_back(run, name, restored)
+
+
+def through(run, bridge, **where):
+    """The same vehicle through another kind of link, which breaks once"""
+    try:
+        start = time.monotonic()
+        run.connect(**where)
+        run.answers('request')
+        state = run.stays(8)
+        run.check(state['vehicles'][0]['messages_lost'] == 0, f'{state["vehicles"][0]["messages_lost"]} messages lost')
+        beats = [s for s in heartbeats(run, start) if s.time <= time.monotonic()]
+        run.problems += check_heartbeats(beats, 7, 11)
+        unplugged = time.monotonic()
+        bridge.unplug()
+        state = run.wait('the link is closed', lambda s: s['events'][-1]['kind'] == 'VehicleLost', 5)
+        kinds = [event['kind'] for event in state['events'][-2:]]
+        run.check(kinds == ['LinkClosed', 'VehicleLost'], f'after unplugging: {kinds}')
+        run.check(state['events'][-1]['time'] - unplugged < 1, 'a closed link must be noticed at once, not when the heartbeat is missing')
+        time.sleep(3)
+        restored = time.monotonic()
+        bridge.plug()
+        check_back(run, 'plugged in again', restored)
+        kinds = [event['kind'] for event in run.state()['events']]
+        run.check(kinds == ['LinkOpened', 'VehicleFound', 'LinkClosed', 'VehicleLost', 'LinkOpened', 'VehicleBack'], f'events: {kinds}')
+    finally:
+        bridge.close()
+
+
+def link_tcp(run):
+    """Over TCP"""
+    through(run, TcpBridge(run.ports.app), tcp_port=run.ports.app)
+
+
+def link_serial(run):
+    """Over a serial port"""
+    device = run.work / 'port'
+    through(run, SerialBridge(run.ports.app, device), serial=str(device), baud=115200)
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp, link_serial)}
+
+
+def run_one(scenario, app_path, vehicle, files, work, ports):
+    simulator = proxy = app = run = None
+    problems = []
+    try:
+        simulator = vehicle(files, work, ports)
+        proxy = Recorder(ports.vehicle, ports.app)
+        read_heartbeat(simulator)           # ArduPilot begins only when somebody has opened its first link
+        app = App(app_path, work)
+        run = Run(vehicle, simulator, proxy, app, ports, work)
+        scenario(run)
+    except (Failed, OSError, subprocess.TimeoutExpired, KeyError, IndexError) as error:
+        problems.append(f'{type(error).__name__}: {error}')
+    finally:
+        if run:
+            problems = run.problems + problems
+        if app and not app.close():
+            problems.append('the app did not end by itself')
+        if proxy:
+            proxy.close()
+            if proxy.error:
+                problems.append(f'proxy: {proxy.error!r}')
+            (work / 'link.log').write_text(''.join(f'{s.time:.3f} {d:10} {s.system}/{s.component} {s.name}{" cut" if s.cut else ""}\n'
+                                                   for s, d in sorted((s, d) for d, all_seen in proxy.seen.items() for s in all_seen)))
+        if simulator:
+            simulator.close()
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('app', type=pathlib.Path)
+    parser.add_argument('scenarios', nargs='*', choices=[*SCENARIOS, []], help='all when none is given')
+    parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('link-work'))
+    parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
+    parser.add_argument('--arducopter', type=pathlib.Path, metavar='FILE')
+    parser.add_argument('--px4', type=pathlib.Path, metavar='DIR')
+    parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9')
+    arguments = parser.parse_args()
+    vehicle = VEHICLES[arguments.vehicle]
+    work = arguments.work.resolve()
+    (work / 'files').mkdir(parents=True, exist_ok=True)
+    vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))
+    bad = 0
+    for name in arguments.scenarios or SCENARIOS:
+        folder = work / name
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        start = time.monotonic()
+        problems = run_one(SCENARIOS[name], arguments.app.resolve(), vehicle, work / 'files', folder, Ports(arguments.instance))
+        for problem in problems:
+            print(f'  WRONG {problem}')
+        print(f'{name}: {"FAILED" if problems else "passed"} in {time.monotonic() - start:.0f} s', flush=True)
+        bad += bool(problems)
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == '__main__':
+    main()
