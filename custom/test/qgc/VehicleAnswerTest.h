@@ -21,6 +21,7 @@ private slots:
     void _oldAcceptedIsNoAnswerToADownload();
     void _downloadThatTheVehicleBreaksOff();
     void _breakOffOvertakesTheCount();
+    void _breakOffBeforeTheFirstItem();
     void _repeatedCountBeforeTheListIsReadAgain();
     void _oldErrorBeforeTheFirstItem();
     void _downloadThatIsRefusedAtOneItem();

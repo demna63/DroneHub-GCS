@@ -220,8 +220,32 @@ void VehicleAnswerTest::_downloadThatTheVehicleBreaksOff()
     }
 }
 
-/// The same, but the error comes before MISSION_COUNT. Then PX4 has ended the transfer and answers no request of an item
+/// The error comes before MISSION_COUNT, then one item and nothing more. The item says that the vehicle goes on, so the
+/// error was an old one: the app asks for the next item again, not for the list, and then says that the download has failed.
 void VehicleAnswerTest::_breakOffOvertakesTheCount()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1NoResponse, MAV_MISSION_ERROR);
+    QElapsedTimer time;
+    time.start();
+    manager->loadFromVehicle();
+    _answer(MAV_MISSION_ERROR);
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    const qint64 took = time.elapsed();
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::MaxRetryExceeded));
+    QCOMPARE(manager->missionItems().count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1);
+    // Item 0 once; item 1 once and then the retries, of which the app makes one more than _maxRetryCount
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_MISSION_REQUEST_INT), 1 + 1 + PlanManager::_maxRetryCount + 1);
+    QVERIFY2(took < PlanManager::kTestAckTimeoutMs * PlanManager::_maxRetryCount, qPrintable(QString::number(took)));
+}
+
+/// The error comes before MISSION_COUNT and no item at all: PX4 has ended the transfer. The app asks for the list again
+void VehicleAnswerTest::_breakOffBeforeTheFirstItem()
 {
     _connectAndWait(MAV_AUTOPILOT_PX4);
     MissionManager *const manager = _vehicle->missionManager();
