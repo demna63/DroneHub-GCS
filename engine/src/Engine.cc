@@ -159,6 +159,10 @@ struct Engine::Known
     {
         return std::any_of(paths.begin(), paths.end(), [](const auto &entry) { return entry.second.sameId; });
     }
+    bool twoAddresses(Time now, Clock::duration silence) const
+    {
+        return std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.second.inUse(now, silence) > 1; });
+    }
 };
 
 /// While something is being changed nobody outside is called; the events go out at the end
@@ -336,8 +340,7 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
             return {Why::SameId};
         }
         const auto &paths = known->second->paths;
-        const Time now = _now();
-        if (std::any_of(paths.begin(), paths.end(), [&](const auto &one) { return one.second.inUse(now, _config.silentAfter) > 1; })) {
+        if (known->second->twoAddresses(_now(), _config.silentAfter)) {
             return {Why::TwoAddresses};
         }
         if (link == _links.end()) {
@@ -429,9 +432,12 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
         const Scope scope(*this);
         _heartbeatOf(link, message, from);
     }
+    bool certain = false;
     const auto known = _vehicles.find(message.sysid);
     if (known != _vehicles.end()) {
         const auto path = known->second->paths.find(link.id);
+        certain = path != known->second->paths.end() && path->second.peer == from && !known->second->sameId()
+            && !known->second->twoAddresses(_now(), _config.silentAfter);
         if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
             if (path->second.alive) {
                 path->second.sequence.add(message.seq);
@@ -441,7 +447,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
             return;                             // the same comes on the other link
         }
     }
-    _deliver(message, link.id);
+    _deliver(message, link.id, certain);
 }
 
 void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from)
@@ -492,14 +498,14 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     }
 }
 
-void Engine::_deliver(const mavlink_message_t &message, LinkId link)
+void Engine::_deliver(const mavlink_message_t &message, LinkId link, bool certain)
 {
     // A listener may add and remove listeners, itself too
     for (auto it = _listeners.begin(); it != _listeners.end();) {
         const int id = it->first;
         const std::shared_ptr<const Entry> entry = it->second;
         const Filter &filter = entry->first;
-        if ((!filter.systemId || *filter.systemId == message.sysid)
+        if ((!filter.certain || certain) && (!filter.systemId || *filter.systemId == message.sysid)
             && (!filter.componentId || *filter.componentId == message.compid)
             && (!filter.messageId || *filter.messageId == message.msgid)) {
             entry->second(message, link);
@@ -571,6 +577,7 @@ std::optional<Engine::Vehicle> Engine::vehicle(uint8_t systemId) const
     }
     Vehicle vehicle = known->second->vehicle;
     vehicle.sameId = known->second->sameId();
+    vehicle.twoAddresses = vehicle.sameId || known->second->twoAddresses(_now(), _config.silentAfter);
     const auto path = known->second->paths.find(vehicle.link);
     if (path != known->second->paths.end()) {
         vehicle.messagesReceived = path->second.sequence.received();

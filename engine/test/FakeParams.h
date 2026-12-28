@@ -1,0 +1,238 @@
+#pragma once
+
+#include <bit>
+#include <cstring>
+#include <deque>
+#include <set>
+#include <string>
+
+#include "Fake.h"
+#include "Params.h"
+
+namespace fake {
+
+/// A vehicle with parameters that answers as ArduCopter 4.7.3 and PX4 1.18.0 do (measured, docs/B8_PARAMS_PLAN_ka.md)
+struct ParamVehicle : Vehicle
+{
+    struct Entry { std::string name; uint8_t type; uint32_t bits; };
+
+    std::vector<Entry> table;
+    uint32_t hash = 1000;               ///< PX4
+    bool answers = true;
+
+    // What it was asked for
+    int lists = 0;
+    std::vector<int> reads;             ///< indexes
+    std::vector<std::string> names;     ///< read by name
+    int dropped = 0;                    ///< requests for which it had no room
+
+    explicit ParamVehicle(uint8_t which = MAV_AUTOPILOT_ARDUPILOTMEGA, int count = 0)
+    {
+        autopilot = which;
+        for (int i = 0; i < count; ++i) {
+            char name[17];
+            (void) std::snprintf(name, sizeof(name), "P%04d", i);
+            table.push_back({name, MAV_PARAM_TYPE_REAL32, std::bit_cast<uint32_t>(float(i) + 0.5f)});
+        }
+    }
+    bool px4() const { return autopilot == MAV_AUTOPILOT_PX4; }
+
+    void handle(const mavlink_message_t &message)
+    {
+        if (!answers) {
+            return;
+        }
+        if (message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_LIST && mavlink_msg_param_request_list_get_target_system(&message) == systemId) {
+            ++lists;
+            _hashFirst = px4() && !_streaming;
+            _streaming = true;
+            _next = 0;
+            _index = 0;
+            _counted = uint16_t(table.size());
+        }
+        if (message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && mavlink_msg_param_request_read_get_target_system(&message) == systemId) {
+            const int index = mavlink_msg_param_request_read_get_param_index(&message);
+            char name[17] = {};
+            (void) mavlink_msg_param_request_read_get_param_id(&message, name);
+            if (index >= 0) {
+                reads.push_back(index);
+            } else {
+                names.push_back(name);
+            }
+            if (!px4() && _queue.size() >= 20) {
+                ++dropped;
+            } else {
+                _queue.push_back({index, name});
+            }
+        }
+    }
+
+    /// What it sends in 100 ms
+    std::vector<mavlink_message_t> step()
+    {
+        std::vector<mavlink_message_t> out;
+        for (size_t i = 0; !_queue.empty() && i < (px4() ? 1000u : 6u); ++i) {
+            const auto [index, name] = _queue.front();
+            _queue.pop_front();
+            if (index < 0 && px4() && name == "_HASH_CHECK") {
+                out.push_back(hashNow());
+                continue;
+            }
+            const auto entry = index >= 0 ? (size_t(index) < table.size() ? table.begin() + index : table.end())
+                                          : std::find_if(table.begin(), table.end(), [&](const Entry &one) { return one.name == name; });
+            if (entry != table.end()) {
+                const uint16_t at = px4() ? uint16_t(entry - table.begin()) : index >= 0 ? uint16_t(index) : uint16_t(65535);
+                out.push_back(value(*entry, at, uint16_t(table.size())));
+            } else if (index < 0 || px4()) {
+                out.push_back(error(name, int16_t(index), MAV_PARAM_ERROR_DOES_NOT_EXIST));
+            }
+        }
+        if (_streaming && std::exchange(_hashFirst, false)) {
+            out.push_back(hashNow());
+        }
+        for (int i = 0; _streaming && i < 100; ++i) {
+            if (_next >= table.size()) {
+                _streaming = false;
+                break;
+            }
+            // ArduPilot counts on by itself, and says how many there were when the list began
+            out.push_back(value(table[_next], uint16_t(px4() ? int(_next) : _index), px4() ? uint16_t(table.size()) : _counted));
+            ++_next;
+            ++_index;
+        }
+        return out;
+    }
+    size_t reached() const { return _next; }
+
+    /// New ones appear before `at`, as when another one is switched on. The list goes on from the parameter that was next
+    void insert(size_t at, const std::vector<Entry> &added)
+    {
+        table.insert(table.begin() + long(at), added.begin(), added.end());
+        if (_next > at) {
+            _next += added.size();
+        }
+    }
+
+    mavlink_message_t value(const Entry &entry, uint16_t index, uint16_t count, uint8_t component = MAV_COMP_ID_AUTOPILOT1)
+    {
+        mavlink_param_value_t values{};
+        std::memcpy(&values.param_value, &entry.bits, 4);
+        values.param_type = entry.type;
+        values.param_index = index;
+        values.param_count = count;
+        std::copy_n(entry.name.data(), std::min<size_t>(entry.name.size(), 16), values.param_id);
+        mavlink_message_t message{};
+        (void) mavlink_msg_param_value_encode_status(systemId, component, &status, &message, &values);
+        return message;
+    }
+    mavlink_message_t hashNow() { return value({"_HASH_CHECK", MAV_PARAM_TYPE_UINT32, hash}, 65535, uint16_t(table.size())); }
+    mavlink_message_t error(const std::string &name, int16_t index, uint8_t what)
+    {
+        mavlink_param_error_t values{};
+        values.target_system = 255;
+        values.target_component = MAV_COMP_ID_MISSIONPLANNER;
+        values.param_index = index;
+        values.error = what;
+        std::copy_n(name.data(), std::min<size_t>(name.size(), 16), values.param_id);
+        mavlink_message_t message{};
+        (void) mavlink_msg_param_error_encode_status(systemId, componentId, &status, &message, &values);
+        return message;
+    }
+
+private:
+    std::deque<std::pair<int, std::string>> _queue;
+    bool _streaming = false, _hashFirst = false;
+    size_t _next = 0;
+    int _index = 0;
+    uint16_t _counted = 0;
+};
+
+inline std::string idOf(const mavlink_message_t &message)
+{
+    char name[17] = {};
+    (void) mavlink_msg_param_value_get_param_id(&message, name);
+    return name;
+}
+
+/// The engine, its parameters, and one vehicle on a link that a test can disturb
+struct ParamWorld : World
+{
+    using State = dh::Params::State;
+
+    std::shared_ptr<Wire> wire;
+    int id = 0;
+    ParamVehicle vehicle;
+    dh::Params params{engine, [this]() { return now; }};
+    /// How often each message gets through: 0 is lost, 2 comes twice
+    std::function<int(const mavlink_message_t &)> toApp = [](const auto &) { return 1; }, toVehicle = [](const auto &) { return 1; };
+    std::function<void(std::vector<mavlink_message_t> &)> order;            ///< of what comes in 100 ms
+    std::function<void()> meanwhile;                                        ///< every 100 ms, before the vehicle sends
+    size_t mostAtOnce = 0;              ///< requests for single ones in 100 ms
+    int beat = 0;
+    bool beats = true;
+
+    explicit ParamWorld(ParamVehicle made) : vehicle(std::move(made))
+    {
+        std::tie(wire, id) = link();
+        wire->handler->received(vehicle.heartbeat());
+    }
+    void step()
+    {
+        now += 100ms;
+        size_t asked = 0;
+        for (const mavlink_message_t &message : wire->takeSent()) {
+            asked += message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ;
+            for (int i = toVehicle(message); i > 0; --i) {
+                vehicle.handle(message);
+            }
+        }
+        mostAtOnce = std::max(mostAtOnce, asked);
+        if (meanwhile) {
+            meanwhile();
+        }
+        if (beats && beat++ % 10 == 0) {
+            wire->handler->received(vehicle.heartbeat());
+        }
+        std::vector<mavlink_message_t> coming;
+        for (const mavlink_message_t &message : vehicle.step()) {
+            coming.insert(coming.end(), size_t(toApp(message)), message);
+        }
+        if (order) {
+            order(coming);
+        }
+        for (const mavlink_message_t &message : coming) {
+            wire->handler->received(Vehicle::bytes(message));
+        }
+        engine.tick();
+        params.tick();
+    }
+    void run(std::chrono::milliseconds time)
+    {
+        for (auto passed = 0ms; passed < time; passed += 100ms) {
+            step();
+        }
+    }
+    /// Until the list has ended, in one way or the other
+    dh::Params::Status load(std::chrono::seconds most = 60s)
+    {
+        params.load(1);
+        for (auto passed = 0ms; passed < most && status().state == State::Loading; passed += 100ms) {
+            step();
+        }
+        return status();
+    }
+    dh::Params::Status status() const { return params.status(1); }
+
+    /// Exactly the parameters of the vehicle, with their values
+    bool right() const
+    {
+        const auto has = params.list(1);
+        return has.size() == vehicle.table.size() && std::all_of(vehicle.table.begin(), vehicle.table.end(), [&](const auto &entry) {
+            const auto found = has.find(entry.name.substr(0, 16));
+            const auto value = dh::decodeParam(dh::paramEncoding(vehicle.autopilot), entry.type, entry.bits);
+            return found != has.end() && value && found->second.type == entry.type && found->second.value.value == value->value;
+        });
+    }
+};
+
+} // namespace fake

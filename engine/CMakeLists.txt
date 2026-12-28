@@ -37,13 +37,18 @@ target_include_directories(dh_link PUBLIC src)
 target_link_libraries(dh_link PUBLIC dh_mavlink)
 dh_warnings(dh_link)
 
+# The parameters. Like the core: no clock, no thread, no Asio
+add_library(dh_params STATIC src/ParamValue.cc src/Params.cc)
+target_link_libraries(dh_params PUBLIC dh_link)
+dh_warnings(dh_params)
+
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
 
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()

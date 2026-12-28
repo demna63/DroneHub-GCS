@@ -59,7 +59,7 @@ jobs:
         run: |
           ctest --test-dir engine/build --no-tests=error --verbose > unit.log 2>&1 || { cat unit.log; exit 1; }
           grep -E 'test cases:|tests passed' unit.log
-          [ "$(grep -c 'test cases:' unit.log)" -ge 4 ] || { echo "::error::a test program is missing"; exit 1; }
+          [ "$(grep -c 'test cases:' unit.log)" -ge 5 ] || { echo "::error::a test program is missing"; exit 1; }
           python3 -m unittest discover engine/test/sitl
 
       - name: Hand the program over
@@ -112,10 +112,15 @@ jobs:
 
       # All of them, also link-serial with a pseudo terminal
       - name: Run the scenarios
+        id: link
         run: |
           pip install 'pymavlink==2.4.50'
           chmod +x dh-engine
           engine/test/sitl/run_link.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
+
+      - name: Run the scenarios of the parameters
+        if: always() && steps.link.outcome != 'skipped'
+        run: engine/test/sitl/run_params.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
 
       - name: Keep the logs
         if: always()

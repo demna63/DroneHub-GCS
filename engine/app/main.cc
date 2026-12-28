@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "Engine.h"
+#include "Params.h"
 #include "Serial.h"
 #include "Tcp.h"
 #include "Udp.h"
@@ -70,6 +71,16 @@ private:
                 _refuse("busy");
             } else if (name == "connect_link") {
                 _connectLink(command);
+            } else if (name == "connect_params") {
+                _connectParams(command);
+            } else if (name == "refresh_params") {
+                _load(command.at("system").get<uint8_t>());
+            } else if (name == "params") {
+                _allParams(command.value("system", uint8_t(1)));
+            } else if (name == "params_state") {
+                _paramsState(command.at("system").get<uint8_t>());
+            } else if (name == "read_param") {
+                _readParam(command);
             } else if (name == "state") {
                 _state();
             } else if (name == "request_message") {
@@ -104,6 +115,81 @@ private:
                 }
             }
             return {};
+        };
+    }
+
+    /// The link is open, the vehicle is there, and all its parameters are read. Not `connect` of the app: that promises the
+    /// plan too
+    void _connectParams(const json &command)
+    {
+        _connectLink(command);
+        const auto end = std::chrono::steady_clock::now() + 30s;
+        _wait = [this, end, opened = _wait]() -> std::optional<json> {
+            if (const auto link = opened(); link && !link->at("ok")) {
+                return link;
+            }
+            const auto vehicles = _engine.vehicles();
+            if (!vehicles.empty()) {
+                _load(vehicles.front().systemId);
+                return {};
+            }
+            if (std::chrono::steady_clock::now() > end) {
+                return json{{"ok", false}, {"error", "no vehicle in 30 s"}};
+            }
+            return {};
+        };
+    }
+
+    void _load(uint8_t system)
+    {
+        _params.load(system);
+        _loaded.insert_or_assign(system, dh::Params::State::Loading);
+        _wait = [this, system]() -> std::optional<json> {
+            const auto status = _params.status(system);
+            if (status.state == dh::Params::State::Loading) {
+                return {};
+            }
+            if (status.state == dh::Params::State::Complete) {
+                return json{{"ok", true}, {"params", status.known}};
+            }
+            return json{{"ok", false}, {"error", status.why}, {"params", status.known}, {"missing", status.missing.size()}};
+        };
+    }
+
+    void _allParams(uint8_t system)
+    {
+        json values = json::object();
+        for (const auto &[name, param] : _params.list(system)) {
+            values[name] = _number(param);
+        }
+        const auto status = _params.status(system);
+        json answer{{"ok", status.state == dh::Params::State::Complete}, {"values", values}};
+        if (status.state != dh::Params::State::Complete) {
+            answer["error"] = status.why.empty() ? _name(status.state) : status.why;
+        }
+        _answer(answer);
+    }
+
+    void _paramsState(uint8_t system)
+    {
+        const auto status = _params.status(system);
+        _answer({{"ok", true}, {"state", _name(status.state)}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
+                 {"why", status.why}, {"hash", status.hash ? json(*status.hash) : json()},
+                 {"requests", {{"list", status.lists}, {"read", status.reads}}}});
+    }
+
+    void _readParam(const json &command)
+    {
+        const auto result = std::make_shared<std::optional<dh::Params::ReadResult>>();
+        _params.read(command.at("system").get<uint8_t>(), command.at("name").get<std::string>(),
+                     [result](const dh::Params::ReadResult &one) { *result = one; });
+        _wait = [result]() -> std::optional<json> {
+            if (!*result) {
+                return {};
+            }
+            const auto &param = (*result)->param;
+            return param ? json{{"ok", true}, {"value", _number(*param)}, {"type", param->type}, {"exact", param->value.exact}}
+                         : json{{"ok", false}, {"error", (*result)->why}};
         };
     }
 
@@ -153,8 +239,17 @@ private:
     void _tick()
     {
         _engine.tick();
-        if (_wait) {
-            if (const auto answer = _wait()) {
+        _params.tick();
+        for (auto &[system, state] : _loaded) {
+            const auto now = _params.status(system).state;
+            if (std::exchange(state, now) != now && now != dh::Params::State::Loading) {
+                const std::string kind = now == dh::Params::State::Complete ? "ParamsComplete"
+                    : now == dh::Params::State::Incomplete ? "ParamsIncomplete" : "ParamsOutdated";
+                _events.push_back({{"time", _time()}, {"kind", kind}, {"link", 0}, {"system", system}, {"text", _params.status(system).why}});
+            }
+        }
+        if (const Wait wait = _wait) {          // a copy: it may set the next one
+            if (const auto answer = wait()) {
                 _wait = nullptr;
                 _answer(*answer);
             }
@@ -185,6 +280,23 @@ private:
         return "";
     }
 
+    static const char *_name(dh::Params::State state)
+    {
+        switch (state) {
+        case dh::Params::State::None: return "none";
+        case dh::Params::State::Loading: return "loading";
+        case dh::Params::State::Complete: return "complete";
+        case dh::Params::State::Incomplete: return "incomplete";
+        case dh::Params::State::Outdated: return "outdated";
+        }
+        return "";
+    }
+
+    static json _number(const dh::Params::Param &param)
+    {
+        return std::visit([](auto value) { return json(value); }, param.value.value);
+    }
+
     static void _refuse(const std::string &error) { _answer({{"ok", false}, {"error", error}}); }
     static void _answer(const json &answer)
     {
@@ -196,6 +308,8 @@ private:
     asio::io_context _loop;             // before the engine: its links live in it
     asio::steady_timer _timer;
     dh::Engine _engine;
+    dh::Params _params{_engine};
+    std::map<uint8_t, dh::Params::State> _loaded;       ///< what was last said of each in the events
     json _events = json::array();
     Wait _wait;
 };

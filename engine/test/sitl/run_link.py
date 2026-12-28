@@ -457,10 +457,10 @@ def run_one(scenario, app_path, vehicle, files, work, ports):
     return problems
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(scenarios, description):
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('app', type=pathlib.Path)
-    parser.add_argument('scenarios', nargs='*', choices=[*SCENARIOS, []], help='all when none is given')
+    parser.add_argument('scenarios', nargs='*', choices=[*scenarios, []], help='all when none is given')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('link-work'))
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
     parser.add_argument('--arducopter', type=pathlib.Path, metavar='FILE')
@@ -472,12 +472,12 @@ def main():
     (work / 'files').mkdir(parents=True, exist_ok=True)
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))
     bad = 0
-    for name in arguments.scenarios or SCENARIOS:
+    for name in arguments.scenarios or scenarios:
         folder = work / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
         start = time.monotonic()
-        problems = run_one(SCENARIOS[name], arguments.app.resolve(), vehicle, work / 'files', folder, Ports(arguments.instance))
+        problems = run_one(scenarios[name], arguments.app.resolve(), vehicle, work / 'files', folder, Ports(arguments.instance))
         for problem in problems:
             print(f'  WRONG {problem}')
         print(f'{name}: {"FAILED" if problems else "passed"} in {time.monotonic() - start:.0f} s', flush=True)
@@ -486,4 +486,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main(SCENARIOS, __doc__)
