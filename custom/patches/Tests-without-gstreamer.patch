@@ -1,0 +1,21 @@
+diff --git a/test/VideoManager/GStreamer/GStreamerTest.cc b/test/VideoManager/GStreamer/GStreamerTest.cc
+index e430648..69097a9 100644
+--- a/test/VideoManager/GStreamer/GStreamerTest.cc
++++ b/test/VideoManager/GStreamer/GStreamerTest.cc
+@@ -920,6 +920,16 @@ QGC_GST_SKIP_TEST(_testTelemetryFallbackReasonMatrix)
+ QGC_GST_SKIP_TEST(_testTelemetrySyncWaitSplit)
+ QGC_GST_SKIP_TEST(_testTelemetryPathStatsFailuresAreNotDelivered)
+ QGC_GST_SKIP_TEST(_testTelemetryDmaBufExtraStatsDrain)
++QGC_GST_SKIP_TEST(_testD3D12RhiDisablesGpuZeroCopySink)
++QGC_GST_SKIP_TEST(_testD3D11MemoryDispatch)
++QGC_GST_SKIP_TEST(_testD3D12MemoryDispatch)
++QGC_GST_SKIP_TEST(_testD3D11MapTexturesWithQRhi)
++QGC_GST_SKIP_TEST(_testD3D11MapNv12TexturesWithQRhi)
++QGC_GST_SKIP_TEST(_testD3D12MapTexturesWithQRhi)
++QGC_GST_SKIP_TEST(_testD3D12MapNv12TexturesWithQRhi)
++QGC_GST_SKIP_TEST(_testHwFrameTexturesRejectsForeignOldTextures)
++QGC_GST_SKIP_TEST(_testQgcVideoSinkBinAllocationQueryAdvertisesVideoMeta)
++QGC_GST_SKIP_TEST(_testSourceFactoryUdp265UsesExplicitDepayAndParser)
+ 
+ #undef QGC_GST_SKIP_TEST
+ #endif
