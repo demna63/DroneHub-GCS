@@ -94,6 +94,136 @@ TEST_CASE("two vehicles with the same id at two addresses are reported, once as 
     CHECK(world.engine.vehicles().size() == 1);
 }
 
+TEST_CASE("while two vehicles have one id, nothing is sent to it; the heartbeat goes to both")
+{
+    ManyWorld world;
+    Vehicle one, two, other{.systemId = 2};
+    const auto all = [&]() {
+        world.wire->handler->received(one.heartbeat(), 1);
+        world.wire->handler->received(two.heartbeat(), 2);
+        world.wire->handler->received(other.heartbeat(), 3);
+    };
+    bool inEvent = true;
+    world.engine.onEvent([&](const dh::Engine::Event &event) {
+        world.events.push_back(event);
+        if (event.kind == Kind::SameIdOnLink) {
+            inEvent = bool(world.engine.send(commandTo(1)));
+        }
+    });
+    world.pass(5s, all);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    CHECK_FALSE(inEvent);                               // already there
+    world.wire->sent.clear();
+    const auto refused = world.engine.send(commandTo(1));
+    CHECK_FALSE(refused);
+    CHECK(refused.why == dh::Engine::Sent::Why::SameId);
+    CHECK(refused.text() == std::string("two vehicles have this id"));
+    CHECK(world.wire->sent.empty());
+
+    CHECK(world.engine.send(commandTo(2)));             // the others are not concerned
+    CHECK(world.wire->takeSent(3).size() == 1);
+    CHECK(world.wire->sent.empty());
+    CHECK(world.engine.send(commandTo(0)));             // to all
+    for (const dh::Transport::Peer peer : {1u, 2u, 3u}) {
+        CHECK(world.wire->takeSent(peer).size() == 1);
+    }
+
+    world.pass(30s, all);
+    CHECK_FALSE(world.engine.send(commandTo(1)));
+    for (const dh::Transport::Peer peer : {1u, 2u}) {
+        CAPTURE(peer);
+        const auto sent = world.wire->takeSent(peer);
+        CHECK(sent.size() == 30);
+        CHECK(std::all_of(sent.begin(), sent.end(), [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_HEARTBEAT; }));
+    }
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+}
+
+TEST_CASE("5 s after the last heartbeat from the second address it is over: said, and commands go out again")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    dh::Transport::Peer stays = 1, goes = 2;
+    SUBCASE("the second one goes") {}
+    SUBCASE("the first one goes") { std::swap(stays, goes); }
+    world.pass(5s, [&]() {
+        world.wire->handler->received(one.heartbeat(), 1);
+        world.wire->handler->received(two.heartbeat(), 2);
+    });
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    const auto rest = [&]() {
+        world.wire->handler->received(one.heartbeat(), stays);
+        world.wire->handler->received(two.text("no heartbeat"), goes);      // does not count
+    };
+    world.pass(4900ms, rest);
+    CHECK_FALSE(world.engine.send(commandTo(1)));
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+    world.pass(100ms, rest);
+    REQUIRE(world.count(Kind::SameIdEnded) == 1);
+    CHECK(world.events.back().kind == Kind::SameIdEnded);
+    CHECK(world.events.back().systemId == 1);
+    CHECK(world.events.back().link == world.id);
+    world.wire->sent.clear();
+    CHECK(world.engine.send(commandTo(1)));
+    CHECK(world.wire->takeSent(stays).size() == 1);
+    CHECK(world.wire->takeSent(goes).empty());
+    world.pass(20s, rest);
+    CHECK(world.count(Kind::SameIdEnded) == 1);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+}
+
+TEST_CASE("two vehicles with one id: also over when both are silent, or when their link is removed")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    const auto both = [&]() {
+        world.wire->handler->received(one.heartbeat(), 1);
+        world.wire->handler->received(two.heartbeat(), 2);
+    };
+    world.pass(5s, both);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    SUBCASE("silent") {
+        world.pass(5s);
+        CHECK(world.engine.vehicle(1)->lost);
+        CHECK(world.engine.send(commandTo(1)));
+    }
+    SUBCASE("removed") { world.engine.removeLink(world.id); }
+    CHECK(world.count(Kind::SameIdEnded) == 1);
+}
+
+TEST_CASE("two vehicles with one id on one link: nothing is sent to it on another link either")
+{
+    ManyWorld world;
+    const auto [other, otherId] = world.link();
+    Vehicle one, two;
+    other->handler->received(one.heartbeat());          // the link that is used
+    world.pass(5s, [&]() {
+        other->handler->received(one.heartbeat());
+        world.wire->handler->received(one.heartbeat(), 1);
+        world.wire->handler->received(two.heartbeat(), 2);
+    });
+    REQUIRE(world.engine.vehicle(1)->link == otherId);
+    CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+    world.engine.removeLink(world.id);
+    CHECK(world.engine.send(commandTo(1)));
+}
+
+TEST_CASE("send() says why nothing was sent")
+{
+    using Why = dh::Engine::Sent::Why;
+    ManyWorld world;
+    CHECK(world.engine.send(commandTo(1)).why == Why::NoVehicle);
+    CHECK(world.engine.send(commandTo(0)).why == Why::NoVehicle);
+    Vehicle vehicle;
+    world.wire->handler->received(vehicle.heartbeat(), 1);
+    CHECK(world.engine.send(commandTo(1)).why == Why::Sent);
+    mavlink_message_t unknown{};
+    unknown.msgid = 0xFFFFFF;
+    CHECK(world.engine.send(unknown).why == Why::UnknownMessage);
+    world.wire->breaks();
+    CHECK(world.engine.send(commandTo(1)).why == Why::LinkClosed);
+}
+
 TEST_CASE("a vehicle that changes its address is not taken for two")
 {
     ManyWorld world;
