@@ -21,7 +21,12 @@ FetchContent_Declare(doctest
     URL_HASH SHA256=3ffeeefdd63fa4978a9a835b6007dcbe8d28de45411665285516b3490ca253df
     SOURCE_SUBDIR only-the-files
 )
-FetchContent_MakeAvailable(mavlink_definitions asio doctest)
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz
+    URL_HASH SHA256=4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187
+    SOURCE_SUBDIR only-the-files
+)
+FetchContent_MakeAvailable(mavlink_definitions asio doctest json)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(_mavlink_include ${CMAKE_BINARY_DIR}/mavlink)
@@ -44,6 +49,10 @@ target_include_directories(dh_mavlink SYSTEM INTERFACE ${_mavlink_include}/${DH_
 add_library(dh_asio INTERFACE)
 target_include_directories(dh_asio SYSTEM INTERFACE ${asio_SOURCE_DIR}/asio/include)
 target_compile_definitions(dh_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED)
+
+# Only for dh-engine, the program of the tests
+add_library(dh_json INTERFACE)
+target_include_directories(dh_json SYSTEM INTERFACE ${json_SOURCE_DIR}/single_include)
 
 add_library(dh_doctest INTERFACE)
 target_include_directories(dh_doctest SYSTEM INTERFACE ${doctest_SOURCE_DIR}/doctest)

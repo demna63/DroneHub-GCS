@@ -33,5 +33,14 @@ target_include_directories(dh_link PUBLIC src)
 target_link_libraries(dh_link PUBLIC dh_mavlink)
 dh_warnings(dh_link)
 
+add_library(dh_transports STATIC transports/Udp.cc)
+target_include_directories(dh_transports PUBLIC transports)
+target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
+dh_warnings(dh_transports)
+
+add_executable(dh-engine app/main.cc)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_json)
+dh_warnings(dh-engine)
+
 enable_testing()
 add_subdirectory(test)

@@ -10,3 +10,8 @@ target_include_directories(tst_link PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(tst_link PRIVATE dh_link dh_doctest Threads::Threads)
 dh_warnings(tst_link)
 add_test(NAME tst_link COMMAND tst_link)
+
+add_executable(tst_udp main.cc tst_Udp.cc)
+target_link_libraries(tst_udp PRIVATE dh_transports dh_doctest)
+dh_warnings(tst_udp)
+add_test(NAME tst_udp COMMAND tst_udp)
