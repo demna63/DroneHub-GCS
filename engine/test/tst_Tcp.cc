@@ -211,6 +211,14 @@ TEST_CASE("TCP: the other side does not read: nothing waits, only whole messages
     CHECK(decoder.skippedBytes() == 0);         // no half message in between
 }
 
+TEST_CASE("TCP: the heartbeat is not dropped when the queue is full")
+{
+    asio::io_context loop;
+    Server server(loop);
+    checkHeartbeatInFullQueue(loop, std::make_unique<dh::Tcp>(loop, "127.0.0.1", server.port()), 200000, 3,
+                              [&]() { REQUIRE(runs(loop, [&]() { return server.accepts(); })); }, [&]() { return server.hears(); });
+}
+
 TEST_CASE("TCP: the engine connects by itself when the vehicle comes, and again when it has gone")
 {
     asio::io_context loop;

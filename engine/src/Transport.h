@@ -36,6 +36,9 @@ public:
     virtual void open(Handler &handler) = 0;
     /// Never waits. What cannot go out now is dropped: an old command must not arrive later. False: there is no such peer.
     virtual bool send(std::span<const uint8_t> data, Peer to) = 0;
+    /// The heartbeat. Where messages wait in a queue, it has a place in it however full that is, and stays until it goes
+    /// out. One is enough: while it waits, another one is not added.
+    virtual bool sendVital(std::span<const uint8_t> data, Peer to) { return send(data, to); }
     /// The engine will not send to it any more. When it speaks again, it is a new one.
     virtual void forget(Peer) {}
     /// No call to the handler comes after this.

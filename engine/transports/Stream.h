@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <asio/buffer.hpp>
 #include <asio/write.hpp>
@@ -51,14 +52,15 @@ public:
         _read();
         _handler.opened();
     }
-    void send(std::span<const uint8_t> data)
+    void send(std::span<const uint8_t> data, bool vital = false)
     {
         const auto now = Clock::now();
         _dropOld(now);
-        if (_waitingBytes + data.size() > kMostWaiting) {
+        if (vital ? std::any_of(_waiting.begin(), _waiting.end(), [](const Message &message) { return message.vital; })
+                  : _waitingBytes + data.size() > kMostWaiting) {
             return;
         }
-        _waiting.push_back({now, {data.begin(), data.end()}});
+        _waiting.push_back({now, {data.begin(), data.end()}, vital});
         _waitingBytes += data.size();
         _write();
     }
@@ -71,9 +73,10 @@ protected:
 
 private:
     using Clock = std::chrono::steady_clock;
-    struct Message { Clock::time_point time; std::vector<uint8_t> data; };
+    struct Message { Clock::time_point time; std::vector<uint8_t> data; bool vital; };
 
-    // While one message is on its way a few more wait for it. What has waited longer is dropped as a whole
+    // While one message is on its way a few more wait for it. What has waited longer is dropped as a whole,
+    // but not what is vital
     static constexpr size_t kMostWaiting = 4096;
     static constexpr std::chrono::milliseconds kLongest{500};
 
@@ -119,10 +122,11 @@ private:
 
     void _dropOld(Clock::time_point now)
     {
-        while (!_waiting.empty() && now - _waiting.front().time > kLongest) {
-            _waitingBytes -= _waiting.front().data.size();
-            _waiting.pop_front();
-        }
+        std::erase_if(_waiting, [&](const Message &message) {
+            const bool old = !message.vital && now - message.time > kLongest;
+            _waitingBytes -= old ? message.data.size() : 0;
+            return old;
+        });
     }
 
     Transport::Handler &_handler;

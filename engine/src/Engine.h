@@ -32,6 +32,7 @@ public:
         uint8_t componentId = MAV_COMP_ID_MISSIONPLANNER;
         std::chrono::milliseconds heartbeatEvery{1000};
         std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
+        std::chrono::milliseconds sameIdEndsAfter{5000};        ///< without a heartbeat from the second address
         std::chrono::milliseconds reopenAfter{1000};
         std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
                                                                 ///< Never the last address of a vehicle: it may still hear us
@@ -56,11 +57,22 @@ public:
 
     struct Event
     {
-        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink };
+        /// SameIdOnLink: another ground station has our id, or heartbeats of one vehicle keep coming from two addresses.
+        /// Those are most likely two vehicles: until SameIdEnded nothing is sent to that id
+        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
         Kind kind;
         LinkId link = 0;
         uint8_t systemId = 0;           ///< of the vehicle; 0 for a link
         std::string text;               ///< why a link has closed
+    };
+
+    /// Whether a message went out, and if not, why
+    struct Sent
+    {
+        enum class Why { Sent, UnknownMessage, NoVehicle, SameId, LinkClosed };
+        Why why = Why::Sent;
+        explicit operator bool() const { return why == Why::Sent; }
+        const char *text() const;
     };
 
     /// Which messages a listener gets. Empty: all
@@ -87,10 +99,11 @@ public:
     /// knows that nobody is flying it
     void tick();
 
-    /// To the target_system in the message, only to where that vehicle was heard last; without a target or with 0 to
-    /// everybody on every open link, like the heartbeat.
-    /// The sender and the sequence number are set here. False: there is nobody to send it to
-    bool send(const mavlink_message_t &message);
+    /// To the target_system in the message, only to where its last heartbeat came from; without a target or with 0 to
+    /// everybody on every open link, like the heartbeat. Not to an id that two vehicles have (SameIdOnLink), on any link:
+    /// nobody knows which one would do it.
+    /// The sender and the sequence number are set here
+    Sent send(const mavlink_message_t &message);
 
     std::vector<Vehicle> vehicles() const;
     std::optional<Vehicle> vehicle(uint8_t systemId) const;

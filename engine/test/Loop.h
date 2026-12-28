@@ -1,5 +1,7 @@
 #pragma once
 
+#include <doctest.h>
+
 #include <asio/io_context.hpp>
 #include <functional>
 #include <string>
@@ -44,6 +46,62 @@ inline void settles(asio::io_context &loop)
 {
     loop.restart();
     loop.run_for(50ms);
+}
+
+/// The other end does not read, and more is sent than the system and the queue take. When it reads again, one heartbeat
+/// from that time is there: without it the vehicle thinks that nobody is flying it. `most`: more than one only where the
+/// system itself goes on taking a little (TCP), so that one after the other goes out
+inline void checkHeartbeatInFullQueue(asio::io_context &loop, std::unique_ptr<dh::Transport> transport, int floods, int most,
+                                      const std::function<void()> &connects, const std::function<Bytes()> &hears)
+{
+    dh::Engine::Time now{1000s};
+    dh::Engine engine([&]() { return now; });
+    const int link = engine.addLink(std::move(transport));
+    connects();
+    REQUIRE(runs(loop, [&]() { return engine.linkOpen(link); }));
+    dh::Decoder decoder;
+    int heartbeats = 0, others = 0;
+    const auto reads = [&]() {
+        decoder.feed(hears(), [&](const mavlink_message_t &message) { ++(message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? heartbeats : others); });
+    };
+    engine.tick();
+    REQUIRE(runs(loop, [&]() { reads(); return heartbeats == 1; }));
+
+    mavlink_message_t text{};
+    const char words[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = "0123456789012345678901234567890123456789";
+    (void) mavlink_msg_statustext_pack(1, 1, &text, MAV_SEVERITY_INFO, words, 0, 0);
+    const auto flood = [&](int count) {
+        for (int i = 0; i < count; ++i) {
+            if (i % 100 == 0) {
+                loop.restart();
+                loop.poll();
+            }
+            (void) engine.send(text);
+        }
+    };
+    flood(floods);
+    for (int second = 0; second < 3; ++second) {        // into the full queue, and it waits longer than a command may
+        now += 1s;
+        engine.tick();
+        loop.restart();
+        loop.run_for(300ms);
+        flood(200);
+    }
+    heartbeats = 0;
+    for (int quiet = 0, before = -1; quiet < 10; quiet = others == before ? quiet + 1 : 0, before = others) {
+        reads();
+        loop.restart();
+        loop.run_for(10ms);
+    }
+    CHECK(others > 0);
+    CHECK(others < floods);
+    CHECK(heartbeats >= 1);
+    CHECK(heartbeats <= most);                          // they do not pile up
+    CHECK(decoder.skippedBytes() == 0);
+    heartbeats = 0;
+    now += 1s;
+    engine.tick();
+    CHECK(runs(loop, [&]() { reads(); return heartbeats == 1; }));
 }
 
 } // namespace fake

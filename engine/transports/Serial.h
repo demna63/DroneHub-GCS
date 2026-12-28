@@ -18,10 +18,13 @@ public:
     ~Serial() override;
 
     void open(Handler &handler) override;
-    bool send(std::span<const uint8_t> data, Peer to) override;
+    bool send(std::span<const uint8_t> data, Peer to) override { return _send(data, to, false); }
+    bool sendVital(std::span<const uint8_t> data, Peer to) override { return _send(data, to, true); }
     void close() override;
 
 private:
+    bool _send(std::span<const uint8_t> data, Peer to, bool vital);
+
     struct Session;
 
     asio::io_context &_loop;
