@@ -464,6 +464,45 @@ TEST_CASE("one parameter that cannot be read: why, at once when the vehicle says
     CHECK(sent == 5);
 }
 
+TEST_CASE("PX4 has no such parameter: said at once, whatever index stands in the error")
+{
+    for (const int index : {0, 3, 4711, -2}) {
+        CAPTURE(index);
+        ParamWorld world(ParamVehicle(kPx4, 5));
+        world.vehicle.rubbish = index;
+        std::vector<dh::Params::ReadResult> results;
+        world.params.read(1, "NO_SUCH", [&](const auto &result) { results.push_back(result); });
+        world.run(500ms);
+        REQUIRE(results.size() == 1);
+        CHECK_FALSE(results[0].param);
+        CHECK(results[0].why.find("no such parameter") != std::string::npos);
+    }
+}
+
+TEST_CASE("an error about a name does not end the reading of the index that happens to stand in it")
+{
+    ParamWorld world(ParamVehicle(kPx4, 100));
+    world.toApp = [n = 0](const auto &message) mutable {
+        return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && mavlink_msg_param_value_get_param_index(&message) == 40 && ++n <= 3 ? 0 : 1;
+    };
+    world.meanwhile = [&]() { world.wire->handler->received(Vehicle::bytes(world.vehicle.error("NO_SUCH", 40, MAV_PARAM_ERROR_DOES_NOT_EXIST))); };
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("an error for another ground station is no answer to us")
+{
+    ParamWorld world(ParamVehicle(kPx4, 5));
+    std::vector<dh::Params::ReadResult> results;
+    world.toVehicle = [n = 0](const auto &message) mutable { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && ++n == 1 ? 0 : 1; };
+    world.params.read(1, "P0001", [&](const auto &result) { results.push_back(result); });
+    world.run(500ms);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.error("P0001", 0, MAV_PARAM_ERROR_PERMISSION_DENIED, 240)));
+    world.run(3s);
+    REQUIRE(results.size() == 1);
+    CHECK(results[0].param);
+}
+
 TEST_CASE("what the vehicle says about a value that somebody has written is no answer to a reading")
 {
     ParamWorld world(ParamVehicle(kPx4, 5));

@@ -19,6 +19,7 @@ struct ParamVehicle : Vehicle
     std::vector<Entry> table;
     uint32_t hash = 1000;               ///< PX4
     bool answers = true;
+    int rubbish = 0;
 
     // What it was asked for
     int lists = 0;
@@ -84,7 +85,8 @@ struct ParamVehicle : Vehicle
                 const uint16_t at = px4() ? uint16_t(entry - table.begin()) : index >= 0 ? uint16_t(index) : uint16_t(65535);
                 out.push_back(value(*entry, at, uint16_t(table.size())));
             } else if (index < 0 || px4()) {
-                out.push_back(error(name, int16_t(index), MAV_PARAM_ERROR_DOES_NOT_EXIST));
+                // PX4 leaves the index of an error about a name as it finds it in the memory
+                out.push_back(error(name, index < 0 && px4() ? int16_t(rubbish) : int16_t(index), MAV_PARAM_ERROR_DOES_NOT_EXIST));
             }
         }
         if (_streaming && std::exchange(_hashFirst, false)) {
@@ -126,10 +128,10 @@ struct ParamVehicle : Vehicle
         return message;
     }
     mavlink_message_t hashNow() { return value({"_HASH_CHECK", MAV_PARAM_TYPE_UINT32, hash}, 65535, uint16_t(table.size())); }
-    mavlink_message_t error(const std::string &name, int16_t index, uint8_t what)
+    mavlink_message_t error(const std::string &name, int16_t index, uint8_t what, uint8_t station = 255)
     {
         mavlink_param_error_t values{};
-        values.target_system = 255;
+        values.target_system = station;
         values.target_component = MAV_COMP_ID_MISSIONPLANNER;
         values.param_index = index;
         values.error = what;

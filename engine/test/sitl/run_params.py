@@ -51,6 +51,8 @@ def params_read(run):
     run.check(answer['ok'] and answer['value'] == before[name], f'read_param {name}: {answer}, expected {before[name]}')
     answer = run.app.ask('read_param', 15, system=1, name='DH_NO_SUCH')
     run.check(not answer['ok'], f'read_param of one that is not there: {answer}')
+    if run.vehicle.name == 'px4':           # ArduPilot does not always say so
+        run.check('no such parameter' in answer.get('error', ''), f'PX4 says that it does not exist, the engine: {answer}')
 
 
 def params_list_lost(run):
