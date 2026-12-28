@@ -9,7 +9,9 @@
 #include "ParameterManager.h"
 #include "Vehicle.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QTimer>
 #include <QtTest/QSignalSpy>
 
 void VehicleAnswerTest::init()
@@ -218,8 +220,32 @@ void VehicleAnswerTest::_downloadThatTheVehicleBreaksOff()
     }
 }
 
-/// The same, but the error comes before MISSION_COUNT. Then PX4 has ended the transfer and answers no request of an item
+/// The error comes before MISSION_COUNT, then one item and nothing more. The item says that the vehicle goes on, so the
+/// error was an old one: the app asks for the next item again, not for the list, and then says that the download has failed.
 void VehicleAnswerTest::_breakOffOvertakesTheCount()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1NoResponse, MAV_MISSION_ERROR);
+    QElapsedTimer time;
+    time.start();
+    manager->loadFromVehicle();
+    _answer(MAV_MISSION_ERROR);
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    const qint64 took = time.elapsed();
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::MaxRetryExceeded));
+    QCOMPARE(manager->missionItems().count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1);
+    // Item 0 once; item 1 once and then the retries, of which the app makes one more than _maxRetryCount
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_MISSION_REQUEST_INT), 1 + 1 + PlanManager::_maxRetryCount + 1);
+    QVERIFY2(took < PlanManager::kTestAckTimeoutMs * PlanManager::_maxRetryCount, qPrintable(QString::number(took)));
+}
+
+/// The error comes before MISSION_COUNT and no item at all: PX4 has ended the transfer. The app asks for the list again
+void VehicleAnswerTest::_breakOffBeforeTheFirstItem()
 {
     _connectAndWait(MAV_AUTOPILOT_PX4);
     MissionManager *const manager = _vehicle->missionManager();
@@ -229,20 +255,169 @@ void VehicleAnswerTest::_breakOffOvertakesTheCount()
 
     QSignalSpy errors(manager, &MissionManager::error);
     QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
-    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1NoResponse, MAV_MISSION_ERROR);
-    manager->loadFromVehicle();
-    int firstItems = 0;
-    // Item 0 comes a second time only when the app has asked for the list again: now the vehicle answers
-    (void) connect(manager, &MissionManager::progressPctChanged, this, [this, &firstItems](double progress) {
-        if (progress == 0 && ++firstItems == 2) {
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest0NoResponse, MAV_MISSION_ERROR);
+    // It answers again when the app has asked for the list again
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    QTimer listAskedAgain;
+    (void) connect(&listAskedAgain, &QTimer::timeout, this, [this]() {
+        if (mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION) == 2) {
             mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailNone, MAV_MISSION_ERROR);
         }
     });
+    listAskedAgain.start(1);
+    manager->loadFromVehicle();
     _answer(MAV_MISSION_ERROR);
     QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
     QCOMPARE(errors.count(), 0);
-    QVERIFY(firstItems >= 2);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
     QCOMPARE(manager->missionItems().count(), 2); // PX4 does not get the home position
+}
+
+/// PX4 with the two items of _threeItems()
+void VehicleAnswerTest::_connectAndUpload()
+{
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    QSignalSpy sent(_vehicle->missionManager(), &MissionManager::sendComplete);
+    _vehicle->missionManager()->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    QCOMPARE(sent.first().at(0).toBool(), false);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+}
+
+/// MISSION_COUNT of the vehicle for the mission, now
+void VehicleAnswerTest::_count(int count)
+{
+    mavlink_message_t message{};
+    (void) mavlink_msg_mission_count_pack(static_cast<uint8_t>(_vehicle->id()), MAV_COMP_ID_AUTOPILOT1, &message,
+                                          MAVLinkProtocol::instance()->getSystemId(), MAVLinkProtocol::getComponentId(),
+                                          static_cast<uint16_t>(count), MAV_MISSION_TYPE_MISSION, 0);
+    emit _vehicle->mavlinkMessageReceived(message);
+}
+
+/// The vehicle has broken off, and the app waits a moment before it asks for the list again. A second copy of the old
+/// MISSION_COUNT comes in this moment: it must not start a download with what is left of the one before.
+void VehicleAnswerTest::_repeatedCountBeforeTheListIsReadAgain()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    bool brokenOff = false;
+    (void) connect(manager, &MissionManager::progressPctChanged, this, [this, manager, &brokenOff](double progress) {
+        if (!brokenOff && progress < 1 && manager->inProgress()) {
+            brokenOff = true;
+            _answer(MAV_MISSION_ERROR);
+            _count(2);
+        }
+    }, Qt::QueuedConnection);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    QVERIFY(brokenOff);
+    QCOMPARE(errors.count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
+    QCOMPARE(manager->missionItems().count(), 2);
+    for (int i = 0; i < 2; ++i) {
+        QCOMPARE(manager->missionItems().at(i)->sequenceNumber(), i);
+    }
+}
+
+/// An error of the transfer before comes first, then the download goes on as always. When an item is lost later, only this
+/// item is asked for again and not the whole list.
+void VehicleAnswerTest::_oldErrorBeforeTheFirstItem()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1FirstResponse, MAV_MISSION_ERROR);
+    manager->loadFromVehicle();
+    _answer(MAV_MISSION_ERROR);
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    QCOMPARE(errors.count(), 0);
+    QCOMPARE(manager->missionItems().count(), 2);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1);
+}
+
+/// An error that comes again at the same item is no accident of the link
+void VehicleAnswerTest::_downloadThatIsRefusedAtOneItem()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1ErrorAck, MAV_MISSION_ERROR);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    QCOMPARE(manager->missionItems().count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
+}
+
+/// The vehicle answers each MISSION_REQUEST_LIST with an error. The app says so after two of them: 3 s, not 10 s.
+void VehicleAnswerTest::_downloadThatIsRefusedAtTheList()
+{
+    _connectAndUpload();
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequestListNoResponse, MAV_MISSION_ERROR);
+    QTimer refusal;
+    (void) connect(&refusal, &QTimer::timeout, this, [this]() { _answer(MAV_MISSION_ERROR); });
+    refusal.start(5);
+    QElapsedTimer time;
+    time.start();
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    const qint64 took = time.elapsed();
+    refusal.stop();
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    // Without the limit it is one timeout more than the retries
+    QVERIFY2(took < PlanManager::kTestAckTimeoutMs * PlanManager::_maxRetryCount, qPrintable(QString::number(took)));
+}
+
+/// The same for an upload that the vehicle does not want: an error for each MISSION_COUNT
+void VehicleAnswerTest::_uploadThatIsRefusedAtTheCount()
+{
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    int refusals = 0;
+    (void) connect(_vehicle, &Vehicle::mavlinkMessageReceived, this, [&refusals](const mavlink_message_t &message) {
+        refusals += message.msgid == MAVLINK_MSG_ID_MISSION_ACK;
+    });
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteRequest0ErrorAck, MAV_MISSION_ERROR);
+    QElapsedTimer time;
+    time.start();
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    const qint64 took = time.elapsed();
+    QCOMPARE(sent.first().at(0).toBool(), true);
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    QCOMPARE(refusals, 2);
+    QVERIFY2(took < PlanManager::kTestAckTimeoutMs * PlanManager::_maxRetryCount, qPrintable(QString::number(took)));
+}
+
+/// The vehicle has taken one item and refuses the plan then: one timeout, no second attempt
+void VehicleAnswerTest::_uploadThatIsRefusedInTheMiddle()
+{
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy sent(manager, &MissionManager::sendComplete);
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailWriteRequest1ErrorAck, MAV_MISSION_ERROR);
+    QElapsedTimer time;
+    time.start();
+    manager->writeMissionItems(_threeItems());
+    QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
+    const qint64 took = time.elapsed();
+    QCOMPARE(sent.first().at(0).toBool(), true);
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    QVERIFY2(took < PlanManager::kTestAckTimeoutMs * PlanManager::_maxRetryCount, qPrintable(QString::number(took)));
 }
 
 UT_REGISTER_TEST(VehicleAnswerTest, TestLabel::Integration, TestLabel::Vehicle)

@@ -21,9 +21,18 @@ private slots:
     void _oldAcceptedIsNoAnswerToADownload();
     void _downloadThatTheVehicleBreaksOff();
     void _breakOffOvertakesTheCount();
+    void _breakOffBeforeTheFirstItem();
+    void _repeatedCountBeforeTheListIsReadAgain();
+    void _oldErrorBeforeTheFirstItem();
+    void _downloadThatIsRefusedAtOneItem();
+    void _downloadThatIsRefusedAtTheList();
+    void _uploadThatIsRefusedAtTheCount();
+    void _uploadThatIsRefusedInTheMiddle();
 
 private:
+    void _connectAndUpload();
     void _connectAndWait(MAV_AUTOPILOT autopilot);
     void _answer(MAV_MISSION_RESULT result);
+    void _count(int count);
     QList<MissionItem*> _threeItems();
 };

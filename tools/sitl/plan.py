@@ -198,6 +198,8 @@ def check_upload(step, answer, after):
 
 def check_download(step, answer, loss, home_is_item_0):
     """What the app has read must be the plan of the upload step `step`, each item once and in its place."""
+    if step is None:
+        return ['the scenario has no upload_mission before this step, so there is nothing to compare with']
     if 'error' in answer:
         return [f'refused: {answer["error"]}']
     problems = [] if answer['ok'] else [f'the app says: {answer["message"]}']
