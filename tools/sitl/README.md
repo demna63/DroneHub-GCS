@@ -156,8 +156,8 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | Command | Answer when it is done |
 |---|---|
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`) |
-| `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"message":…}`; values as the vehicle holds them |
-| `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…}`; as in the scenarios, with numbers for `command` and `frame` |
+| `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"not_sent":[…],"message":…}`; values as the vehicle holds them. `not_written`: sent, but not confirmed. `not_sent`: the app has stopped before it |
+| `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…,"warning":"…"}`; as in the scenarios, with numbers for `command` and `frame`. `warning`: what the Fly view shows about an incomplete plan |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`: all that the app has; `ok` is false when it knows that some are missing |
 | `{"cmd":"download_mission"}` | `{"ok":…,"message":…,"mission":[{"seq":0,"command":16,"frame":3,"params":[…]}],"fence":[…],"rally":[…]}`: read from the vehicle now |
 | `{"cmd":"fence_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the geofence now, empty when all is well |
@@ -238,5 +238,17 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   the app waits after such an error for another answer (without one it is an error as before), ignores an old "accepted", and
   reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times. A second error at the same
   item, or two attempts in a row to begin that only an error has answered, are a refusal: the user hears of it (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
+- When the last `MISSION_ACK` of an upload was lost the app said that the mission was not uploaded, and did not send the geofence and
+  the rally points. The vehicle had the mission. Now the app reads the part back, compares it, and says "uploaded" when it is there.
+  When it cannot be read the app says that it does not know (scenario `mission-ack-lost`, test `VehicleAnswerTest`). Compared is
+  every item with its command, frame and all values. ArduPilot does not keep some values (the yaw of a waypoint): such a plan is
+  not the one that was sent, so without the answer it is an error.
+- Upload twice, and a late "accepted" of the first upload could arrive after the last item of the second: the app said "uploaded" when
+  the vehicle had refused that item. The message does not say which upload it is about. Now, from the second upload on, the app asks
+  the vehicle for its number of items after an "accepted" and says "uploaded" only when it is the right one (test `VehicleAnswerTest`).
+  An old plan with the same number of items cannot be told apart this way.
+- After the first part of a plan that failed the app did not send the others, and no check said so. Now it sends all three, tells the
+  errors in one message, and the Plan view, the Fly view and the arm dialog say that the plan in the vehicle is incomplete, and what is
+  missing, until an upload brings all of it (`PlanUploadTest`, scenarios `mission-refused`, `mission-never-arrives`, `fence-erased`).
 - The head-up display wrote "m" and "m/s" behind every number, also when the user has feet and miles: at 10 m it said "32.9 m"
   (`FlyViewCustomLayer.qml`, test `HudUnitsUITest`, scenario `takeoff-feet`).

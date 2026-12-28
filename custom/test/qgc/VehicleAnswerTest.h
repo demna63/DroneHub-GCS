@@ -2,6 +2,8 @@
 
 #include "BaseClasses/VehicleTestManualConnect.h"
 
+#include <functional>
+
 class MissionItem;
 
 /// What the app makes of an answer of the vehicle: a confirmed parameter, a refused mission item, an answer that is late
@@ -28,11 +30,27 @@ private slots:
     void _downloadThatIsRefusedAtTheList();
     void _uploadThatIsRefusedAtTheCount();
     void _uploadThatIsRefusedInTheMiddle();
+    void _lastAnswerIsLost_data();
+    void _lastAnswerIsLost();
+    void _lastAnswerIsLostAndTheVehicleHasOther_data();
+    void _lastAnswerIsLostAndTheVehicleHasOther();
+    void _lastAnswerIsLostAndNothingCanBeRead();
+    void _lastAnswerIsLostAndOneItemDiffers_data();
+    void _lastAnswerIsLostAndOneItemDiffers();
+    void _noAnswerAndNoReadBackFails();
+    void _noAnswerAndAnotherPlanFails();
+    void _oldAcceptedAfterTheLastItem();
+    void _oldAcceptedAndTheLastItemIsWantedAgain();
+    void _oldAcceptedAndTheLastItemIsRefused();
+    void _secondUploadAsksOnlyForTheNumber();
 
 private:
     void _connectAndUpload();
     void _connectAndWait(MAV_AUTOPILOT autopilot);
     void _answer(MAV_MISSION_RESULT result);
     void _count(int count);
+    void _request(int seq);
+    void _whenAllHasArrived(int items, const std::function<void()> &then);
+    void _replaceInVehicle(int seq, int command, int frame, float param1, double lat, float alt);
     QList<MissionItem*> _threeItems();
 };

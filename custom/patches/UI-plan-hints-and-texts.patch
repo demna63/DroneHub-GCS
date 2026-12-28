@@ -1884,7 +1884,7 @@ index e6bfacd..96d41eb 100644
      MissionController* _missionController;
  
 diff --git a/src/MissionManager/PlanMasterController.cc b/src/MissionManager/PlanMasterController.cc
-index 78b15fd..c496667 100644
+index 78b15fd..63c0ad2 100644
 --- a/src/MissionManager/PlanMasterController.cc
 +++ b/src/MissionManager/PlanMasterController.cc
 @@ -12,6 +12,8 @@
@@ -1905,20 +1905,22 @@ index 78b15fd..c496667 100644
      if (_managerVehicle) {
          // Disconnect old vehicle. Be careful of wildcarding disconnect too much since _managerVehicle may equal _controllerVehicle
          disconnect(_managerVehicle,                         &Vehicle::initialPlanRequestCompleteChanged, this, nullptr);
-@@ -112,7 +116,11 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+@@ -112,7 +116,13 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
  
          // Any in-flight transfer chain can never complete against the new vehicle's managers
          _loadSequence = SyncSequence::Idle;
 -        _sendSequence = SyncSequence::Idle;
 +        if (_sendSequence != SyncSequence::Idle) {
 +            _sendSequence = SyncSequence::Idle;
++            _managerVehicle->setPlanErrorReceiver(nullptr);
++            _managerVehicle->setMissingPlanParts(_partsNotSent);
 +            emit uploadingChanged();
 +            emit uploadFinished(false);
 +        }
      }
  
      bool newOffline = false;
-@@ -132,6 +140,7 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+@@ -132,11 +142,19 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
          // We use these signals to sequence upload and download to the multiple controller/managers
          connect(_managerVehicle,                        &Vehicle::initialPlanRequestCompleteChanged, this, &PlanMasterController::_initialPlanRequestCompleteChanged);
          connect(_managerVehicle->missionManager(),      &MissionManager::newMissionItemsAvailable,  this, &PlanMasterController::_loadMissionComplete);
@@ -1926,7 +1928,19 @@ index 78b15fd..c496667 100644
          connect(_managerVehicle->geoFenceManager(),     &GeoFenceManager::loadComplete,             this, &PlanMasterController::_loadGeoFenceComplete);
          connect(_managerVehicle->rallyPointManager(),   &RallyPointManager::loadComplete,           this, &PlanMasterController::_loadRallyPointsComplete);
          connect(_managerVehicle->missionManager(),      &MissionManager::sendComplete,              this, &PlanMasterController::_sendMissionComplete);
-@@ -169,8 +178,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
+         connect(_managerVehicle->geoFenceManager(),     &GeoFenceManager::sendComplete,             this, &PlanMasterController::_sendGeoFenceComplete);
+         connect(_managerVehicle->rallyPointManager(),   &RallyPointManager::sendComplete,           this, &PlanMasterController::_sendRallyPointsComplete);
++        // DroneHub
++        connect(_managerVehicle->missionManager(),      &MissionManager::error,                     this, [this](int, const QString& message) { _collectError(_missionName(), message); });
++        connect(_managerVehicle->geoFenceManager(),     &GeoFenceManager::error,                    this, [this](int, const QString& message) { _collectError(_geoFenceName(), message); });
++        connect(_managerVehicle->rallyPointManager(),   &RallyPointManager::error,                  this, [this](int, const QString& message) { _collectError(_rallyPointsName(), message); });
++        connect(_managerVehicle->missionManager(),      &MissionManager::removeAllComplete,         this, [this](bool error) { _partRemoved(_missionName(), error); });
++        connect(_managerVehicle->geoFenceManager(),     &GeoFenceManager::removeAllComplete,        this, [this](bool error) { _partRemoved(_geoFenceName(), error); });
++        connect(_managerVehicle->rallyPointManager(),   &RallyPointManager::removeAllComplete,      this, [this](bool error) { _partRemoved(_rallyPointsName(), error); });
+     }
+ 
+     _offline = newOffline;
+@@ -169,8 +187,9 @@ void PlanMasterController::_activeVehicleChanged(Vehicle* activeVehicle)
                  // Plan is not dirty
                  if (newOffline) {
                      // The active vehicle went away with no new active vehicle
@@ -1938,7 +1952,7 @@ index 78b15fd..c496667 100644
                  } else {
                      // We are transitioning from one active vehicle to another. Show the plan from the new vehicle.
                      qCDebug(PlanMasterControllerLog) << "_activeVehicleChanged: Plan View - Previous clean plan exists, new active vehicle, loading from new manager vehicle";
-@@ -227,6 +237,24 @@ void PlanMasterController::loadFromVehicle(void)
+@@ -227,6 +246,24 @@ void PlanMasterController::loadFromVehicle(void)
  }
  
  
@@ -1963,24 +1977,68 @@ index 78b15fd..c496667 100644
  void PlanMasterController::_loadMissionComplete(void)
  {
      if (_loadSequence != SyncSequence::Mission) {
-@@ -273,11 +301,15 @@ void PlanMasterController::_loadRallyPointsComplete(void)
+@@ -273,44 +310,107 @@ void PlanMasterController::_loadRallyPointsComplete(void)
      _setDirtyStates(false /* dirtyForSave */, false /* dirtyForUpload */);
  }
  
 -void PlanMasterController::_sendMissionComplete(void)
++// DroneHub: the names of the parts as the user reads them
++QString PlanMasterController::_missionName()     { return tr("mission"); }
++QString PlanMasterController::_geoFenceName()    { return tr("geofence"); }
++QString PlanMasterController::_rallyPointsName() { return tr("rally points"); }
++
++void PlanMasterController::_partSent(const QString& part, bool error)
++{
++    if (!error) {
++        _partsNotSent.removeAll(part);
++    }
++}
++
++/// DroneHub: what the user has cleared on purpose is not missing any more
++void PlanMasterController::_partRemoved(const QString& part, bool error)
++{
++    if (!error) {
++        QStringList missing = _managerVehicle->missingPlanParts();
++        missing.removeAll(part);
++        _managerVehicle->setMissingPlanParts(missing);
++    }
++}
++
++void PlanMasterController::_collectError(const QString& part, const QString& message)
++{
++    if (_sendSequence != SyncSequence::Idle) {
++        _sendErrors.append(QStringLiteral("%1: %2").arg(part, message));
++    }
++}
++
++/// DroneHub: a part that the vehicle does not support is an error only when the plan has one
++bool PlanMasterController::_unsupported(const QString& part, bool containsItems)
++{
++    if (containsItems) {
++        _collectError(part, tr("The vehicle does not support it"));
++    }
++    return containsItems;
++}
++
 +void PlanMasterController::_sendMissionComplete(bool error)
  {
      if (_sendSequence != SyncSequence::Mission) {
          return;
      }
-+    if (error) {
-+        _finishSend(false);     // DroneHub: the parts after a failed one would only add their own error messages
++    // DroneHub: the parts do not need each other, so the next one goes to the vehicle also when this one has failed
++    _partSent(_missionName(), error);
++    if (error && _managerVehicle->vehicleLinkManager()->communicationLost()) {
++        _finishSend();
 +        return;
 +    }
      _sendSequence = SyncSequence::GeoFence;
      if (_geoFenceController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start GeoFence sendToVehicle";
-@@ -288,11 +320,15 @@ void PlanMasterController::_sendMissionComplete(void)
+         _geoFenceController.sendToVehicle();
+     } else {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle GeoFence not supported skipping";
+-        _sendGeoFenceComplete();
++        _sendGeoFenceComplete(_unsupported(_geoFenceName(), _geoFenceController.containsItems()));
      }
  }
  
@@ -1990,14 +2048,19 @@ index 78b15fd..c496667 100644
      if (_sendSequence != SyncSequence::GeoFence) {
          return;
      }
-+    if (error) {
-+        _finishSend(false);     // DroneHub: the parts after a failed one would only add their own error messages
++    _partSent(_geoFenceName(), error);
++    if (error && _managerVehicle->vehicleLinkManager()->communicationLost()) {
++        _finishSend();
 +        return;
 +    }
      _sendSequence = SyncSequence::RallyPoints;
      if (_rallyPointController.supported()) {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start rally sendToVehicle";
-@@ -303,14 +339,21 @@ void PlanMasterController::_sendGeoFenceComplete(void)
+         _rallyPointController.sendToVehicle();
+     } else {
+         qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle Rally Points not support skipping";
+-        _sendRallyPointsComplete();
++        _sendRallyPointsComplete(_unsupported(_rallyPointsName(), _rallyPointController.containsItems()));
      }
  }
  
@@ -2008,21 +2071,28 @@ index 78b15fd..c496667 100644
          return;
      }
 -    _sendSequence = SyncSequence::Idle;
++    _partSent(_rallyPointsName(), error);
      qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle Rally Point send complete";
 -    _setDirtyForUpload(false);
-+    _finishSend(!error);
++    _finishSend();
 +}
 +
-+void PlanMasterController::_finishSend(bool success)
++void PlanMasterController::_finishSend()
 +{
++    const bool success = _partsNotSent.isEmpty();
 +    _sendSequence = SyncSequence::Idle;
++    _managerVehicle->setPlanErrorReceiver(nullptr);
++    _managerVehicle->setMissingPlanParts(_partsNotSent);    // stays on the screen until an upload brings all parts
 +    _setDirtyForUpload(!success);       // DroneHub: a refused plan still has to go to the vehicle
 +    emit uploadingChanged();
 +    emit uploadFinished(success);
++    if (!success) {
++        QGC::showAppMessage((QStringList(_managerVehicle->planWarning()) + _sendErrors).join(QStringLiteral("\n")));
++    }
      if (_deleteWhenSendCompleted) {
          this->deleteLater();
      }
-@@ -333,9 +376,15 @@ void PlanMasterController::sendToVehicle(void)
+@@ -333,9 +433,18 @@ void PlanMasterController::sendToVehicle(void)
          qCCritical(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle called while offline";
      } else if (syncInProgress()) {
          qCCritical(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle called while syncInProgress";
@@ -2034,11 +2104,14 @@ index 78b15fd..c496667 100644
      } else {
          qCDebug(PlanMasterControllerLog) << "PlanMasterController::sendToVehicle start mission sendToVehicle";
          _sendSequence = SyncSequence::Mission;
++        _partsNotSent = {_missionName(), _geoFenceName(), _rallyPointsName()};
++        _sendErrors.clear();
++        _managerVehicle->setPlanErrorReceiver(this);
 +        emit uploadingChanged();
          _missionController.sendToVehicle();
      }
  }
-@@ -685,6 +734,9 @@ void PlanMasterController::_setDirtyForSave(bool dirtyForSave)
+@@ -685,6 +794,9 @@ void PlanMasterController::_setDirtyForSave(bool dirtyForSave)
  
  void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
  {
@@ -2048,7 +2121,7 @@ index 78b15fd..c496667 100644
      if (_dirtyForUpload != dirtyForUpload) {
          _dirtyForUpload = dirtyForUpload;
          emit dirtyForUploadChanged(_dirtyForUpload);
-@@ -693,6 +745,9 @@ void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
+@@ -693,6 +805,9 @@ void PlanMasterController::_setDirtyForUpload(bool dirtyForUpload)
  
  void PlanMasterController::_setDirtyStates(bool dirtyForSave, bool dirtyForUpload)
  {
@@ -2059,7 +2132,7 @@ index 78b15fd..c496667 100644
      const bool uploadChanged = (_dirtyForUpload != dirtyForUpload);
  
 diff --git a/src/MissionManager/PlanMasterController.h b/src/MissionManager/PlanMasterController.h
-index 6c0cd7f..919d1f6 100644
+index 6c0cd7f..1ebb985 100644
 --- a/src/MissionManager/PlanMasterController.h
 +++ b/src/MissionManager/PlanMasterController.h
 @@ -46,6 +46,8 @@ class PlanMasterController : public QObject
@@ -2108,20 +2181,29 @@ index 6c0cd7f..919d1f6 100644
      void _updateOverallDirty(void);
      void _updateShowCreateFromTemplate(void);
      void _updatePlanCreatorsList(void);
-@@ -166,6 +174,8 @@ private slots:
+@@ -166,6 +174,15 @@ private slots:
      void _initialPlanRequestCompleteChanged(bool initialPlanRequestComplete);
      void _setDirtyForSave(bool dirtyForSave);
      void _setDirtyForUpload(bool dirtyForUpload);
-+    void _finishSend(bool success);
++    void _finishSend();
++    void _partSent(const QString& part, bool error);
++    void _partRemoved(const QString& part, bool error);
++    void _collectError(const QString& part, const QString& message);
++    bool _unsupported(const QString& part, bool containsItems);
++    static QString _missionName();
++    static QString _geoFenceName();
++    static QString _rallyPointsName();
 +    void _setResumedItemCount(int count);
      void _setDirtyStates(bool dirtyForSave, bool dirtyForUpload);
      void _clearCurrentPlanFile();
      bool _loadPlanJson(const QByteArray& bytes, QString& errorString);
-@@ -190,6 +200,7 @@ private slots:
+@@ -190,6 +207,9 @@ private slots:
      bool _deleteWhenSendCompleted = false;
      bool _dirtyForSave = false;
      bool _dirtyForUpload = false;
 +    int _resumedItemCount = 0;
++    QStringList _partsNotSent;      ///< DroneHub: of the upload that goes on, a part stays until the vehicle has it
++    QStringList _sendErrors;        ///< DroneHub
      bool _showCreateFromTemplate = true;
      bool _suppressOverallDirtyUpdate = false;
      QmlObjectListModel* _planCreators = nullptr;

@@ -21996,8 +21996,12 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     </message>
     <message>
       <location line="+8"/>
-      <source>Mission write failed, vehicle failed to send final ack.</source>
-      <translation>მისიის ჩაწერა ვერ მოხერხდა, აპარატმა ვერ გაიგზავნა საბოლოო ანგარიში.</translation>
+      <source>The vehicle did not confirm it, and it could not be read back, so the vehicle may have it or not. Upload the plan again before the flight</source>
+      <translation>აპარატმა არ დაადასტურა და უკან წაკითხვაც ვერ მოხერხდა, ამიტომ უცნობია, აქვს თუ არა აპარატს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
+    <message>
+      <source>The vehicle does not have exactly the plan that was sent. Upload the plan again before the flight</source>
+      <translation>აპარატში არსებული გეგმა ზუსტად არ ემთხვევა გაგზავნილს. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
     </message>
     <message>
       <location line="+5"/>
@@ -22193,6 +22197,22 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     <message>
       <source>There is no link to the vehicle. Upload the plan when it is back.</source>
       <translation>დრონთან კავშირი არ არის. გეგმა ატვირთეთ, როცა კავშირი დაბრუნდება.</translation>
+    </message>
+    <message>
+      <source>mission</source>
+      <translation>მისია</translation>
+    </message>
+    <message>
+      <source>geofence</source>
+      <translation>geofence</translation>
+    </message>
+    <message>
+      <source>rally points</source>
+      <translation>სათადარიგო წერტილები</translation>
+    </message>
+    <message>
+      <source>The vehicle does not support it</source>
+      <translation>აპარატს ეს არ აქვს მხარდაჭერილი</translation>
     </message>
   </context>
   <context>
@@ -26963,6 +26983,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>No response to operator control request</source>
       <translation>არ არის პასუხი ოპერატორის კონტროლის მოთხოვნაზე</translation>
     </message>
+    <message>
+      <source>The plan in the vehicle is incomplete. Not uploaded: %1. Upload the plan again before the flight</source>
+      <translation>აპარატში გეგმა არასრულია. არ აიტვირთა: %1. ფრენამდე გეგმა ხელახლა ატვირთეთ</translation>
+    </message>
   </context>
   <context>
     <name>Vehicle Class</name>
@@ -27271,6 +27295,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Loss %1%</source>
       <translation>დანაკარგი %1%</translation>
+    </message>
+    <message>
+      <source>Plan</source>
+      <translation>გეგმა</translation>
     </message>
   </context>
   <context>
@@ -27976,6 +28004,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>%1: too large a step for a flying vehicle, at most double or half at a time</source>
       <translation>%1: ფრენისას ერთ ჯერზე მაქსიმუმ ორჯერ გაზრდა ან განახევრება შეიძლება</translation>
+    </message>
+    <message>
+      <source>Not sent: %1</source>
+      <translation>არ გაგზავნილა: %1</translation>
     </message>
   </context>
   <context>

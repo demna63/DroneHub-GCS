@@ -1,0 +1,90 @@
+diff --git a/src/Vehicle/Vehicle.cc b/src/Vehicle/Vehicle.cc
+--- a/src/Vehicle/Vehicle.cc
++++ b/src/Vehicle/Vehicle.cc
+@@ -1597,21 +1597,44 @@ void Vehicle::sendMessageMultiple(mavlink_message_t message)
+ void Vehicle::_missionManagerError(int errorCode, const QString& errorMsg)
+ {
+     Q_UNUSED(errorCode);
++    if (_planErrorReceiver) {
++        return;
++    }
+     QGC::showAppMessage(tr("Mission transfer failed. Error: %1").arg(errorMsg));
+ }
+ 
+ void Vehicle::_geoFenceManagerError(int errorCode, const QString& errorMsg)
+ {
+     Q_UNUSED(errorCode);
++    if (_planErrorReceiver) {
++        return;
++    }
+     QGC::showAppMessage(tr("GeoFence transfer failed. Error: %1").arg(errorMsg));
+ }
+ 
+ void Vehicle::_rallyPointManagerError(int errorCode, const QString& errorMsg)
+ {
+     Q_UNUSED(errorCode);
++    if (_planErrorReceiver) {
++        return;
++    }
+     QGC::showAppMessage(tr("Rally Point transfer failed. Error: %1").arg(errorMsg));
+ }
+ 
++void Vehicle::setMissingPlanParts(const QStringList& parts)
++{
++    if (parts != _missingPlanParts) {
++        _missingPlanParts = parts;
++        emit missingPlanPartsChanged();
++    }
++}
++
++QString Vehicle::planWarning() const
++{
++    return _missingPlanParts.isEmpty() ? QString()
++            : tr("The plan in the vehicle is incomplete. Not uploaded: %1. Upload the plan again before the flight").arg(_missingPlanParts.join(QStringLiteral(", ")));
++}
++
+ void Vehicle::_clearCameraTriggerPoints()
+ {
+     _cameraImageCapturedMessageAvailable = false;
+diff --git a/src/Vehicle/Vehicle.h b/src/Vehicle/Vehicle.h
+--- a/src/Vehicle/Vehicle.h
++++ b/src/Vehicle/Vehicle.h
+@@ -193,6 +193,7 @@ class Vehicle : public VehicleFactGroup, public VehicleTypes
+     Q_PROPERTY(QString              vehicleImageOpaque          READ vehicleImageOpaque                                             CONSTANT)
+     Q_PROPERTY(QString              vehicleImageOutline         READ vehicleImageOutline                                            CONSTANT)
+     Q_PROPERTY(QVariantList         toolIndicators              READ toolIndicators                                                 NOTIFY toolIndicatorsChanged)
++    Q_PROPERTY(QString           planWarning                    READ planWarning                                                    NOTIFY missingPlanPartsChanged)  ///< DroneHub: the last upload left the plan incomplete; empty: nothing to say
+     Q_PROPERTY(bool              initialPlanRequestComplete     READ initialPlanRequestComplete                                     NOTIFY initialPlanRequestCompleteChanged)
+     Q_PROPERTY(QString              hobbsMeter                  READ hobbsMeter                                                     NOTIFY hobbsMeterChanged)
+     Q_PROPERTY(bool                 inFwdFlight                 READ inFwdFlight                                                    NOTIFY inFwdFlightChanged)
+@@ -711,6 +712,13 @@ class Vehicle : public VehicleFactGroup, public VehicleTypes
+     /// @return: true: initial request is complete, false: initial request is still in progress;
+     bool initialPlanRequestComplete() const { return _initialPlanRequestComplete; }
+ 
++    /// DroneHub: names of the parts of the plan that the last upload did not bring to this vehicle, for the user
++    QStringList missingPlanParts() const { return _missingPlanParts; }
++    void setMissingPlanParts(const QStringList& parts);
++    QString planWarning() const;
++    /// DroneHub: who uploads a whole plan reports the errors of all parts at once. Until it is gone or nullptr no dialog opens for each
++    void setPlanErrorReceiver(QObject* receiver) { _planErrorReceiver = receiver; }
++
+     void forceInitialPlanRequestComplete();
+ 
+     void _setFlying(bool flying);
+@@ -766,6 +774,7 @@ public slots:
+     void hobbsMeterChanged              ();
+     void capabilitiesKnownChanged       (bool capabilitiesKnown);
+     void initialPlanRequestCompleteChanged(bool initialPlanRequestComplete);
++    void missingPlanPartsChanged();
+     void capabilityBitsChanged          (uint64_t capabilityBits);
+     void toolIndicatorsChanged          ();
+     void checkListStateChanged          ();
+@@ -963,6 +972,8 @@ private slots:
+     static const int    _prearmErrorTimeoutMSecs = 35 * 1000;   ///< Take away prearm error after 35 seconds
+ 
+     bool                _initialPlanRequestComplete = false;
++    QStringList         _missingPlanParts;                      ///< DroneHub
++    QPointer<QObject>   _planErrorReceiver;                     ///< DroneHub
+ 
+     ParameterManager*               _parameterManager               = nullptr;
+     ComponentInformationManager*    _componentInformationManager    = nullptr;

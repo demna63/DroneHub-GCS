@@ -1,5 +1,5 @@
 diff --git a/src/PlanView/PlanView.qml b/src/PlanView/PlanView.qml
-index 257a99c..7b818aa 100644
+index 257a99c..bebd9a0 100644
 --- a/src/PlanView/PlanView.qml
 +++ b/src/PlanView/PlanView.qml
 @@ -14,13 +14,24 @@ import QGroundControl.FlyView
@@ -28,7 +28,7 @@ index 257a99c..7b818aa 100644
  
      property var    _planMasterController: planMasterController
      property var    _missionController: _planMasterController.missionController
-@@ -46,6 +57,38 @@ Item {
+@@ -46,6 +57,41 @@ Item {
          }
      }
  
@@ -37,6 +37,8 @@ index 257a99c..7b818aa 100644
 +    property bool   _uploadFailed: false
 +    readonly property bool _linkLost: !_planMasterController.offline && !!_planMasterController.managerVehicle
 +                                      && _planMasterController.managerVehicle.vehicleLinkManager.communicationLost
++    readonly property string _planWarning: !_planMasterController.offline && _planMasterController.managerVehicle
++                                           ? _planMasterController.managerVehicle.planWarning : ""
 +    Timer {
 +        id: uploadResultTimer
 +        interval: 8000
@@ -46,7 +48,8 @@ index 257a99c..7b818aa 100644
 +        target: planMasterController
 +        function onUploadFinished(success) {
 +            _uploadFailed = !success
-+            _uploadResult = success ? qsTr("The plan is in the vehicle") : qsTr("The vehicle did not take the plan")
++            // A plan that is not complete in the vehicle stays on the screen, see planWarning below
++            _uploadResult = success ? qsTr("The plan is in the vehicle") : _planWarning !== "" ? "" : qsTr("The vehicle did not take the plan")
 +            uploadResultTimer.restart()
 +        }
 +    }
@@ -67,7 +70,7 @@ index 257a99c..7b818aa 100644
      Connections {
          target: planToolBar
          function onToolbarButtonClicked() {
-@@ -110,6 +153,17 @@ Item {
+@@ -110,6 +156,17 @@ Item {
              if (!checkReadyForSaveUpload(false /* save */)) {
                  return
              }
@@ -85,7 +88,7 @@ index 257a99c..7b818aa 100644
              switch (_missionController.sendToVehiclePreCheck()) {
                  case MissionController.SendToVehiclePreCheckStateOk: sendToVehicle()
                      break
-@@ -170,32 +224,32 @@ Item {
+@@ -170,32 +227,32 @@ Item {
      }
  
      function insertSimpleItemAfterCurrent(coordinate) {
@@ -124,7 +127,7 @@ index 257a99c..7b818aa 100644
          _missionController.insertLandItem(mapCenter(), nextIndex, true /* makeCurrentItem */)
      }
  
-@@ -237,6 +291,9 @@ Item {
+@@ -237,6 +294,9 @@ Item {
  
      PlanViewToolBar {
          id: planToolBar
@@ -134,7 +137,7 @@ index 257a99c..7b818aa 100644
          planMasterController: _planMasterController
          showRallyPointsHelp: _editingLayer === _layerRally
      }
-@@ -245,9 +302,11 @@ Item {
+@@ -245,9 +305,11 @@ Item {
          id: mainPlanViewArea
          anchors.left: parent.left
          anchors.right: parent.right
@@ -147,7 +150,7 @@ index 257a99c..7b818aa 100644
          FlightMap {
              id: editorMap
              objectName: "planView_map"
-@@ -261,7 +320,7 @@ Item {
+@@ -261,7 +323,7 @@ Item {
              center: QGroundControl.flightMapPosition
  
              // This is the center rectangle of the map which is not obscured by tools
@@ -156,7 +159,7 @@ index 257a99c..7b818aa 100644
  
              property real _leftToolWidth: toolStrip.x + toolStrip.width
              property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
-@@ -427,6 +486,7 @@ Item {
+@@ -427,6 +489,7 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: parent.left
              anchors.top: parent.top
@@ -164,7 +167,7 @@ index 257a99c..7b818aa 100644
              z: QGroundControl.zOrderWidgets
              maxHeight: parent.height - toolStrip.y
              visible: _editingLayer == _layerMission
-@@ -531,13 +591,93 @@ Item {
+@@ -531,13 +594,96 @@ Item {
              anchors.margins: _toolsMargin
              anchors.left: toolStrip.right
              anchors.top: parent.top
@@ -200,7 +203,7 @@ index 257a99c..7b818aa 100644
 +            }
 +            /// The result of an upload stands out: it is on the screen for a moment only
 +            readonly property bool _shownResult: _uploadResult !== "" && text === _uploadResult
-+            readonly property bool _failed: (_shownResult && _uploadFailed) || (text !== "" && _linkLost && text === _linkText)
++            readonly property bool _failed: (_shownResult && _uploadFailed) || (text !== "" && ((_linkLost && text === _linkText) || text === _planWarning))
 +            readonly property string _linkText: qsTr("No link to the vehicle. The plan can be uploaded when it is back")
 +            readonly property bool _warns: _warning !== "" && text === _warning
 +            readonly property string text: {
@@ -209,6 +212,9 @@ index 257a99c..7b818aa 100644
 +                }
 +                if (_uploadResult !== "") {
 +                    return _uploadResult
++                }
++                if (_planWarning !== "") {
++                    return _planWarning
 +                }
 +                if (_linkLost && _planMasterController.containsItems) {
 +                    return _linkText
@@ -258,7 +264,7 @@ index 257a99c..7b818aa 100644
              anchors.bottom: parent.bottom
              anchors.right: parent.right
              width: _rightPanelWidth
-@@ -553,11 +693,12 @@ Item {
+@@ -553,11 +699,12 @@ Item {
              anchors.right:          rightPanel.left
              anchors.rightMargin:    _toolsMargin
              anchors.top:            parent.top
@@ -273,7 +279,7 @@ index 257a99c..7b818aa 100644
  
              property bool   expanded: false
              property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-@@ -665,7 +806,7 @@ Item {
+@@ -665,7 +812,7 @@ Item {
              anchors.right: rightPanel.left
              anchors.bottom: parent.bottom
              spacing: 0

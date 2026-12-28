@@ -1,5 +1,5 @@
 {
-  "plans": ["fence-erased", "fence-lost-later", "mission-clean", "mission-loss", "mission-never-arrives", "mission-refused",
+  "plans": ["fence-erased", "fence-lost-later", "mission-ack-lost", "mission-clean", "mission-loss", "mission-never-arrives", "mission-refused",
             "params-clean", "params-loss", "params-never-arrives"],
   "flights-a": ["link-loss", "takeoff-land", "takeoff-feet"],
   "flights-b": ["mission-fly", "rtl", "arm-refused"],

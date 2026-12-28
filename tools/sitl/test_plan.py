@@ -32,7 +32,8 @@ def vehicle():
 
 
 def answer(missing=(), message=''):
-    return {'ok': not missing, 'uploaded': [p for p in ALL if p not in missing], 'not_uploaded': list(missing), 'message': message}
+    return {'ok': not missing, 'uploaded': [p for p in ALL if p not in missing], 'not_uploaded': list(missing), 'message': message,
+            'warning': 'incomplete' if missing else ''}
 
 
 class PlanTest(unittest.TestCase):
@@ -86,6 +87,19 @@ class PlanTest(unittest.TestCase):
         self.assertWrong('should be reported', self.check(answer(), not_uploaded=['fence']))
         self.assertWrong('the user is not told why', self.check(answer(['fence']), not_uploaded=['fence']))
         self.assertWrong('not told that this part', self.check(answer(['fence'], 'rally: no answer'), not_uploaded=['fence']))
+
+    def test_another_part_has_failed_too(self):
+        self.has['mission'] = self.has['rally'] = []
+        said = answer(['mission', 'rally'], 'mission: no answer; rally: no answer')
+        self.assertWrong("not uploaded: ['rally']", self.check(said, not_uploaded=['mission']))
+        self.assertEqual(self.check(said, not_uploaded=['mission', 'rally']), [])
+
+    def test_an_incomplete_plan_stays_on_the_screen(self):
+        self.has['rally'] = []
+        said = answer(['rally'], 'rally: no answer')
+        self.assertWrong('the Fly view shows', self.check({**said, 'warning': ''}, not_uploaded=['rally']))
+        self.has = vehicle()
+        self.assertWrong('the Fly view shows', self.check({**answer(), 'warning': 'incomplete'}))
 
     def test_the_number_of_the_refused_item(self):
         self.has['mission'] = []

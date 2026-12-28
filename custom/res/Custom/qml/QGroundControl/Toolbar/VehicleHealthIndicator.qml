@@ -63,8 +63,10 @@ Item {
                                             : _gpsCount < 6 || (!isNaN(_gpsHdop) && _gpsHdop > 2.0) ? _levelWarn : _levelOk
     /// Stays here until the geofence is right again: arming with the RC transmitter goes past the app
     readonly property string _fenceWarning: _activeVehicle ? QGroundControl.corePlugin.fenceCheck.warning : ""
+    /// The last upload brought only a part of the plan to the vehicle. Stays until all of it is there
+    readonly property string _planWarning: _activeVehicle ? _activeVehicle.planWarning : ""
     readonly property int _worstLevel:  !_activeVehicle ? _levelIdle
-                                            : _linkLost || _fenceWarning !== "" ? _levelCrit : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel)
+                                            : _linkLost || _fenceWarning !== "" || _planWarning !== "" ? _levelCrit : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel)
 
     /// What the light stands for, in words; empty when all is well
     readonly property string _reasons: {
@@ -74,6 +76,9 @@ Item {
         const list = []
         if (_linkLost || _linkLevel !== _levelOk) {
             list.push(qsTr("Link") + ": " + _linkSummary())
+        }
+        if (_planWarning !== "") {
+            list.push(_planWarning)
         }
         if (_fenceWarning !== "") {
             list.push(_fenceWarning)
@@ -91,6 +96,9 @@ Item {
     }
 
     function _shortLabel() {
+        if (_planWarning !== "" && !_linkLost) {
+            return qsTr("Plan")
+        }
         if (_fenceWarning !== "" && !_linkLost) {
             return qsTr("Geofence")
         }

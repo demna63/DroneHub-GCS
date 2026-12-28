@@ -420,7 +420,16 @@ void StagedParameters::_stop(const QString &message, const QString &entryError)
     }
     _writing = false;
     _failed = true;
-    _message = _written > 0 ? message + QStringLiteral(". ") + tr("Written before that: %1").arg(_written) : message;
+    QStringList text(message);
+    if (_written > 0) {
+        text.append(tr("Written before that: %1").arg(_written));
+    }
+    // The first one was sent when it has an error of its own
+    const qsizetype notSent = _entries.count() - (entryError.isEmpty() || _entries.isEmpty() ? 0 : 1);
+    if (notSent > 0) {
+        text.append(tr("Not sent: %1").arg(notSent));
+    }
+    _message = text.join(QStringLiteral(". "));
     _notify();
 }
 
