@@ -185,6 +185,8 @@ def check_upload(step, answer, after):
         problems.append(f'the user should read {step["says"]!r}, shown is: {answer.get("message")!r}')
     if unexpected := [part for part in missing if part not in expected_missing]:
         problems.append(f'not uploaded: {unexpected} ({answer.get("message")})')
+    if bool(answer.get('warning')) != bool(missing):
+        problems.append(f'{missing} not uploaded, the Fly view shows about the plan: {answer.get("warning")!r}')
     if any(part not in missing for part in expected_missing):
         problems.append(f'should be reported as not uploaded: {expected_missing}, reported: {missing}')
     for part, wrong in WRONG.items():

@@ -431,6 +431,7 @@ private:
         }, Qt::QueuedConnection);
         plan->sendToVehicle();
         if (!plan->uploading()) {
+                     {QStringLiteral("warning"), _shownPlanWarning()},
             context->deleteLater();
             _busy = false;
             _refuse(QStringLiteral("the app did not start the upload"));
@@ -441,6 +442,14 @@ private:
     void _fenceWarning()
     {
         if (!_testVehicle()) {
+    /// What the health indicator of the Fly view shows about a plan that is not complete in the vehicle
+    static QString _shownPlanWarning()
+    {
+        const QQuickItem *const health = _item(QStringLiteral("vehicleHealth"));
+        const QString warning = health && health->isVisible() ? health->property("_planWarning").toString() : QString();
+        return !warning.isEmpty() && health->property("_reasons").toString().contains(warning) ? warning : QString();
+    }
+
             return;
         }
         const QQuickItem *const health = _item(QStringLiteral("vehicleHealth"));
