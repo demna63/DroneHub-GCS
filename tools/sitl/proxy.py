@@ -1,15 +1,19 @@
-"""A UDP link between the simulator and the app that loses chosen messages, the same ones in every run.
+"""A UDP link between the simulator and the app that loses, repeats, delays and mixes up messages, the same ones in every run.
 
 Which message is lost must not depend on time: telemetry comes in another order in every run, so "every
 tenth packet" or a random number per packet would lose something else each time. Here the seed and the
 content decide (a PARAM_SET of WP_ACC, not "packet 812"), and only the first transmission is lost. An
 engine that repeats what was not answered always gets through; one that does not repeat never does.
+
+What is not lost can come twice, later, or behind messages that were sent after it (Disorder), in each direction with
+rules of its own. There, too, the seed and the content decide.
 """
 import hashlib
 import select
 import socket
 import threading
-from collections import Counter
+import time
+from collections import Counter, deque
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
@@ -67,6 +71,135 @@ class Loss:
         return lost
 
 
+class Disorder:
+    """What one direction does to the messages that are not lost.
+    dup: this part comes twice. delay, jitter: ms; each message comes `delay` to `delay + jitter` later, in the same order.
+    reorder: up to so many later messages overtake a message; the two copies of one are held back apart from each other, so
+    an old copy can come after the answer to the first one.
+    late: {message: n}; a further copy of its first transmission comes behind the next n messages of the same name. This does
+    not leave to the timing whether an old message comes at all."""
+
+    def __init__(self, seed=0, dup=0.0, delay=0, jitter=0, reorder=0, late=None):
+        self.seed, self.dup, self.delay, self.jitter, self.reorder = seed, dup, delay / 1000, jitter / 1000, reorder
+        self.late = late or {}
+        self.seen = Counter()
+        # By the name of the message
+        self.messages, self.twice, self.delayed, self.overtaken = Counter(), Counter(), Counter(), Counter()
+        self.shortest, self.longest = float('inf'), 0.0      # seconds in the proxy
+
+    def number(self, what, key):
+        """0 to 1, for this transmission of this message"""
+        digest = hashlib.sha256(f'{self.seed}:{what}:{self.seen[key]}:{key}'.encode()).digest()
+        return int.from_bytes(digest[:8], 'big') / 2 ** 64
+
+    def copies(self, message):
+        """(seconds of delay, [for each copy: how many later messages overtake it], the same for the copy of `late`)"""
+        key = key_of(message)
+        self.seen[key] += 1
+        self.messages[message.get_type()] += 1
+        count = 1
+        if self.number('dup', key) < self.dup:
+            self.twice[message.get_type()] += 1
+            count = 2
+        if self.delay or self.jitter:
+            self.delayed[message.get_type()] += 1
+        behind = self.late.get(key, 0) if self.seen[key] == 1 else 0
+        if behind and count == 1:
+            self.twice[message.get_type()] += 1
+        return self.delay + self.jitter * self.number('jitter', key), \
+            [int(self.number(f'reorder {copy}', key) * (self.reorder + 1)) for copy in range(count)], behind
+
+    def summary(self):
+        text = f'{sum(self.messages.values())} messages, {sum(self.twice.values())} twice, ' \
+               f'{sum(self.delayed.values())} delayed, {sum(self.overtaken.values())} overtaken'
+        return text + (f', {self.shortest * 1000:.0f} to {self.longest * 1000:.0f} ms' if self.longest else '')
+
+
+class Waiting:
+    """A message on its way: data, the rule that it came under, and when it came"""
+
+    def __init__(self, data, name, rule, number, came, overtakers, trace=None, late=False):
+        self.late = late                # only messages of the same name count as overtakers
+        self.trace = trace
+        self.data, self.name, self.rule, self.number, self.came = data, name, rule, number, came
+        self.overtakers, self.until = overtakers, 0.0
+
+
+# What the two sides agree on: the only messages that are worth a line in link.log
+TRACED = ('MISSION_COUNT', 'MISSION_REQUEST', 'MISSION_ITEM', 'MISSION_ACK', 'MISSION_CLEAR', 'PARAM_SET', 'COMMAND_')
+
+
+def trace_of(message):
+    name = message.get_type()
+    if not name.startswith(TRACED):
+        return None
+    result = getattr(message, 'result', message.type if name == 'MISSION_ACK' else None)
+    command = f':{message.command}' if name == 'COMMAND_ACK' else ''
+    return key_of(message).removesuffix(':to app') + command + (f' result {result}' if result is not None else '')
+
+
+class Line:
+    """One direction: first the delay, which keeps the order, then the place where messages overtake each other"""
+    HOLD_LATE = 5       # seconds, for a copy of `late`
+    HOLD = 0.1          # seconds: nobody may come who could overtake it, and to the vehicle there is little traffic
+
+    def __init__(self):
+        self.rule = None
+        self.delayed = deque()          # [(when, [Waiting])]
+        self.held = []
+        self.count = self.last_sent = 0
+        self.log = []                   # [(when it went on, how long it took, whether later ones were faster, what)]
+
+    def add(self, message, now):
+        """rule None: what is still on its way goes first"""
+        self.count += 1
+        delay, copies, behind = self.rule.copies(message) if self.rule else (0, [0], 0)
+        when = max(now + delay, self.delayed[-1][0] if self.delayed else 0)
+        data = bytes(message.get_msgbuf())
+        self.delayed.append((when, [Waiting(data, message.get_type(), self.rule, self.count, now, c, trace_of(message))
+                                    for c in copies]))
+        if behind:
+            self.delayed[-1][1].append(Waiting(data, message.get_type(), self.rule, self.count, now, behind, trace_of(message), True))
+
+    def next_due(self):
+        times = [self.delayed[0][0]] if self.delayed else []
+        return min(times + [w.until for w in self.held], default=None)
+
+    def due(self, now):
+        """The data to send now, in this order"""
+        result = []
+        while self.delayed and self.delayed[0][0] <= now:
+            when, copies = self.delayed.popleft()
+            for copy in copies:
+                if copy.overtakers:
+                    copy.until = when + (self.HOLD_LATE if copy.late else self.HOLD)
+                    self.held.append(copy)
+                else:
+                    self._send(copy, now, result)
+        for waiting in [w for w in self.held if w.until <= now]:
+            if waiting in self.held:
+                self.held.remove(waiting)
+                self._send(waiting, now, result)
+        return result
+
+    def _send(self, waiting, now, result):
+        result.append(waiting.data)
+        if waiting.trace:
+            self.log.append((now, now - waiting.came, waiting.number < self.last_sent, waiting.trace))
+        rule = waiting.rule
+        if rule:
+            if waiting.number < self.last_sent:
+                rule.overtaken[waiting.name] += 1
+            rule.shortest, rule.longest = min(rule.shortest, now - waiting.came), max(rule.longest, now - waiting.came)
+        self.last_sent = max(self.last_sent, waiting.number)
+        for other in list(self.held):
+            if other.number < waiting.number and other in self.held and (not other.late or other.name == waiting.name):        # it has just been overtaken
+                other.overtakers -= 1
+                if other.overtakers <= 0:
+                    self.held.remove(other)
+                    self._send(other, now, result)
+
+
 class Proxy:
     def __init__(self, vehicle_port, app_port):
         """The simulator sends to vehicle_port; the app listens on app_port."""
@@ -78,6 +211,7 @@ class Proxy:
         self.app_side.bind(('127.0.0.1', 0))
         self.parsers = {TO_APP: self._parser(), TO_VEHICLE: self._parser()}
         self.loss = Loss()
+        self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
         self.lock = threading.Lock()
         self.error = None
@@ -97,6 +231,28 @@ class Proxy:
             before, self.loss = self.loss, loss
         return before
 
+    def disorder(self, rules):
+        """{direction: Disorder} from now on, none for a direction that is not named"""
+        with self.lock:
+            for direction, line in self.lines.items():
+                line.rule = rules.get(direction)
+
+    def traced(self):
+        """{direction: how many lines the log has}"""
+        with self.lock:
+            return {direction: len(line.log) for direction, line in self.lines.items()}
+
+    def since(self, before):
+        """{direction: [the lines after `before` of traced()]}"""
+        with self.lock:
+            return {direction: [what for *_, what in line.log[before[direction]:]] for direction, line in self.lines.items()}
+
+    def log(self):
+        """The messages of the plan, of written parameters and of commands, in the order in which they went on"""
+        lines = sorted((*entry, direction) for direction, line in self.lines.items() for entry in line.log)
+        return ''.join(f'{when - lines[0][0]:9.3f} {direction:10} {what}{" overtaken" if late else ""} ({took * 1000:.0f} ms)\n'
+                       for when, took, late, what, direction in lines)
+
     def close(self):
         self.stopping = True
         self.thread.join(2)
@@ -106,26 +262,36 @@ class Proxy:
     def _run(self):
         try:
             while not self.stopping:
-                for ready in select.select([self.vehicle_side, self.app_side], [], [], 0.2)[0]:
+                due = [when for line in self.lines.values() if (when := line.next_due()) is not None]
+                wait = min([0.2] + [max(0.0, when - time.monotonic()) for when in due])
+                for ready in select.select([self.vehicle_side, self.app_side], [], [], wait)[0]:
                     try:
                         data, sender = ready.recvfrom(65535)
                     except ConnectionError:     # nobody listens on the other side yet
                         continue
                     if ready is self.vehicle_side:
                         self.vehicle = sender
-                        self._pass(TO_APP, data, self.app_side, self.app)
+                        self._take(TO_APP, data)
                     elif self.vehicle:
-                        self._pass(TO_VEHICLE, data, self.vehicle_side, self.vehicle)
+                        self._take(TO_VEHICLE, data)
+                self._send(TO_APP, self.app_side, self.app)
+                self._send(TO_VEHICLE, self.vehicle_side, self.vehicle)
         except Exception as error:      # said by the runner: a dead proxy would look like a dead link
             self.error = error
 
-    def _pass(self, direction, data, side, address):
+    def _take(self, direction, data):
         # Message by message: the simulator writes a stream, and one packet can hold many messages or a part
         for message in self.parsers[direction].parse_buffer(data) or []:
             with self.lock:
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
-            if not lost and not self.cut:
-                try:
-                    side.sendto(bytes(message.get_msgbuf()), address)
-                except ConnectionError:
-                    pass
+                if not lost and not self.cut:
+                    self.lines[direction].add(message, time.monotonic())
+
+    def _send(self, direction, side, address):
+        with self.lock:
+            messages = self.lines[direction].due(time.monotonic())
+        for data in messages if not self.cut else []:       # what is on its way is lost with the link
+            try:
+                side.sendto(data, address)
+            except ConnectionError:
+                pass
