@@ -70,24 +70,29 @@ struct Engine::Path
     Transport::Peer peer = Transport::kOnly;    ///< where the last heartbeat of the autopilot came from
     std::map<Transport::Peer, Time> heartbeats; ///< the last one from each address, as long as it counts
     int returns = 0;                            ///< to an address that has not been silent since
-    bool sameIdReported = false;
+    bool sameId = false;                        ///< two vehicles have this id: reported, and not over yet
     Sequence sequence;
     std::deque<Sample> samples;
 
     /// True: two vehicles seem to have this id, and it was not said yet. One that moves does not go back and forth
-    bool heartbeatFrom(Transport::Peer from, Time now, Clock::duration countsFor)
+    bool heartbeatFrom(Transport::Peer from, Time now)
     {
-        std::erase_if(heartbeats, [&](const auto &entry) { return now - entry.second >= countsFor; });
         if (from != peer) {
             returns = heartbeats.contains(from) ? returns + 1 : 0;
         }
         peer = from;
         heartbeats[from] = lastHeartbeat = now;
-        if (heartbeats.size() == 1) {
-            returns = 0;
-            sameIdReported = false;
+        return returns >= kReturnsOfTwo && !std::exchange(sameId, true);
+    }
+    /// True: there were two, and now there is only one, or none
+    bool sameIdEnds(Time now, Clock::duration after)
+    {
+        std::erase_if(heartbeats, [&](const auto &entry) { return now - entry.second >= after; });
+        if (heartbeats.size() > 1) {
+            return false;
         }
-        return returns >= kReturnsOfTwo && !std::exchange(sameIdReported, true);
+        returns = 0;
+        return std::exchange(sameId, false);
     }
     void breaks()
     {
@@ -203,7 +208,13 @@ void Engine::removeLink(LinkId id)
     _links.erase(found);
     _breakPaths(id);
     for (const auto &[systemId, known] : _vehicles) {
-        known->paths.erase(id);
+        const auto path = known->paths.find(id);
+        if (path != known->paths.end()) {
+            if (path->second.sameId) {
+                _events.push_back({Event::Kind::SameIdEnded, id, systemId, {}});
+            }
+            known->paths.erase(path);
+        }
     }
 }
 
@@ -243,6 +254,9 @@ void Engine::tick()
     }
     for (const auto &[systemId, known] : _vehicles) {
         for (auto &[id, path] : known->paths) {
+            if (path.sameIdEnds(now, _config.sameIdEndsAfter)) {
+                _events.push_back({Event::Kind::SameIdEnded, id, systemId, {}});
+            }
             if (path.alive && now - path.lastHeartbeat >= _config.lostAfter) {
                 path.breaks();
             }
@@ -284,6 +298,9 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
         const auto link = known == _vehicles.end() ? _links.end() : _links.find(known->second->vehicle.link);
         if (known == _vehicles.end()) {
             return {Why::NoVehicle};
+        }
+        if (std::any_of(known->second->paths.begin(), known->second->paths.end(), [](const auto &one) { return one.second.sameId; })) {
+            return {Why::SameId};
         }
         if (link == _links.end()) {
             return {Why::LinkClosed};
@@ -409,7 +426,11 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     Vehicle &vehicle = known->vehicle;
     Path &path = known->paths[link.id];
     // Before the event of a new vehicle: its handler may send to it
-    const bool two = path.heartbeatFrom(from, _now(), _config.lostAfter);
+    const Time now = _now();
+    if (path.sameIdEnds(now, _config.sameIdEndsAfter)) {
+        _events.push_back({Event::Kind::SameIdEnded, link.id, message.sysid, {}});
+    }
+    const bool two = path.heartbeatFrom(from, now);
     path.alive = true;
     if (first || vehicle.lost) {
         vehicle.link = link.id;

@@ -32,6 +32,7 @@ public:
         uint8_t componentId = MAV_COMP_ID_MISSIONPLANNER;
         std::chrono::milliseconds heartbeatEvery{1000};
         std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
+        std::chrono::milliseconds sameIdEndsAfter{5000};        ///< without a heartbeat from the second address
         std::chrono::milliseconds reopenAfter{1000};
         std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
                                                                 ///< Never the last address of a vehicle: it may still hear us
@@ -57,7 +58,7 @@ public:
     struct Event
     {
         /// SameIdOnLink: another ground station has our id, or heartbeats of one vehicle keep coming from two addresses.
-        /// Those are most likely two vehicles, and a command goes to the one whose heartbeat came last
+        /// Those are most likely two vehicles: until SameIdEnded nothing is sent to that id
         enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
         Kind kind;
         LinkId link = 0;
@@ -99,7 +100,8 @@ public:
     void tick();
 
     /// To the target_system in the message, only to where its last heartbeat came from; without a target or with 0 to
-    /// everybody on every open link, like the heartbeat.
+    /// everybody on every open link, like the heartbeat. Not to an id that two vehicles have (SameIdOnLink), on any link:
+    /// nobody knows which one would do it.
     /// The sender and the sequence number are set here
     Sent send(const mavlink_message_t &message);
 

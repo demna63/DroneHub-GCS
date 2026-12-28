@@ -134,9 +134,9 @@ private:
         values.command = MAV_CMD_REQUEST_MESSAGE;
         values.param1 = float(id);
         (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
-        if (!_engine.send(message)) {
+        if (const auto sent = _engine.send(message); !sent) {
             _engine.unlisten(listener);
-            _refuse("there is nobody to send it to");
+            _refuse(sent.text());
             return;
         }
         const auto end = std::chrono::steady_clock::now() + 5s;
