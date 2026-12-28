@@ -16,7 +16,7 @@ tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS [--vehicle px4] [para
 | `--vehicle` | Version | What runs |
 |---|---|---|
 | `arducopter` (default) | ArduCopter 4.7.3 | the published SITL binary |
-| `px4` | PX4 v1.18.0 | `px4_sitl_sih`, model `sihsim_quadx`: PX4 simulates the vehicle itself (SIH), without Gazebo. On Linux the files come from the official image `px4io/px4-sitl:v1.18.0`, pinned by its digest |
+| `px4` | PX4 v1.18.0 | `px4_sitl_sih`, model `sihsim_quadx`: PX4 simulates the vehicle itself (SIH), without Gazebo. On Linux the files come from the official image `px4io/px4-sitl:v1.18.0`, pinned by its digest; a checksum over all of them is compared before each run |
 
 The versions are pinned in `vehicles.py`. A new one can bring other parameters and another behaviour: change it on purpose.
 
