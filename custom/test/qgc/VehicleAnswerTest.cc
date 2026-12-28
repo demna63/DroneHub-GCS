@@ -231,19 +231,21 @@ void VehicleAnswerTest::_breakOffOvertakesTheCount()
 
     QSignalSpy errors(manager, &MissionManager::error);
     QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
-    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1NoResponse, MAV_MISSION_ERROR);
-    manager->loadFromVehicle();
-    int firstItems = 0;
-    // Item 0 comes a second time only when the app has asked for the list again: now the vehicle answers
-    (void) connect(manager, &MissionManager::progressPctChanged, this, [this, &firstItems](double progress) {
-        if (progress == 0 && ++firstItems == 2) {
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest0NoResponse, MAV_MISSION_ERROR);
+    // It answers again when the app has asked for the list again
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    QTimer listAskedAgain;
+    (void) connect(&listAskedAgain, &QTimer::timeout, this, [this]() {
+        if (mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION) == 2) {
             mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailNone, MAV_MISSION_ERROR);
         }
     });
+    listAskedAgain.start(1);
+    manager->loadFromVehicle();
     _answer(MAV_MISSION_ERROR);
     QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
     QCOMPARE(errors.count(), 0);
-    QVERIFY(firstItems >= 2);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
     QCOMPARE(manager->missionItems().count(), 2); // PX4 does not get the home position
 }
 
