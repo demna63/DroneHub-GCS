@@ -120,10 +120,15 @@ TEST_CASE("a broken message is dropped, the ones after it are not")
 TEST_CASE("1 MiB of nothing but starts of messages does not hold up the program")
 {
     // On the thread that sends the heartbeat. Each start claims 254 bytes, and to read them all for each takes seconds
-    for (const uint8_t start : {uint8_t(MAVLINK_STX_MAVLINK1), uint8_t(MAVLINK_STX)}) {
-        CAPTURE(int(start));
+    // FD FF 00: MAVLink 2 with flags that are known
+    for (const Bytes &pattern : {Bytes{MAVLINK_STX_MAVLINK1}, Bytes{MAVLINK_STX}, Bytes{MAVLINK_STX, 0xFF, 0}}) {
+        CAPTURE(pattern.size());
+        CAPTURE(int(pattern[0]));
         Decoder decoder;
-        const Bytes noise(1 << 20, start);
+        Bytes noise(1 << 20);
+        for (size_t i = 0; i < noise.size(); ++i) {
+            noise[i] = pattern[i % pattern.size()];
+        }
         const auto began = std::chrono::steady_clock::now();
         CHECK(decode(decoder, noise, 4096).empty());
         CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(500));

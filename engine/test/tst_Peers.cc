@@ -53,8 +53,9 @@ TEST_CASE("the heartbeat goes to every address, a command only to the one of its
     CHECK(world.wire->sent.empty());
 }
 
-TEST_CASE("a command goes to where the heartbeat of the vehicle came from last, not to where it was before")
+TEST_CASE("a vehicle that moves gets commands at its new address when the old one has been silent for 5 s")
 {
+    using Why = dh::Engine::Sent::Why;
     ManyWorld world;
     Vehicle vehicle;
     world.wire->handler->received(vehicle.heartbeat(), 1);
@@ -62,14 +63,105 @@ TEST_CASE("a command goes to where the heartbeat of the vehicle came from last, 
     CHECK(world.engine.send(commandTo(1)));
     CHECK(world.wire->takeSent(1).size() == 1);
     CHECK(world.wire->takeSent(2).empty());
-    world.wire->handler->received(vehicle.heartbeat(), 2);
+
+    const auto speaks = [&]() { world.wire->handler->received(vehicle.heartbeat(), 2); };
+    speaks();                                           // it has moved, or it is another one: nobody knows yet
+    CHECK(world.engine.send(commandTo(1)).why == Why::TwoAddresses);
+    CHECK(world.wire->sent.empty());
+    world.pass(4900ms, speaks);
+    CHECK(world.engine.send(commandTo(1)).why == Why::TwoAddresses);
+    CHECK(world.wire->takeSent(1).size() == 5);         // the heartbeat goes to both
+    CHECK(world.wire->takeSent(2).size() == 5);
+    world.pass(100ms, speaks);
+    world.wire->sent.clear();
     CHECK(world.engine.send(commandTo(1)));
     CHECK(world.wire->takeSent(1).empty());
     CHECK(world.wire->takeSent(2).size() == 1);
     CHECK(world.engine.vehicles().size() == 1);
-    world.pass(3s, [&]() { world.wire->handler->received(vehicle.heartbeat(), 2); });
-    CHECK(world.wire->takeSent(1).size() == 3);         // the heartbeat still goes to both
-    CHECK(world.wire->takeSent(2).size() == 3);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+    CHECK(world.count(Kind::VehicleLost) == 0);
+}
+
+TEST_CASE("the first heartbeat of a second vehicle with the same id gets it no command")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    world.pass(3s, [&]() { world.wire->handler->received(one.heartbeat(), 1); });
+    world.wire->handler->received(two.heartbeat(), 2);
+    world.wire->sent.clear();
+    CHECK_FALSE(world.engine.send(commandTo(1)));
+    CHECK(world.wire->sent.empty());
+    // It was only this one: the first vehicle keeps its address
+    world.pass(5s, [&]() { world.wire->handler->received(one.heartbeat(), 1); });
+    world.wire->sent.clear();
+    CHECK(world.engine.send(commandTo(1)));
+    CHECK(world.wire->takeSent(1).size() == 1);
+    CHECK(world.wire->takeSent(2).empty());
+}
+
+TEST_CASE("a second vehicle with the same id is noticed also when its heartbeat is rare")
+{
+    for (const int every : {5, 6, 9, 12, 20}) {
+        for (const bool rareFirst : {false, true}) {
+            CAPTURE(every);
+            CAPTURE(rareFirst);
+            ManyWorld world;
+            Vehicle often, rare;
+            int second = 0;
+            const auto both = [&]() {
+                if (second++ % every == 0 && rareFirst) {
+                    world.wire->handler->received(rare.heartbeat(), 2);
+                }
+                world.wire->handler->received(often.heartbeat(), 1);
+                if ((second - 1) % every == 0 && !rareFirst) {
+                    world.wire->handler->received(rare.heartbeat(), 2);
+                }
+            };
+            world.pass(std::chrono::seconds(3 * every), both);
+            CHECK(world.count(Kind::SameIdOnLink) >= 1);
+            // From here on it is known how rare: no going on and off, and no gap for a command
+            world.events.clear();
+            for (int i = 0; i < 4 * every; ++i) {
+                world.pass(1s, both);
+                CHECK_FALSE(world.engine.send(commandTo(1)));
+                CHECK(world.engine.vehicle(1)->sameId);
+            }
+            CHECK(world.events.empty());
+            CHECK(world.wire->forgotten.empty());
+            // It ends all the same
+            world.pass(60s, [&]() { world.wire->handler->received(often.heartbeat(), 1); });
+            CHECK(world.count(Kind::SameIdEnded) == 1);
+            world.wire->sent.clear();
+            CHECK(world.engine.send(commandTo(1)));
+            CHECK(world.wire->takeSent(1).size() == 1);
+        }
+    }
+}
+
+TEST_CASE("two vehicles with one id: the mode stays the one of the first, and the vehicle says it")
+{
+    ManyWorld world;
+    Vehicle one{.mode = 4}, two{.mode = 9};
+    world.wire->handler->received(one.heartbeat(), 1);
+    std::vector<uint32_t> modes;
+    const auto both = [&]() {
+        world.wire->handler->received(two.heartbeat(), 2);
+        modes.push_back(world.engine.vehicle(1)->customMode);
+        world.wire->handler->received(one.heartbeat(), 1);
+        modes.push_back(world.engine.vehicle(1)->customMode);
+    };
+    CHECK_FALSE(world.engine.vehicle(1)->sameId);
+    world.pass(10s, both);
+    CHECK(modes == std::vector<uint32_t>(modes.size(), 4));
+    CHECK(world.engine.vehicle(1)->sameId);
+    CHECK(world.engine.vehicles()[0].sameId);
+    one.mode = 5;                                       // its own change is seen
+    world.pass(1s, both);
+    CHECK(world.engine.vehicle(1)->customMode == 5);
+    // The first one is switched off: now it is the other one
+    world.pass(6s, [&]() { world.wire->handler->received(two.heartbeat(), 2); });
+    CHECK(world.engine.vehicle(1)->customMode == 9);
+    CHECK_FALSE(world.engine.vehicle(1)->sameId);
 }
 
 TEST_CASE("two vehicles with the same id at two addresses are reported, once as long as it lasts")
@@ -220,8 +312,17 @@ TEST_CASE("send() says why nothing was sent")
     mavlink_message_t unknown{};
     unknown.msgid = 0xFFFFFF;
     CHECK(world.engine.send(unknown).why == Why::UnknownMessage);
+    world.wire->takes = false;
+    CHECK(world.engine.send(commandTo(1)).why == Why::Refused);
+    CHECK(world.engine.send(commandTo(0)).why == Why::Refused);
+    world.wire->takes = true;
     world.wire->breaks();
     CHECK(world.engine.send(commandTo(1)).why == Why::LinkClosed);
+    CHECK(world.engine.send(commandTo(0)).why == Why::LinkClosed);
+    CHECK(world.engine.send(commandTo(9)).why == Why::NoVehicle);
+    world.engine.removeLink(world.id);
+    CHECK(world.engine.send(commandTo(1)).why == Why::LinkClosed);
+    CHECK(world.engine.send(commandTo(0)).why == Why::LinkClosed);
 }
 
 TEST_CASE("a vehicle that changes its address is not taken for two")

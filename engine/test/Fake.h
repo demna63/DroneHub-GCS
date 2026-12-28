@@ -18,6 +18,7 @@ struct Wire
 {
     dh::Transport::Handler *handler = nullptr;      ///< null: closed
     bool opens = true;                              ///< false: there is no such device now
+    bool takes = true;                              ///< false: refuses whatever is sent
     int tries = 0;
     bool many = false;                              ///< like UDP: only who has a number can be reached
     std::map<dh::Transport::Peer, Bytes> sent;
@@ -53,7 +54,7 @@ public:
     }
     bool send(std::span<const uint8_t> data, Peer to) override
     {
-        if (_wire->many == (to == kOnly)) {
+        if (!_wire->takes || _wire->many == (to == kOnly)) {
             return false;
         }
         _wire->sent[to].insert(_wire->sent[to].end(), data.begin(), data.end());
@@ -72,6 +73,7 @@ struct Vehicle
     uint8_t componentId = MAV_COMP_ID_AUTOPILOT1;
     uint8_t type = MAV_TYPE_QUADROTOR;
     uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA;
+    uint32_t mode = 4;
     mavlink_status_t status{};
 
     Bytes heartbeat()
@@ -81,7 +83,7 @@ struct Vehicle
         values.type = type;
         values.autopilot = autopilot;
         values.base_mode = MAV_MODE_FLAG_CUSTOM_MODE_ENABLED;
-        values.custom_mode = 4;
+        values.custom_mode = mode;
         values.system_status = MAV_STATE_STANDBY;
         (void) mavlink_msg_heartbeat_encode_status(systemId, componentId, &status, &message, &values);
         return bytes(message);

@@ -113,7 +113,7 @@ private:
         for (const dh::Engine::Vehicle &vehicle : _engine.vehicles()) {
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
-                                {"lost", vehicle.lost}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
+                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
                                 {"messages_lost", vehicle.messagesLost},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }

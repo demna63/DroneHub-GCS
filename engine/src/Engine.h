@@ -32,7 +32,8 @@ public:
         uint8_t componentId = MAV_COMP_ID_MISSIONPLANNER;
         std::chrono::milliseconds heartbeatEvery{1000};
         std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
-        std::chrono::milliseconds sameIdEndsAfter{5000};        ///< without a heartbeat from the second address
+        std::chrono::milliseconds silentAfter{5000};    ///< an address without a heartbeat of the autopilot: the vehicle has moved,
+                                                        ///< or the second one with its id is gone. Longer where it is known to be rarer
         std::chrono::milliseconds reopenAfter{1000};
         std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
                                                                 ///< Never the last address of a vehicle: it may still hear us
@@ -49,6 +50,7 @@ public:
         uint32_t customMode = 0;
         uint8_t status = 0;             ///< MAV_STATE
         bool lost = false;
+        bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
         LinkId link = 0;                ///< on which messages go to it
         uint64_t messagesReceived = 0;  ///< of the autopilot on this link
         uint64_t messagesLost = 0;
@@ -57,8 +59,9 @@ public:
 
     struct Event
     {
-        /// SameIdOnLink: another ground station has our id, or heartbeats of one vehicle keep coming from two addresses.
-        /// Those are most likely two vehicles: until SameIdEnded nothing is sent to that id
+        /// SameIdOnLink, with the id of a vehicle: its heartbeat keeps coming from two addresses, so there are most likely
+        /// two vehicles. Until SameIdEnded nothing is sent to that id. With our own id: there is another ground station with
+        /// it. That is said once for a link, changes nothing, and no SameIdEnded follows
         enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
         Kind kind;
         LinkId link = 0;
@@ -69,7 +72,15 @@ public:
     /// Whether a message went out, and if not, why
     struct Sent
     {
-        enum class Why { Sent, UnknownMessage, NoVehicle, SameId, LinkClosed };
+        enum class Why {
+            Sent,
+            UnknownMessage,
+            NoVehicle,          ///< the target was never heard; or to all, and nobody is there
+            TwoAddresses,       ///< the target is heard at two: it has just moved, or there are two of them
+            SameId,             ///< there are two of them
+            LinkClosed,         ///< the one of the target, or all of them
+            Refused,            ///< by the transport, though it is open
+        };
         Why why = Why::Sent;
         explicit operator bool() const { return why == Why::Sent; }
         const char *text() const;
@@ -99,9 +110,9 @@ public:
     /// knows that nobody is flying it
     void tick();
 
-    /// To the target_system in the message, only to where its last heartbeat came from; without a target or with 0 to
-    /// everybody on every open link, like the heartbeat. Not to an id that two vehicles have (SameIdOnLink), on any link:
-    /// nobody knows which one would do it.
+    /// To the target_system in the message, only to its address. A new address counts when the old one is silent, and until
+    /// then nothing is sent to that id on any link: it may be another vehicle (SameIdOnLink), and nobody knows which one
+    /// would do it. Without a target or with 0 to everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here
     Sent send(const mavlink_message_t &message);
 
@@ -121,7 +132,7 @@ private:
     using Entry = std::pair<Filter, Listener>;
 
     std::shared_ptr<Station> _stationOf(Link &link, Transport::Peer peer);      ///< Null: no room for another one
-    bool _isVehicle(LinkId link, Transport::Peer peer) const;                   ///< The last address of one
+    bool _isVehicle(LinkId link, Transport::Peer peer) const;                   ///< An address of one
     void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _deliver(const mavlink_message_t &message, LinkId link);
