@@ -780,6 +780,40 @@ TEST_CASE("a second vehicle with the same id: its parameters are not mixed in, a
     CHECK(world.one.lists == 2);
 }
 
+TEST_CASE("a second vehicle with the same id does not go away: the loading ends, and says why")
+{
+    TwoWorld world;
+    world.params.load(1);
+    world.run(200ms);
+    world.secondSpeaks = true;
+    world.run(60s);
+    CHECK(world.params.status(1).state == State::Incomplete);
+    CHECK(world.params.status(1).why.find("two addresses") != std::string::npos);
+    CHECK(world.onlyOne());
+}
+
+TEST_CASE("a second vehicle with the same id comes and goes: the list does not begin again for ever")
+{
+    TwoWorld world;
+    world.one.answers = false;
+    world.params.load(1);
+    for (int i = 0; i < 8; ++i) {
+        world.run(1s);
+        world.secondSpeaks = true;
+        world.run(2s);
+        CHECK(world.engine.vehicle(1)->twoAddresses);
+        world.secondSpeaks = false;
+        world.run(7s);
+        CHECK_FALSE(world.engine.vehicle(1)->twoAddresses);
+    }
+    CHECK(world.params.status(1).state == State::Incomplete);
+    CHECK_FALSE(world.params.status(1).why.empty());
+    world.one.answers = true;                       // a new load() has all its rounds again
+    world.params.load(1);
+    world.run(5s);
+    CHECK(world.params.status(1).state == State::Complete);
+}
+
 TEST_CASE("a second vehicle with the same id after the list, and the first one goes: the list of the second one is read")
 {
     TwoWorld world;
