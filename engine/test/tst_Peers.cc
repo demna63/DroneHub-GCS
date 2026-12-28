@@ -312,10 +312,10 @@ TEST_CASE("send() says why nothing was sent")
     mavlink_message_t unknown{};
     unknown.msgid = 0xFFFFFF;
     CHECK(world.engine.send(unknown).why == Why::UnknownMessage);
-    world.wire->many = false;                           // takes nothing for this address now
+    world.wire->takes = false;
     CHECK(world.engine.send(commandTo(1)).why == Why::Refused);
     CHECK(world.engine.send(commandTo(0)).why == Why::Refused);
-    world.wire->many = true;
+    world.wire->takes = true;
     world.wire->breaks();
     CHECK(world.engine.send(commandTo(1)).why == Why::LinkClosed);
     CHECK(world.engine.send(commandTo(0)).why == Why::LinkClosed);

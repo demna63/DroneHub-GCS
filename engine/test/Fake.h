@@ -18,6 +18,7 @@ struct Wire
 {
     dh::Transport::Handler *handler = nullptr;      ///< null: closed
     bool opens = true;                              ///< false: there is no such device now
+    bool takes = true;                              ///< false: refuses whatever is sent
     int tries = 0;
     bool many = false;                              ///< like UDP: only who has a number can be reached
     std::map<dh::Transport::Peer, Bytes> sent;
@@ -53,7 +54,7 @@ public:
     }
     bool send(std::span<const uint8_t> data, Peer to) override
     {
-        if (_wire->many == (to == kOnly)) {
+        if (!_wire->takes || _wire->many == (to == kOnly)) {
             return false;
         }
         _wire->sent[to].insert(_wire->sent[to].end(), data.begin(), data.end());

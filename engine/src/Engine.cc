@@ -343,15 +343,19 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
         if (link == _links.end()) {
             return {Why::LinkClosed};
         }
-        const auto path = known->second->paths.find(link->first);
-        const bool sent = path != known->second->paths.end() && _sendTo(*link->second, path->second.peer, message);
-        return {sent ? Why::Sent : Why::LinkClosed};
+        if (!link->second->open) {
+            return {Why::LinkClosed};
+        }
+        return {_sendTo(*link->second, paths.at(link->first).peer, message) ? Why::Sent : Why::Refused};
     }
-    bool sent = false;
+    bool sent = false, open = false, anybody = false;
     for (const auto &[id, link] : _links) {
+        open = open || link->open;
+        // The only one of a link where many can speak is not there
+        anybody = anybody || (link->open && link->stations.size() > 1);
         sent = _sendToAll(*link, message) || sent;
     }
-    return {sent ? Why::Sent : Why::NoVehicle};
+    return {sent ? Why::Sent : !open ? Why::LinkClosed : anybody ? Why::Refused : Why::NoVehicle};
 }
 
 bool Engine::_sendToAll(Link &link, const mavlink_message_t &message)
