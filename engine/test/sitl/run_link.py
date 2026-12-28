@@ -31,6 +31,14 @@ AUTOPILOTS = {'arducopter': mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 'px4': mavlink.
 Seen = namedtuple('Seen', 'time name system component cut')
 
 
+def sender_of(message):
+    """(system, component), from the bytes: PX4 also sends messages that this pymavlink does not know"""
+    data = message.get_msgbuf()
+    if message.get_type() == 'BAD_DATA':
+        return 0, 0
+    return (data[5], data[6]) if data[0] == 0xfd else (data[3], data[4])
+
+
 class Recorder(Proxy):
     """Also keeps what has come in, before anything is lost, delayed or repeated"""
 
@@ -43,7 +51,7 @@ class Recorder(Proxy):
 
     def _take(self, direction, data):
         with self.seen_lock:
-            self.seen[direction] += [Seen(time.monotonic(), m.get_type(), m.get_srcSystem(), m.get_srcComponent(), self.cut)
+            self.seen[direction] += [Seen(time.monotonic(), m.get_type(), *sender_of(m), self.cut)
                                      for m in self.readers[direction].parse_buffer(data) or []]
         if not (self.deaf and direction == TO_APP):
             super()._take(direction, data)
@@ -109,14 +117,19 @@ class Run:
         self.check(kinds == ['LinkOpened', 'VehicleFound'], f'the vehicle should be found once and stay: {kinds}')
         return state
 
-    def counts_all(self, start):
+    def counts_all(self):
         """Every message of the autopilot once, none as lost. Asked for until it is so: more of them come all the time"""
+        found = next(event['time'] for event in self.state()['events'] if event['kind'] == 'VehicleFound')
+        sent = [s for s in self.proxy.since(0, TO_APP) if s.component == 1]
+        first = [s.time for s in sent if s.name == 'HEARTBEAT' and s.time < found][-1]       # it is not known before
+
         def right(state):
             vehicle = state['vehicles'][0]
-            sent = [s for s in self.proxy.since(start, TO_APP) if s.component == 1]
-            passed = len(list(itertools.dropwhile(lambda s: s.name != 'HEARTBEAT', sent)))    # it is not known before
-            return vehicle['messages_lost'] == 0 and vehicle['messages_received'] == passed
+            vehicle['passed'] = sum(s.component == 1 for s in self.proxy.since(first, TO_APP))
+            return vehicle['messages_lost'] == 0 and vehicle['messages_received'] == vehicle['passed']
         self.wait('every message is counted once and none as lost', right, 5)
+        broken = sum(s.name == 'BAD_DATA' for s in self.proxy.since(first, TO_APP))
+        self.check(not broken, f'{broken} pieces from the vehicle that are no message, so the count proves nothing')
 
 
 def read_heartbeat(simulator):
@@ -198,7 +211,6 @@ def link_delay(run):
 
 def link_disorder(run):
     """Messages that come twice or behind later ones: counted once, none as lost"""
-    start = time.monotonic()
     run.connect()
     rule = Disorder(seed=2, dup=0.3, reorder=5)
     run.proxy.disorder({TO_APP: rule})
@@ -206,7 +218,7 @@ def link_disorder(run):
         run.answers(f'request {number + 1}')
     run.stays(12)
     run.proxy.disorder({})
-    run.counts_all(start)
+    run.counts_all()
     run.stays(0)
     twice, overtaken = sum(rule.twice.values()), sum(rule.overtaken.values())
     run.check(twice >= 5 and overtaken >= 5, f'{rule.summary()}: too little, the step proves nothing')
