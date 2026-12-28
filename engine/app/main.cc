@@ -10,6 +10,8 @@
 #include <thread>
 
 #include "Engine.h"
+#include "Serial.h"
+#include "Tcp.h"
 #include "Udp.h"
 
 using json = nlohmann::json;
@@ -82,8 +84,15 @@ private:
 
     void _connectLink(const json &command)
     {
-        const auto port = command.at("udp_port").get<uint16_t>();
-        const int id = _engine.addLink(std::make_unique<dh::Udp>(_loop, port));
+        std::unique_ptr<dh::Transport> transport;
+        if (command.contains("tcp_port")) {
+            transport = std::make_unique<dh::Tcp>(_loop, command.value("host", "127.0.0.1"), command["tcp_port"].get<uint16_t>());
+        } else if (command.contains("serial")) {
+            transport = std::make_unique<dh::Serial>(_loop, command["serial"].get<std::string>(), command.value("baud", 57600u));
+        } else {
+            transport = std::make_unique<dh::Udp>(_loop, command.at("udp_port").get<uint16_t>());
+        }
+        const int id = _engine.addLink(std::move(transport));
         _wait = [this, id]() -> std::optional<json> {
             if (_engine.linkOpen(id)) {
                 return json{{"ok", true}, {"link", id}};

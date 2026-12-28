@@ -6,14 +6,20 @@
 The simulators, the proxy and the talk with the app are the ones of tools/sitl, unchanged.
 """
 import argparse
+import contextlib
 import itertools
 import json
+import os
 import pathlib
+import pty
+import select
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
+import tty
 from collections import namedtuple
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / 'tools' / 'sitl'))
@@ -63,11 +69,114 @@ class Recorder(Proxy):
             return [seen for seen in self.seen[direction] if seen.time >= start]
 
 
+class Bridge:
+    """Between the proxy, which speaks UDP, and an engine on TCP or on a serial port. unplug() and plug(): the other end
+    goes away and comes back"""
+
+    def __init__(self, port):
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind(('127.0.0.1', port))
+        self.proxy = None               # known from its first packet
+        self.lock = threading.Lock()
+        self.stopping = False
+        self.plug()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stopping = True
+        self.thread.join(2)
+        self.unplug()
+        self.udp.close()
+
+    def _run(self):
+        while not self.stopping:
+            with self.lock:
+                sources = [self.udp, *self.sources()]
+                for ready in select.select(sources, [], [], 0.02)[0]:
+                    if ready is self.udp:
+                        with contextlib.suppress(ConnectionError):
+                            data, self.proxy = self.udp.recvfrom(65535)
+                            self.write(data)
+                    elif (data := self.read(ready)) and self.proxy:
+                        self.udp.sendto(data, self.proxy)
+            time.sleep(0)               # for who wants to unplug
+
+
+class TcpBridge(Bridge):
+    def plug(self):
+        with self.lock:
+            self.client = None
+            self.server = socket.create_server(('127.0.0.1', self.udp.getsockname()[1]))
+
+    def unplug(self):
+        with self.lock:
+            for one in filter(None, (self.client, self.server)):
+                one.close()
+            self.client = self.server = None
+
+    def sources(self):
+        return [one for one in (self.client, self.server) if one]
+
+    def read(self, ready):
+        if ready is self.server:
+            self.client = self.server.accept()[0]
+            return b''
+        data = self.client.recv(65535)
+        if not data:
+            self.client.close()
+            self.client = None
+        return data
+
+    def write(self, data):
+        if self.client:
+            with contextlib.suppress(ConnectionError):
+                self.client.sendall(data)
+
+
+class SerialBridge(Bridge):
+    """A pseudo terminal, always under the same name, like the port of a cable that is plugged in again"""
+
+    def __init__(self, port, device):
+        self.device, self.master = device, None
+        super().__init__(port)
+
+    def plug(self):
+        with self.lock:
+            self.master, other = pty.openpty()
+            tty.setraw(other)
+            os.symlink(os.ttyname(other), self.device)
+            os.close(other)
+            os.set_blocking(self.master, False)
+
+    def unplug(self):
+        with self.lock:
+            if self.master is not None:
+                os.close(self.master)
+                self.device.unlink()
+            self.master = None
+
+    def sources(self):
+        return [] if self.master is None else [self.master]
+
+    def read(self, _):
+        try:
+            return os.read(self.master, 65535)
+        except OSError:                 # nobody has the port open: Linux says so with an error
+            time.sleep(0.01)
+            return b''
+
+    def write(self, data):
+        if self.master is not None:
+            with contextlib.suppress(OSError):          # nobody reads: lost, as on a cable
+                os.write(self.master, data)
+
+
 class Run:
     """What a scenario works with. wrong(): it goes on, and has failed."""
 
-    def __init__(self, vehicle, simulator, proxy, app, ports):
-        self.vehicle, self.simulator, self.proxy, self.app, self.ports = vehicle, simulator, proxy, app, ports
+    def __init__(self, vehicle, simulator, proxy, app, ports, work):
+        self.vehicle, self.simulator, self.proxy, self.app, self.ports, self.work = vehicle, simulator, proxy, app, ports, work
         self.problems = []
 
     def wrong(self, text):
@@ -96,8 +205,8 @@ class Run:
                 raise Failed(f'{what}: not in {timeout} s. {json.dumps(state["vehicles"])}, {json.dumps(state["events"])[-300:]}')
             time.sleep(0.05)
 
-    def connect(self):
-        answer = self.app.ask('connect_link', 10, udp_port=self.ports.app)
+    def connect(self, **where):
+        answer = self.app.ask('connect_link', 10, **(where or {'udp_port': self.ports.app}))
         if not answer['ok']:
             raise Failed(f'connect_link: {answer}')
         return self.wait('the vehicle is found', lambda state: state['vehicles'], 10)
@@ -280,7 +389,44 @@ def link_one_way(run):
     check_back(run, name, restored)
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way)}
+def through(run, bridge, **where):
+    """The same vehicle through another kind of link, which breaks once"""
+    try:
+        start = time.monotonic()
+        run.connect(**where)
+        run.answers('request')
+        state = run.stays(8)
+        run.check(state['vehicles'][0]['messages_lost'] == 0, f'{state["vehicles"][0]["messages_lost"]} messages lost')
+        beats = [s for s in heartbeats(run, start) if s.time <= time.monotonic()]
+        run.problems += check_heartbeats(beats, 7, 11)
+        unplugged = time.monotonic()
+        bridge.unplug()
+        state = run.wait('the link is closed', lambda s: s['events'][-1]['kind'] == 'VehicleLost', 5)
+        kinds = [event['kind'] for event in state['events'][-2:]]
+        run.check(kinds == ['LinkClosed', 'VehicleLost'], f'after unplugging: {kinds}')
+        run.check(state['events'][-1]['time'] - unplugged < 1, 'a closed link must be noticed at once, not when the heartbeat is missing')
+        time.sleep(3)
+        restored = time.monotonic()
+        bridge.plug()
+        check_back(run, 'plugged in again', restored)
+        kinds = [event['kind'] for event in run.state()['events']]
+        run.check(kinds == ['LinkOpened', 'VehicleFound', 'LinkClosed', 'VehicleLost', 'LinkOpened', 'VehicleBack'], f'events: {kinds}')
+    finally:
+        bridge.close()
+
+
+def link_tcp(run):
+    """Over TCP"""
+    through(run, TcpBridge(run.ports.app), tcp_port=run.ports.app)
+
+
+def link_serial(run):
+    """Over a serial port"""
+    device = run.work / 'port'
+    through(run, SerialBridge(run.ports.app, device), serial=str(device), baud=115200)
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp, link_serial)}
 
 
 def run_one(scenario, app_path, vehicle, files, work, ports):
@@ -291,7 +437,7 @@ def run_one(scenario, app_path, vehicle, files, work, ports):
         proxy = Recorder(ports.vehicle, ports.app)
         read_heartbeat(simulator)           # ArduPilot begins only when somebody has opened its first link
         app = App(app_path, work)
-        run = Run(vehicle, simulator, proxy, app, ports)
+        run = Run(vehicle, simulator, proxy, app, ports, work)
         scenario(run)
     except (Failed, OSError, subprocess.TimeoutExpired, KeyError, IndexError) as error:
         problems.append(f'{type(error).__name__}: {error}')
