@@ -413,6 +413,128 @@ TEST_CASE("no such vehicle, a vehicle that is lost, and one that gets lost meanw
     CHECK(world.load().state == State::Incomplete);     // still lost
 }
 
+namespace {
+/// The vehicle is gone for 5 s, and `next` comes in its place
+void replace(ParamWorld &world, ParamVehicle next)
+{
+    world.beats = false;
+    world.vehicle.answers = false;
+    world.run(5s);
+    REQUIRE(world.engine.vehicle(1)->lost);
+    world.vehicle = std::move(next);
+    world.beats = true;
+    world.beat = 0;
+}
+
+ParamVehicle other(uint8_t autopilot, int count)
+{
+    ParamVehicle vehicle(autopilot, count);
+    vehicle.uid2 = 8;
+    for (auto &entry : vehicle.table) {
+        entry.bits = std::bit_cast<uint32_t>(-1.f);
+    }
+    return vehicle;
+}
+
+/// It sends one by itself, as after a write of another ground station
+void says(ParamWorld &world, size_t index)
+{
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.table[index], 65535, uint16_t(world.vehicle.table.size()))));
+}
+} // namespace
+
+TEST_CASE("another vehicle comes with the id of the one that is gone: nothing is mixed, and its own list is read")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool old : {false, true}) {          // the field in which the hardware has its number
+            CAPTURE(int(autopilot));
+            CAPTURE(old);
+            ParamWorld world(ParamVehicle(autopilot, 50));
+            world.vehicle.uid2 = old ? 0 : 7;
+            world.vehicle.uid = 100;
+            CHECK(world.load().state == State::Complete);
+            auto next = other(autopilot, 40);
+            next.uid2 = old ? 0 : 8;
+            next.uid = old ? 101 : 100;
+            replace(world, std::move(next));
+            world.wire->handler->received(world.vehicle.heartbeat());
+            says(world, 3);
+            bool outdated = false, mixed = false;
+            for (int i = 0; i < 100; ++i) {
+                const auto list = world.params.list(1);
+                const auto foreign = std::count_if(list.begin(), list.end(), [](const auto &one) { return one.second.value.value == std::variant<int64_t, float>(-1.f); });
+                mixed = mixed || (foreign != 0 && size_t(foreign) != list.size());
+                world.step();
+                outdated = outdated || world.status().state == State::Outdated;
+                CHECK((world.status().state != State::Complete || world.right()));
+            }
+            CHECK_FALSE(mixed);
+            CHECK(outdated);
+            CHECK(world.status().state == State::Complete);
+            CHECK(world.right());
+            CHECK(world.vehicle.lists == 1);
+        }
+    }
+}
+
+TEST_CASE("the same vehicle comes back: its list is right again without being read, also when the first question for its number is lost")
+{
+    ParamWorld world(ParamVehicle(kPx4, 50));
+    CHECK(world.load().state == State::Complete);
+    auto same = world.vehicle;
+    same.answers = true;
+    replace(world, same);
+    world.vehicle.versions = 0;
+    world.toApp = [n = 0](const auto &message) mutable { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION && ++n == 1 ? 0 : 1; };
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 1);                    // the first one
+    CHECK(world.vehicle.versions == 2);
+    world.vehicle.table[3].bits = std::bit_cast<uint32_t>(4.f);
+    says(world, 3);
+    CHECK(world.right());
+}
+
+TEST_CASE("nobody can tell whether it is the same vehicle: not complete any more, not mixed, and not asked for ever")
+{
+    for (const bool answers : {false, true}) {          // it says that it has no number, or nothing
+        CAPTURE(answers);
+        ParamWorld world(ParamVehicle(kArduPilot, 50));
+        world.vehicle.uid2 = 0;
+        CHECK(world.load().state == State::Complete);
+        auto next = other(kArduPilot, 50);
+        next.uid2 = 0;
+        next.answers = answers;
+        replace(world, std::move(next));
+        int questions = 0;
+        world.toVehicle = [&](const auto &message) { questions += message.msgid == MAVLINK_MSG_ID_COMMAND_LONG; return 1; };
+        world.run(20s);
+        says(world, 3);
+        CHECK(world.status().state == State::Outdated);
+        CHECK_FALSE(world.status().why.empty());
+        CHECK(world.params.list(1).at("P0003").value.value == std::variant<int64_t, float>(3.5f));
+        CHECK(world.vehicle.lists == 0);
+        CHECK(questions >= 1);
+        CHECK(questions <= 5);
+        world.vehicle.answers = true;
+        CHECK(world.load().state == State::Complete);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("the vehicle is gone while its list is read, and another one comes: its own list is read")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.params.load(1);
+    world.run(500ms);
+    replace(world, other(kArduPilot, 40));
+    CHECK(world.status().state == State::Incomplete);
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
 TEST_CASE("one parameter is read by its name, now")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
@@ -553,7 +675,7 @@ struct TwoWorld : World
     std::shared_ptr<Wire> wire;
     int id = 0, beat = 0;
     ParamVehicle one{kArduPilot, 1500}, two{kArduPilot, 1500};     ///< 1.5 s: the second one comes meanwhile
-    bool secondSpeaks = false;
+    bool firstSpeaks = true, secondSpeaks = false;
     dh::Params params{engine, [this]() { return now; }};
     TwoWorld()
     {
@@ -573,7 +695,7 @@ struct TwoWorld : World
                 for (const auto &message : wire->takeSent(peer)) {
                     vehicle->handle(message);
                 }
-                if (peer == 2 && !secondSpeaks) {
+                if (!(peer == 1 ? firstSpeaks : secondSpeaks)) {
                     continue;
                 }
                 if (full) {
@@ -621,6 +743,25 @@ TEST_CASE("a second vehicle with the same id: its parameters are not mixed in, a
     CHECK(world.params.list(1).size() == 1500);
     CHECK(world.onlyOne());
     CHECK(world.one.lists == 2);
+}
+
+TEST_CASE("a second vehicle with the same id after the list, and the first one goes: the list of the second one is read")
+{
+    TwoWorld world;
+    world.two.uid2 = 8;
+    world.params.load(1);
+    world.run(3s);
+    CHECK(world.params.status(1).state == State::Complete);
+    world.secondSpeaks = true;
+    world.run(3s);
+    CHECK(world.params.status(1).state == State::Outdated);
+    CHECK(world.onlyOne());
+    world.firstSpeaks = false;
+    world.run(20s);
+    CHECK(world.params.status(1).state == State::Complete);
+    const auto list = world.params.list(1);
+    CHECK(list.size() == 1500);
+    CHECK(std::all_of(list.begin(), list.end(), [](const auto &one) { return one.second.value.value == std::variant<int64_t, float>(-1.f); }));
 }
 
 TEST_CASE("a second vehicle with the same id after the list: the values stay, and nobody calls them right any more")

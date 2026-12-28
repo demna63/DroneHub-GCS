@@ -19,6 +19,9 @@ struct ParamVehicle : Vehicle
     std::vector<Entry> table;
     uint32_t hash = 1000;               ///< PX4
     bool answers = true;
+    uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
+    uint8_t uid2 = 7;
+    int versions = 0;                   ///< how often it was asked for them
     int rubbish = 0;
 
     // What it was asked for
@@ -51,6 +54,12 @@ struct ParamVehicle : Vehicle
             _index = 0;
             _counted = uint16_t(table.size());
         }
+        if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_target_system(&message) == systemId
+            && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE
+            && mavlink_msg_command_long_get_param1(&message) == float(MAVLINK_MSG_ID_AUTOPILOT_VERSION)) {
+            ++versions;
+            _version = true;
+        }
         if (message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ && mavlink_msg_param_request_read_get_target_system(&message) == systemId) {
             const int index = mavlink_msg_param_request_read_get_param_index(&message);
             char name[17] = {};
@@ -72,6 +81,9 @@ struct ParamVehicle : Vehicle
     std::vector<mavlink_message_t> step()
     {
         std::vector<mavlink_message_t> out;
+        if (std::exchange(_version, false)) {
+            out.push_back(version());
+        }
         for (size_t i = 0; !_queue.empty() && i < (px4() ? 1000u : 6u); ++i) {
             const auto [index, name] = _queue.front();
             _queue.pop_front();
@@ -103,6 +115,16 @@ struct ParamVehicle : Vehicle
             ++_index;
         }
         return out;
+    }
+    mavlink_message_t version()
+    {
+        mavlink_autopilot_version_t values{};
+        values.capabilities = px4() ? MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_BYTEWISE : MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST;
+        values.uid = uid;
+        values.uid2[17] = uid2;
+        mavlink_message_t message{};
+        (void) mavlink_msg_autopilot_version_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
+        return message;
     }
     size_t reached() const { return _next; }
 
@@ -142,6 +164,7 @@ struct ParamVehicle : Vehicle
     }
 
 private:
+    bool _version = false;
     std::deque<std::pair<int, std::string>> _queue;
     bool _streaming = false, _hashFirst = false;
     size_t _next = 0;
