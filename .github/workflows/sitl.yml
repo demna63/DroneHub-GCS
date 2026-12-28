@@ -1,4 +1,4 @@
-# DroneHub GCS — the app against a real autopilot in simulation (SITL).
+# DroneHub GCS — the app against real autopilots in simulation (SITL): ArduCopter and PX4.
 #
 # checks.yml shows that the patches apply; this shows that a parameter written in the app is the one in the
 # vehicle, also when messages are lost. What is tested and how: tools/sitl/README.md.
@@ -43,9 +43,15 @@ concurrency:
 
 jobs:
   scenarios:
-    name: scenarios (ArduCopter)
+    name: scenarios (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false      # what one autopilot shows says nothing about the other
+      matrix:
+        include:
+          - {name: ArduCopter, vehicle: arducopter}
+          - {name: PX4, vehicle: px4}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -104,7 +110,8 @@ jobs:
           # aqtinstall 3.3.0 (PyPI) can't read Qt >= 6.11 repos; same pin as build.yml.
           aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
 
-      # Release like the shipped app, plus the test driver. This build is never uploaded.
+      # Release like the shipped app, plus the test driver. This build is never uploaded, not even from one job
+      # to the other: each builds its own.
       - name: Configure
         working-directory: qgroundcontrol
         run: |
@@ -120,9 +127,10 @@ jobs:
         working-directory: qgroundcontrol
         run: cmake --build build --target DroneHubGCS
 
-      # Only from master: an entry of another branch can be read only there, and it pushes others out
+      # Only from master: an entry of another branch can be read only there, and it pushes others out.
+      # Both jobs compile the same, so one saves for both.
       - name: Save compiler output
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' && matrix.vehicle == 'arducopter'
         uses: actions/cache/save@v4
         with:
           path: qgroundcontrol/.ccache
@@ -144,13 +152,13 @@ jobs:
         run: |
           pip install 'pymavlink==2.4.50'
           python3 -m unittest discover tools/sitl
-          xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
+          xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} --work sitl-work
 
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: sitl-logs
+          name: sitl-logs-${{ matrix.vehicle }}
           path: |
             sitl-work/*/*.log
             sitl-work/*/lost.json

@@ -87,6 +87,12 @@ class PlanTest(unittest.TestCase):
         self.assertWrong('the user is not told why', self.check(answer(['fence']), not_uploaded=['fence']))
         self.assertWrong('not told that this part', self.check(answer(['fence'], 'rally: no answer'), not_uploaded=['fence']))
 
+    def test_the_number_of_the_refused_item(self):
+        self.has['mission'] = []
+        step = {'not_uploaded': ['mission'], 'says': '#3 '}
+        self.assertEqual(self.check(answer(['mission'], 'mission: Item #3 Command'), **step), [])
+        self.assertWrong("should read '#3 '", self.check(answer(['mission'], 'mission: Item #2 Command'), **step))
+
     def test_a_false_alarm(self):
         self.assertWrong('but the vehicle has it', self.check(answer(['fence'], 'lost'), not_uploaded=['fence']))
 

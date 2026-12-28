@@ -1,17 +1,24 @@
-# Scenarios against a real autopilot
+# Scenarios against real autopilots
 
 What the app must achieve in the vehicle, written without a word about QGroundControl. The same scenarios are meant to
 judge another engine later: it only has to answer the commands below.
 
 ```
-run.py ── commands on stdin ──> app <── UDP ──> proxy.py (loses messages) <── UDP ──> ArduCopter (SITL)
+run.py ── commands on stdin ──> app <── UDP ──> proxy.py (loses messages) <── UDP ──> ArduCopter or PX4 (SITL)
    └──────────── reads the vehicle on a link of its own, before and after ────────────────────┘
 ```
 
 ```bash
 cmake ... -DDRONEHUB_TEST_DRIVER=ON      # see .github/workflows/sitl.yml
-tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS [params-loss ...]
+tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS [--vehicle px4] [params-loss ...]
 ```
+
+| `--vehicle` | Version | What runs |
+|---|---|---|
+| `arducopter` (default) | ArduCopter 4.7.3 | the published SITL binary |
+| `px4` | PX4 v1.18.0 | `px4_sitl_sih`, model `sihsim_quadx`: PX4 simulates the vehicle itself (SIH), without Gazebo. On Linux the files come from the official image `px4io/px4-sitl:v1.18.0`, pinned by its digest |
+
+The versions are pinned in `vehicles.py`. A new one can bring other parameters and another behaviour: change it on purpose.
 
 ArduPilot publishes ArduCopter for Linux x86_64 only. On a Mac build the same version, and the app in a folder of its
 own, so that the usual build stays without the driver:
@@ -30,6 +37,16 @@ tools/sitl/run.py qgroundcontrol/build-sitl/Release/DroneHubGCS.app/Contents/Mac
 Without the change in `AP_FWVersion.h` the link fails on macOS: `ld: pointer not aligned in '__ZN12AP_FWVersion5fwverE'`.
 `PACKED` is only about the layout of the version record in a firmware file; parameters and MAVLink do not depend on it.
 
+PX4 on a Mac:
+
+```bash
+git clone --depth 1 --branch v1.18.0 --recurse-submodules --shallow-submodules https://github.com/PX4/PX4-Autopilot.git
+cd PX4-Autopilot && make px4_sitl_sih && cd ..      # python 3.12 with Tools/setup/requirements.txt
+tools/sitl/run.py <app> --vehicle px4 --px4 PX4-Autopilot/build/px4_sitl_sih --work /tmp/sitl-work
+```
+
+PX4 keeps its lock and its socket in `/tmp/px4_lock-<instance>` and `/tmp/px4-sock-<instance>`: a sandbox has to allow that.
+
 A scenario asks for a result, not for the packets of QGroundControl: other timeouts and another number of retries are fine.
 Checked are
 
@@ -38,7 +55,8 @@ Checked are
   that may get any value (the gyro calibration at start); `may_become`: one change and no other (`MIS_TOTAL` from 0 to 1,
   when home becomes mission item 0). The comparison waits until the vehicle has a home, not for a fixed time;
 - the app sends no other parameter, in no step, also not while it connects;
-- no parameter and no item of a plan is sent more than 10 times;
+- no parameter and no item of a plan is sent more than 10 times (PX4: an item 21 times, because PX4 itself asks again
+  every 250 ms for 5 s);
 - a plan that is reported as uploaded is in the vehicle, item by item: mission with its DO commands, geofence, rally
   points. It is read back with the mission protocol on the link of `run.py` (`plan.py`), so how the app has sent it does
   not matter. Positions may differ by 1 cm, altitudes by 1 cm. Of each part that is reported as not uploaded, the vehicle
@@ -55,9 +73,30 @@ is `mission`, `fence` or `rally`. The names stand for both forms of a message (`
 In a mission `command` and `frame` are names of MAVLink. Item 1 is the first one after the home position, also as the
 target of `DO_JUMP`. Use only values that ArduPilot keeps: it stores no yaw of a waypoint, for example.
 
+Each scenario runs on both autopilots with the same steps. Where one behaves in another way, `on` gives it its own
+expectation, next to the common one and with the reason. It is possible for the whole scenario, a step and a mission item:
+
+```json
+{"do": "arm_dialog", "expected": true, "on": {"px4": {"why": "PX4 keeps the circle", "expected": false}}}
+```
+
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
 Several runs can go on at the same time: give each its own `--instance` (0 to 9) and its own `--work`.
+
+### With AddressSanitizer
+
+Shows whether the app also ends cleanly. Build it with `-DCMAKE_BUILD_TYPE=Debug -DQGC_BUILD_TESTING=ON -DQGC_ENABLE_ASAN=ON
+-DDRONEHUB_TEST_DRIVER=ON` and start `run.py` with
+
+```bash
+export ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0:halt_on_error=1:exitcode=99
+```
+
+`detect_container_overflow=0`: QGC compiles only a part of its files with ASan (782 of 1742; `LogModel.cc` not). A
+`std::deque` that both parts use is then reported although nothing is wrong, in every run and while connecting:
+[known](https://github.com/google/sanitizers/wiki/AddressSanitizerContainerOverflow#false-positives). `detect_leaks=0`: QGC
+runs its own tests like that, too. Every other check stays on, and what it reports is a real error.
 
 ## Commands (`custom/test/driver`)
 
@@ -75,10 +114,21 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app.
 
 The driver stops the connections that the app makes by itself (Pixhawk on USB, UDP 14550) and writes only to the vehicle on
-the test link: a real vehicle next to the computer is never touched.
+the test link: a real vehicle next to the computer is never touched. It also turns the video off, in the settings of the
+app: `run.py` starts the app with a home folder of its own.
 
 The driver can command a vehicle, so it is compiled only with `DRONEHUB_TEST_DRIVER=ON`, refused in a stable build, opens no
 port, and `tools/check-no-test-driver.sh` looks for it in every package that `build.yml` and `android.yml` make.
+
+## What PX4 1.18.0 does in another way
+
+- Parameters: other names; integers are int32 and travel as their bytes in the float field, so also values that a float
+  cannot hold must arrive exactly (`UXRCE_DDS_AG_IP`). They are sent one by one, not as a file. A parameter is listed only
+  when some module has asked for it, so the first mission makes three more appear. `CAL_BARO0_OFF` changes by itself.
+- Mission: `DO_SET_SERVO`, `CONDITION_YAW` and `NAV_LOITER_TURNS` are refused; the scenarios have other commands there.
+  Home is not an item, so the items count from 0 and not from 1.
+- A geofence of one circle in place of a polygon stays. There is no `FENCE_TOTAL`.
+- It asks again for an item every 250 ms, for 5 s.
 
 ## Found with these scenarios
 
@@ -98,3 +148,8 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   `FENCE_TOTAL`. A difference stays in the health indicator of the Fly view and in the arming dialog. It only warns:
   arming is neither blocked nor delayed.
 - Limits: ArduCopter 4.7.3 sends no `fence_id`, so a change that keeps the number of items is seen only when arming; only the active vehicle is checked.
+- PX4 counts from 0, the Plan view from 1: when PX4 refused an item, the app named the one before it
+  (`custom/patches/PlanManager-refused-item-number.patch`, scenario `mission-refused`).
+- When the parameter metadata of PX4 does not arrive, the app uses its own, where `RCn_REV` are float and not int32. It
+  then took no confirmation for the right one: the vehicle had the value, the app said "not confirmed"
+  (`custom/patches/ParameterManager-confirm-in-vehicle-type.patch`, scenario `params-loss`).

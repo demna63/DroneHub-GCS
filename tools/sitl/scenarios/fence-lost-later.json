@@ -4,6 +4,17 @@
   "may_become": {
     "MIS_TOTAL": [0, 1]
   },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. The others: PX4 shows a parameter only when something has asked for it; the check of a mission asks for these",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {
+        "FW_LND_ANG": [null, 5],
+        "MIS_DIST_1WP": [null, 10000],
+        "MIS_TKO_LAND_REQ": [null, 0]
+      }
+    }
+  },
   "steps": [
     {
       "do": "connect"

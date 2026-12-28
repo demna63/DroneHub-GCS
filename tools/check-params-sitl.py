@@ -61,6 +61,8 @@ def read(address):
 
 
 def same(a, b):
+    if isinstance(a, int) and isinstance(b, int):       # PX4: no float in between, so nothing may be rounded
+        return a == b
     return a == b or abs(a - b) <= 4e-7 * max(abs(a), abs(b))
 
 

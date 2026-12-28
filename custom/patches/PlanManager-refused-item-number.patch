@@ -1,0 +1,14 @@
+diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.cc
+--- a/src/MissionManager/PlanManager.cc
++++ b/src/MissionManager/PlanManager.cc
+@@ -697,7 +697,9 @@
+     if (_lastMissionRequest >= 0 && _lastMissionRequest < _writeMissionItems.count()) {
+         MissionItem* item = _writeMissionItems[_lastMissionRequest];
+ 
+-        prefix = tr("Item #%1 Command: %2").arg(_lastMissionRequest).arg(MissionCommandTree::instance()->friendlyName(item->command()));
++        // The number in the Plan view: item 0 there is the home position, which not every vehicle gets
++        const bool homeNotSent = _planType == MAV_MISSION_TYPE_MISSION && !_vehicle->firmwarePlugin()->sendHomePositionToVehicle();
++        prefix = tr("Item #%1 Command: %2").arg(_lastMissionRequest + (homeNotSent ? 1 : 0)).arg(MissionCommandTree::instance()->friendlyName(item->command()));
+ 
+         switch (result) {
+         case MAV_MISSION_UNSUPPORTED_FRAME:

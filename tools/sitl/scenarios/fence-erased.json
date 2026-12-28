@@ -4,6 +4,17 @@
   "may_become": {
     "MIS_TOTAL": [0, 1]
   },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. The others: PX4 shows a parameter only when something has asked for it; the check of a mission asks for these",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {
+        "FW_LND_ANG": [null, 5],
+        "MIS_DIST_1WP": [null, 10000],
+        "MIS_TKO_LAND_REQ": [null, 0]
+      }
+    }
+  },
   "steps": [
     {
       "do": "connect"
@@ -58,6 +69,12 @@
     {
       "do": "upload_mission",
       "not_uploaded": ["fence"],
+      "on": {
+        "px4": {
+          "why": "PX4 keeps one circle in place of a polygon, so all must be uploaded and nobody warned",
+          "not_uploaded": []
+        }
+      },
       "home": [42.66, 44.64, 1750],
       "mission": [
         {
@@ -97,11 +114,23 @@
     },
     {
       "do": "fence_warning",
-      "expected": true
+      "expected": true,
+      "on": {
+        "px4": {
+          "why": "PX4 keeps one circle in place of a polygon, so all must be uploaded and nobody warned",
+          "expected": false
+        }
+      }
     },
     {
       "do": "arm_dialog",
-      "expected": true
+      "expected": true,
+      "on": {
+        "px4": {
+          "why": "PX4 keeps one circle in place of a polygon, so all must be uploaded and nobody warned",
+          "expected": false
+        }
+      }
     },
     {
       "do": "upload_mission",
@@ -137,6 +166,21 @@
             "radius": 400
           }
         ]
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 has the circle of the step before already",
+          "fence": {
+            "polygons": [],
+            "circles": [
+              {
+                "inclusion": true,
+                "center": [42.66, 44.64],
+                "radius": 450
+              }
+            ]
+          }
+        }
       },
       "rally": [
         [42.6594, 44.6409, 35]
