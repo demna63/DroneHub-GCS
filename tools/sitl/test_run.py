@@ -3,9 +3,9 @@ import unittest
 from collections import Counter
 
 from proxy import Loss
-from run import MOST_SENDS, check_others, check_sent, check_set_params
+from run import MOST_SENDS, check_fence_warning, check_others, check_sent, check_set_params
 
-STEP = {'values': {'A': 2.0, 'B': 5.0}}
+STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
 
 
@@ -49,6 +49,15 @@ class CheckTest(unittest.TestCase):
         self.assertWrong('PARAM_SET:A', check_sent({'do': 'connect'}, loss))
         loss.seen['PARAM_SET:C'] = 1
         self.assertWrong('PARAM_SET:C', check_sent(STEP, loss))
+
+    def test_the_geofence_warning(self):
+        shown, silent = {'ok': True, 'warning': 'gone', 'can_arm': True}, {'ok': True, 'warning': '', 'can_arm': True}
+        self.assertEqual(check_fence_warning({'do': 'arm_dialog'}, shown), [])
+        self.assertEqual(check_fence_warning({'do': 'fence_warning', 'expected': False}, silent), [])
+        self.assertWrong('should be warned', check_fence_warning({'do': 'other_station_clears_fence'}, silent))
+        self.assertWrong('should not be warned', check_fence_warning({'do': 'fence_warning', 'expected': False}, shown))
+        self.assertWrong('must not keep', check_fence_warning({'do': 'arm_dialog'}, {**shown, 'can_arm': False}))
+        self.assertWrong('refused', check_fence_warning({'do': 'arm_dialog'}, {'ok': False, 'error': 'busy'}))
 
     def test_a_parameter_is_gone(self):
         problems = check_set_params({**STEP, 'not_written': ['B']}, answer(['A'], ['B']), Loss(), BEFORE, {'A': 2.0})

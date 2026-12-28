@@ -21,6 +21,9 @@ on:
       - custom/CMakeLists.txt
       - custom/src/StagedParameters.*
       - custom/src/CustomPlugin.*
+      - custom/src/FenceCheck.*
+      - custom/res/Custom/qml/QGroundControl/FlightDisplay/GuidedActionConfirm.qml
+      - custom/res/Custom/qml/QGroundControl/Toolbar/VehicleHealthIndicator.qml
       - custom/patches/**
   # After a merge: fills the compiler cache that pull requests start from
   push:

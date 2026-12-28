@@ -19,6 +19,7 @@ import QGroundControl.FlyView
 
 Item {
     id:         control
+    objectName: "guidedActionConfirm"
     height:     Math.round(Math.max((compact ? 52 : 72) * _k, textColumn.implicitHeight + 14 * _k))
     visible:    false
 
@@ -46,15 +47,22 @@ Item {
         return watch.stage > 0 && (guidedController.startsFlight(action) || action === guidedController.actionContinueMission
                                    || action === guidedController.actionForceArm) ? watch.title : ""
     }
-    readonly property bool _alarm: _emergencyAction || _blocked !== "" || _batteryWarning !== ""
+    /// The geofence is not the one of the app any more. Only said: the slide works, arming never waits for the check
+    readonly property bool _startsFlight: guidedController.startsFlight(action) || action === guidedController.actionForceArm
+    readonly property string _fenceWarning: {
+        const check = QGroundControl.corePlugin.fenceCheck
+        return !_startsFlight ? "" : check.warning !== "" ? check.warning
+                                  : check.failed ? qsTr("The geofence in the vehicle could not be checked") : ""
+    }
+    readonly property bool _alarm: _emergencyAction || _blocked !== "" || _batteryWarning !== "" || _fenceWarning !== ""
 
     /// Return also says how far it is. No time: QGC works it out from the momentary speed.
     readonly property string _detail: {
         if (_blocked !== "") {
             return _blocked
         }
-        if (_batteryWarning !== "") {
-            return _batteryWarning
+        if (_batteryWarning !== "" || _fenceWarning !== "") {
+            return [_batteryWarning, _fenceWarning].filter(text => text !== "").join("\n")
         }
         const distance = guidedController._activeVehicle ? guidedController._activeVehicle.distanceToHome : null
         return action === guidedController.actionRTL && distance && !isNaN(distance.rawValue)
@@ -77,6 +85,9 @@ Item {
     // activeFocus, and the spacebar hold-to-confirm (SliderSwitch) would do nothing.
     onVisibleChanged: {
         if (visible) {
+            if (_startsFlight) {
+                QGroundControl.corePlugin.fenceCheck.check()
+            }
             slider.forceActiveFocus()
         }
     }
@@ -192,7 +203,7 @@ Item {
                     // The warning of the emergency stop is never cut off or left out
                     visible:            text !== "" && (!control.compact || control._alarm)
                     text:               control._detail
-                    color:              control._blocked !== "" || control._batteryWarning !== "" ? Theme.danger : Theme.textSecondary
+                    color:              control._blocked !== "" || control._batteryWarning !== "" || control._fenceWarning !== "" ? Theme.danger : Theme.textSecondary
                     font.family:        Theme.fontFamilyUi
                     font.pixelSize:     13 * control._k
                     wrapMode:           Text.WordWrap

@@ -25,6 +25,7 @@ import urllib.request
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
+import plan
 from proxy import Loss, Proxy
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -38,10 +39,10 @@ FILES = {
     'copter.parm': (f'https://raw.githubusercontent.com/ArduPilot/ardupilot/Copter-{COPTER}/Tools/autotest/default_params/copter.parm',
                     '5e01345b45d1c6190b28bece5638bbdd4cf1cce35e05bbbf480ab24d2b51aa0e'),
 }
-VEHICLE_PORT, APP_PORT = 14561, 14560       # simulator -> proxy, proxy -> app
-READER_PORT = 5760
-READER = f'tcp:127.0.0.1:{READER_PORT}'               # a link that the app and the proxy have no part in
-MOST_SENDS = 10                             # more transmissions of one parameter than this is a flood
+FENCE_NOTICED = 45                          # seconds for the app to see by itself that the geofence is gone or right again
+MOST_SENDS = 10                             # more transmissions of one parameter or item than this is a flood
+# To the vehicle, only when a step asks for an upload
+PLAN_WRITES = {'MISSION_COUNT', 'MISSION_ITEM_INT', 'MISSION_CLEAR_ALL', 'MISSION_WRITE_PARTIAL_LIST'}
 
 spec = importlib.util.spec_from_file_location('check_params_sitl', HERE.parent / 'check-params-sitl.py')
 params = importlib.util.module_from_spec(spec)
@@ -50,6 +51,15 @@ spec.loader.exec_module(params)
 
 class Failed(Exception):
     pass
+
+
+class Ports:
+    """Each instance has its own, so that several runs can go on at the same time."""
+
+    def __init__(self, instance=0):
+        self.instance = instance
+        self.reader = 5760 + 10 * instance      # of ArduPilot: a link that the app and the proxy have no part in
+        self.app, self.vehicle = 14560 + 10 * instance, 14561 + 10 * instance   # proxy -> app, simulator -> proxy
 
 
 def fetch(folder, arducopter=None):
@@ -74,18 +84,18 @@ def fetch(folder, arducopter=None):
         path.chmod(0o755)
 
 
-def read_vehicle(work):
+def read_vehicle(work, ports):
     """All parameters, read without the app. In a process of its own: pymavlink keeps its link open until the
     process ends, and the simulator serves only one client on this port."""
     result = work / 'vehicle.json'
-    reader = subprocess.run([sys.executable, params.__file__, 'read', READER, result],
+    reader = subprocess.run([sys.executable, params.__file__, 'read', f'tcp:127.0.0.1:{ports.reader}', result],
                             capture_output=True, text=True, timeout=120)
     if reader.returncode:
         raise Failed(f'cannot read the vehicle: {(reader.stderr or reader.stdout).strip()[-300:]}')
     return json.loads(result.read_text())
 
 
-def wait_for_home(timeout=90):
+def wait_for_home(ports, timeout=90):
     """Until the vehicle says that it has a home. In the same moment ArduPilot stores home as mission item 0 and
     MIS_TOTAL becomes 1; a comparison before that would depend on how long the step has taken."""
     parser = mavlink.MAVLink(None, srcSystem=240)
@@ -93,7 +103,7 @@ def wait_for_home(timeout=90):
     ask = parser.command_long_encode(1, 1, mavlink.MAV_CMD_REQUEST_MESSAGE, 0,
                                      mavlink.MAVLINK_MSG_ID_HOME_POSITION, 0, 0, 0, 0, 0, 0).pack(parser)
     end, next_ask = time.monotonic() + timeout, 0
-    with socket.create_connection(('127.0.0.1', READER_PORT), 5) as link:
+    with socket.create_connection(('127.0.0.1', ports.reader), 5) as link:
         link.settimeout(0.5)
         while time.monotonic() < end:
             if time.monotonic() >= next_ask:
@@ -121,15 +131,15 @@ def stop(process):
 
 
 class Simulator:
-    def __init__(self, files, work):
+    def __init__(self, files, work, ports):
         self.log = work / 'sitl.log'
         with open(self.log, 'w') as log:
             self.process = subprocess.Popen(
-                [files / 'arducopter', '--model', '+', '--speedup', '1', '--defaults', files / 'copter.parm',
-                 '--home', '42.66,44.64,1750,0', '--serial1', f'udpclient:127.0.0.1:{VEHICLE_PORT}'],
+                [files / 'arducopter', f'-I{ports.instance}', '--model', '+', '--speedup', '1', '--defaults', files / 'copter.parm',
+                 '--home', '42.66,44.64,1750,0', '--serial1', f'udpclient:127.0.0.1:{ports.vehicle}'],
                 cwd=work, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         for _ in range(100):
-            if 'SERIAL0 on TCP port 5760' in self.log.read_text(errors='replace'):
+            if f'SERIAL0 on TCP port {ports.reader}' in self.log.read_text(errors='replace'):
                 return
             if self.process.poll() is not None:
                 break
@@ -200,10 +210,14 @@ class App:
 
 
 def check_sent(step, loss):
-    """In every step: no PARAM_SET but for the values of this step."""
+    """In every step: no PARAM_SET but for the values of this step, no plan but in an upload, nothing without end."""
     unasked = sorted(key for key in loss.seen
                      if key.startswith('PARAM_SET:') and key.split(':', 1)[1] not in step.get('values', {}))
-    return [f'sent without being asked: {unasked}'] if unasked else []
+    if step['do'] != 'upload_mission':
+        unasked += sorted(key for key in loss.seen if key.split(':')[0] in PLAN_WRITES and not key.endswith(':to app'))
+    problems = [f'sent without being asked: {unasked}'] if unasked else []
+    return problems + [f'{key}: sent {count} times' for key, count in sorted(loss.seen.items())
+                       if key.split(':')[0] in PLAN_WRITES and not key.endswith(':to app') and count > MOST_SENDS]
 
 
 def check_set_params(step, answer, loss, before, after):
@@ -236,6 +250,30 @@ def check_set_params(step, answer, loss, before, after):
     return problems
 
 
+FENCE_STEPS = {'other_station_clears_fence', 'fence_warning', 'arm_dialog'}
+
+
+def fence_warning(app, expected):
+    """What the Fly view shows without any action of the user. The app may take its time, but not longer than this."""
+    end = time.monotonic() + FENCE_NOTICED
+    while True:
+        answer = app.ask('fence_warning')
+        if 'error' in answer or bool(answer['warning']) == expected or time.monotonic() > end:
+            return answer
+        time.sleep(0.5)
+
+
+def check_fence_warning(step, answer):
+    if 'error' in answer:
+        return [f'refused: {answer["error"]}']
+    expected = step.get('expected', True)
+    problems = [] if bool(answer['warning']) == expected else \
+        [f'the user should {"" if expected else "not "}be warned about the geofence, shown is: {answer["warning"]!r}']
+    if step['do'] == 'arm_dialog' and not answer['can_arm']:
+        problems.append('the warning must not keep the vehicle from arming')
+    return problems
+
+
 def check_others(scenario, asked, before, after):
     """may_change: names with any new value; may_become: {name: [from, to]}, that one change and no other."""
     may_change, may_become = re.compile(scenario['may_change']), scenario.get('may_become', {})
@@ -248,26 +286,43 @@ def check_others(scenario, asked, before, after):
     return problems
 
 
-def run(path, app_path, files, work):
+def run(path, app_path, files, work, ports):
     scenario = json.loads(path.read_text())
     simulator = proxy = app = None
     problems, lost = [], {}
     try:
-        simulator = Simulator(files, work)
-        before = read_vehicle(work)
-        proxy = Proxy(VEHICLE_PORT, APP_PORT)
+        simulator = Simulator(files, work, ports)
+        before = read_vehicle(work, ports)
+        proxy = Proxy(ports.vehicle, ports.app)
         app = App(app_path, work)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
             proxy.use(Loss(**step.get('loss', {})))
             if step['do'] == 'connect':
-                answer = app.ask('connect', udp_port=APP_PORT)
+                answer = app.ask('connect', udp_port=ports.app)
             elif step['do'] == 'set_params':
                 already = [n for n, v in step['values'].items() if n not in before or params.same(before[n], v)]
                 if already:
                     raise Failed(f'the scenario changes nothing with {already}')
                 answer = app.ask('set_params', values=step['values'])
                 asked |= set(step['values'])
+            elif step['do'] == 'upload_mission':
+                has = plan.read(ports.reader)
+                already = [part for part, wrong in plan.WRONG.items() if not wrong(step, has[part])]
+                if already:
+                    raise Failed(f'the scenario changes nothing with {already}')
+                answer = app.ask('upload_mission', **plan.command(step))
+                asked |= plan.TOTALS        # what they count is compared item by item
+            elif step['do'] == 'other_station_clears_fence':
+                if not plan.read(ports.reader)['fence']:
+                    raise Failed('there is no geofence to clear')
+                plan.clear_fence(ports.reader)
+                asked |= plan.TOTALS
+                answer = fence_warning(app, True)
+            elif step['do'] == 'fence_warning':
+                answer = fence_warning(app, step['expected'])
+            elif step['do'] == 'arm_dialog':
+                answer = app.ask('arm_dialog')
             else:
                 raise Failed(f'unknown step {step["do"]}')
             loss = proxy.use(Loss())
@@ -280,16 +335,21 @@ def run(path, app_path, files, work):
             for kind in step.get('loss', {}).get('messages', []):
                 if not any(key.split(':')[0] == kind for key in loss.lost):
                     problems.append(f'{name}: no {kind} was lost, so the step proves nothing about it')
+            if step['do'] in FENCE_STEPS:
+                problems += [f'{name}: {p}' for p in check_fence_warning(step, answer)]
             if step['do'] == 'connect':
                 if not answer['ok']:
                     problems.append(f'{name}: {answer}')
             else:
-                wait_for_home()
-                after = read_vehicle(work)
-                problems += [f'{name}: {p}' for p in check_set_params(step, answer, loss, before, after)]
+                wait_for_home(ports)
+                if step['do'] == 'upload_mission':
+                    problems += [f'{name}: {p}' for p in plan.check_upload(step, answer, plan.read(ports.reader))]
+                after = read_vehicle(work, ports)
+                if step['do'] == 'set_params':
+                    problems += [f'{name}: {p}' for p in check_set_params(step, answer, loss, before, after)]
                 problems += [f'{name}: {p}' for p in check_others(scenario, asked, before, after)]
                 before = after
-    except (Failed, OSError, subprocess.TimeoutExpired) as error:
+    except (Failed, plan.Unreadable, OSError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
     finally:
         if app and not app.close():
@@ -308,6 +368,8 @@ def main():
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
     parser.add_argument('--arducopter', type=pathlib.Path, help=f'ArduCopter {COPTER} (SITL) built on this computer')
+    parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9',
+                        help='for runs at the same time: its own ports; give each its own --work too')
     arguments = parser.parse_args()
     names = arguments.scenarios or sorted(p.stem for p in SCENARIOS.glob('*.json'))
     work = arguments.work.resolve()
@@ -318,7 +380,7 @@ def main():
         folder = work / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-        problems = run(SCENARIOS / f'{name}.json', arguments.app.resolve(), work / 'files', folder)
+        problems = run(SCENARIOS / f'{name}.json', arguments.app.resolve(), work / 'files', folder, Ports(arguments.instance))
         for problem in problems:
             print(f'  WRONG {problem}')
         print('  FAILED' if problems else '  passed', flush=True)

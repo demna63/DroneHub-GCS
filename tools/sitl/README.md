@@ -38,13 +38,26 @@ Checked are
   that may get any value (the gyro calibration at start); `may_become`: one change and no other (`MIS_TOTAL` from 0 to 1,
   when home becomes mission item 0). The comparison waits until the vehicle has a home, not for a fixed time;
 - the app sends no other parameter, in no step, also not while it connects;
-- no parameter is sent more than 10 times.
+- no parameter and no item of a plan is sent more than 10 times;
+- a plan that is reported as uploaded is in the vehicle, item by item: mission with its DO commands, geofence, rally
+  points. It is read back with the mission protocol on the link of `run.py` (`plan.py`), so how the app has sent it does
+  not matter. Positions may differ by 1 cm, altitudes by 1 cm. Of each part that is reported as not uploaded, the vehicle
+  must not have all of it, and the app must give a reason, for each part that the scenario expects to fail;
+- the app sends no plan in a step that does not ask for an upload.
 
 ## Scenarios (`scenarios/*.json`)
 
 `steps` run in order. `loss` holds for one step: `rate` is the part of the `messages` whose **first** transmission is
 lost; `seed` chooses which. The choice depends on the content and not on time, so every run loses the same ones
-(`lost.json`). `always` lists messages that never arrive, as `PARAM_SET:<name>`.
+(`lost.json`). `always` lists messages that never arrive, as `PARAM_SET:<name>` or `MISSION_ITEM_INT:<part>:<seq>`; `part`
+is `mission`, `fence` or `rally`. The names stand for both forms of a message (`MISSION_ITEM` and `MISSION_ITEM_INT`).
+
+In a mission `command` and `frame` are names of MAVLink. Item 1 is the first one after the home position, also as the
+target of `DO_JUMP`. Use only values that ArduPilot keeps: it stores no yaw of a waypoint, for example.
+
+`other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
+
+Several runs can go on at the same time: give each its own `--instance` (0 to 9) and its own `--work`.
 
 ## Commands (`custom/test/driver`)
 
@@ -52,9 +65,12 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 
 | Command | Answer when it is done |
 |---|---|
-| `{"cmd":"connect","udp_port":14560}` | `{"ok":true,"params":1359}`: vehicle found, all parameters read |
+| `{"cmd":"connect","udp_port":14560}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read |
 | `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"message":…}`; values as the vehicle holds them |
-| `{"cmd":"quit"}` | `{"ok":true}`, then the app ends |
+| `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…}`; as in the scenarios, with numbers for `command` and `frame` |
+| `{"cmd":"fence_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the geofence now, empty when all is well |
+| `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
+| `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app.
 
@@ -63,3 +79,22 @@ the test link: a real vehicle next to the computer is never touched.
 
 The driver can command a vehicle, so it is compiled only with `DRONEHUB_TEST_DRIVER=ON`, refused in a stable build, opens no
 port, and `tools/check-no-test-driver.sh` looks for it in every package that `build.yml` and `android.yml` make.
+
+## Found with these scenarios
+
+- The app crashed when it was closed while the vehicle had a geofence with a polygon. The vehicle was to be deleted 20 ms
+  after its link, but the event loop had ended by then: it outlived the application, which the polygon uses in its
+  destructor. Vehicles are now deleted before (`custom/patches/MultiVehicleManager-delete-vehicles-at-exit.patch`).
+- ArduCopter 4.7.3 loses a small geofence. When a geofence with a polygon is replaced by one with fewer than 3 points in
+  all (one circle, for example), the vehicle accepts it and then erases it: `write_fence()` sets `FENCE_TOTAL` to 0, and
+  `AC_PolyFence_loader::update()` takes that for an old ground station that clears the fence. The app said "uploaded".
+  Now it reads the geofence back and warns (`custom/patches/GeoFence-read-back-after-upload.patch`); the second upload
+  goes through, because the vehicle has nothing left to erase. Scenario `fence-erased` checks both. In the other
+  scenarios a circle comes together with a polygon. When a new ArduCopter no longer erases it, `fence-erased` fails at
+  "should be reported": then the scenario has to change, not the app.
+- A geofence can also go later (another ground station, `fence-lost-later`), and arming with the RC transmitter goes past
+  the app. So the app compares by itself when `FENCE_TOTAL` changes and when the vehicle arms, and on the ground it
+  asks every 30 s for the number of items (`custom/src/FenceCheck`): one circle goes without a change of
+  `FENCE_TOTAL`. A difference stays in the health indicator of the Fly view and in the arming dialog. It only warns:
+  arming is neither blocked nor delayed.
+- Limits: ArduCopter 4.7.3 sends no `fence_id`, so a change that keeps the number of items is seen only when arming; only the active vehicle is checked.

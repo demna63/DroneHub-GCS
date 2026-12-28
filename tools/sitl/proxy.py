@@ -14,10 +14,14 @@ from collections import Counter
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 TO_APP, TO_VEHICLE = 'to app', 'to vehicle'
+VEHICLE = 1                 # sysid
+MISSION_TYPES = {mavlink.MAV_MISSION_TYPE_MISSION: 'mission', mavlink.MAV_MISSION_TYPE_FENCE: 'fence',
+                 mavlink.MAV_MISSION_TYPE_RALLY: 'rally'}
 
 
 def key_of(message):
-    """What makes two transmissions the same message: 'PARAM_SET:WP_ACC'."""
+    """What makes two transmissions the same message: 'PARAM_SET:WP_ACC', 'MISSION_ITEM_INT:fence:3'. Both sides
+    send messages of the mission protocol; the ones to the app end with ':to app'."""
     name = message.get_type()
     if name in ('PARAM_SET', 'PARAM_VALUE'):
         return f'{name}:{message.param_id}'
@@ -26,6 +30,13 @@ def key_of(message):
     if name == 'FILE_TRANSFER_PROTOCOL':      # opcode, the opcode that it answers, offset; not the counter in it
         data = message.payload
         return f'{name}:{data[3]}:{data[5]}:{int.from_bytes(bytes(data[8:12]), "little")}'
+    if name.startswith('MISSION_') and hasattr(message, 'mission_type'):
+        # The old and the _INT form are the same item and the same request
+        name = {'MISSION_ITEM': 'MISSION_ITEM_INT', 'MISSION_REQUEST': 'MISSION_REQUEST_INT'}.get(name, name)
+        key = f'{name}:{MISSION_TYPES.get(message.mission_type, message.mission_type)}'
+        if hasattr(message, 'seq'):
+            key += f':{message.seq}'
+        return key if message.target_system == VEHICLE else f'{key}:to app'
     return name
 
 
@@ -46,7 +57,7 @@ class Loss:
         key = key_of(message)
         self.seen[key] += 1
         lost = key in self.always or (
-            message.get_type() in self.messages and self.seen[key] == 1 and self.chosen(key))
+            key.split(':')[0] in self.messages and self.seen[key] == 1 and self.chosen(key))
         if lost:
             self.lost[key] += 1
         return lost
