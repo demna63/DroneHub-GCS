@@ -53,7 +53,10 @@ public:
         int most = 1;                   ///< how often it is sent in all. No more than once where a copy is dangerous: see onlyOnce()
         std::function<bool(const State &)> isSo{};      ///< the vehicle has done it. Without it the last COMMAND_ACK decides, and
                                                         ///< for REQUEST_MESSAGE the message itself
-        bool newest = false;            ///< an open one with the same number ends now (Replaced). Otherwise this one is not sent.
+        std::function<bool(const mavlink_message_t &)> isAnswer{};      ///< for REQUEST_MESSAGE with a param2, as an index: whether
+                                                        ///< the message is that one. Without it such a question is not sent
+        bool newest = false;            ///< an open one with the same number ends now (Replaced). Otherwise this one is not sent,
+                                        ///< also to disarm while an arm is open: who disarms must set it.
                                         ///< Never for what is sent only once
         bool urgent = false;            ///< also when `mostOpen` are open. To disarm always is
         bool evenIfSilent = false;      ///< also without a HEARTBEAT lately: there is no better way than to try.
@@ -88,6 +91,9 @@ public:
     /// call this) it begins right after that
     void send(Order order, Done done);
     bool open(uint8_t systemId, uint16_t command) const;
+    /// An open one is not sent any more: something newer counts. What is on its way may still be done, so its result comes when
+    /// that is clear: Replaced with `why`, unless the vehicle shows or says something else
+    void stop(uint8_t systemId, uint16_t command, const std::string &why);
 
     void tick();
 

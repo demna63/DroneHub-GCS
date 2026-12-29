@@ -26,7 +26,7 @@ target_link_libraries(tst_markfiles PRIVATE dh_files dh_doctest)
 dh_warnings(tst_markfiles)
 add_test(NAME tst_markfiles COMMAND tst_markfiles)
 
-add_executable(tst_commands main.cc tst_CommandSender.cc)
+add_executable(tst_commands main.cc tst_CommandSender.cc tst_Commands.cc)
 target_link_libraries(tst_commands PRIVATE dh_commands dh_doctest)
 dh_warnings(tst_commands)
 add_test(NAME tst_commands COMMAND tst_commands)

@@ -12,6 +12,8 @@ namespace dh {
 /// at another time
 struct Identity
 {
+    static constexpr std::chrono::milliseconds seldom{10000};
+
     std::string uid;                ///< of the vehicle that was read, when it has said it: letters, digits and -
     bool doubt = false;             ///< It was lost, or heard at two addresses: another one may have come. Its values do not count
     bool another = false;           ///< it has said that it is
@@ -22,7 +24,9 @@ struct Identity
     void lost();
     /// An AUTOPILOT_VERSION of it. True: there was a doubt, and it is the same one
     bool received(const mavlink_message_t &version);
-    /// The question, as often as it is needed. From tick(), while the vehicle is there
+    /// The question, until it is answered: `mostTries` times, and then seldom, for the sake of a slow radio. An answer that comes
+    /// late counts too: without it nothing can be written to the vehicle. Only when no answer can end the doubt, because the one
+    /// from before has never said its number, not more than `mostTries`. From tick(), while it is there
     void ask(Engine &engine, Engine::Time now, uint8_t systemId, int mostTries, std::chrono::milliseconds again);
 };
 
