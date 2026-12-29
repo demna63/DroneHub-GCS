@@ -553,6 +553,9 @@ void Missions::_received(const mavlink_message_t &message)
         if (!toUs(values) || values.mission_type != part) {
             return;
         }
+        if (table.uploads() && (table.phase == Phase::Items || (table.phase == Phase::List && table.request.tries > 0))) {
+            table.sending.confirmed = values.opaque_id != 0 && values.opaque_id == table.sending.id;        // also not any more: somebody has sent another plan
+        }
         if (table.phase == Phase::Items && (values.count != table.count || values.opaque_id != table.id)) {
             // The plan is another one now. What is still on its way from before must not be taken for the new one
             table.isAnotherPlan();
@@ -563,9 +566,6 @@ void Missions::_received(const mavlink_message_t &message)
             }
             table.count = values.count;
             table.id = values.opaque_id;
-            if (table.uploads() && table.id != 0 && table.id == table.sending.id) {
-                table.sending.confirmed = true;
-            }
             table.fresh.clear();
             table.enters(Phase::Items, _now());
             if (table.count == 0) {
