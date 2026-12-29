@@ -455,13 +455,16 @@ TEST_CASE("the vehicle refuses and says why: the user reads it")
 TEST_CASE("the vehicle refuses two commands and does not say why: its checks are asked for once, and both are told")
 {
     TextsWorld world;
-    world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED};
+    world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_IN_PROGRESS};
     world.setMode("mission");
     world.disarm();
     world.run(500ms);
     CHECK(world.told.empty());
     REQUIRE(world.count(kChecks) == 1);
+    world.run(3s);
+    CHECK(world.told.empty());                  // they take their time, for both
     world.says("Preflight: GPS fix too low");
+    world.ack(kChecks, MAV_RESULT_ACCEPTED);
     world.run(5s);
     CHECK(world.count(kChecks) == 1);
     REQUIRE(world.told.size() == 2);
