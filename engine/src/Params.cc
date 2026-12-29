@@ -502,6 +502,11 @@ Params::List Params::list(uint8_t systemId) const
     return found == _tables.end() ? List() : found->second->list;
 }
 
+std::optional<Params::Param> Params::param(uint8_t, const std::string &) const
+{
+    return {};
+}
+
 void Params::read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done)
 {
     Table::Read read{name, std::move(done), {}, {}};
@@ -519,7 +524,7 @@ bool Params::_mayReadFirst(uint8_t systemId, const Table &table, const std::vect
         && vehicle && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
 }
 
-void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done)
+void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When)
 {
     Table &table = _table(systemId);
     Table::Write write;

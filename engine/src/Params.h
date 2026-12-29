@@ -116,7 +116,10 @@ public:
     ///
     /// From::Cache: PX4 only, and only when it says before and after that it has the same as in the store. Those that its hash
     /// does not cover are read all the same. When anything speaks against it the whole list is read
-    enum class From { Vehicle, Cache };
+    ///
+    /// From::CacheOnly: the same, but the whole list is never read: then it is Incomplete, with nothing from the store. For a
+    /// vehicle that is armed when somebody connects to it
+    enum class From { Vehicle, Cache, CacheOnly };
     void load(uint8_t systemId, From from = From::Vehicle);
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
@@ -128,6 +131,18 @@ public:
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
+    /// The one of list(), without a copy of all of them
+    std::optional<Param> param(uint8_t systemId, const std::string &name) const;
+
+    /// Status::state or Status::why is another one. Every one is said, also one that has lasted for a single tick. Called from tick()
+    struct StateChange
+    {
+        uint8_t systemId = 0;
+        State state = State::None;
+        std::string why;
+    };
+    void onState(std::function<void(const StateChange &)> handler) { _onState = std::move(handler); }
+
     /// Asks the vehicle now. `done` is called once, from tick()
     void read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done);
 
@@ -138,7 +153,11 @@ public:
     /// With Change::shown it is written only when the vehicle has that value. In flight a single one can then be written also to an
     /// Outdated list, when the same vehicle is back and has not started since: it is first read by its name, and list() has
     /// what came. The list stays Outdated
-    void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
+    ///
+    /// When::OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed. One that was already sent
+    /// is then only read
+    enum class When { Always, OnlyDisarmed };
+    void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When when = When::Always);
 
     /// A value in list() is another one now, and no write() has said so: another ground station or the vehicle itself has
     /// changed it, or it had taken something of which write() could not know. Called from tick(). Not while a list is read: all of it may be new then.
@@ -214,6 +233,7 @@ private:
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::function<void(const Changed &)> _onChanged;
+    std::function<void(const StateChange &)> _onState;
     Store _store;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT

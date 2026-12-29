@@ -3315,3 +3315,115 @@ TEST_CASE("the value that was shown is a whole number, and the parameter a float
         CHECK(result[0].how == How::Written);
     }
 }
+
+TEST_CASE("only while it is disarmed: armed before anything is sent, nothing is sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        CHECK(world.load().state == State::Complete);
+        arms(world, true);
+        world.run(200ms);
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f}, {"P0002", 9.f}}, [&](const auto &all) { result = all; }, dh::Params::When::OnlyDisarmed);
+        world.run(2s);
+        REQUIRE(result.size() == 2);
+        CHECK(result[0].how == How::NotSent);
+        CHECK(result[0].why.find("armed") != std::string::npos);
+        CHECK(result[1].how == How::NotSent);
+        CHECK(world.vehicle.sets.empty());
+        world.params.write(1, {{"P0001", 9.f}}, [&](const auto &all) { result = all; });       // else as before
+        world.run(2s);
+        CHECK(result[0].how == How::Written);
+    }
+}
+
+TEST_CASE("only while it is disarmed: armed while the answer is awaited, it is read and not sent again")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool taken : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(taken);
+            ParamWorld world(ParamVehicle(autopilot, 50));
+            CHECK(world.load().state == State::Complete);
+            int sets = 0;
+            world.toVehicle = [&](const auto &message) { return isSet(message) ? (++sets, int(taken)) : 1; };
+            world.toApp = [](const auto &message) { return isValue(message) ? 0 : 1; };
+            std::optional<dh::Params::WriteResult> result;
+            world.params.write(1, {{"P0001", 9.f}, {"P0002", 9.f}}, [&](const auto &all) { result = all; }, dh::Params::When::OnlyDisarmed);
+            world.run(500ms);
+            REQUIRE(sets == 1);
+            arms(world, true);
+            world.toApp = [](const auto &) { return 1; };
+            world.run(10s);
+            CHECK(sets == 1);
+            REQUIRE(result);
+            CHECK(result->at(0).how == (taken ? How::Written : How::OldValue));
+            CHECK(result->at(1).how == How::NotSent);
+        }
+    }
+}
+
+TEST_CASE("only while it is disarmed: armed between two of them, the second is not sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        CHECK(world.load().state == State::Complete);
+        world.toVehicle = [&](const auto &message) {
+            if (isSet(message)) {
+                world.wire->handler->received([&]() { world.vehicle.armed = true; return world.vehicle.heartbeat(); }());
+            }
+            return 1;
+        };
+        std::optional<dh::Params::WriteResult> result;
+        world.params.write(1, {{"P0001", 9.f}, {"P0002", 9.f}}, [&](const auto &all) { result = all; }, dh::Params::When::OnlyDisarmed);
+        world.run(10s);
+        REQUIRE(result);
+        CHECK(result->at(0).how == How::Written);
+        CHECK(result->at(1).how == How::NotSent);
+        CHECK(result->at(1).why.find("armed") != std::string::npos);
+        CHECK(world.vehicle.sets.size() == 1);
+    }
+}
+
+TEST_CASE("one parameter of the list")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    CHECK_FALSE(world.params.param(1, "P0001"));
+    CHECK(world.load().state == State::Complete);
+    REQUIRE(world.params.param(1, "P0001"));
+    CHECK(std::get<float>(world.params.param(1, "P0001")->value.value) == 1.5f);
+    CHECK_FALSE(world.params.param(1, "NOT_THERE"));
+    CHECK_FALSE(world.params.param(2, "P0001"));
+}
+
+TEST_CASE("every state is said once, also one that lasts for a single tick")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        std::vector<dh::Params::StateChange> said;
+        world.params.onState([&](const auto &one) { said.push_back(one); });
+        CHECK(world.load().state == State::Complete);
+        world.run(5s);
+        REQUIRE(said.size() == 2);
+        CHECK(said[0].state == State::Loading);
+        CHECK(said[1].state == State::Complete);
+        said.clear();
+        cut(world, 6s);
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+        world.vehicle.hash++;
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        std::vector<State> states;
+        for (size_t i = 0; i < said.size(); ++i) {
+            CHECK(said[i].systemId == 1);
+            CHECK((i == 0 || said[i].state != said[i - 1].state || said[i].why != said[i - 1].why));
+            if (states.empty() || states.back() != said[i].state) {
+                states.push_back(said[i].state);
+            }
+        }
+        CHECK(states == std::vector<State>{State::Outdated, State::Loading, State::Complete});
+    }
+}
