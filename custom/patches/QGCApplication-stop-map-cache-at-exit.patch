@@ -1,0 +1,19 @@
+diff --git a/src/QGCApplication.cc b/src/QGCApplication.cc
+--- a/src/QGCApplication.cc
++++ b/src/QGCApplication.cc
+@@ -36,6 +36,7 @@
+ #include "QGCImageProvider.h"
+ #include "QGCLoggingCategory.h"
+ #include "QGCLoggingCategoryManager.h"
++#include "QGCMapEngine.h"
+ #include "QGCNetworkHelper.h"
+ #include "SettingsManager.h"
+ #include "Vehicle.h"
+@@ -815,4 +816,7 @@
+ 
+     // This is bad, but currently qobject inheritances are incorrect and cause crashes on exit without
+     delete _qmlAppEngine;
++
++    // DroneHub: its thread would post events while the members of this class, which compressEvent() reads, are destroyed
++    getQGCMapEngine()->shutdown();
+ }
