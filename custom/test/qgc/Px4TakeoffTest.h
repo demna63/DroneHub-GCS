@@ -36,6 +36,14 @@ private slots:
     void _holdIsLost();
     void _whatIsSaidWithLand_data();
     void _whatIsSaidWithLand();
+    void _theUserChoosesAnotherMode_data();
+    void _theUserChoosesAnotherMode();
+    void _acceptedAfterTheUserHasChosen();
+    void _aTakeoffThatGoesOnIsSaid();
+    void _commandComesLate_data();
+    void _commandComesLate();
+    void _commandComesLateAfterHold();
+    void _takeoffOfAnotherMuchLater();
 
 private:
     /// What becomes of a command: it arrives or not, and its answer (none: lost)
@@ -52,6 +60,7 @@ private:
     void _takeOff();
     QString _takeoffMode();
     int _sent(int command) const;
+    QStringList _said(qsizetype since) const;
     void _sayOften(QTimer &timer);
     qint64 _when(int command) const;
 

@@ -22,6 +22,7 @@ namespace {
 constexpr int kSetMode = -1;
 constexpr int kTakeoff = MAV_CMD_NAV_TAKEOFF;
 constexpr int kArm = MAV_CMD_COMPONENT_ARM_DISARM;
+constexpr int kPause = MAV_CMD_DO_REPOSITION;
 
 /// No answer: the queue gives up so long after the command at the latest (it looks at the clock every 50 ms)
 constexpr int kSilence = MavCommandQueue::kTestAckTimeoutMs + 200;
@@ -31,6 +32,8 @@ constexpr int kWait = 2000;
 constexpr int kTry = 1300;
 /// The next heartbeat, and what is left for a slow computer
 constexpr int kHeartbeat = 1500;
+/// So long after a silence the app looks for a takeoff that comes late
+constexpr int kWatch = 30000;
 /// After the last answer or the last silence: whatever the app still wants to send is out by then
 constexpr int kQuiet = kWait + kTry + 700;
 
@@ -103,6 +106,10 @@ bool Px4TakeoffTest::_handled(const mavlink_message_t &message)
         return false;
     }
     const int command = mavlink_msg_command_long_get_command(&message);
+    if (command == kPause) {
+        _log.append({command, _clock.elapsed()});
+        return _modesToLose-- > 0;
+    }
     if (command != kTakeoff && command != kArm) {
         return false;
     }
@@ -153,6 +160,19 @@ QString Px4TakeoffTest::_takeoffMode()
 int Px4TakeoffTest::_sent(int command) const
 {
     return static_cast<int>(std::count_if(_log.cbegin(), _log.cend(), [command](const auto &entry) { return entry.first == command; }));
+}
+
+/// What the user has read after so many messages
+QStringList Px4TakeoffTest::_said(qsizetype since) const
+{
+    QStringList said;
+    const auto messages = LogManager::capturedMessages();
+    for (qsizetype i = since; i < messages.size(); ++i) {
+        if (messages[i].category == QStringLiteral("API.QGCApplication.AppMessage")) {
+            said.append(messages[i].message);
+        }
+    }
+    return said;
 }
 
 /// Each time `timer` ends the vehicle says that it is disarmed and in the mode Takeoff
@@ -447,13 +467,7 @@ void Px4TakeoffTest::_whatIsSaidWithLand()
     const int tries = (modesToLose == 100) ? 4 : 1;      // three, and the time to say that none has helped
     QTest::qWait(kSilence + kWait + kHeartbeat + tries * (kTry + kHeartbeat));
 
-    QStringList said;
-    const auto messages = LogManager::capturedMessages();
-    for (qsizetype i = before; i < messages.size(); ++i) {
-        if (messages[i].category == QStringLiteral("API.QGCApplication.AppMessage")) {
-            said.append(messages[i].message);
-        }
-    }
+    const QStringList said = _said(before);
     const QByteArray all = said.join(QStringLiteral("; ")).toUtf8();
     QVERIFY2(said.filter(QStringLiteral("has not changed to the flight mode")).count() == noLand, all.constData());
     QVERIFY2(said.filter(QStringLiteral("next arming makes it take off")).count() == stillTakeoff, all.constData());
@@ -461,4 +475,129 @@ void Px4TakeoffTest::_whatIsSaidWithLand()
                        : land ? _vehicle->firmwarePlugin()->landFlightMode() : _vehicle->pauseFlightMode();
     QCOMPARE(_vehicle->flightMode(), mode);
     QVERIFY(!_vehicle->armed());
+}
+
+void Px4TakeoffTest::_theUserChoosesAnotherMode_data()
+{
+    QTest::addColumn<int>("chosenAfter");       // ms after the takeoff
+    QTest::addColumn<int>("takeoffModeAfter");
+    QTest::addColumn<bool>("pause");
+    QTest::addColumn<bool>("arrives");
+    QTest::newRow("before the answer, lost") << 200 << 0 << false << false;
+    QTest::newRow("before the answer, arrives") << 200 << 0 << false << true;
+    QTest::newRow("after the silence, lost") << kSilence + 200 << kSilence + 900 << false << false;
+    QTest::newRow("Pause, lost") << 200 << 0 << true << false;
+}
+
+/// The answer to the takeoff is lost, and the user chooses another mode: this takeoff is not armed any more, whatever becomes of
+/// the choice. When it is lost, too, the vehicle must not stay in the mode Takeoff
+void Px4TakeoffTest::_theUserChoosesAnotherMode()
+{
+    QFETCH(int, chosenAfter);
+    QFETCH(int, takeoffModeAfter);
+    QFETCH(bool, pause);
+    QFETCH(bool, arrives);
+    _takeoff.answered = false;
+    _takeoffModeAfterMs = takeoffModeAfter;
+    _modesToLose = arrives ? 0 : pause ? MavCommandQueue::kMaxRetryCount : 1;
+    CONNECT_AND_TAKE_OFF();
+    QTest::qWait(chosenAfter);
+    const qint64 chosen = _clock.elapsed();
+    const QString position = _vehicle->gotoFlightMode() == _vehicle->pauseFlightMode() ? QStringLiteral("Position") : _vehicle->gotoFlightMode();
+    if (pause) {
+        _vehicle->pauseVehicle();
+    } else {
+        QVERIFY(_vehicle->flightModes().contains(position));
+        _vehicle->setFlightMode(position);
+    }
+    QTest::qWait(kSilence + kWait + 2 * kHeartbeat + kQuiet);
+    EXPECT_SENT(0, arrives || pause ? 1 : 2);
+    QCOMPARE(_vehicle->flightMode(), arrives ? position : _vehicle->pauseFlightMode());
+    QVERIFY(!_vehicle->armed());
+    if (!arrives) {
+        const auto last = std::find_if(_log.crbegin(), _log.crend(), [](const auto &one) { return one.first == kSetMode; });
+        QVERIFY2(last->second - chosen >= kWait, "Hold did not wait for the mode that the user has chosen");
+    }
+}
+
+/// The answer is only late, and comes after the user has chosen another mode
+void Px4TakeoffTest::_acceptedAfterTheUserHasChosen()
+{
+    _takeoff.answered = false;
+    _modesToLose = 1;
+    CONNECT_AND_TAKE_OFF();
+    QTest::qWait(100);
+    _vehicle->setFlightMode(QStringLiteral("Position"));
+    QTest::qWait(100);
+    mockLink()->sendUnexpectedCommandAck(MAV_CMD_NAV_TAKEOFF, MAV_RESULT_ACCEPTED);
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kSetMode), 2, kWait + 2 * kHeartbeat);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), kHeartbeat);
+    QTest::qWait(kQuiet);
+    EXPECT_SENT(0, 2);
+}
+
+/// The user has just read that the vehicle has not answered, and must know that it takes off all the same
+void Px4TakeoffTest::_aTakeoffThatGoesOnIsSaid()
+{
+    _takeoff.answered = false;
+    CONNECT_AND_TAKE_OFF();
+    const qsizetype before = LogManager::capturedMessages().size();
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kArm), 1, kSilence + kWait + kHeartbeat);
+    const QStringList said = _said(before);
+    QVERIFY2(said.count() == 2 && said[0].contains(QStringLiteral("did not respond")) && said[1].contains(QStringLiteral("takeoff goes on")),
+             qPrintable(said.join(QStringLiteral("; "))));
+}
+
+void Px4TakeoffTest::_commandComesLate_data()
+{
+    QTest::addColumn<int>("late");
+    QTest::newRow("4 s") << 4000;
+    QTest::newRow("12 s") << 12000;
+}
+
+/// The command itself is late: the vehicle goes into the mode Takeoff when nobody expects it any more, and must not stay there
+void Px4TakeoffTest::_commandComesLate()
+{
+    QFETCH(int, late);
+    _takeoff.answered = false;
+    _takeoffModeAfterMs = late;
+    CONNECT_AND_TAKE_OFF();
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kSetMode), 1, late + 2 * kHeartbeat);
+    QVERIFY(_when(kSetMode) >= late);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), kHeartbeat);
+    QTest::qWait(kQuiet);
+    EXPECT_SENT(0, 1);
+}
+
+/// It was in the mode Takeoff before the command and was sent to Hold. The command comes after that
+void Px4TakeoffTest::_commandComesLateAfterHold()
+{
+    _takeoff.arrives = false;
+    _connect();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _setModeInVehicle(PX4CustomMode::AUTO_TAKEOFF);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _takeoffMode(), kHeartbeat);
+    _takeOff();
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), kSilence + kWait + 2 * kHeartbeat);
+    QTest::qWait(kQuiet);
+    _setModeInVehicle(PX4CustomMode::AUTO_TAKEOFF);
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kSetMode), 2, 2 * kHeartbeat);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), kHeartbeat);
+    QTest::qWait(kQuiet);
+    EXPECT_SENT(0, 2);
+}
+
+/// Not for ever: a takeoff that another ground station begins later is not ours
+void Px4TakeoffTest::_takeoffOfAnotherMuchLater()
+{
+    _takeoff.arrives = false;
+    CONNECT_AND_TAKE_OFF();
+    QTest::qWait(kSilence + kWatch + kHeartbeat);
+    _setModeInVehicle(PX4CustomMode::AUTO_TAKEOFF);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _takeoffMode(), kHeartbeat);
+    QTest::qWait(kQuiet);
+    EXPECT_SENT(0, 0);
+    QCOMPARE(_vehicle->flightMode(), _takeoffMode());
 }
