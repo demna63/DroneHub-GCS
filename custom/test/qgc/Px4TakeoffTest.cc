@@ -154,6 +154,18 @@ int Px4TakeoffTest::_sent(int command) const
     return static_cast<int>(std::count_if(_log.cbegin(), _log.cend(), [command](const auto &entry) { return entry.first == command; }));
 }
 
+/// Each time `timer` ends the vehicle says that it is disarmed and in the mode Takeoff
+void Px4TakeoffTest::_sayOften(QTimer &timer)
+{
+    (void) connect(&timer, &QTimer::timeout, this, [this]() {
+        mavlink_message_t message{};
+        (void) mavlink_msg_heartbeat_pack_chan(static_cast<uint8_t>(_vehicle->id()), MAV_COMP_ID_AUTOPILOT1,
+                                               mockLink()->outgoingMavlinkChannel(), &message, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4,
+                                               MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, PX4CustomMode::AUTO_TAKEOFF, MAV_STATE_STANDBY);
+        mockLink()->respondWithMavlinkMessage(message);
+    });
+}
+
 /// When the app has sent it first
 qint64 Px4TakeoffTest::_when(int command) const
 {
@@ -273,6 +285,29 @@ void Px4TakeoffTest::_armIsLost()
     EXPECT_SENT(1, 1);
 }
 
+/// Hold may come only when the wait is over, not a moment before. A default QTimer ends at round times of the clock, up to 5 % too
+/// early or too late: the takeoff begins when it would be too early. The many heartbeats show the end of the wait at once
+void Px4TakeoffTest::_theWaitForArmingIsWhole()
+{
+    _arm.arrives = false;
+    _connect();
+    QVERIFY(!QTest::currentTestFailed());
+    QElapsedTimer clock;
+    clock.start();
+    QTest::qWait(static_cast<int>(600 - clock.msecsSinceReference() % 500));
+    _clock.start();
+    _takeOff();
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kArm), 1, TestTimeout::shortMs());
+    QTimer heartbeats;
+    _sayOften(heartbeats);
+    heartbeats.start(20);
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kSetMode), 1, 2 * kSilence + kWait + kHeartbeat);
+    heartbeats.stop();
+    const qint64 waited = _when(kSetMode) - _when(kArm);
+    QVERIFY2(waited >= MavCommandQueue::kTestAckTimeoutMs + kWait, qPrintable(QStringLiteral("Hold after %1 ms").arg(waited)));
+}
+
 void Px4TakeoffTest::_armIsRefused()
 {
     _arm.result = MAV_RESULT_TEMPORARILY_REJECTED;
@@ -328,14 +363,8 @@ void Px4TakeoffTest::_armedByTheUserBeforeHold()
     QTRY_COMPARE_WITH_TIMEOUT(_sent(kArm), 1, TestTimeout::shortMs());
     QTest::qWait(MavCommandQueue::kTestAckTimeoutMs + kWait - 100);
     QCOMPARE(_sent(kSetMode), 0);
-    QTimer heartbeats;      // so many that one comes while the command has no answer yet
-    (void) connect(&heartbeats, &QTimer::timeout, this, [this]() {
-        mavlink_message_t message{};
-        (void) mavlink_msg_heartbeat_pack_chan(static_cast<uint8_t>(_vehicle->id()), MAV_COMP_ID_AUTOPILOT1,
-                                               mockLink()->outgoingMavlinkChannel(), &message, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4,
-                                               MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, PX4CustomMode::AUTO_TAKEOFF, MAV_STATE_STANDBY);
-        mockLink()->respondWithMavlinkMessage(message);
-    });
+    QTimer heartbeats;
+    _sayOften(heartbeats);      // so many that one comes while the command has no answer yet
     const qint64 last = _clock.elapsed();
     _vehicle->setArmed(true, false /* showError */);
     heartbeats.start(50);

@@ -8,6 +8,8 @@
 
 /// A takeoff of PX4 whose commands or answers are lost (#226). PX4 goes into the mode Takeoff first and takes off with the
 /// next arming, whoever arms: a takeoff that breaks off must not leave it there
+class QTimer;
+
 class Px4TakeoffTest : public VehicleTestManualConnect
 {
     Q_OBJECT
@@ -23,6 +25,7 @@ private slots:
     void _modeIsSeenTooLate();
     void _takeoffIsRefused();
     void _armIsLost();
+    void _theWaitForArmingIsWhole();
     void _armIsRefused();
     void _answerToArmIsLost();
     void _armedByAnotherBeforeHold();
@@ -47,6 +50,7 @@ private:
     void _takeOff();
     QString _takeoffMode();
     int _sent(int command) const;
+    void _sayOften(QTimer &timer);
     qint64 _when(int command) const;
 
     Fate _takeoff;
