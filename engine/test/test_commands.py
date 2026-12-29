@@ -318,6 +318,16 @@ class Upload(Program):
         self.assertTrue(answer['warning'])
         self.assertEqual(self.vehicle.uploads, [])
 
+    def test_a_place_that_is_not_on_the_earth_is_not_sent(self):
+        self.connect()
+        for place, name in (({'lat': 90.1}, 'latitude'), ({'lat': 1e300}, 'latitude'), ({'lon': -180.1}, 'longitude'),
+                            ({'lon': 400}, 'longitude')):       # 4e9 does not fit: it would become -29.5 degrees
+            answer = self.ask('upload_mission', **{**PLAN, 'mission': PLAN['mission'][:2] + [dict(PLAN['mission'][2], **place)]})
+            self.assertFalse(answer['ok'], answer)
+            self.assertIn('mission: #3', answer['message'])
+            self.assertIn(name, answer['message'])
+        self.assertEqual(self.vehicle.uploads, [])
+
     def test_an_armed_vehicle_gets_nothing(self):
         self.connect()
         self.vehicle.armed = True
