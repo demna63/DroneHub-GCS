@@ -611,6 +611,51 @@ def fly(run, link, height=5):
     return lambda: until('landed and disarmed', lambda: not armed(), lambda: command(mavlink.MAV_CMD_NAV_LAND), 90)
 
 
+def params_in_flight_unknown(run):
+    """As params-in-flight, but the first five answers to who it is are lost. Until it has said so nothing is written; the engine
+    asks on, and then the gain is written"""
+    wait_for_home(run.simulator)
+    name = 'MC_ROLLRATE_P' if run.vehicle.name == 'px4' else 'ATC_RAT_RLL_P'
+    with run.simulator.connect() as link:
+        land = fly(run, link)
+        connect(run, ok=True)
+        shown = run.app.ask('params', 10)['values'][name]
+        value = as_float(round(shown * 1.05, 4))
+        run.proxy.cut = True
+        run.wait('the vehicle is lost', is_lost, 15)
+        time.sleep(1)
+        rule = Loss(always=['AUTOPILOT_VERSION'])
+        run.proxy.use(rule)
+        back = time.monotonic()
+        run.proxy.cut = False
+        end = back + 20
+        while rule.lost['AUTOPILOT_VERSION'] < 5:
+            if time.monotonic() > end:
+                raise Failed(f'20 s after the link is there again it was asked only so often who it is: {rule.lost}')
+            time.sleep(0.05)
+        run.proxy.use(Loss())
+        answer = run.app.ask('set_params', 30, system=1, values={name: value}, shown={name: shown})
+        run.check(answer['not_sent'] == [name], f'before it has said who it is: {answer}')
+        end, state = time.monotonic() + 15, {}
+        while not (state.get('state') == 'outdated' and 'disarmed' in state['why']):
+            if time.monotonic() > end:
+                raise Failed(f'15 s after the answers get through: {state}')
+            time.sleep(0.1)
+            state = run.app.ask('params_state', 5, system=1)
+        answer = run.app.ask('set_params', 30, system=1, values={name: value}, shown={name: shown})
+        run.check(answer['ok'] and answer['written'] == [name], f'{name}: {answer}')
+        vehicle = run.app.ask('state', 5)['vehicles'][0]
+        run.check(vehicle['base_mode'] & mavlink.MAV_MODE_FLAG_SAFETY_ARMED, 'disarmed too early: the steps prove nothing')
+        asked = [seen.name for seen in run.proxy.since(back, TO_VEHICLE)]
+        run.check('PARAM_REQUEST_LIST' not in asked, 'the list was asked for in flight')
+        run.check(asked.count('PARAM_SET') == 1, f'{asked.count("PARAM_SET")} PARAM_SET, and not 1')
+        land()
+    wait_complete(run, 60)
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {now[name]}, and not {value}')
+    check_all(run, now)
+
+
 def params_in_flight(run):
     """The link is gone for 6 s in flight. When it is back a gain of the rate controller can be tuned: it is read, compared with the
     one that was shown, and written. The list is not read before the landing"""
@@ -721,7 +766,7 @@ def params_before_arm(run):
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_back_same, params_refused, params_switched,
     params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
-    params_cut_change, params_cut_volatile, params_armed, params_in_flight, params_cache, params_cache_restart,
+    params_cut_change, params_cut_volatile, params_armed, params_in_flight, params_in_flight_unknown, params_cache, params_cache_restart,
     params_before_arm)}
 
 if __name__ == '__main__':

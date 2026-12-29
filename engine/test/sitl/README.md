@@ -46,6 +46,7 @@ its own, before and after; one that is another then changes by itself.
 | `params-cut-volatile` | PX4: the same with one that its hash does not cover (#183) |
 | `params-armed` | the list is being read again by itself after a loss, and the vehicle is armed: nothing more is asked for, the old list stays. After it is disarmed the list is read from the beginning, and is right |
 | `params-in-flight` | the vehicle hovers, is lost for 6 s and is back in flight: a gain of its rate controller is read by its name and written, and no list is asked for. Another one that a second station has changed meanwhile is not written: the engine has the new value then, and writes it once that one was shown. The list is read after the landing |
+| `params-in-flight-unknown` | the same, but the first five answers to who it is are lost: nothing is written before it has said so, the engine asks on, and then the gain is written |
 | `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
 | `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
