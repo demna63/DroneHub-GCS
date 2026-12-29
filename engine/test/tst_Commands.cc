@@ -336,6 +336,19 @@ TEST_CASE("disarm: five times, never by force, and stops as soon as it is so")
     }
 }
 
+TEST_CASE("disarm goes out at once also while another one of its number is open")
+{
+    VehicleWorld world;
+    world.vehicle.armed = true;
+    world.run(1s);
+    world.vehicle.loses = [](const auto &command) { return command.command == kArm; };
+    world.disarm();
+    world.disarm();
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Replaced);
+    CHECK(world.count(kArm) == 2);
+}
+
 TEST_CASE("the reasons of a refusal come from who listens to the texts")
 {
     VehicleWorld world;
