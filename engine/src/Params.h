@@ -33,6 +33,7 @@ public:
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
         size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
         std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
+        std::chrono::milliseconds bootAtMost{10000};        ///< a list waits for the vehicle to start. Longer: something is wrong, perhaps a parameter
         int mostWrites = 5;                                 ///< of one parameter
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
     };
@@ -42,8 +43,9 @@ public:
         Loading,
         Complete,
         Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
-        Outdated,       ///< It was complete, but the vehicle was lost or heard at two addresses and may be another one now,
-                        ///< or it says that it has another number of parameters
+        Outdated,       ///< It was complete, but something may be wrong now: Status::why. The vehicle was lost or heard at two addresses,
+                        ///< has started since, says that it has another number of parameters, or nobody knows whether it has taken
+                        ///< something that was written. Nothing is written
     };
 
     struct Param
@@ -99,11 +101,13 @@ public:
     Params(const Params &) = delete;
     Params &operator=(const Params &) = delete;
 
-    /// Reads all of them again. What was known before stays in list() until this has ended
+    /// Reads all of them again. What was known before stays in list() until this has ended. When the vehicle gets lost it is
+    /// Incomplete, and goes on by itself when it is back: with the missing ones, or from the beginning when it has rebooted or
+    /// may be another one
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
-    /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one
-    /// when it has another number of parameters, but not while it is armed or something is written.
+    /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
+    /// comes back, has started or has another number of parameters, but not before it is disarmed and nothing is written
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
@@ -115,12 +119,25 @@ public:
     /// vehicle was lost. `done` is called once, from tick()
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
 
+    /// A value in list() is another one now, and no write() has said so: another ground station or the vehicle itself has
+    /// changed it, or it had taken something of which write() could not know. Called from tick(). Not while a list is read: all of it may be new then
+    struct Changed
+    {
+        uint8_t systemId = 0;
+        std::string name;
+        Param before;
+        Param now;
+    };
+    void onChanged(std::function<void(const Changed &)> handler) { _onChanged = std::move(handler); }
+
     void tick();
 
 private:
     struct Table;
+    struct Request;
 
     Table &_table(uint8_t systemId);
+    bool _send(Request &request, const mavlink_message_t &message);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
     void _receivedVersion(const mavlink_message_t &message);
@@ -135,6 +152,7 @@ private:
     const Config _config;
     const std::function<Time()> _now;
     std::vector<int> _listeners;
+    std::function<void(const Changed &)> _onChanged;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };
