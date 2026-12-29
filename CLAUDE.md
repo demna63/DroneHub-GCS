@@ -95,7 +95,7 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
   `groups.json` (CI-ის ჯგუფები), `test_*.py` (`python -m unittest discover tools/sitl`). აღწერა: `tools/sitl/README.md`.
 - `custom/test/driver/` — აპის მართვა stdin-იდან; მხოლოდ `-DDRONEHUB_TEST_DRIVER=ON`-ით, ნაგულისხმევად გამორთულია.
 - `custom/test/qgc/` — Qt ტესტები MockLink-ით; მხოლოდ Debug build-ში `-DQGC_BUILD_TESTING=ON`-ით (`DroneHubGCS --unittest:<სახელი>`).
-- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება.
+- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება. დაკარგული კავშირის დრო არ ითვლება. High-latency ხაზზე მოთხოვნა ჩერდება; მის შემდეგ სია თავიდან მოითხოვება, `noInitialDownloadWhenFlying`-ის დროს კი მხოლოდ disarm-ის შემდეგ.
 - გეგმის გადაცემა: `custom/patches/PlanManager-repeated-and-late-ack.patch`, `custom/patches/GeoFence-read-back-after-upload.patch`.
 - ⚠️ Mac-ზე `CustomOverrides.cmake` GStreamer-ს ძალით რთავს. CI-ის მსგავს build-ს მის გარეშე `CI=1` სჭირდება configure-ისა და build-ის დროს.
 
@@ -124,7 +124,7 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
 
 ### ღია issue-ები
-- **#167** (ბრენჩი `fix/after-165-166`): PX4-ზე დამალული ღილაკების label-ები JSON-ს ედარება, `FlyActionsUITest` CI-შია, PX4-ის cache key-ში ფაილების checksum არის, `RequestParameters`-ს ვადა აქვს. კოდი მზადაა, PR-ს ელოდება.
+- **#167** (ბრენჩი `fix/after-165-166`): PX4-ზე დამალული ღილაკების label-ები JSON-ს ედარება, `FlyActionsUITest` CI-შია, PX4-ის cache key-ში ფაილების checksum არის, `RequestParameters`-ს ვადა აქვს. draft PR #176.
 - **#163:** ძრავა, `Params`: #161-ის review-ის ოთხი პუნქტი.
 - **#155:** ძრავა: ერთი დრონი ორი გზით ერთ UDP პორტზე; ნამდვილ დრონზე გამოყენებამდე.
 - **label `later-own-engine`:**
@@ -140,4 +140,4 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-#167: თანხმობა ბრენჩის ატვირთვასა და draft PR-ზე.
+#176-ის CI და review. აპის დახურვის crash (`QGCCacheWorker`) ცალკე ბრენჩზეა: `fix/cache-worker-shutdown`.
