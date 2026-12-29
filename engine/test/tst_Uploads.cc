@@ -495,6 +495,32 @@ TEST_CASE("uploads: ArduPilot takes the fence, and erases it 0.1 s later: not up
     CHECK(answer[2].uploaded());
 }
 
+TEST_CASE("uploads: ArduPilot erases the fence 0.9 s after it has taken it: it is read only 1 s after that, and is not uploaded")
+{
+    MissionWorld world(with(kArduPilot));
+    world.load();
+    world.vehicle.erasesFence = true;
+    world.vehicle.erasesAfter = 900;
+    std::optional<MissionWorld::Time> taken;
+    world.toApp = [&](const auto &message) {
+        if (isAnswer(message, Part::Fence)) {
+            taken = world.now;
+        }
+        return 1;
+    };
+    world.asked.clear();
+    const auto answer = world.upload(another());
+    REQUIRE(answer.size() == 3);
+    CHECK(answer[1].how == How::Failed);
+    CHECK(answer[1].has == Has::Empty);
+    REQUIRE(taken);
+    const auto list = std::find_if(world.asked.begin(), world.asked.end(), [](const auto &one) {
+        return one.second.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_LIST && Part(mavlink_msg_mission_request_list_get_mission_type(&one.second)) == Part::Fence;
+    });
+    REQUIRE(list != world.asked.end());
+    CHECK(list->first - *taken >= 1s);
+}
+
 TEST_CASE("uploads: PX4 is busy and names another part in its ERROR: asked again")
 {
     MissionWorld world(with(kPx4));

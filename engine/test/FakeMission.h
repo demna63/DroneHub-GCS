@@ -65,6 +65,7 @@ struct MissionVehicle : Vehicle
     std::map<std::pair<Part, int>, int> refuses;    ///< item: MAV_MISSION_RESULT
     std::map<Part, size_t> room{{Part::Mission, 650}, {Part::Fence, 70}, {Part::Rally, 46}};
     bool erasesFence = false;                   ///< ArduPilot: accepted, and gone 0.1 s later
+    int erasesAfter = 100;                      ///< ms
     bool keepsOld = false;                      ///< it accepts, and has the old plan all the same
     bool changesValues = false;                 ///< as they do: the yaw of a waypoint, the pitch of a takeoff
     std::optional<std::string> uid = "drone";   ///< its number; empty: only zeros; none: it does not answer
@@ -398,7 +399,7 @@ private:
             }
         }
         _last = std::pair(part, _receiving->count - 1);
-        _erase = erasesFence && part == Part::Fence ? 100 : 0;
+        _erase = erasesFence && part == Part::Fence ? erasesAfter : 0;
         _receiving.reset();
         _out.push_back(accepted(part, px4() ? ids[part] : 0));
     }
