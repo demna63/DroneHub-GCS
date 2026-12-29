@@ -684,3 +684,27 @@ TEST_CASE("before arming: the list was cut while it was read again. Its old valu
         CHECK_FALSE(result.confirm);
     }
 }
+
+TEST_CASE("before arming: one did not come when the list was read again. Its old value is there, and nothing is asked for (#194)")
+{
+    for (const bool isPx4 : {false, true}) {
+        CAPTURE(isPx4);
+        CheckWorld world(isPx4 ? px4() : copter());
+        const std::string name = isPx4 ? "P0299" : "FENCE_ALT_MAX";
+        const float old = world.has(name);
+        world.entry(name).bits = bitsOf(77.f);                  // and nobody has heard of it
+        world.loses(name);
+        CHECK(world.load().state == State::Incomplete);
+        CHECK(world.status().whole);
+        REQUIRE(world.has(name) == old);
+        world.run(1s);
+        world.forget();
+        checkRefused(world, world.check(), "did not come");
+        world.toApp = [](const auto &) { return 1; };
+        CHECK(world.load().state == State::Complete);
+        CHECK(world.has(name) == 77.f);
+        const ArmCheck result = world.check();
+        CHECK(result.ok);
+        CHECK_FALSE(result.confirm);
+    }
+}
