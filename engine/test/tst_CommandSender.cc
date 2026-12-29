@@ -44,7 +44,7 @@ struct BreakingWorld : World
 {
     struct Breaks : fake::Transport
     {
-        Breaks(std::shared_ptr<Wire> wire, int &in) : fake::Transport(wire), wire(std::move(wire)), in(in) {}
+        Breaks(std::shared_ptr<Wire> to, int &at) : fake::Transport(to), wire(std::move(to)), in(at) {}
         bool send(std::span<const uint8_t> data, Peer to) override
         {
             if (in > 0 && --in == 0) {
@@ -867,6 +867,47 @@ TEST_CASE("a copy that the link has made of an answer is not another answer")
     REQUIRE(world.results.size() == 2);
     CHECK(world.results[1].how == How::Unknown);
     CHECK(!world.results[1].result);
+}
+
+TEST_CASE("an answer that is quicker than most is an answer, also right after another command")
+{
+    SlowWorld world;                                // what is measured is 400 ms
+    world.vehicle.there = world.vehicle.back = 20ms;
+    world.run(5s);
+    world.order(disarm());
+    world.run(500ms);
+    world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_FAILED};
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        world.results.clear();
+        world.order(arm());
+        world.run(500ms);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == How::Refused);
+    }
+}
+
+TEST_CASE("the link has made two of the disarm: its second answer does not allow a second arm")
+{
+    SlowWorld world;
+    world.order(disarm());
+    world.run(1s);
+    REQUIRE(world.results.size() == 1);
+    world.vehicle.there = 4s;
+    std::chrono::milliseconds when{};
+    SUBCASE("soon") { when = 100ms; }
+    SUBCASE("when the one to the arm could come, too") { when = 450ms; }
+    world.order(arm());
+    world.vehicle.there = 200ms;
+    world.run(when);
+    world.ack(kArm, MAV_RESULT_ACCEPTED);
+    world.run(2s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+    world.order(arm());
+    REQUIRE(world.results.size() == 3);
+    CHECK(world.results[2].how == How::NotSent);
+    CHECK(world.arms() == 1);
 }
 
 TEST_CASE("to disarm and what is urgent does not wait for its turn")
