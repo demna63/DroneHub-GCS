@@ -47,6 +47,11 @@ add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
 target_link_libraries(dh_missions PUBLIC dh_link)
 dh_warnings(dh_missions)
 
+# The commands. Like the parameters
+add_library(dh_commands STATIC src/CommandSender.cc)
+target_link_libraries(dh_commands PUBLIC dh_link)
+dh_warnings(dh_commands)
+
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
