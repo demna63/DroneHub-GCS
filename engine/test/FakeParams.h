@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cstring>
 #include <deque>
@@ -25,6 +27,7 @@ struct ParamVehicle : Vehicle
     uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
     uint8_t uid2 = 7;
     uint32_t firmware = 0x011200ff;
+    std::array<uint8_t, 8> gitHash{};   ///< of the firmware: another build of the same version has another one
     int versions = 0;                   ///< how often it was asked for them
     uint32_t sinceBoot = 60000;         ///< ms
     bool saysTime = true;               ///< since when it is on, when it is asked
@@ -151,6 +154,7 @@ struct ParamVehicle : Vehicle
         values.uid = uid;
         values.uid2[17] = uid2;
         values.flight_sw_version = firmware;
+        std::copy(gitHash.begin(), gitHash.end(), values.flight_custom_version);
         mavlink_message_t message{};
         (void) mavlink_msg_autopilot_version_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
         return message;
