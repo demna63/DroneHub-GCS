@@ -225,6 +225,9 @@ void CommandSender::Work::_take(Order order, Done done)
     if (order.command == MAV_CMD_COMPONENT_ARM_DISARM && !isPlainArmOrDisarm(order)) {
         return notSent("only to arm or to disarm, and not by force");
     }
+    if (order.command == MAV_CMD_REQUEST_MESSAGE && order.params[1] != 0 && !order.isAnswer) {
+        return notSent("it is not said which of these messages is the answer");
+    }
     if (!_engine.vehicle(order.systemId)) {
         return notSent(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
     }
@@ -386,7 +389,8 @@ void CommandSender::Work::_any(const mavlink_message_t &message)
         return;
     }
     for (Open &one : known->second.open) {
-        one.shows |= one.tries > 0 && one.order.command == MAV_CMD_REQUEST_MESSAGE && one.order.params[0] == float(message.msgid);
+        one.shows |= one.tries > 0 && one.order.command == MAV_CMD_REQUEST_MESSAGE && one.order.params[0] == float(message.msgid)
+            && (!one.order.isAnswer || one.order.isAnswer(message));
     }
 }
 
