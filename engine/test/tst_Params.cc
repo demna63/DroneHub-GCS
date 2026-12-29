@@ -1635,6 +1635,29 @@ TEST_CASE("the link is cut while the list is read, and one that had come changes
     }
 }
 
+TEST_CASE("the list was cut, and the vehicle is back armed: what came before may be old, and the whole list waits until it is disarmed (#183)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        world.vehicle.armed = true;
+        world.params.load(1);
+        world.run(500ms);
+        cut(world, 10s, [&]() { world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f); });
+        world.run(60s);
+        CHECK(world.status().state == State::Outdated);
+        CHECK(world.status().why.find("cut") != std::string::npos);
+        CHECK(world.status().why.find("armed") != std::string::npos);
+        CHECK(world.params.list(1).size() == 1000);             // all of them can be seen
+        CHECK(world.vehicle.lists == 1);
+        world.vehicle.armed = false;
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == 2);
+    }
+}
+
 TEST_CASE("the link is cut again and again while one parameter is asked for: what nobody could answer was no try")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 50));
@@ -1719,6 +1742,46 @@ TEST_CASE("it stays unknown whether something was written: the list is not calle
     CHECK(world.load().state == State::Complete);
     world.run(10s);
     CHECK(std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "P0001") == 0);
+}
+
+TEST_CASE("it stays unknown whether something was written: the whole list tells, read by itself when the vehicle is disarmed")
+{
+    for (const bool armed : {false, true}) {
+        CAPTURE(armed);
+        WriteWorld world(kArduPilot);
+        world.vehicle.armed = armed;
+        world.run(1s);
+        const int lists = world.vehicle.lists;
+        world.toApp = [&](const auto &message) {                // its answers do not come, the list does
+            return isValue(message) && idOf(message) == "P0001" && mavlink_msg_param_value_get_param_index(&message) == 65535 ? 0 : 1;
+        };
+        CHECK(world.written({{"P0001", 9.f}})[0].how == How::Unknown);
+        std::vector<State> states;
+        std::string why;
+        world.meanwhile = [&]() {
+            if (states.empty() || states.back() != world.status().state) {
+                states.push_back(world.status().state);
+            }
+            why = world.status().state == State::Outdated ? world.status().why : why;
+        };
+        world.run(20s);
+        CHECK(why.find("P0001") != std::string::npos);
+        if (armed) {
+            CHECK(world.status().state == State::Outdated);
+            CHECK(why.find("armed") != std::string::npos);
+            CHECK(world.vehicle.lists == lists);
+            const size_t asked = world.vehicle.names.size();
+            world.run(60s);
+            CHECK(world.vehicle.names.size() == asked);         // not for ever
+            world.vehicle.armed = false;
+            world.run(10s);
+        }
+        CHECK(states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
+        CHECK(world.status().why.empty());
+        CHECK(world.vehicle.lists == lists + 1);
+        CHECK(world.has("P0001") == Number(9.f));
+        CHECK(world.vehicle.sets.size() == 5);                  // nothing is written again
+    }
 }
 
 TEST_CASE("a value that nobody has asked for: it counts, and is said once")
@@ -2066,6 +2129,7 @@ TEST_CASE("the vehicle does not finish starting: its list is read all the same, 
     world.wire->handler->received(world.vehicle.heartbeat());
     CHECK(world.load(15s).state == State::Complete);    // it may need another parameter to start
     CHECK(world.right());
+    CHECK(world.status().why.find("starting") != std::string::npos);        // somebody has to be warned: values may be missing
     std::vector<State> states{State::Complete};
     world.meanwhile = [&]() {
         if (states.back() != world.status().state) {
@@ -2079,6 +2143,7 @@ TEST_CASE("the vehicle does not finish starting: its list is read all the same, 
     world.run(5s);
     CHECK(states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
     CHECK(world.right());
+    CHECK(world.status().why.empty());
 }
 
 TEST_CASE("the vehicle has started while something is written: that is finished before the list is read again")
