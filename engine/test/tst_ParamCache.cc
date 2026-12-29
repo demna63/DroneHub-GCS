@@ -545,6 +545,42 @@ TEST_CASE("the link is cut while the list is read, and the same vehicle is back 
     }
 }
 
+TEST_CASE("another firmware has come, and the link is cut once more: the list of this one goes on in the middle")
+{
+    ParamWorld world(ParamVehicle(MAV_AUTOPILOT_PX4, 1000));
+    const auto cut = [&](uint32_t more) {
+        for (int i = 0; i < 100 && !(world.status().state == State::Loading && world.status().known >= 300 && world.status().known < 900); ++i) {
+            world.step();
+        }
+        REQUIRE(world.status().state == State::Loading);
+        REQUIRE(world.status().known >= 300);
+        world.beats = false;
+        world.toApp = world.toVehicle = [](const auto &) { return 0; };
+        world.run(6s);
+        REQUIRE(world.status().state == State::Incomplete);
+        world.vehicle.firmware += more;
+        world.vehicle.lists = 0;
+        world.beats = true;
+        world.toApp = world.toVehicle = [](const auto &) { return 1; };
+    };
+    world.params.load(1);
+    cut(1);
+    for (int i = 0; i < 100 && world.vehicle.lists == 0; ++i) {
+        world.step();
+    }
+    REQUIRE(world.vehicle.lists == 1);
+    cut(0);
+    for (int i = 0; i < 600 && world.status().state != State::Outdated; ++i) {
+        world.step();
+    }
+    CHECK(world.status().state == State::Outdated);         // it has gone on, and is read once more
+    CHECK(world.vehicle.lists == 0);
+    CHECK_FALSE(world.vehicle.reads.empty());
+    world.run(30s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
 TEST_CASE("the link is cut again and again: the store is not tried for ever")
 {
     Files files = known();
