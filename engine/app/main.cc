@@ -11,10 +11,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <thread>
 
 #include "Engine.h"
+#include "MarkFiles.h"
 #include "Missions.h"
 #include "Params.h"
 #include "Serial.h"
@@ -32,7 +34,8 @@ constexpr auto kTick = 50ms;
 class Driver
 {
 public:
-    Driver() : _timer(_loop)
+    /// `marks`: none, then what is known about an upload ends with the program
+    explicit Driver(std::unique_ptr<dh::MarkFiles> marks) : _timer(_loop), _marks(std::move(marks))
     {
         _engine.onEvent([this](const dh::Engine::Event &event) {
             _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", event.link},
@@ -88,6 +91,12 @@ private:
                 _connectParams(command, false);
             } else if (name == "download_mission") {
                 _downloadMission(command);
+            } else if (name == "upload_mission") {
+                _uploadMission(command);
+            } else if (name == "check_before_arm") {
+                _checkBeforeArm(command.at("system").get<uint8_t>());
+            } else if (name == "confirm_gone") {
+                _confirmGone(command);
             } else if (name == "mission_state") {
                 _missionState(command.at("system").get<uint8_t>());
             } else if (name == "refresh_params") {
@@ -233,7 +242,7 @@ private:
             if (one == State::Loading || one == State::None) {
                 return one;
             }
-            all = one == State::Incomplete ? one : all;
+            all = one == State::Incomplete || all == State::Complete ? one : all;
         }
         return all;
     }
@@ -267,7 +276,7 @@ private:
             for (const dh::MissionPart part : dh::kMissionParts) {
                 json items = json::array();
                 const auto add = [&items](const dh::MissionItem &item) {
-                    const double scale = item.frame == MAV_FRAME_MISSION ? 1 : 1e7;
+                    const double scale = dh::missionPositionScale(item.frame);
                     json params = json::array();
                     for (const float param : item.params) {
                         params.push_back(param);        // NaN becomes null
@@ -289,20 +298,139 @@ private:
         });
     }
 
+    /// Of a place: degrees become the units of MAVLink
+    static dh::MissionItem _item(uint16_t command, uint8_t frame, double lat, double lon, float alt, std::array<float, 4> params = {})
+    {
+        // What does not fit stays out of the bounds, and is refused: cut off it would be another place
+        const auto units = [](double degrees) { return int32_t(std::llround(std::clamp(degrees * 1e7, double(INT32_MIN), double(INT32_MAX)))); };
+        return {command, frame, 1, params, units(lat), units(lon), alt};
+    }
+
+    /// `home`: [lat, lon, alt]. In `mission` only an item with `lat` has a place; null in `params` is NaN. What is wrong in it
+    /// is up to the engine
+    static dh::MissionPlan _planFrom(const Command &command)
+    {
+        dh::MissionPlan plan;
+        for (const Command &from : command.at("mission")) {
+            std::array<float, 4> params{};
+            for (size_t i = 0; i < params.size(); ++i) {
+                const Command &param = from.at("params").at(i);
+                params[i] = param.is_null() ? std::numeric_limits<float>::quiet_NaN() : param.get<float>();
+            }
+            plan.mission.push_back(_item(from.at("command").get<uint16_t>(), from.at("frame").get<uint8_t>(), from.value("lat", 0.), from.value("lon", 0.),
+                                         from.value("alt", 0.f), params));
+        }
+        for (const Command &polygon : command.at("fence").at("polygons")) {
+            const uint16_t kind = polygon.at("inclusion").get<bool>() ? MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION : MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION;
+            for (const Command &point : polygon.at("points")) {
+                plan.fence.push_back(_item(kind, MAV_FRAME_GLOBAL, point.at(0).get<double>(), point.at(1).get<double>(), 0, {float(polygon["points"].size())}));
+            }
+        }
+        for (const Command &circle : command.at("fence").at("circles")) {
+            const uint16_t kind = circle.at("inclusion").get<bool>() ? MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION : MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION;
+            plan.fence.push_back(_item(kind, MAV_FRAME_GLOBAL, circle.at("center").at(0).get<double>(), circle["center"].at(1).get<double>(), 0,
+                                       {circle.at("radius").get<float>()}));
+        }
+        for (const Command &point : command.at("rally")) {
+            plan.rally.push_back(_item(MAV_CMD_NAV_RALLY_POINT, MAV_FRAME_GLOBAL_RELATIVE_ALT, point.at(0).get<double>(), point.at(1).get<double>(),
+                                       point.at(2).get<float>()));
+        }
+        return plan;
+    }
+
+    void _uploadMission(const Command &command)
+    {
+        const auto vehicles = _engine.vehicles();
+        if (vehicles.empty() && !command.contains("system")) {
+            _refuse("there is no vehicle");
+            return;
+        }
+        const uint8_t system = command.contains("system") ? command["system"].get<uint8_t>() : vehicles.front().systemId;
+        const Command &home = command.at("home");
+        const auto result = std::make_shared<std::optional<json>>();
+        _missions.upload(system, _planFrom(command),
+                         _item(MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, home.at(0).get<double>(), home.at(1).get<double>(), home.at(2).get<float>()),
+                         [this, system, result](const std::vector<dh::Missions::Uploaded> &all) {
+            json answer{{"uploaded", json::array()}, {"not_uploaded", json::array()}, {"has", json::object()}, {"changed", json::array()}};
+            std::string message;
+            for (const dh::Missions::Uploaded &one : all) {
+                const std::string part = dh::missionPartName(one.part);
+                answer[one.uploaded() ? "uploaded" : "not_uploaded"].push_back(part);
+                answer["has"][part] = _name(one.has);
+                if (!one.uploaded()) {
+                    message += (message.empty() ? "" : "; ") + part + ": " + one.why;
+                }
+                for (const dh::MissionDifference &change : one.changed) {
+                    answer["changed"].push_back({{"part", part}, {"item", change.item}, {"field", change.field}, {"sent", change.sent}, {"has", change.has}});
+                }
+            }
+            answer["ok"] = answer["not_uploaded"].empty();
+            answer["message"] = message;
+            answer["warning"] = message.empty() ? "" : "the plan in the vehicle is not the one that was sent: " + message;
+            _events.push_back({{"time", _time()}, {"kind", "MissionUploaded"}, {"link", 0}, {"system", system}, {"text", message}});
+            *result = answer;
+        });
+        _wait = [result]() { return *result; };
+    }
+
+    /// The plan and the parameters. The plan comes last: its answer counts only for a while (Missions::Config::checkedFor), and a
+    /// PX4 may have to give the whole list of its parameters. Both are asked, whatever the first one says. Nothing is armed by it
+    void _checkBeforeArm(uint8_t system)
+    {
+        const auto result = std::make_shared<std::optional<json>>();
+        _params.checkBeforeArm(system, [this, system, result](const dh::Params::ArmCheck &params) {
+            _missions.checkBeforeArm(system, [this, system, result, params](const dh::Missions::Checked &plan) {
+                std::string message = params.ok ? "" : "parameters: " + params.why;
+                message += (message.empty() || plan.why.empty() ? "" : "; ") + plan.why;
+                *result = json{{"ok", params.ok && plan.ok}, {"message", message}, {"confirm", params.confirm},
+                               {"params", _armCheck(params)}, {"warnings", _planWarnings(system)}};
+            });
+        });
+        _wait = [result]() { return *result; };
+    }
+
+    void _confirmGone(const Command &command)
+    {
+        const std::string name = command.at("part").get<std::string>();
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            if (name == dh::missionPartName(part)) {
+                const std::string why = _missions.confirmGone(command.at("system").get<uint8_t>(), part);
+                why.empty() ? _answer({{"ok", true}}) : _refuse(why);
+                return;
+            }
+        }
+        _refuse("there is no part " + name);
+    }
+
     void _missionState(uint8_t system)
     {
-        json answer{{"ok", true}, {"warnings", json::array()}};
+        const auto warnings = _missions.warnings(system);
+        json answer{{"ok", true}, {"warnings", _planWarnings(system)}, {"current", json()}};
+        if (const auto current = _missions.current(system)) {
+            answer["current"] = {{"item", current->item}, {"total", current->total ? json(*current->total) : json()}};
+        }
         for (const dh::MissionPart part : dh::kMissionParts) {
             const auto status = _missions.status(system, part);
+            const bool doubts = std::any_of(warnings.begin(), warnings.end(), [part](const dh::Missions::Warning &one) {
+                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Gone
+                                            || one.kind == dh::Missions::Warning::Kind::Unverified);
+            });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
                                                  {"id", status.id ? json(*status.id) : json()},
+                                                 {"trusted", status.state == dh::Missions::State::Complete && !doubts},
                                                  {"requests", {{"list", status.lists}, {"item", status.reads}}}};
         }
-        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
-            answer["warnings"].push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
-                                          {"text", warning.text}});
-        }
         _answer(answer);
+    }
+
+    json _planWarnings(uint8_t system) const
+    {
+        json all = json::array();
+        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
+            all.push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
+                           {"text", warning.text}});
+        }
+        return all;
     }
 
     void _allParams(uint8_t system)
@@ -344,28 +472,27 @@ private:
         };
     }
 
+    static json _armCheck(const dh::Params::ArmCheck &check)
+    {
+        json changed = json::array();
+        for (const auto &one : check.changed) {
+            changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
+                               {"value", one.now ? _number(*one.now) : json()}});
+        }
+        json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
+                    {"absent", check.absent}};
+        if (!check.ok) {
+            answer["error"] = check.why;
+        }
+        return answer;
+    }
+
     /// Nothing is armed by it
     void _checkParams(const Command &command)
     {
-        const auto result = std::make_shared<std::optional<dh::Params::ArmCheck>>();
-        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &one) { *result = one; });
-        _wait = [result]() -> std::optional<json> {
-            if (!*result) {
-                return {};
-            }
-            const dh::Params::ArmCheck &check = **result;
-            json changed = json::array();
-            for (const auto &one : check.changed) {
-                changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
-                                   {"value", one.now ? _number(*one.now) : json()}});
-            }
-            json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
-                        {"absent", check.absent}};
-            if (!check.ok) {
-                answer["error"] = check.why;
-            }
-            return answer;
-        };
+        const auto result = std::make_shared<std::optional<json>>();
+        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &check) { *result = _armCheck(check); });
+        _wait = [result]() { return *result; };
     }
 
     /// The three lists mean what they do in tools/sitl/README.md. `why` says more: `not_written` is also what may be written
@@ -458,7 +585,8 @@ private:
         for (auto &[system, state] : _planned) {
             const auto now = _planState(system);
             if (std::exchange(state, now) != now && now != dh::Missions::State::Loading) {
-                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete" : "MissionIncomplete"},
+                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete"
+                                    : now == dh::Missions::State::Outdated ? "MissionOutdated" : "MissionIncomplete"},
                                    {"link", 0}, {"system", system}, {"text", _wrongInPlan(system)}});
             }
         }
@@ -522,6 +650,19 @@ private:
         case dh::Missions::State::Loading: return "loading";
         case dh::Missions::State::Complete: return "complete";
         case dh::Missions::State::Incomplete: return "incomplete";
+        case dh::Missions::State::Outdated: return "outdated";
+        }
+        return "";
+    }
+
+    static const char *_name(dh::Missions::Uploaded::Has has)
+    {
+        switch (has) {
+        case dh::Missions::Uploaded::Has::New: return "new";
+        case dh::Missions::Uploaded::Has::Old: return "old";
+        case dh::Missions::Uploaded::Has::Mixed: return "mixed";
+        case dh::Missions::Uploaded::Has::Empty: return "empty";
+        case dh::Missions::Uploaded::Has::Unknown: return "unknown";
         }
         return "";
     }
@@ -531,6 +672,13 @@ private:
         switch (kind) {
         case dh::Missions::Warning::Kind::ForeignItems: return "foreign-items";
         case dh::Missions::Warning::Kind::SlowLink: return "slow-link";
+        case dh::Missions::Warning::Kind::Changed: return "changed";
+        case dh::Missions::Warning::Kind::ChangesUnknown: return "changes-unknown";
+        case dh::Missions::Warning::Kind::Untrusted: return "untrusted";
+        case dh::Missions::Warning::Kind::Unverified: return "unverified";
+        case dh::Missions::Warning::Kind::Gone: return "gone";
+        case dh::Missions::Warning::Kind::RecheckFailed: return "recheck-failed";
+        case dh::Missions::Warning::Kind::StartsInTheMiddle: return "starts-in-the-middle";
         }
         return "";
     }
@@ -579,7 +727,8 @@ private:
     dh::Engine _engine;
     dh::Params _params{_engine};
     dh::RoundTrip _roundTrip{_engine};
-    dh::Missions _missions{_engine, _roundTrip};
+    std::unique_ptr<dh::MarkFiles> _marks;
+    dh::Missions _missions{_engine, _roundTrip, &std::chrono::steady_clock::now, _marks.get()};
     std::map<uint8_t, dh::Params::State> _loaded;       ///< what was last said of each in the events
     std::map<uint8_t, dh::Missions::State> _planned;
     json _events = json::array();
@@ -588,11 +737,19 @@ private:
 
 } // namespace
 
-int main()
+/// --state DIR: what is known about uploads is kept there
+int main(int argc, char **argv)
 {
+    std::unique_ptr<dh::MarkFiles> marks;
+    if (argc == 3 && std::string(argv[1]) == "--state") {
+        marks = std::make_unique<dh::MarkFiles>(argv[2]);
+    } else if (argc != 1) {
+        std::cerr << "usage: dh-engine [--state DIR]\n";
+        return 2;
+    }
 #ifdef SIGPIPE
     (void) std::signal(SIGPIPE, SIG_IGN);
 #endif
-    Driver().run();
+    Driver(std::move(marks)).run();
     return 0;
 }
