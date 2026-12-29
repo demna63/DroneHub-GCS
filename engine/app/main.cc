@@ -314,7 +314,7 @@ private:
         const auto status = _params.status(system);
         json answer{{"ok", status.state == dh::Params::State::Complete}, {"values", values}};
         if (status.state != dh::Params::State::Complete) {
-            answer["error"] = status.why.empty() ? _name(status.state) : status.why;
+            answer["error"] = status.why.empty() ? _name(status.state) : status.why.c_str();
         } else if (!status.why.empty()) {
             answer["warning"] = status.why;
         }

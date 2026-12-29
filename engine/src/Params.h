@@ -42,6 +42,45 @@ public:
         std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
     };
 
+    /// The same as the text of a Why, for a program that says it in another language
+    enum class Reason {
+        None,
+        // Who it is
+        NoVehicle, Lost, TwoAddresses, AnotherVehicle,
+        NotIdentified,          ///< it was lost, and it is not known whether this is the same one
+        // It does not get through
+        NoAnswer, LinkRefuses,
+        CutOften,               ///< the link, and so the list is not finished
+        // The list may be old
+        WasLost, Started,
+        Starting,               ///< the vehicle, still
+        OtherCount,             ///< the vehicle has more or fewer parameters now
+        Cut,                    ///< while the list was read
+        WriteUnknown,           ///< nobody knows whether something has been written
+        OtherHash,
+        // It is not whole
+        KeepsChanging, Interrupted, TooManyNames, UnknownType, UnknownEncoding, SomeMissing,
+        NotInStore,             ///< From::CacheOnly
+        // It is not written, or not read
+        NotRead, BeingRead, NoSuchParameter, WrongName, Twice, CannotHold, Armed,
+        MayBeArmed,             ///< the last heartbeat is old
+        OtherThanShown,         ///< Change::shown
+        StartUnknown,           ///< the vehicle does not say whether it has started since the list was read
+        NotAllowed, NoComponent, CannotRead, OutOfRange, ReadOnly, WrongType,       ///< says the vehicle
+        OldValue, OtherValue,   ///< after the write
+        BeingWritten, NothingToCheck,       ///< checkBeforeArm()
+    };
+    /// The text, in English, with its Reason. There is none without the other
+    struct Why : std::string
+    {
+        Reason reason = Reason::None;
+        Why() = default;
+        Why(Reason why, std::string text) : std::string(std::move(text)), reason(why) {}
+        /// The same Reason, and more text after or before it
+        Why then(const std::string &more) const { return {reason, *this + more}; }
+        Why behind(const std::string &before) const { return {reason, before + *this}; }
+    };
+
     enum class State {
         None,           ///< never asked for
         Loading,
@@ -68,7 +107,7 @@ public:
         size_t known = 0;                   ///< different names, of the list that is being read; otherwise of list()
         uint16_t count = 0;                 ///< how many the vehicle says it has
         std::vector<uint16_t> missing;      ///< indexes
-        std::string why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting. Also
+        Why why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting. Also
                                             ///< Loading: what it waits for, or that the link is cut too often to finish the list
         std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile. Incomplete: from before
         int lists = 0;                      ///< requests sent since load()
@@ -79,7 +118,7 @@ public:
     struct ReadResult
     {
         std::optional<Param> param;
-        std::string why;                    ///< when there is none
+        Why why;                    ///< when there is none
     };
 
     struct Change
@@ -101,7 +140,7 @@ public:
         };
         std::string name;
         How how = How::NotSent;
-        std::string why;
+        Why why;
     };
     using WriteResult = std::vector<Written>;       ///< in the order of the changes
 
@@ -140,7 +179,7 @@ public:
     {
         uint8_t systemId = 0;
         State state = State::None;
-        std::string why;
+        Why why;
     };
     void onState(std::function<void(const StateChange &)> handler) { _onState = std::move(handler); }
 
@@ -186,7 +225,7 @@ public:
             std::optional<Param> now;       ///< Empty: it is there no more
         };
         bool ok = false;                        ///< the vehicle has answered for all of them
-        std::string why;                        ///< when it is not ok
+        Why why;                        ///< when it is not ok
         bool confirm = false;                   ///< `changed` is not empty
         std::vector<Difference> changed;
         std::vector<std::string> notChecked;    ///< names, _HASH_CHECK for a PX4. Empty also when nothing could be asked: `why`
@@ -211,7 +250,7 @@ private:
     struct Table;
 
     Table &_table(uint8_t systemId);
-    void _load(uint8_t systemId, From from, std::string byItself);
+    void _load(uint8_t systemId, From from, Why byItself);
     bool _send(Request &request, const mavlink_message_t &message);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
@@ -225,7 +264,7 @@ private:
     void _tickWrites(uint8_t systemId, Table &table);
     void _tickSettled(uint8_t systemId, Table &table);
     void _tickCheck(uint8_t systemId, Table &table);
-    std::string _begin(uint8_t systemId, Table &table);
+    Why _begin(uint8_t systemId, Table &table);
     bool _mayReadFirst(uint8_t systemId, const Table &table, const std::vector<Change> &changes) const;
     bool _readFirst(uint8_t systemId, Table &table);
 

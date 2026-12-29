@@ -3448,3 +3448,62 @@ TEST_CASE("only while it is disarmed: the last heartbeat is old, and it may be a
         CHECK(world.vehicle.sets.empty());
     }
 }
+
+TEST_CASE("every reason has a code: of a list, of a reading and of a write")
+{
+    using Reason = dh::Params::Reason;
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        std::vector<dh::Params::StateChange> said;
+        world.params.onState([&](const auto &one) { said.push_back(one); });
+        const auto write = [&](const std::string &name, dh::Params::When when = dh::Params::When::Always) {
+            std::optional<dh::Params::WriteResult> result;
+            world.params.write(1, {{name, 9.f, 1.5f}}, [&](const auto &all) { result = all; }, when);
+            for (int i = 0; i < 400 && !result; ++i) {
+                world.step();
+            }
+            REQUIRE(result);
+            CHECK(result->front().why.empty() == (result->front().why.reason == Reason::None));
+            return result->front().why.reason;
+        };
+        const auto read = [&](const std::string &name) {
+            std::optional<dh::Params::ReadResult> result;
+            world.params.read(1, name, [&](const auto &one) { result = one; });
+            for (int i = 0; i < 400 && !result; ++i) {
+                world.step();
+            }
+            REQUIRE(result);
+            return result->why.reason;
+        };
+        CHECK(write("P0001") == Reason::NotRead);
+        world.params.load(1);
+        CHECK(write("P0001") == Reason::BeingRead);
+        CHECK(world.load().state == State::Complete);
+        CHECK(write("NOT_THERE") == Reason::NoSuchParameter);
+        CHECK(read("NOT_THERE") == Reason::NoSuchParameter);
+        CHECK(read("") == Reason::WrongName);
+        CHECK(write("P0002") == Reason::OtherThanShown);
+        world.vehicle.refuses["P0001"] = MAV_PARAM_ERROR_READ_ONLY;
+        CHECK(write("P0001") == Reason::ReadOnly);
+        world.vehicle.refuses.clear();
+        arms(world, true);
+        world.run(200ms);
+        CHECK(write("P0001", dh::Params::When::OnlyDisarmed) == Reason::Armed);
+        CHECK(write("P0001") == Reason::None);
+        cut(world, 6s);
+        world.run(5s);
+        CHECK(world.status().why.reason == Reason::WasLost);    // and not only that it is armed
+        world.vehicle.answers = false;
+        CHECK(read("P0002") == Reason::NoAnswer);
+        world.params.load(1);
+        world.run(60s);
+        CHECK(world.status().state == State::Incomplete);
+        CHECK(world.status().why.reason == Reason::NoAnswer);
+        for (const auto &one : said) {
+            CAPTURE(std::string(one.why));
+            CHECK(one.why.empty() == (one.why.reason == Reason::None));
+            CHECK((one.state != State::Incomplete && one.state != State::Outdated) == one.why.empty());
+        }
+    }
+}
