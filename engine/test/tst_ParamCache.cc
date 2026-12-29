@@ -279,14 +279,14 @@ TEST_CASE("only who asks for it gets a list from the store")
     checkWhole(world, world.loadFrom(From::Vehicle));
     CHECK(files.reads == 0);
     CHECK(files.writes == 1);
-    // Whatever is read by itself after a loss is the whole list
+    // After a loss it is the list that is there, and not the store, that is checked with the vehicle
     world.beats = false;
     world.toApp = [](const auto &) { return 0; };
     world.run(6s);
     world.beats = true;
     world.toApp = [](const auto &) { return 1; };
     world.run(20s);
-    checkWhole(world, world.status(), 2);
+    checkWhole(world, world.status(), 1);
     CHECK(files.reads == 0);
 }
 
@@ -832,4 +832,233 @@ TEST_CASE("another vehicle comes while the store is used, or before: its whole l
             CHECK(files.reads == int(when == When::Stored));    // never the one of the new vehicle
         }
     }
+}
+
+namespace {
+/// Its list is complete, then the link is gone for 6 s and `meanwhile` happens. It is back, and nothing was asked for before that
+void lose(ParamWorld &world, const std::function<void()> &meanwhile = {})
+{
+    world.beats = false;
+    world.toApp = world.toVehicle = [](const auto &) { return 0; };
+    world.run(6s);
+    if (meanwhile) {
+        meanwhile();
+    }
+    world.vehicle.names.clear();
+    world.vehicle.lists = 0;
+    world.beats = true;
+    world.beat = 0;
+    world.toApp = world.toVehicle = [](const auto &) { return 1; };
+}
+
+/// It ends complete and right, was never called complete with a wrong value, and the whole list was asked for so many times
+void checkAfterLoss(CacheWorld &world, int lists)
+{
+    world.step();                               // until then it is the state from before the loss
+    bool wrong = false;
+    world.meanwhile = [&]() { wrong = wrong || (world.status().state == State::Complete && !world.right()); };
+    world.run(40s);
+    world.meanwhile = {};
+    CHECK_FALSE(wrong);
+    checkWhole(world, world.status(), lists);
+}
+} // namespace
+
+TEST_CASE("the same PX4 is back after a loss, with the same hash: only those are read that it does not cover (#182)")
+{
+    for (const bool store : {false, true}) {
+        for (const std::string changed : {"", "CAL_BARO0_OFF"}) {
+            CAPTURE(store);
+            CAPTURE(changed);
+            Files files;
+            CacheWorld world(px4(), files);
+            if (!store) {
+                world.params.useStore({});
+            }
+            REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+            lose(world, [&]() {
+                if (!changed.empty()) {
+                    world.entry(changed).bits = bitsOf(-10.99f);
+                }
+            });
+            checkAfterLoss(world, 0);
+            auto expected = world.vehicle.notInHash;
+            expected.insert("_HASH_CHECK");
+            CHECK(world.namesAsked() == expected);
+            CHECK(world.vehicle.reads.empty());
+            CHECK(files.reads == 0);
+            lose(world);                        // and once more
+            checkAfterLoss(world, 0);
+        }
+    }
+}
+
+TEST_CASE("the same PX4 is back armed: nothing is read before it is disarmed, and then only those that the hash does not cover (#182)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world, [&]() {
+        world.vehicle.armed = true;
+        world.entry("CAL_BARO0_OFF").bits = bitsOf(-10.99f);
+    });
+    world.run(20s);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.vehicle.names.empty());
+    CHECK(world.vehicle.lists == 0);
+    world.vehicle.armed = false;
+    world.beat = 0;
+    checkAfterLoss(world, 0);
+}
+
+TEST_CASE("the same PX4 is back, and the link is cut while those are read that the hash does not cover: they are read again (#182)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world);
+    world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !isHash(message) ? 0 : 1; };
+    world.run(2s);
+    CHECK(world.namesAsked().contains("CAL_BARO0_OFF"));
+    CHECK(world.status().state == State::Loading);
+    CHECK(world.vehicle.lists == 0);
+    lose(world, [&]() { world.entry("CAL_BARO0_OFF").bits = bitsOf(-10.99f); });
+    checkAfterLoss(world, 0);
+}
+
+TEST_CASE("the same PX4 is back after a loss, and something speaks against its list: the whole one (#182)")
+{
+    enum class Case { Covered, Two, More, Version, GitHash, NoHash, NoValue, Started };
+    for (const Case which : {Case::Covered, Case::Two, Case::More, Case::Version, Case::GitHash, Case::NoHash, Case::NoValue, Case::Started}) {
+        CAPTURE(int(which));
+        Files files;
+        CacheWorld world(px4(), files);
+        REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+        lose(world, [&]() {
+            if (which == Case::Covered || which == Case::Two) {
+                world.entry("P0050").bits = bitsOf(77.f);
+            }
+            if (which == Case::Two) {
+                world.entry("CAL_BARO0_OFF").bits = bitsOf(-10.99f);
+            }
+            if (which == Case::More) {              // the hash does not cover it: only the number tells
+                world.vehicle.table.push_back({"CAL_MAG1_XOFF", kFloat, bitsOf(1.f)});
+                world.vehicle.notInHash.insert("CAL_MAG1_XOFF");
+            }
+            world.vehicle.firmware += which == Case::Version;
+            world.vehicle.gitHash[7] ^= which == Case::GitHash;
+            if (which == Case::Started) {
+                world.vehicle.state = MAV_STATE_BOOT;
+            }
+        });
+        if (which == Case::NoHash || which == Case::NoValue) {
+            world.toApp = [&, which](const auto &message) {
+                const bool lost = message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && world.vehicle.lists == 0
+                    && isHash(message) == (which == Case::NoHash);
+                return lost ? 0 : 1;
+            };
+        }
+        if (which == Case::Started) {
+            world.run(3s);
+            world.vehicle.state = MAV_STATE_STANDBY;
+            world.beat = 0;
+        }
+        checkAfterLoss(world, 1);
+    }
+}
+
+TEST_CASE("another version of PX4 calls others volatile than are known here: after a loss always the whole list (#182)")
+{
+    enum class Case { OneMore, OneLess, Unknown };
+    for (const Case which : {Case::OneMore, Case::OneLess, Case::Unknown}) {
+        CAPTURE(int(which));
+        ParamVehicle vehicle = px4();
+        std::string name = "P0050";
+        if (which == Case::OneMore) {
+            vehicle.notInHash.insert(name);
+        } else if (which == Case::OneLess) {
+            vehicle.notInHash.erase(name = "CAL_BARO0_OFF");
+        } else {                                    // a name that is known nowhere
+            name = "CAL_NEW_OFF";
+            vehicle.table.push_back({name, kFloat, bitsOf(0.25f)});
+            vehicle.notInHash.insert(name);
+        }
+        for (const bool changes : {false, true}) {
+            CAPTURE(changes);                       // OneMore, Unknown: the vehicle has the same hash as before all the same
+            Files files;
+            CacheWorld world(vehicle, files);
+            REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+            const auto hash = world.vehicle.realHash();
+            lose(world, [&]() {
+                if (changes) {
+                    world.entry(name).bits = bitsOf(77.f);
+                }
+            });
+            CHECK((world.vehicle.realHash() == hash) == (!changes || which != Case::OneLess));
+            checkAfterLoss(world, 1);
+        }
+    }
+}
+
+TEST_CASE("a parameter changes while those are read that the hash does not cover, after a loss: the old value is never called right (#182)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world);
+    bool changed = false;
+    world.toApp = [&](const auto &message) {
+        if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !isHash(message) && !changed) {
+            changed = true;
+            world.entry("P0100").bits = bitsOf(77.f);       // and nobody says it
+        }
+        return 1;
+    };
+    checkAfterLoss(world, 1);
+    CHECK(changed);
+}
+
+TEST_CASE("back armed with another firmware, which it says twice: the whole list when it is disarmed (#182)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world, [&]() {
+        world.vehicle.armed = true;
+        ++world.vehicle.firmware;
+    });
+    world.run(5s);
+    REQUIRE(world.status().state == State::Outdated);
+    world.wire->handler->received(Vehicle::bytes(world.vehicle.version()));
+    world.run(1s);
+    world.vehicle.armed = false;
+    world.beat = 0;
+    checkAfterLoss(world, 1);
+}
+
+TEST_CASE("something is written, and then the vehicle is lost and back: the store has what it has now (#182)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    world.params.write(1, {{"P0050", 77.f}}, [](const auto &) {});
+    world.run(2s);
+    lose(world);
+    world.run(40s);
+    REQUIRE(world.status().state == State::Complete);
+    CHECK(world.right());
+    CacheWorld next(world.vehicle, files);
+    next.vehicle.lists = 0;
+    CHECK(next.loadFrom(From::Cache).fromCache);
+    CHECK(next.right());
+    CHECK(next.vehicle.lists == 0);
+}
+
+TEST_CASE("the same ArduPilot is back after a loss: it has no hash, so the whole list (#182)")
+{
+    Files files;
+    CacheWorld world(ParamVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, 300), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world);
+    checkAfterLoss(world, 1);
 }

@@ -129,6 +129,46 @@ def params_back(run):
     check_all(run, now)
 
 
+def params_back_same(run):
+    """PX4 is lost for 6 s and is back with the same hash: only those are read that it does not cover, and they are right.
+    At first nothing is changed, then one of them"""
+    connect(run, ok=True, params=len(independent(run)))
+    for value in (None, 0.125):
+        asked = time.monotonic()
+        run.proxy.cut = True
+        before = independent(run)
+        if value is not None:
+            run.check(before['CAL_ACC0_XOFF'] != value, f'CAL_ACC0_XOFF is {value} already, the step proves nothing')
+            with run.simulator.connect() as link:
+                set_from_elsewhere(link, 'CAL_ACC0_XOFF', value)
+                time.sleep(1)
+        end = time.monotonic() + 15
+        while not run.app.ask('state', 5)['vehicles'][0]['lost']:
+            run.check(time.monotonic() < end, 'not lost 15 s after the link was cut')
+            if time.monotonic() >= end:
+                return
+            time.sleep(0.2)
+        now = independent(run)
+        run.check(value is None or now['CAL_ACC0_XOFF'] == value, f'the vehicle has CAL_ACC0_XOFF = {now["CAL_ACC0_XOFF"]}: the step proves nothing')
+        run.proxy.cut = False
+        end, state = time.monotonic() + 15, None
+        while time.monotonic() < end:
+            state = run.app.ask('params_state', 5, system=1)
+            if not run.app.ask('state', 5)['vehicles'][0]['lost'] and state['state'] == 'complete' and any(
+                    s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP)):
+                break
+            time.sleep(0.2)
+        else:
+            run.check(False, f'not complete 15 s after the link is there again: {state}')
+        lists = sum(s.name == 'PARAM_REQUEST_LIST' for s in run.proxy.since(asked, TO_VEHICLE))
+        reads = sum(s.name == 'PARAM_REQUEST_READ' for s in run.proxy.since(asked, TO_VEHICLE))
+        run.check(lists == 0 and 10 <= reads <= 110, f'{lists} lists and {reads} single ones were asked for after the loss')
+        check_all(run, now)
+
+
+params_back_same.only = 'px4'
+
+
 def params_refused(run):
     """What cannot be right is refused with its reason, and nothing at all is sent"""
     before = independent(run)
@@ -566,7 +606,7 @@ def params_before_arm(run):
 
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
-    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused, params_switched,
+    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_back_same, params_refused, params_switched,
     params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
     params_cut_change, params_cut_volatile, params_armed, params_cache, params_cache_restart,
     params_before_arm)}
