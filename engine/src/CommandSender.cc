@@ -275,6 +275,7 @@ void CommandSender::_ack(const mavlink_message_t &message)
         one.progress = true;
         one.progressUntil = now + std::max(_config.progress, _roundTrip.wait(message.sysid));
         one.cancelled.reset();          // PX4 has begun again
+        one.refused.reset();            // that was about a copy
         break;
     case MAV_RESULT_CANCELLED:
         one.cancelled = now;
