@@ -853,6 +853,27 @@ TEST_CASE("a way that was silent begins again, and the other one goes on")
     CHECK(wayOf(world, world.id, 1).messagesReceived == 180);
 }
 
+TEST_CASE("a way where only the heartbeat gets lost still counts, and is not silent")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1}, b{.wire = *world.wire, .from = 2};
+    fly(world, 10, {&a, &b});
+    b.gets = [](int at) { return at % 10 != 0; };
+    fly(world, 40, {&a, &b});                           // longer than an address without a heartbeat is remembered
+    CHECK_FALSE(wayOf(world, world.id, 2).silent);
+    CHECK(wayOf(world, world.id, 2).messagesReceived == 460);
+    CHECK(wayOf(world, world.id, 2).messagesLost == 40);
+    REQUIRE(wayOf(world, world.id, 2).lossPercent);
+    CHECK(*wayOf(world, world.id, 2).lossPercent == doctest::Approx(10).epsilon(0.15));
+    CHECK(wayOf(world, world.id, 1).messagesLost == 0);
+
+    b.gets = [](int) { return false; };
+    fly(world, 4, {&a, &b});
+    CHECK(wayOf(world, world.id, 2).silent);
+    fly(world, 30, {&a, &b});
+    CHECK(world.engine.vehicle(1)->ways.size() == 1);
+}
+
 TEST_CASE("the counts are those of the way that is used, and stay while it is silent")
 {
     ManyWorld world;
