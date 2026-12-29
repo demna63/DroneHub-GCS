@@ -283,7 +283,7 @@ struct Params::Table
         status.missing = missing();
         status.hash = hash;
         status.fromCache = stored && state == State::Complete;
-        keep = px4 && !stored && state == State::Complete;
+        keep = !stored && state == State::Complete;
         stored = false;
         uncovered.clear();
         cache.reset();
@@ -554,7 +554,7 @@ void Params::_received(const mavlink_message_t &message)
         }
         known->second = *param;
     }
-    if (!loading || table.phase == Table::Phase::Stored) {       // of the last ones: nothing is there yet that it could change
+    if (!loading) {
         return;
     }
     if (table.stored && table.uncovered.erase(name) > 0 && values.param_index == kNoIndex) {
@@ -567,7 +567,7 @@ void Params::_received(const mavlink_message_t &message)
     } else {
         table.unreadable = true;
     }
-    if (values.param_index != kNoIndex && !table.stored) {
+    if (values.param_index != kNoIndex) {
         table.status.count = values.param_count;
         if (table.have.insert(values.param_index).second) {
             table.lastNew = _now();
@@ -597,7 +597,6 @@ void Params::_receivedVersion(const mavlink_message_t &message)
         table.uid = uid.empty() ? table.uid : uid;
         table.firmware = firmwareOf(values);
     } else if (!uid.empty() && uid == table.uid) {
-        table.firmware = firmwareOf(values);
         table.doubt = false;
         if (std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
             table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
@@ -971,7 +970,6 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return table.ends(State::Incomplete, "the list was interrupted too often");
         }
         table.uid.clear();
-        table.firmware.clear();
         table.doubt = table.another = table.versionCame = table.wasComplete = false;
         table.version = {};
         if (table.px4 && _store.read && table.from == From::Cache && table.storeTries < _config.mostRounds) {
@@ -1075,10 +1073,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     const bool counted = count == table.status.count;
     table.status.count = count;
     if (table.stored) {
-        if (table.fresh.size() != count || !counted || table.hashChanged || table.unreadable) {
-            return table.beginRound(now);
-        }
-        for (uint16_t index = 0; index < count; ++index) {
+        for (uint16_t index = 0; index < count; ++index) {       // none is asked for by its index: it fits, or the whole list
             table.have.insert(index);
         }
     }
@@ -1174,11 +1169,11 @@ bool Params::_tickStored(uint8_t systemId, Table &table)
 /// the hash does not cover
 void Params::_tickStore(Table &table)
 {
-    if (!table.keep || table.status.state != State::Complete || !table.versionCame || table.doubt) {
+    if (!table.keep || table.status.state != State::Complete || table.uid.empty()) {
         return;
     }
     table.keep = false;
-    if (_store.write && !table.uid.empty() && table.status.hash == px4Hash(table.list)) {
+    if (_store.write && table.status.hash == px4Hash(table.list)) {
         _store.write("px4-" + table.uid, paramCacheText({table.uid, table.firmware, *table.status.hash, table.list}));
     }
 }

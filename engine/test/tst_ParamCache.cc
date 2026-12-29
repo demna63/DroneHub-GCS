@@ -160,6 +160,7 @@ TEST_CASE("the second time only those are read that the hash does not cover")
     asked.insert("_HASH_CHECK");
     CHECK(world.namesAsked() == asked);
     CHECK(world.vehicle.names.size() == 7);                     // the hash before and after
+    CHECK(files.writes == 1);
 }
 
 TEST_CASE("a list from the store is one like any other: it can be written, and changes are said")
@@ -217,7 +218,47 @@ TEST_CASE("the hash is the same, but not the parameters that it does not cover: 
         }
         CacheWorld world(vehicle, files);
         checkWhole(world, world.loadFrom(From::Cache));
+        if (which != Case::Another) {                           // the first answer has said it: nothing is asked for in vain
+            CHECK(world.namesAsked() == std::set<std::string>{"_HASH_CHECK"});
+        }
     }
+}
+
+TEST_CASE("another one appears while those are read that the hash does not cover: the whole list")
+{
+    for (const bool said : {false, true}) {
+        CAPTURE(said);
+        Files files = known();
+        CacheWorld world(px4(), files);
+        bool appeared = false;
+        world.meanwhile = [&]() {
+            if (!appeared && world.vehicle.names.size() > 1) {
+                appeared = true;
+                world.vehicle.table.push_back({"CAL_MAG1_XOFF", kFloat, bitsOf(4.f)});
+                world.vehicle.notInHash.insert("CAL_MAG1_XOFF");
+                if (said) {
+                    world.says("CAL_MAG1_XOFF");
+                }
+            }
+        };
+        const auto status = world.loadFrom(From::Cache);
+        REQUIRE(appeared);
+        CHECK(status.state == State::Complete);
+        CHECK(world.right());
+        CHECK(world.vehicle.reads.empty());                     // not one by one
+    }
+}
+
+TEST_CASE("the vehicle says its number only after the list has come: it is kept then")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    int answers = 0;
+    world.toApp = [&](const auto &message) { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION && ++answers < 3 ? 0 : 1; };
+    CHECK(world.loadFrom(From::Vehicle).state == State::Complete);
+    CHECK(files.writes == 0);
+    world.run(5s);
+    CHECK(files.writes == 1);
 }
 
 TEST_CASE("one that the hash does not cover is not there any more, and PX4 says so: the whole list, at once")
