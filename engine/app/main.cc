@@ -98,6 +98,8 @@ private:
                 _paramsState(command.at("system").get<uint8_t>());
             } else if (name == "read_param") {
                 _readParam(command);
+            } else if (name == "check_params_before_arm") {
+                _checkParams(command);
             } else if (name == "set_params") {
                 _setParams(command);
             } else if (name == "close_messages") {
@@ -337,6 +339,30 @@ private:
             const auto &param = (*result)->param;
             return param ? json{{"ok", true}, {"value", _number(*param)}, {"type", param->type}, {"exact", param->value.exact}}
                          : json{{"ok", false}, {"error", (*result)->why}};
+        };
+    }
+
+    /// Nothing is armed by it
+    void _checkParams(const Command &command)
+    {
+        const auto result = std::make_shared<std::optional<dh::Params::ArmCheck>>();
+        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &one) { *result = one; });
+        _wait = [result]() -> std::optional<json> {
+            if (!*result) {
+                return {};
+            }
+            const dh::Params::ArmCheck &check = **result;
+            json changed = json::array();
+            for (const auto &one : check.changed) {
+                changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
+                                   {"value", one.now ? _number(*one.now) : json()}});
+            }
+            json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
+                        {"absent", check.absent}};
+            if (!check.ok) {
+                answer["error"] = check.why;
+            }
+            return answer;
         };
     }
 

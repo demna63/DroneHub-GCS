@@ -45,6 +45,7 @@ its own, before and after; one that is another then changes by itself.
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
 | `params-cache` | PX4, with a new process of the engine each time: nothing has changed, or only one that the hash does not cover: the list is not read, and is right. One that the hash covers has changed, or the file is damaged: the whole list |
 | `params-cache-restart` | PX4 is switched off and on twice. It changes its list itself after the first start: read whole. After the second time the list is not read again, and is right |
+| `params-before-arm` | another station changes a parameter and the engine does not hear of it: `check_params_before_arm` finds it (ArduCopter: by its name; PX4: by the hash, and then the list is read), the list is right, and it has to be confirmed. No answer: not ok, with the name ([#178](https://github.com/demna63/DroneHub-GCS/issues/178)) |
 | `params-switched` | the vehicle has more parameters than before (ArduCopter: `BTN_ENABLE`; PX4: after its first mission) and one is written: the list is read again by itself, and is right |
 
 `run_mission.py`, with the same arguments, checks the plan: mission, geofence and rally points.
@@ -80,6 +81,7 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"set_params","system":1,"values":{"WP_ACC":2.75}}` | written in this order, to this vehicle and to no other. The answer is as in `tools/sitl/README.md`, and `why`: `old_value`, `other_value`, `refused`, `unknown` (the vehicle does not answer: it may have either value), or `not_sent` for the one because of which nothing was sent |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: it has no window with messages |
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |
+| `{"cmd":"check_params_before_arm","system":1}` | has the vehicle the values that the engine has? `ok`: it has answered. `confirm`: some were others, `changed` (`name`, `before`, `value`), and somebody has to agree before it is armed. Not `ok`: `error`, and `not_checked` with the names. `absent`: this vehicle does not have them. Nothing is armed by it |
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
 The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle, when
