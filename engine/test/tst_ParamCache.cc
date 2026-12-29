@@ -460,17 +460,46 @@ TEST_CASE("the link is cut again and again: the store is not tried for ever")
 TEST_CASE("two vehicles with the id: what is in the store is not taken before there is one again")
 {
     Files files = known();
-    CacheWorld world(px4(), files);
-    auto [other, id] = world.link();
-    other->handler->received(world.vehicle.heartbeat());
-    world.params.load(1, From::Cache);
-    for (int i = 0; i < 20; ++i) {
-        other->handler->received(world.vehicle.heartbeat());
-        world.step();
-        CHECK(world.status().state != State::Complete);
-    }
-    CHECK(world.ends().fromCache);
-    CHECK(world.right());
+    World world;
+    dh::Params params(world.engine, [&]() { return world.now; });
+    files.giveTo(params);
+    const auto wire = world.link().first;
+    wire->many = true;
+    ParamVehicle one = px4(), two = px4();
+    int beat = 0;
+    const auto run = [&](std::chrono::milliseconds time, bool secondSpeaks) {
+        for (auto passed = 0ms; passed < time; passed += 100ms) {
+            world.now += 100ms;
+            const bool full = beat++ % 10 == 0;
+            for (auto [vehicle, peer] : {std::pair(&one, 1u), std::pair(&two, 2u)}) {
+                for (const auto &message : wire->takeSent(peer)) {
+                    vehicle->handle(message);
+                }
+                if (peer == 2 && !secondSpeaks) {
+                    continue;
+                }
+                if (full) {
+                    wire->handler->received(vehicle->heartbeat(), peer);
+                }
+                for (const auto &message : vehicle->step()) {
+                    wire->handler->received(Vehicle::bytes(message), peer);
+                }
+            }
+            world.engine.tick();
+            params.tick();
+        }
+    };
+    run(3s, true);
+    REQUIRE(world.engine.vehicle(1)->twoAddresses);
+    params.load(1, From::Cache);
+    run(5s, true);
+    CHECK(params.status(1).state == State::Loading);
+    CHECK(files.reads == 0);
+    run(10s, false);
+    REQUIRE_FALSE(world.engine.vehicle(1)->twoAddresses);
+    CHECK(params.status(1).state == State::Complete);
+    CHECK(params.status(1).fromCache);
+    CHECK(one.lists == 0);
 }
 
 TEST_CASE("the vehicle has just been switched on: the store is asked when it has started")

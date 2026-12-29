@@ -1,4 +1,5 @@
 #include "Params.h"
+#include "ParamCache.h"
 
 #include <algorithm>
 #include <cstring>
@@ -33,14 +34,34 @@ const char *errorText(uint8_t error)
     }
 }
 
+std::string hexOf(uint8_t byte)
+{
+    constexpr char digits[] = "0123456789abcdef";
+    return {digits[byte >> 4], digits[byte & 15]};
+}
+
 /// The number of the hardware. Empty: it has none
 std::string uidOf(const mavlink_autopilot_version_t &values)
 {
     const auto &uid2 = values.uid2;             // takes the place of the old one when it is not zero
     if (std::any_of(std::begin(uid2), std::end(uid2), [](uint8_t byte) { return byte != 0; })) {
-        return "2:" + std::string(std::begin(uid2), std::end(uid2));
+        std::string text = "2-";
+        for (const uint8_t byte : uid2) {
+            text += hexOf(byte);
+        }
+        return text;
     }
-    return values.uid ? "1:" + std::to_string(values.uid) : std::string();
+    return values.uid ? "1-" + std::to_string(values.uid) : std::string();
+}
+
+/// Two versions of it may have parameters of the same name and of another type
+std::string firmwareOf(const mavlink_autopilot_version_t &values)
+{
+    std::string text = std::to_string(values.flight_sw_version) + " ";
+    for (const uint8_t byte : values.flight_custom_version) {
+        text += hexOf(byte);
+    }
+    return text;
 }
 
 mavlink_message_t requestMessage(uint8_t systemId, uint32_t id)
@@ -123,8 +144,10 @@ struct Params::Table
 {
     /// List: its messages come. Check: how many are there now, and the hash. Gaps: the missing ones, one by one.
     /// Paused: two vehicles may have this id, nothing can be asked. Cut: the vehicle was lost meanwhile. What has come is kept,
-    /// and when the same one is back and has not rebooted it goes on
-    enum class Phase { Idle, List, Check, Gaps, Paused, Cut };
+    /// and when the same one is back and has not rebooted it goes on.
+    /// Stored: whose list is in the store, and has the vehicle the same hash. Uncovered: those that the hash says nothing about,
+    /// by their names. Then Check, as for a list that has come
+    enum class Phase { Idle, List, Check, Gaps, Paused, Cut, Stored, Uncovered };
     struct Read
     {
         std::string name;
@@ -178,6 +201,7 @@ struct Params::Table
 
     // Whose they are
     std::string uid;                            ///< of the vehicle that was read, when it has said it
+    std::string firmware;
     bool doubt = false;                         ///< It was lost, or heard at two addresses: another one may have come. Its values do not count
     bool another = false;                       ///< it has said that it is
     bool versionCame = false;
@@ -211,11 +235,21 @@ struct Params::Table
     std::optional<Time> booted;                 ///< by our clock, said after a cut
     Request time;                               ///< to say it
 
+    // The store
+    From from = From::Vehicle;                  ///< what load() was asked for
+    int storeTries = 0;                         ///< since then
+    bool stored = false;                        ///< `fresh` is, or will be, from the store
+    bool storedWrong = false;                   ///< the vehicle has said something that does not go with it
+    std::optional<ParamCache> cache;
+    std::map<std::string, Request> uncovered;   ///< have not come yet
+    bool keep = false;                          ///< a whole list has come, and has not been given to the store
+
     /// Requests about single ones, also writes, that the vehicle may still have before it
     size_t outstanding(const Config &config, Time now) const
     {
         const auto open = [&](const Request &one) { return !one.over(config.mostReads) || now - one.sent < config.readAgainAfter; };
         return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return open(gap.second); })
+                      + std::count_if(uncovered.begin(), uncovered.end(), [](const auto &one) { return one.second.tries > 0; })
                       + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; })
                       + std::count_if(settled.begin(), settled.end(), [](const auto &one) { return one.second.request && one.second.request->tries > 0; })
                       + (!writes.empty() && !writes.front().ended && writes.front().request.tries > 0));
@@ -246,6 +280,11 @@ struct Params::Table
         status.known = fresh.size();
         status.missing = missing();
         status.hash = hash;
+        status.fromCache = stored && state == State::Complete;
+        keep = px4 && !stored && state == State::Complete;
+        stored = false;
+        uncovered.clear();
+        cache.reset();
         if (!fresh.empty()) {
             list = std::exchange(fresh, {});
         }
@@ -254,11 +293,28 @@ struct Params::Table
     {
         ++round;
         phase = Phase::List;
+        stored = false;
+        begins(now);
+    }
+    void beginStored(Time now)
+    {
+        ++storeTries;
+        phase = Phase::Stored;
+        stored = true;
+        begins(now);
+        asked = false;
+        checked.reset();
+        checkName = kHash;
+    }
+    void begins(Time now)
+    {
         fresh.clear();
         have.clear();
         gaps.clear();
+        uncovered.clear();
+        cache.reset();
         hash.reset();
-        hashChanged = unreadable = tooMany = gapsDone = false;
+        hashChanged = unreadable = tooMany = gapsDone = storedWrong = false;
         status.count = 0;
         request = {now, 0};
         lastNew = now;
@@ -314,9 +370,14 @@ Params::Table &Params::_table(uint8_t systemId)
     return *table;
 }
 
-void Params::load(uint8_t systemId, From)
+void Params::load(uint8_t systemId, From from)
 {
     Table &table = _table(systemId);
+    table.from = from;
+    table.storeTries = 0;
+    table.stored = table.keep = false;
+    table.uncovered.clear();
+    table.cache.reset();
     table.fresh.clear();
     table.have.clear();
     table.hash.reset();
@@ -410,6 +471,7 @@ void Params::_received(const mavlink_message_t &message)
                 }
             }
         }
+        table.storedWrong = table.storedWrong || table.uncovered.contains(name);
         if (Table::Write *const write = table.waitsFor(name)) {
             if (const char *const text = refusalText(values.error)) {
                 write->ends(Written::How::Refused, text);
@@ -423,9 +485,10 @@ void Params::_received(const mavlink_message_t &message)
     const std::string name = nameOf(values.param_id);
     const uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);        // param_value, never as a float
     const bool loading = table.phase == Table::Phase::List || table.phase == Table::Phase::Check || table.phase == Table::Phase::Gaps
+        || table.phase == Table::Phase::Stored || table.phase == Table::Phase::Uncovered
         || (table.phase == Table::Phase::Cut && !table.doubt);
     // With an index it is a late one of the list, which says how many there were
-    if (table.phase == Table::Phase::Check && table.asked && name == table.checkName && values.param_index == kNoIndex) {
+    if ((table.phase == Table::Phase::Check || table.phase == Table::Phase::Stored) && table.asked && name == table.checkName && values.param_index == kNoIndex) {
         table.checked = values.param_count;
     }
     const auto vehicle = _engine.vehicle(message.sysid);
@@ -486,8 +549,11 @@ void Params::_received(const mavlink_message_t &message)
         }
         known->second = *param;
     }
-    if (!loading) {
+    if (!loading || table.phase == Table::Phase::Stored) {       // of the last ones: nothing is there yet that it could change
         return;
+    }
+    if (table.stored && table.uncovered.erase(name) > 0 && values.param_index == kNoIndex) {
+        table.storedWrong = true;               // PX4 knows it, but it is in its list no more
     }
     if (param && table.fresh.size() >= _config.mostParams && !table.fresh.contains(name)) {
         table.tooMany = true;
@@ -496,7 +562,7 @@ void Params::_received(const mavlink_message_t &message)
     } else {
         table.unreadable = true;
     }
-    if (values.param_index != kNoIndex) {
+    if (values.param_index != kNoIndex && !table.stored) {
         table.status.count = values.param_count;
         if (table.have.insert(values.param_index).second) {
             table.lastNew = _now();
@@ -524,7 +590,9 @@ void Params::_receivedVersion(const mavlink_message_t &message)
         table.doubt = true;
     } else if (!table.doubt) {
         table.uid = uid.empty() ? table.uid : uid;
+        table.firmware = firmwareOf(values);
     } else if (!uid.empty() && uid == table.uid) {
+        table.firmware = firmwareOf(values);
         table.doubt = false;
         if (std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
             table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
@@ -563,7 +631,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.bootsSince.reset();
         if (table.duringBoot && !table.doubt && table.writes.empty()) {
             if (table.status.state != State::Complete && table.status.state != State::Outdated) {
-                return load(systemId);
+                return load(systemId, table.from);
             }
             table.duringBoot = false;
             table.status.state = State::Outdated;       // seen for one tick
@@ -615,6 +683,7 @@ void Params::tick()
         _tickSettled(systemId, *table);
         _tickReads(systemId, *table);           // before the many of the list: somebody waits for it
         _tickLoad(systemId, *table);
+        _tickStore(*table);
         for (Changed &change : std::exchange(table->changes, {})) {
             done.push_back([this, change = std::move(change)]() {
                 if (_onChanged) {
@@ -817,6 +886,12 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         return;
     }
     if (vehicle && vehicle->lost && table.phase != Phase::Paused) {
+        if (table.stored && table.phase != Phase::Cut) {
+            table.begins(_now());               // the vehicle has said nothing of these: they are not shown
+            table.ends(State::Incomplete, "the vehicle is lost");
+            table.stored = true;
+            table.phase = Phase::Cut;
+        }
         if (table.phase != Phase::Cut) {
             List come = table.fresh;
             table.ends(State::Incomplete, "the vehicle is lost");
@@ -845,6 +920,11 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         table.status.why = "the vehicle is heard at two addresses: waiting until there is one";
         return;
+    }
+    if (table.phase == Phase::Cut && table.stored) {
+        table.status.state = State::Loading;
+        table.status.why.clear();
+        table.phase = Phase::Paused;            // from the beginning: that is little
     }
     if (table.phase == Phase::Cut) {            // is it still the same start of the vehicle?
         if (!table.booted && table.time.tries < _config.mostReads && !table.time.waits(now, _config.readAgainAfter)) {
@@ -884,9 +964,21 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return table.ends(State::Incomplete, "the list was interrupted too often");
         }
         table.uid.clear();
+        table.firmware.clear();
         table.doubt = table.another = table.versionCame = table.wasComplete = false;
         table.version = {};
+        if (table.px4 && _store.read && table.from == From::Cache && table.storeTries < _config.mostRounds) {
+            table.beginStored(now);
+            return;                             // the vehicle is asked for its number first
+        }
         table.beginRound(now);
+    }
+    if (table.stored) {
+        if (!_tickStored(systemId, table)) {
+            table.beginRound(now);
+        } else if (table.phase != Phase::Check) {
+            return;
+        }
     }
 
     if (table.tooMany) {
@@ -960,6 +1052,9 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.status.reads += _send(table.request, requestRead(systemId, -1, table.checkName));
             return;
         }
+        if (table.stored) {
+            return table.beginRound(now);
+        }
         if (!table.px4 || table.request.refused > 0) {
             return table.ends(State::Incomplete, table.request.reason() + std::string(": it is not known whether these are all"));
         }
@@ -971,6 +1066,14 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     const uint16_t count = *table.checked;
     const bool counted = count == table.status.count;
     table.status.count = count;
+    if (table.stored) {
+        if (table.fresh.size() != count || !counted || table.hashChanged || table.unreadable) {
+            return table.beginRound(now);
+        }
+        for (uint16_t index = 0; index < count; ++index) {
+            table.have.insert(index);
+        }
+    }
     if (table.unreadable) {
         return table.ends(State::Incomplete, "there are parameters of a type that is not known");
     }
@@ -988,6 +1091,83 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
     table.phase = Phase::Gaps;
     table.lastNew = now;
+}
+
+bool Params::_tickStored(uint8_t systemId, Table &table)
+{
+    using Phase = Table::Phase;
+    const Time now = _now();
+    if (table.storedWrong) {
+        return false;
+    }
+    if (table.phase == Phase::Stored) {
+        if (!table.versionCame) {
+            return !table.version.over(_config.mostReads) || table.version.waits(now, _config.readAgainAfter);
+        }
+        if (!table.cache) {
+            const auto text = table.uid.empty() ? std::nullopt : _store.read("px4-" + table.uid);
+            table.cache = text ? paramCacheFrom(*text) : std::nullopt;
+            // Only what gives this hash: then the names that it does not cover are the right ones too
+            if (!table.cache || table.cache->vehicle != table.uid || table.cache->firmware != table.firmware
+                || px4Hash(table.cache->list) != table.cache->hash) {
+                return false;
+            }
+            table.request = {};
+        }
+        if (!table.checked) {
+            if (table.request.waits(now, _config.readAgainAfter)) {
+                return true;
+            }
+            if (table.request.over(_config.mostReads)) {
+                return false;
+            }
+            table.asked = true;
+            table.status.reads += _send(table.request, requestRead(systemId, -1, kHash));
+            return true;
+        }
+        if (table.hash != table.cache->hash || *table.checked != table.cache->list.size()) {
+            return false;
+        }
+        table.status.count = *table.checked;
+        table.fresh = std::move(table.cache->list);
+        for (const auto &[name, param] : table.fresh) {
+            if (px4Volatile().contains(name)) {
+                table.uncovered[name] = {};
+            }
+        }
+        table.phase = Phase::Uncovered;
+    }
+    if (table.phase == Phase::Uncovered) {
+        for (auto &[name, request] : table.uncovered) {
+            if (request.waits(now, _config.readAgainAfter)) {
+                continue;
+            }
+            if (request.over(_config.mostReads)) {
+                return false;
+            }
+            if (request.tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+                continue;
+            }
+            table.status.reads += _send(request, requestRead(systemId, -1, name));
+        }
+        if (table.uncovered.empty()) {
+            table.beginCheck();
+        }
+    }
+    return true;
+}
+
+/// A whole list has come. It is kept only when it gives the hash of the vehicle: then it is right, and so are the names that
+/// the hash does not cover
+void Params::_tickStore(Table &table)
+{
+    if (!table.keep || table.status.state != State::Complete || !table.versionCame || table.doubt) {
+        return;
+    }
+    table.keep = false;
+    if (_store.write && !table.uid.empty() && table.status.hash == px4Hash(table.list)) {
+        _store.write("px4-" + table.uid, paramCacheText({table.uid, table.firmware, *table.status.hash, table.list}));
+    }
 }
 
 } // namespace dh

@@ -157,6 +157,9 @@ private:
     void _receivedVersion(const mavlink_message_t &message);
     void _tickIdentity(uint8_t systemId, Table &table);
     void _tickLoad(uint8_t systemId, Table &table);
+    /// The steps before the check that a list from the store needs. False: the whole one has to be read
+    bool _tickStored(uint8_t systemId, Table &table);
+    void _tickStore(Table &table);
     void _tickReads(uint8_t systemId, Table &table);
     void _tickWrites(uint8_t systemId, Table &table);
     void _tickSettled(uint8_t systemId, Table &table);

@@ -3,11 +3,12 @@
 
   engine/test/sitl/run_params.py engine/build/dh-engine --arducopter FILE [--instance 7] [--work DIR] [scenario ...]
 """
+import shutil
 import time
 
 from run_link import Failed, main, mavlink
 from proxy import TO_APP, TO_VEHICLE, Disorder, Loss
-from run import read_vehicle
+from run import App, read_vehicle
 from vehicles import HOME
 
 
@@ -16,8 +17,8 @@ def independent(run):
     return read_vehicle(run.work, run.simulator)
 
 
-def connect(run, **expected):
-    answer = run.app.ask('connect_params', 90, udp_port=run.ports.app)
+def connect(run, cache=None, **expected):
+    answer = run.app.ask('connect_params', 90, udp_port=run.ports.app, **({'cache': str(cache)} if cache else {}))
     has = {name: answer.get(name) for name in expected}
     if has != expected:
         raise Failed(f'connect_params: {answer}, expected {expected}')
@@ -333,9 +334,81 @@ def params_switched(run):
     check_all(run, now)
 
 
+def start_again(run, name):
+    """The engine as a new process: it knows only what is in the files"""
+    run.check(run.app.close(), 'the engine did not end by itself')
+    folder = run.work / name
+    folder.mkdir()
+    run.app = App(run.app.process.args[0], folder)
+
+
+def check_cached(run, cache, name, from_cache):
+    """A new engine has what the vehicle has, and has read the whole list or not"""
+    now = independent(run)
+    start_again(run, name.replace(' ', '-'))
+    state = connect(run, cache, ok=True, params=len(now))
+    run.check(state['from_cache'] == from_cache and state['requests']['list'] == (not from_cache), f'{name}: {state}')
+    if from_cache:
+        run.check(10 <= state['requests']['read'] <= 110, f'{name}: {state["requests"]}, expected those that the hash does not cover')
+    check_all(run, now)
+    return now
+
+
+def params_cache(run):
+    """The second time only those are read that the hash of PX4 does not cover, and the values are right whatever has changed"""
+    cache = run.work / 'cache'
+    cache.mkdir()
+    before = independent(run)
+    connect(run, cache, ok=True, params=len(before))
+    kept = list(cache.iterdir())
+    run.check(len(kept) == 1, f'kept: {kept}')          # only when the engine gets the same hash from the list as PX4
+    check_cached(run, cache, 'nothing has changed', True)
+    with run.simulator.connect() as link:
+        set_from_elsewhere(link, 'CAL_ACC0_XOFF', 0.125)
+        time.sleep(1)
+    now = check_cached(run, cache, 'one that the hash does not cover', True)
+    run.check(now['CAL_ACC0_XOFF'] == 0.125 != before['CAL_ACC0_XOFF'], 'CAL_ACC0_XOFF has not changed, the step proves nothing')
+    with run.simulator.connect() as link:
+        set_from_elsewhere(link, 'BAT_LOW_THR', 0.25)
+        time.sleep(1)
+    now = check_cached(run, cache, 'one that the hash covers', False)
+    run.check(now['BAT_LOW_THR'] == 0.25 != before['BAT_LOW_THR'], 'BAT_LOW_THR has not changed, the step proves nothing')
+    check_cached(run, cache, 'the new list', True)
+    data = bytearray(kept[0].read_bytes())
+    data[len(data) // 2] ^= 1
+    kept[0].write_bytes(data)
+    check_cached(run, cache, 'a damaged file', False)
+
+
+params_cache.only = 'px4'
+
+
+def params_cache_restart(run):
+    """The vehicle is switched off and on, with the parameters that it has saved"""
+    cache = run.work / 'cache'
+    cache.mkdir()
+    before = independent(run)
+    connect(run, cache, ok=True, params=len(before))
+    time.sleep(3)                       # PX4 saves them a moment after a change
+    old = run.simulator
+    folder = run.work / 'switched-on-again'
+    folder.mkdir()
+
+    class Again(type(old)):
+        def _start(self, command, work, *rest, **more):
+            shutil.copytree(old.log.parent / 'rootfs', work / 'rootfs', dirs_exist_ok=True)
+            super()._start(command, work, *rest, **more)
+    old.close()
+    run.simulator = Again(run.work.parent / 'files', folder, run.ports)
+    check_cached(run, cache, 'after the restart', True)
+
+
+params_cache_restart.only = 'px4'
+
+
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused, params_switched,
-    params_bad_link, params_cut, params_cut_write, params_other_station, params_count)}
+    params_bad_link, params_cut, params_cut_write, params_other_station, params_count, params_cache, params_cache_restart)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)
