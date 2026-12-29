@@ -26,6 +26,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / 'tools' / '
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink  # noqa: E402
 
+from plan import Unreadable  # noqa: E402
 from proxy import TO_APP, TO_VEHICLE, VEHICLE, Disorder, Loss, Proxy  # noqa: E402
 from run import App  # noqa: E402
 from vehicles import PX4, VEHICLES, Failed, Ports  # noqa: E402
@@ -782,7 +783,7 @@ def run_one(scenario, app_path, vehicle, files, work, ports):
         app = App(app_path, work, getattr(scenario, 'arguments', ()))
         run = Run(vehicle, simulator, proxy, app, ports, work)
         scenario(run)
-    except (Failed, OSError, subprocess.TimeoutExpired, KeyError, IndexError) as error:
+    except (Failed, Unreadable, OSError, subprocess.TimeoutExpired, KeyError, IndexError) as error:
         problems.append(f'{type(error).__name__}: {error}')
     finally:
         if run:

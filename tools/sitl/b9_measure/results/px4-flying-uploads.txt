@@ -1,0 +1,16 @@
+2026-12-29 11:52:09 px4 1.18.0, scripts v1.4.3-264-g8cb5c4f-dirty
+
+=== px4 uploads
+in the mission, B whole: {"before": {"item": 3, "north": 27, "east": 0, "up": 15, "armed": true, "mode": "mission"}, "ack": "ACCEPTED", "items": [[1128, 1]], "after": {"item": 1, "north": 10, "east": 0, "up": 20, "armed": true, "mode": "mission"}, "history": [[110, true, "mission"]], "said": []}
+  in the vehicle: {"holds": "BBBBBBBBBB"}
+in the mission, B stopped: {"before": {"item": 3, "north": 27, "east": 0, "up": 15, "armed": true, "mode": "mission"}, "ack": "stopped", "items": [[940, 3], [6168, 4]], "after": {"item": 4, "north": 77, "east": 0, "up": 15, "armed": true, "mode": "mission"}, "history": [[109, true, "mission"]], "said": ["Mission sync timeout\t"]}
+  in the vehicle: {"holds": "AAAAAAAAAA"}
+another mode, B whole: {"before": {"item": 3, "north": 25, "east": 0, "up": 15, "armed": true, "mode": "hold"}, "ack": "ACCEPTED", "items": [[1022, 1]], "after": {"item": 1, "north": 26, "east": 0, "up": 15, "armed": true, "mode": "hold"}, "history": [[108, true, "hold"]], "said": []}
+  in the vehicle: {"holds": "BBBBBBBBBB"}
+  the mission goes on: {"items": [[1045, 1]], "now": {"item": 1, "north": 23, "east": 1, "up": 20, "armed": true, "mode": "mission"}}
+another mode, B stopped: {"before": {"item": 3, "north": 25, "east": 0, "up": 15, "armed": true, "mode": "hold"}, "ack": "stopped", "items": [[1048, 3]], "after": {"item": 3, "north": 26, "east": 1, "up": 15, "armed": true, "mode": "hold"}, "history": [[110, true, "hold"]], "said": ["Mission sync timeout\t"]}
+  in the vehicle: {"holds": "AAAAAAAAAA"}
+  the mission goes on: {"items": [[901, 3]], "now": {"item": 3, "north": 50, "east": 0, "up": 15, "armed": true, "mode": "mission"}}
+took: {"seconds": 333.6}
+
+complete: 1 experiments, 0 broke off

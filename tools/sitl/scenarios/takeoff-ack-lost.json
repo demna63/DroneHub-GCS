@@ -15,18 +15,7 @@
     "px4": {
       "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
       "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
-      "may_become": {},
-      "known_failure": {
-        "issue": 226,
-        "why": "the app arms PX4 only after the answer to the takeoff, and leaves the vehicle in the mode Takeoff",
-        "problems": [
-          "3 act: after 40 s armed is False",
-          "3 act: after 40 s landed is True",
-          "3 act: after 40 s the altitude is .* m, not 10 ± 1",
-          "3 act: the vehicle says .*'armed': False.*'mode': \\['takeoff'\\].*",
-          "3 act: COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM: sent 0 times, not 1 to 1"
-        ]
-      }
+      "may_become": {}
     }
   },
   "steps": [
@@ -82,7 +71,8 @@
       "within": 40,
       "on": {
         "px4": {
-          "why": "PX4 is told to take off first and is armed when it has accepted; it needs no other mode",
+          "why": "PX4 is told to take off first and is armed when it has accepted; it needs no other mode. When the mode shows that it has accepted, the user reads that the takeoff goes on",
+          "message": "((აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): (აფრენა|Takeoff)|აპარატმა აფრენის ბრძანება მიიღო, .+: აფრენა გრძელდება\\.|The vehicle has received the command to take off, .+: the takeoff goes on\\.)",
           "sent": {
             "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
               1,
