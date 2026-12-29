@@ -116,10 +116,16 @@ bool Ways::deaf(Id way, Time now) const
     return found != _ways.end() && found->second.asking && now - *found->second.asking >= kDeafAfter && !works(way, now);
 }
 
-bool Ways::sameVehicle(Id one, Id other) const
+std::string Ways::number(Id way) const
 {
-    const auto a = _ways.find(one), b = _ways.find(other);
-    return !_two && a != _ways.end() && b != _ways.end() && !a->second.uid.empty() && a->second.uid == b->second.uid;
+    const auto found = _ways.find(way);
+    return found != _ways.end() ? found->second.uid : std::string();
+}
+
+bool Ways::answered(Id way) const
+{
+    const auto found = _ways.find(way);
+    return found != _ways.end() && found->second.answered;
 }
 
 void Ways::_judge()

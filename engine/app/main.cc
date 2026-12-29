@@ -533,7 +533,7 @@ private:
             }
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
-                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
+                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"deaf", vehicle.deaf}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
                                 {"messages_lost", vehicle.messagesLost}, {"ways", ways},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }
@@ -618,6 +618,7 @@ private:
         case Kind::VehicleLost: return "VehicleLost";
         case Kind::VehicleBack: return "VehicleBack";
         case Kind::LinkChanged: return "LinkChanged";
+        case Kind::VehicleDeaf: return "VehicleDeaf";
         case Kind::SameIdOnLink: return "SameIdOnLink";
         case Kind::SameIdEnded: return "SameIdEnded";
         }

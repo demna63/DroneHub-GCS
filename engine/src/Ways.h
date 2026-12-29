@@ -49,8 +49,10 @@ public:
     bool works(Id way, Time now) const;
     /// It answers no more there, though it has been asked long enough
     bool deaf(Id way, Time now) const;
-    /// Both have said the same number, and nothing speaks against it
-    bool sameVehicle(Id one, Id other) const;
+    /// The number that was said there. Empty: not since somebody else may be there, or the vehicle has none
+    std::string number(Id way) const;
+    /// Whether anybody has answered a TIMESYNC there since then
+    bool answered(Id way) const;
 
 private:
     using Nanoseconds = std::chrono::nanoseconds;

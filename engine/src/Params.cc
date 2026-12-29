@@ -200,6 +200,7 @@ struct Params::Table
     bool wasComplete = false;                   ///< until it was lost: read again when it is the same
     std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
     std::string again;                          ///< why an Outdated list has to be read again, or empty
+    bool againSame = false;                     ///< `again` is only that a PX4 was lost: its hash can say that `list` is still right
     std::string byItself;                       ///< why the list is being read again without load(), or empty
 
     std::optional<Time> bootsSince;             ///< the vehicle is still starting
@@ -233,6 +234,7 @@ struct Params::Table
     int storeTries = 0;                         ///< since then
     bool stored = false;                        ///< `fresh` is, or will be, from the store
     bool storedWrong = false;                   ///< the vehicle has said something that does not go with it
+    std::optional<ParamCache> own;              ///< the list from before the loss, to be used as one from the store is
     std::optional<ParamCache> cache;
     std::map<std::string, Request> uncovered;   ///< have not come yet
     bool keep = false;                          ///< a whole list has come, and has not been given to the store
@@ -273,10 +275,11 @@ struct Params::Table
         status.known = fresh.size();
         status.missing = missing();
         status.hash = hash;
-        status.fromCache = stored && state == State::Complete;
-        keep = !stored && state == State::Complete;
+        status.fromCache = stored && !own && state == State::Complete;
+        keep = (!stored || own) && state == State::Complete;        // the store may have an older one than `own`
         stored = false;
         uncovered.clear();
+        own.reset();
         cache.reset();
         if (!fresh.empty()) {
             list = std::exchange(fresh, {});
@@ -392,6 +395,7 @@ void Params::_load(uint8_t systemId, From from, std::string byItself)
     table.storeTries = 0;
     table.stored = table.keep = false;
     table.uncovered.clear();
+    table.own.reset();
     table.cache.reset();
     table.byItself = std::move(byItself);
     table.fresh.clear();
@@ -403,6 +407,7 @@ void Params::_load(uint8_t systemId, From from, std::string byItself)
     table.duringBoot = false;
     table.countNow.reset();
     table.again.clear();
+    table.againSame = false;
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -622,6 +627,7 @@ void Params::_receivedVersion(const mavlink_message_t &message)
     }
     if (same && std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
         table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
+        table.againSame = table.px4 && !table.otherFirmware;
     }
 }
 
@@ -663,6 +669,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
             table.duringBoot = false;
             table.status.state = State::Outdated;       // seen for one tick
             table.status.why = table.again = "the vehicle has started since the list was read";
+            table.againSame = false;
             return;
         }
     }
@@ -674,7 +681,13 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
     } else if (!table.again.empty() && !table.identity.doubt) {
         const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
         if (!armed && table.writes.empty()) {
-            return _load(systemId, From::Vehicle, table.again);        // not in flight: it takes the link for some time
+            std::optional<ParamCache> own;
+            if (table.againSame) {
+                own = ParamCache{table.identity.uid, table.firmware, px4Hash(table.list), table.list};
+            }
+            _load(systemId, From::Vehicle, table.again);        // not in flight: it takes the link for some time
+            table.own = std::move(own);
+            return;
         }
         table.status.why = table.again + (armed ? kReadWhenDisarmed : "");
     }
@@ -852,6 +865,7 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
             if (table.unsure.contains(one.first) && table.status.state == State::Complete) {
                 table.status.state = State::Outdated;
                 table.status.why = table.again = "it is not known whether " + one.first + " has been written: " + request->reason();
+                table.againSame = false;
             }
             if (!table.again.empty()) {
                 table.unsure.erase(one.first);          // the whole list will tell
@@ -1134,7 +1148,12 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.phase = Phase::Paused;
         table.fresh.clear();                    // nobody knows of which one they are
         table.have.clear();
+        table.gaps.clear();                     // else these two keep the places of read()
+        table.uncovered.clear();
+        table.hash.reset();
         table.status.count = 0;
+        table.status.missing.clear();
+        table.status.hash.reset();
         if (!table.pausedSince) {
             table.pausedSince = now;
         }
@@ -1179,6 +1198,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.fresh.clear();
         table.have.clear();
         table.gaps.clear();
+        table.uncovered.clear();                // else they keep the places of read() until it is disarmed
         table.round = 0;
         table.status.state = State::Outdated;
         table.showsList();
@@ -1206,7 +1226,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return table.ends(State::Incomplete, "the list was interrupted too often");
         }
         table.forgets();
-        if (table.px4 && _store.read && table.from == From::Cache && table.storeTries < _config.mostRounds) {
+        if (table.px4 && (table.own || (_store.read && table.from == From::Cache)) && table.storeTries < _config.mostRounds) {
             table.beginStored(now);
             return;                             // the vehicle is asked for its number first
         }
@@ -1347,8 +1367,12 @@ bool Params::_tickStored(uint8_t systemId, Table &table)
             return !table.identity.request.over(_config.mostReads) || table.identity.request.waits(now, _config.readAgainAfter);
         }
         if (!table.cache) {
-            const auto text = table.identity.uid.empty() ? std::nullopt : _store.read("px4-" + table.identity.uid);
-            table.cache = text ? paramCacheFrom(*text) : std::nullopt;
+            if (table.own) {
+                table.cache = table.own;
+            } else {
+                const auto text = table.identity.uid.empty() ? std::nullopt : _store.read("px4-" + table.identity.uid);
+                table.cache = text ? paramCacheFrom(*text) : std::nullopt;
+            }
             // Only what gives this hash: then the names that it does not cover are the right ones too
             if (!table.cache || table.cache->vehicle != table.identity.uid || table.cache->firmware != table.firmware
                 || px4Hash(table.cache->list) != table.cache->hash) {
