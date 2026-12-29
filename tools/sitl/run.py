@@ -83,7 +83,7 @@ def wait_for_home(vehicle, timeout=90):
 class App:
     """The engine under test, behind the commands of README.md."""
 
-    def __init__(self, path, work):
+    def __init__(self, path, work, arguments=()):
         # A home of its own: no settings and no parameter cache of an earlier run
         home = work / 'home'
         home.mkdir()
@@ -94,7 +94,7 @@ class App:
         self.log = work / 'app.log'
         self.answers = queue.Queue()
         with open(self.log, 'w') as log:
-            self.process = subprocess.Popen([path], cwd=work, env=environment, text=True, errors='replace',
+            self.process = subprocess.Popen([path, *arguments], cwd=work, env=environment, text=True, errors='replace',
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
         threading.Thread(target=self._read, daemon=True).start()
         try:
@@ -430,6 +430,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('app', type=pathlib.Path)
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
+    parser.add_argument('--from', dest='source', type=pathlib.Path, default=SCENARIOS, metavar='DIR', help='another folder with scenarios')
     parser.add_argument('--group', choices=GROUPS, help='the scenarios of this group (groups.json)')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
@@ -443,8 +444,8 @@ def main():
     if arguments.group and arguments.scenarios:
         parser.error('names or a group, not both')
     vehicle = VEHICLES[arguments.vehicle]
-    scenarios = {name: scenario_for(json.loads((SCENARIOS / f'{name}.json').read_text()), vehicle.name)
-                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in SCENARIOS.glob('*.json'))}
+    scenarios = {name: scenario_for(json.loads((arguments.source / f'{name}.json').read_text()), vehicle.name)
+                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in arguments.source.glob('*.json'))}
     work = arguments.work.resolve()
     (work / 'files').mkdir(parents=True, exist_ok=True)
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))

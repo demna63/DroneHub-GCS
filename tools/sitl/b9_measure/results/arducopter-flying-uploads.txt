@@ -1,0 +1,20 @@
+2026-12-29 11:43:05 arducopter 4.7.3, scripts v1.4.3-263-g5809254-dirty
+
+=== arducopter uploads
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+in the mission, B whole: {"before": {"item": 3, "north": 39, "east": 0, "up": 15, "armed": true, "mode": "auto"}, "ack": "ACCEPTED", "items": [[98, 3]], "after": {"item": 3, "north": 5, "east": 54, "up": 19, "armed": true, "mode": "auto"}, "history": [[98, true, "auto"]], "said": ["Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command"]}
+  in the vehicle: {"holds": "BBBBBBBBBB"}
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+in the mission, B stopped: {"before": {"item": 3, "north": 38, "east": -1, "up": 15, "armed": true, "mode": "auto"}, "ack": "stopped", "items": [[105, 3]], "after": {"item": 3, "north": 4, "east": 55, "up": 20, "armed": true, "mode": "auto"}, "history": [[105, true, "auto"]], "said": ["Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command", "Mission: 3 WP", "Auto mission changed, restarted command"]}
+  in the vehicle: {"holds": "BBBBBAAAAA"}
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+another mode, B whole: {"before": {"item": 3, "north": 36, "east": -1, "up": 15, "armed": true, "mode": "guided"}, "ack": "ACCEPTED", "items": [[102, 3]], "after": {"item": 3, "north": 36, "east": -2, "up": 15, "armed": true, "mode": "guided"}, "history": [[101, true, "guided"]], "said": []}
+  in the vehicle: {"holds": "BBBBBBBBBB"}
+  the mission goes on: {"items": [[27, 3]], "now": {"item": 3, "north": 14, "east": 35, "up": 18, "armed": true, "mode": "auto"}}
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+another mode, B stopped: {"before": {"item": 3, "north": 36, "east": -1, "up": 15, "armed": true, "mode": "guided"}, "ack": "stopped", "items": [[100, 3]], "after": {"item": 3, "north": 36, "east": -2, "up": 15, "armed": true, "mode": "guided"}, "history": [[95, true, "guided"]], "said": []}
+  in the vehicle: {"holds": "BBBBBAAAAA"}
+  the mission goes on: {"items": [[27, 3]], "now": {"item": 3, "north": 15, "east": 35, "up": 18, "armed": true, "mode": "auto"}}
+took: {"seconds": 319.5}
+
+complete: 1 experiments, 0 broke off

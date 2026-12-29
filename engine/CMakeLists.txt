@@ -52,6 +52,12 @@ add_library(dh_commands STATIC src/CommandSender.cc src/Commands.cc)
 target_link_libraries(dh_commands PUBLIC dh_link dh_modes dh_reasons)
 dh_warnings(dh_commands)
 
+# What must outlive the program, in files
+add_library(dh_files STATIC files/MarkFiles.cc)
+target_include_directories(dh_files PUBLIC files)
+target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
+dh_warnings(dh_files)
+
 # The flight modes: a table
 add_library(dh_modes STATIC src/Modes.cc)
 target_link_libraries(dh_modes PUBLIC dh_link)
@@ -68,7 +74,7 @@ target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
 
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_missions dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_files dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()
