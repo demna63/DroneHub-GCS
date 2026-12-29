@@ -1518,7 +1518,7 @@ TEST_CASE("the first hash of PX4 is lost, and somebody asks for it in the middle
 TEST_CASE("only from the store: complete when the hash is the same, and the whole list is never asked for")
 {
     Files files = known();
-    for (const int what : {0, 1, 2, 3, 4, 5}) {
+    for (const int what : {0, 1, 2, 3, 4, 5, 6}) {
         CAPTURE(what);
         Files own = what == 2 ? Files() : files;
         CacheWorld world(px4(), own);
@@ -1535,6 +1535,8 @@ TEST_CASE("only from the store: complete when the hash is the same, and the whol
             };
         } else if (what == 5) {                 // the vehicle does not know one of them any more
             std::erase_if(world.vehicle.table, [](const auto &one) { return one.name == "CAL_BARO0_OFF"; });
+        } else if (what == 6) {                 // no answer to the question for the last hash
+            world.toApp = [hashes = 0](const auto &message) mutable { return isHash(message) && ++hashes > 1 ? 0 : 1; };
         }
         const auto status = world.loadFrom(From::CacheOnly);
         CHECK(world.vehicle.lists == 0);
