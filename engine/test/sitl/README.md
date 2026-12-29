@@ -57,6 +57,7 @@ its own, before and after; one that is another then changes by itself.
 |---|---|
 | `mission-read` | another ground station has uploaded all three parts: `connect` and `download_mission` give exactly what pymavlink reads on a link of its own, with every item asked for once. Nothing that writes is sent, and the vehicle has the same plan afterwards |
 | `mission-again` | what was read, with `DO_JUMP`, is uploaded again: the vehicle has the same items as before. ArduPilot gives a command without a position back in frame 0, and it is sent in frame 2 |
+| `mission-parts` | the mission alone is uploaded: the geofence and the rally points stay in the vehicle as they were. The rally points alone are read, and nothing is asked about the others. The geofence alone, empty: erased, and the others stay |
 | `mission-values` | the vehicle changes values without a word (ArduCopter: yaw, a fraction of the hold, 300 turns; PX4: the pitch of the takeoff): uploaded, every change is said, and `download_mission` has what the vehicle has |
 | `mission-wrong-part` | a fence with two points, a NaN: refused with the reason, and nothing at all is sent |
 | `mission-while-flying` | the vehicle flies its mission (another station has started it): another one is refused in this mode and in another one, nothing is sent, and the mission goes on |

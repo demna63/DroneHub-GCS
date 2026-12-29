@@ -273,6 +273,29 @@ class Upload(Program):
         self.assertEqual((answer['ok'], answer['message'], answer['confirm'], answer['warnings']), (True, '', False, []), answer)
         self.assertTrue(self.ask('mission_state', system=1)['mission']['trusted'])
 
+    def test_one_part_alone(self):
+        self.connect()
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
+        fence, rally = self.vehicle.plan[1], self.vehicle.plan[2]
+        self.vehicle.uploads.clear()
+        self.vehicle.lists.clear()
+        empty = {'fence': {'polygons': [], 'circles': []}, 'rally': []}
+        answer = self.ask('upload_mission', **{**PLAN, **empty, 'mission': PLAN['mission'][:1]}, parts=['mission'])
+        self.assertEqual((answer['ok'], answer['uploaded'], answer['has']), (True, ['mission'], {'mission': 'new'}), answer)
+        self.assertEqual((self.vehicle.uploads, self.vehicle.lists), ([(0, 2)], [0]))
+        self.assertEqual((self.vehicle.plan[1], self.vehicle.plan[2]), (fence, rally))
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.ask('mission_state', system=1)['mission']['progress'], 1)
+
+        answer = self.ask('download_mission', parts=['rally'])
+        self.assertEqual((answer['ok'], len(answer['rally'])), (True, 1), answer)
+        self.assertNotIn('mission', answer)
+        self.assertEqual(self.vehicle.lists, [0, 2])
+        for command in ('download_mission', 'upload_mission'):
+            answer = self.ask(command, **PLAN, parts=['fences'])
+            self.assertEqual((answer['ok'], answer['error']), (False, 'there is no part fences'), answer)
+        self.assertEqual(self.vehicle.uploads, [(0, 2)])
+
     def test_before_arming_the_parameters_are_checked_too(self):
         self.connect()
         self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])

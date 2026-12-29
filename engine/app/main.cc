@@ -13,6 +13,7 @@
 #include <iostream>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <thread>
 
 #include "Engine.h"
@@ -120,6 +121,8 @@ private:
             }
         } catch (const json::exception &error) {
             _refuse(error.what());
+        } catch (const std::invalid_argument &error) {
+            _refuse(error.what());
         }
     }
 
@@ -221,6 +224,24 @@ private:
         };
     }
 
+    /// Of a command: "parts" with their names. All three without it
+    static std::vector<dh::MissionPart> _parts(const Command &command)
+    {
+        std::vector<dh::MissionPart> parts(dh::kMissionParts.begin(), dh::kMissionParts.end());
+        if (command.contains("parts")) {
+            parts.clear();
+            for (const std::string name : command["parts"]) {
+                const auto part = std::find_if(dh::kMissionParts.begin(), dh::kMissionParts.end(),
+                                               [&name](dh::MissionPart one) { return name == dh::missionPartName(one); });
+                if (part == dh::kMissionParts.end()) {
+                    throw std::invalid_argument("there is no part " + name);
+                }
+                parts.push_back(*part);
+            }
+        }
+        return parts;
+    }
+
     void _readPlan(uint8_t system, std::function<json()> answer)
     {
         _missions.load(system);
@@ -246,10 +267,10 @@ private:
     }
 
     /// Why it is not complete, for each part, or empty
-    std::string _wrongInPlan(uint8_t system) const
+    std::string _wrongInPlan(uint8_t system, const std::vector<dh::MissionPart> &parts = {dh::kMissionParts.begin(), dh::kMissionParts.end()}) const
     {
         std::string text;
-        for (const dh::MissionPart part : dh::kMissionParts) {
+        for (const dh::MissionPart part : parts) {
             if (const auto status = _missions.status(system, part); status.state != dh::Missions::State::Complete) {
                 text += (text.empty() ? "" : "; ") + std::string(dh::missionPartName(part)) + ": " + (status.why.empty() ? _name(status.state) : status.why);
             }
@@ -267,11 +288,12 @@ private:
             return;
         }
         const uint8_t system = command.contains("system") ? command["system"].get<uint8_t>() : vehicles.front().systemId;
-        _readPlan(system, [this, system]() {
-            const std::string wrong = _wrongInPlan(system);
+        const std::vector<dh::MissionPart> parts = _parts(command);
+        const auto result = [this, system, parts]() {
+            const std::string wrong = _wrongInPlan(system, parts);
             json answer{{"ok", wrong.empty()}, {"message", wrong}};
             const dh::MissionPlan plan = _missions.plan(system);
-            for (const dh::MissionPart part : dh::kMissionParts) {
+            for (const dh::MissionPart part : parts) {
                 json items = json::array();
                 const auto add = [&items](const dh::MissionItem &item) {
                     const double scale = dh::missionPositionScale(item.frame);
@@ -293,7 +315,14 @@ private:
                 answer[dh::missionPartName(part)] = items;
             }
             return answer;
-        });
+        };
+        if (!command.contains("parts")) {
+            _readPlan(system, result);
+            return;
+        }
+        const auto read = std::make_shared<bool>(false);
+        _missions.load(system, parts, [read](const auto &) { *read = true; });
+        _wait = [read, result]() { return *read ? std::optional(result()) : std::nullopt; };
     }
 
     /// Of a place: degrees become the units of MAVLink
@@ -346,7 +375,7 @@ private:
         const auto result = std::make_shared<std::optional<json>>();
         _missions.upload(system, _planFrom(command),
                          _item(MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, home.at(0).get<double>(), home.at(1).get<double>(), home.at(2).get<float>()),
-                         [this, system, result](const std::vector<dh::Missions::Uploaded> &all) {
+                         _parts(command), [this, system, result](const std::vector<dh::Missions::Uploaded> &all) {
             json answer{{"uploaded", json::array()}, {"not_uploaded", json::array()}, {"has", json::object()}, {"changed", json::array()}};
             std::string message;
             for (const dh::Missions::Uploaded &one : all) {
@@ -398,7 +427,7 @@ private:
                 return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Unverified);
             });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
-                                                 {"id", status.id ? json(*status.id) : json()},
+                                                 {"progress", status.progress}, {"id", status.id ? json(*status.id) : json()},
                                                  {"trusted", status.state == dh::Missions::State::Complete && !doubts},
                                                  {"requests", {{"list", status.lists}, {"item", status.reads}}}};
         }
