@@ -45,6 +45,7 @@ struct CommandWorld : World
     std::multimap<dh::Engine::Time, std::function<void()>> later;
     std::vector<dh::CommandSender::Result> results;     ///< of order()
     dh::Engine::Time nextBeat{};
+    std::function<void()> tick;                         ///< also of this one, at every step
 
     CommandWorld()
     {
@@ -64,6 +65,9 @@ struct CommandWorld : World
             engine.tick();
             trip.tick();
             sender->tick();
+            if (tick) {
+                tick();
+            }
             take();
         }
     }
@@ -137,7 +141,8 @@ struct CommandWorld : World
             if (command.command == kArm) {
                 vehicle.armed = command.param1 == 1;
             } else if (command.command == kMode) {
-                vehicle.mode = uint32_t(command.param2);
+                vehicle.mode = vehicle.autopilot == MAV_AUTOPILOT_PX4 ? uint32_t(command.param2) << 16 | uint32_t(command.param3) << 24
+                                                                      : uint32_t(command.param2);
             }
         }
         if (!vehicle.losesAcks) {

@@ -87,6 +87,9 @@ public:
     /// itself ends before it is not called
     void send(Order order, Done done);
     bool open(uint8_t systemId, uint16_t command) const;
+    /// An open one is not sent any more: something newer counts. What is on its way may still be done, so its result comes when
+    /// that is clear: Replaced with `why`, unless the vehicle shows or says something else
+    void stop(uint8_t systemId, uint16_t command, const std::string &why);
 
     void tick();
 

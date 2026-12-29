@@ -1,0 +1,97 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "CommandSender.h"
+#include "Modes.h"
+
+namespace dh {
+
+/// Why a vehicle has refused, in its own words. Commands only asks; who listens to the texts is somebody else
+class RefusalReasons
+{
+public:
+    using Found = std::function<void(std::vector<std::string>)>;
+
+    virtual ~RefusalReasons() = default;
+    /// Just before a command is sent: from now on the texts of this vehicle count. Ends with refused() or drop()
+    virtual int watch(uint8_t systemId) = 0;
+    /// `found` is called once, later, and never after drop()
+    virtual void refused(int watch, Found found) = 0;
+    virtual void drop(int watch) = 0;
+};
+
+/// What the user orders a vehicle to do (docs/B10_VEHICLE_PLAN_ka.md): to disarm and to change the mode. Never by force.
+///
+/// To return, to land and to hold are sent up to 5 times, another mode 3 times. But only the last wish counts: a newer command,
+/// or a mode that somebody else has chosen meanwhile (the pilot with the transmitter), and the older one is not sent any more.
+///
+/// Has a CommandSender of its own, so there may be only one of these for an engine. tick() some times a second, after the ones
+/// of the engine and of the round trip.
+class Commands
+{
+public:
+    using Time = Engine::Time;
+    using How = CommandSender::How;
+
+    struct Result
+    {
+        How how = How::NotSent;
+        std::optional<uint8_t> result{};        ///< MAV_RESULT of the last answer that counts
+        std::vector<std::string> reasons{};     ///< of the vehicle, as it wrote them
+        std::string why{};                      ///< in our words
+        int sent = 0;
+    };
+    using Done = std::function<void(const Result &)>;
+
+    /// A late copy, or somebody else. Said once, and nothing is sent: the user decides
+    struct Event
+    {
+        enum class Kind {
+            ArmedAgain,         ///< it was disarmed by us just now
+            ModeReverted,       ///< it had changed to `from` for us just now, and is in the mode before that, or in one that we ordered earlier
+        };
+        Kind kind;
+        uint8_t systemId = 0;
+        uint32_t from = 0, to = 0;      ///< custom_mode
+    };
+
+    Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now = Engine::Clock::now);
+    ~Commands();
+    Commands(const Commands &) = delete;
+    Commands &operator=(const Commands &) = delete;
+
+    /// Without it a refusal has no reasons. It must live longer than this
+    void explainBy(RefusalReasons *reasons) { _reasons = reasons; }
+
+    /// `done` is called once, perhaps before these return, and may order the next thing
+    void disarm(uint8_t systemId, Done done);
+    void setMode(uint8_t systemId, std::string_view name, Done done);       ///< Mode::name
+    void rtl(uint8_t systemId, Done done) { setMode(systemId, "rtl", std::move(done)); }
+    void land(uint8_t systemId, Done done) { setMode(systemId, "land", std::move(done)); }
+
+    /// That can be set. Empty also when nobody knows the modes of such a vehicle
+    std::vector<Mode> modes(uint8_t systemId) const;
+
+    void onEvent(std::function<void(const Event &)> handler) { _onEvent = std::move(handler); }
+    void tick();
+
+private:
+    struct Known;
+
+    Engine &_engine;
+    RoundTrip &_roundTrip;
+    const std::function<Time()> _now;
+    CommandSender _sender;
+    RefusalReasons *_reasons = nullptr;
+    std::function<void(const Event &)> _onEvent;
+};
+
+} // namespace dh

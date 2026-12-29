@@ -161,6 +161,8 @@ void CommandSender::send(Order order, Done done)
     _tell();
 }
 
+void CommandSender::stop(uint8_t, uint16_t, const std::string &) {}
+
 void CommandSender::_begin(Known &known, Open one)
 {
     const uint8_t systemId = one.order.systemId;
