@@ -588,6 +588,28 @@ TEST_CASE("reasons: what found no room is not lost in silence: the vehicle has s
     }
 }
 
+TEST_CASE("reasons: what the checks have said is not lost in silence either, when it comes late and finds no room")
+{
+    ReasonsWorld world;
+    for (int i = 0; i < 200; ++i) {
+        world.text("Preflight: " + std::to_string(i));
+    }
+    world.run(100ms);
+    world.sends();
+    world.refuses();
+    world.run(1700ms);
+    REQUIRE(world.checks.size() == 1);
+    REQUIRE(!world.said);
+    world.run(300ms);
+    world.text(kBattery);                               // later than the texts of the answer itself
+    world.checks.front()(true);
+    world.run(2000ms);
+    REQUIRE(world.said);
+    REQUIRE(world.said->size() == 1);
+    CHECK(world.said->front().text == "[...]");
+    CHECK_FALSE(world.said->front().whole);
+}
+
 TEST_CASE("reasons: only a refusal whose own text was lost says that something is missing")
 {
     ReasonsWorld world;
