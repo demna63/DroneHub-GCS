@@ -313,6 +313,57 @@ TEST_CASE("missions: PX4 breaks it off twice at the same item: an error, and not
     CHECK(world.right(Part::Fence));
 }
 
+TEST_CASE("missions: it is broken off twice at an item that has come before: that is no refusal of the item")
+{
+    MissionWorld world(MissionVehicle(kPx4, 12));           // seen on PX4 1.18 with mission-reorder
+    std::vector<int> breaks{8, 5, 5};                       // the item of each reading that does not come
+    int lists = 0;
+    State state = State::Complete;
+    SUBCASE("then the reading goes through") { lists = 4; }
+    SUBCASE("it never goes through: not for ever") {
+        breaks.resize(20, 5);
+        lists = 11;
+        state = State::Incomplete;
+    }
+    world.toApp = [&](const auto &message) {
+        const size_t reading = size_t(world.status().lists) - 1;
+        if (reading < breaks.size() && isItem(message, Part::Mission, breaks[reading])) {
+            world.back.emplace(world.now, world.vehicle.ack(Part::Mission, MAV_MISSION_ERROR));
+            return 0;
+        }
+        return 1;
+    };
+    world.load();
+    CAPTURE(world.status().why);
+    CHECK(world.status().state == state);
+    CHECK(world.right(Part::Mission) == (state == State::Complete));
+    CHECK(world.status().lists == lists);
+}
+
+TEST_CASE("missions: between two readings the plan becomes another one, and the vehicle refuses an item of that: what was with the old plan does not count")
+{
+    MissionWorld world(MissionVehicle(kPx4, 12));
+    int first = 0;
+    SUBCASE("the item of the old plan had come") { first = 8; }
+    SUBCASE("the old plan was broken off at the same item") { first = 5; }
+    world.toApp = [&](const auto &message) {
+        const bool old = world.status().lists == 1;
+        if (isItem(message, Part::Mission, old ? first : 5)) {
+            if (old) {
+                world.vehicle.has[Part::Mission] = waypoints(10, 60);
+            }
+            world.back.emplace(world.now, world.vehicle.ack(Part::Mission, MAV_MISSION_ERROR));
+            return 0;
+        }
+        return 1;
+    };
+    world.load();
+    CAPTURE(world.status().why);
+    CHECK(world.status().state == State::Incomplete);
+    CHECK(contains(world.status().why, "breaks it off at item #6"));
+    CHECK(world.status().lists == 3);                       // the old one, and twice the new one
+}
+
 TEST_CASE("missions: it is broken off at another item every time: not for ever")
 {
     MissionWorld world(MissionVehicle(kPx4, 30));
