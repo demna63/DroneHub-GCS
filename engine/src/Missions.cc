@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <iterator>
 
 #include "Identity.h"
 #include "Request.h"
@@ -66,6 +67,17 @@ std::string text(const std::vector<MissionDifference> &changed)
     return all;
 }
 
+std::deque<MissionPart> eachOnce(const std::vector<MissionPart> &parts)
+{
+    std::deque<MissionPart> once;
+    for (const MissionPart part : parts) {
+        if (std::find(once.begin(), once.end(), part) == once.end()) {
+            once.push_back(part);
+        }
+    }
+    return once;
+}
+
 } // namespace
 
 /// What is done with a vehicle, one after the other
@@ -81,6 +93,11 @@ struct Missions::Job
     bool clears = false;                    ///< MISSION_COUNT 0, also without the home position
     std::vector<Uploaded> results;
     UploadDone uploaded;
+
+    // Load
+    bool whole = false;                     ///< load() of all parts: another one makes it begin again
+    std::vector<Loaded> read;
+    LoadDone loaded;
 
     // Check
     std::string wrong;
@@ -170,6 +187,12 @@ struct Missions::Table
     bool oldForm = false;                   ///< the item has come as a MISSION_ITEM
 
     Part part() const { return jobs.front().parts.front(); }
+    /// Of the transfer that is going on. 1 is only for the end
+    void gets(double progress)
+    {
+        double &has = of(part()).status.progress;
+        has = std::max(has, std::min(progress, 0.999));
+    }
     bool uploads() const { return !jobs.empty() && jobs.front().kind == Job::Kind::Upload; }
     MissionMark &mark(Part one) { return marks[size_t(one)]; }
     bool identityIsSettled(const Config &config, Time now) const
@@ -246,7 +269,7 @@ void Missions::load(uint8_t systemId)
 {
     Table &table = _table(systemId);
     const std::deque<Part> all(kMissionParts.begin(), kMissionParts.end());
-    const auto isLoad = [](const Job &job) { return job.kind == Job::Kind::Load; };
+    const auto isLoad = [](const Job &job) { return job.whole; };
     const auto going = std::find_if(table.jobs.begin(), table.jobs.end(), isLoad);
     table.rereads = false;
     for (const Part part : all) {
@@ -258,6 +281,7 @@ void Missions::load(uint8_t systemId)
     if (going == table.jobs.end()) {
         Job job;
         job.parts = all;
+        job.whole = true;
         _adds(systemId, table, std::move(job));
     } else if (going == table.jobs.begin()) {
         going->parts = all;
@@ -266,9 +290,20 @@ void Missions::load(uint8_t systemId)
     }
 }
 
-void Missions::load(uint8_t systemId, std::vector<Part>, LoadDone)
+void Missions::load(uint8_t systemId, std::vector<Part> parts, LoadDone done)
 {
-    load(systemId);
+    if (parts.empty()) {
+        _calls.push_back([done = std::move(done)]() {
+            if (done) {
+                done({});
+            }
+        });
+        return;
+    }
+    Job job;
+    job.parts = eachOnce(parts);
+    job.loaded = std::move(done);
+    _adds(systemId, _table(systemId), std::move(job));
 }
 
 void Missions::_adds(uint8_t systemId, Table &table, Job job)
@@ -308,6 +343,9 @@ void Missions::_nextPart(uint8_t systemId, Table &table)
     if (job.uploaded) {
         _calls.push_back([done = std::move(job.uploaded), results = std::move(job.results)]() { done(results); });
     }
+    if (job.loaded) {
+        _calls.push_back([done = std::move(job.loaded), all = std::move(job.read)]() { done(all); });
+    }
     if (job.kind == Job::Kind::Check) {
         table.checkedAt = job.readAll ? std::optional(_now()) : std::nullopt;
         if (job.checked) {
@@ -325,18 +363,23 @@ void Missions::_nextPart(uint8_t systemId, Table &table)
 
 void Missions::upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, UploadDone done)
 {
+    upload(systemId, std::move(plan), home, {kMissionParts.begin(), kMissionParts.end()}, std::move(done));
+}
+
+void Missions::upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, std::vector<Part> parts, UploadDone done)
+{
+    for (const Part part : kMissionParts) {
+        if (std::find(parts.begin(), parts.end(), part) == parts.end()) {
+            plan[part].clear();
+        }
+    }
     Job job;
     job.kind = Job::Kind::Upload;
-    job.parts.assign(kMissionParts.begin(), kMissionParts.end());
+    job.parts = eachOnce(parts);
     job.plan = std::move(plan);
     job.home = home;
     job.uploaded = std::move(done);
     _upload(systemId, std::move(job));
-}
-
-void Missions::upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, std::vector<Part>, UploadDone done)
-{
-    upload(systemId, std::move(plan), home, std::move(done));
 }
 
 void Missions::clear(uint8_t systemId, std::vector<Part> parts, UploadDone done)
@@ -570,6 +613,8 @@ void Missions::_received(const mavlink_message_t &message)
         table.fresh.push_back({values.command, values.frame, values.autocontinue, {values.param1, values.param2, values.param3, values.param4},
                                values.x, values.y, values.z});
         table.mostCame = std::max(table.mostCame, next + 1);
+        const double read = double(next + 1) / table.count;
+        table.gets(table.uploads() ? 0.5 + read / 2 : read);
         table.enters(Phase::Items, _now());
         if (next + 1 == table.count) {
             _complete(message.sysid, table);
@@ -654,8 +699,14 @@ void Missions::_ends(uint8_t systemId, Table &table, State state, std::string wh
     Status &status = table.of(part).status;
     status.state = state;
     status.why = why;
+    if (state == State::Complete) {
+        status.progress = 1;
+    }
     table.fresh.clear();
     Job &job = table.jobs.front();
+    if (job.loaded) {
+        job.read.push_back({part, status});
+    }
     if (job.kind == Job::Kind::Upload) {
         job.results.push_back(_judged(systemId, table, state, why));
     } else if (state == State::Complete) {
@@ -822,6 +873,7 @@ void Missions::_receivedRequest(const mavlink_message_t &message, Table &table)
         sending.since = _now();
         sending.refusal.reset();
         sending.asked = std::max(sending.asked, seq);
+        table.gets(double(seq) / double(sending.items.size()) / 2);     // it has the ones before
         if (!_sendItem(systemId, part, sending.items, seq, sending.times)) {
             sending.why = "the vehicle asks for the item #" + std::to_string(missionItemNumber(_engine.vehicle(systemId)->autopilot, part, seq))
                 + " again and again";
@@ -944,6 +996,9 @@ void Missions::_readsBack(uint8_t systemId, Table &table)
     }
     const auto vehicle = _engine.vehicle(systemId);
     table.beginsPart(now);
+    if (sending.why.empty()) {
+        table.gets(0.5);
+    }
     if (part == Part::Fence && sending.why.empty() && vehicle && isArduPilot(vehicle->autopilot)) {
         table.enters(Table::Phase::Settle, now);
         table.pause = _config.fenceSettles;
@@ -1231,7 +1286,15 @@ void Missions::_tickVehicle(uint8_t systemId, Table &table)
     }
     if (table.rereads && table.jobs.empty() && table.identityIsSettled(_config, now) && _mayNotSend(systemId, table).empty()) {
         table.rereads = false;
-        load(systemId);
+        std::vector<Part> known;            // only one part may ever have been asked for
+        std::copy_if(kMissionParts.begin(), kMissionParts.end(), std::back_inserter(known), [&table](Part part) {
+            return table.of(part).status.state != State::None;
+        });
+        if (known.size() == kMissionParts.size()) {
+            load(systemId);
+        } else if (!known.empty()) {
+            load(systemId, known, {});
+        }
     }
     if (table.wantsCurrent && (!table.current || now - table.currentAt > _config.heartbeatAtMost) && table.currentRequest.tries < _config.mostQuestions
         && !table.currentRequest.waits(now, _config.againQuestion)) {
