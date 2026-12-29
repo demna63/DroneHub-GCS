@@ -28,7 +28,7 @@ void Ways::forget(Id way)
     }
 }
 
-std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open)
+std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std::optional<Id> deaf)
 {
     std::vector<Question> questions;
     // After a pause of the engine nobody was asked meanwhile, and the answer on the fastest way comes first
@@ -39,7 +39,7 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open)
             way.asking.reset();
         }
     }
-    if (_ways.size() < 2) {
+    if (_ways.size() < 2 && !deaf) {
         return questions;
     }
     ++_round;
@@ -51,13 +51,13 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open)
         Way &way = found->second;
         Question question{id, false, {}};
         // While there seem to be two it may change without a silence: a radio is put on the other one
-        if ((way.uid.empty() || _two) && --way.wait <= 0) {
+        if (_ways.size() > 1 && (way.uid.empty() || _two) && --way.wait <= 0) {
             question.number = true;
             way.wait = way.tries < 3 ? 1 << way.tries : kMostWait;
             ++way.tries;
         }
         std::erase_if(way.asked, [&](const Asked &one) { return now - one.sent > kTooLate; });
-        if (open.size() > 1) {                  // one clock alone says nothing
+        if (open.size() > 1 || id == deaf) {    // one clock alone says nothing, but that somebody answers
             _last = std::max(_last + 1, kOurs + int64_t(Nanoseconds(now.time_since_epoch()).count()));
             way.asked.push_back({_last, _round, now});
             question.clock = _last;
@@ -116,10 +116,16 @@ bool Ways::deaf(Id way, Time now) const
     return found != _ways.end() && found->second.asking && now - *found->second.asking >= kDeafAfter && !works(way, now);
 }
 
-bool Ways::sameVehicle(Id one, Id other) const
+std::string Ways::number(Id way) const
 {
-    const auto a = _ways.find(one), b = _ways.find(other);
-    return !_two && a != _ways.end() && b != _ways.end() && !a->second.uid.empty() && a->second.uid == b->second.uid;
+    const auto found = _ways.find(way);
+    return found != _ways.end() ? found->second.uid : std::string();
+}
+
+bool Ways::answered(Id way) const
+{
+    const auto found = _ways.find(way);
+    return found != _ways.end() && found->second.answered;
 }
 
 void Ways::_judge()
