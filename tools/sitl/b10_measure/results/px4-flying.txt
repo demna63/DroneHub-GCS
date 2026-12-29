@@ -1,0 +1,29 @@
+2026-12-29 09:51:28 px4 1.18.0, scripts v1.4.3-207-g98bd364
+
+=== px4 flying
+in the air: {"answers": ["ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 9.8, "state": [true, "hold"]}
+takeoff: {"history": [[9, false, "hold"], [119, true, "takeoff"], [14667, true, "hold"]]}
+disarm in the air: {"result": "TEMPORARILY_REJECTED", "ms": 11, "texts": [[12, 2, "Disarming denied: not landed\t"]], "state": [true, "hold"], "altitude": 9.9}
+arm in the air: {"result": "ACCEPTED", "ms": 19}
+a copy of takeoff in the air: {"result": "ACCEPTED", "ms": 5, "texts": [], "state": [true, "hold"], "altitude": [9.9, 10.1]}
+altitude: {"m": 10.1}
+hold to altitude: {"result": "TEMPORARILY_REJECTED", "ms": 10, "own": [[366, true, "hold"]], "truth": [[18, true, "hold"]], "texts": [[10, 2, "Switching to Altitude is currently not available\t"]]}
+altitude: {"m": 10.2}
+hold to position: {"result": "TEMPORARILY_REJECTED", "ms": 15, "own": [[142, true, "hold"]], "truth": [[19, true, "hold"]], "texts": [[10, 2, "Switching to Position is currently not available\t"]]}
+altitude: {"m": 10.3}
+hold to mission: {"result": "TEMPORARILY_REJECTED", "ms": 15, "own": [[1047, true, "hold"]], "truth": [[15, true, "hold"]], "texts": [[15, 2, "Switching to Mission is currently not available\t"]]}
+altitude: {"m": 10.3}
+hold to rtl: {"result": "ACCEPTED", "ms": 5, "own": [[843, true, "rtl"]], "truth": [[15, true, "hold"], [125, true, "rtl"]], "texts": [[25, 6, "RTL: start return at 1761 m (11 m above destinatio"], [25, 6, "n)\t"], [94, 6, "RTL: land at destination\t"]]}
+altitude: {"m": 9.0}
+hold to land: {"result": "ACCEPTED", "ms": 11, "own": [[490, true, "land"]], "truth": [[6, true, "hold"], [116, true, "land"]], "texts": []}
+in the air: {"answers": ["ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "hold"]}
+altitude: {"m": 10.0}
+hold to offboard: {"result": "TEMPORARILY_REJECTED", "ms": 13, "own": [[62, true, "hold"]], "truth": [[13, true, "hold"]], "texts": [[8, 2, "Switching to Offboard is currently not available\t"]]}
+altitude: {"m": 10.2}
+hold to unknown: {"result": "TEMPORARILY_REJECTED", "ms": 13, "own": [[1069, true, "hold"]], "truth": [[24, true, "hold"]], "texts": [[13, 2, "Unsupported main mode\t"]]}
+altitude: {"m": 10.2}
+land: {"result": "ACCEPTED", "ms": 9, "history": [[59, true, "land"], [23170, false, "hold"]]}
+a copy of takeoff after the landing: {"result": "ACCEPTED", "ms": 2, "state": [false, "takeoff"], "altitude": -0.3}
+took: {"seconds": 110.9}
+
+complete: 1 experiments, 0 broke off

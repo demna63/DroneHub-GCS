@@ -1,0 +1,23 @@
+2026-12-29 10:15:30 px4 1.18.0, scripts v1.4.3-207-g98bd364-dirty
+
+=== px4 reasons
+arming is forbidden: {"set": true, "after_s": 8.3}
+arm, 0 s after the last: {"result": "TEMPORARILY_REJECTED", "ms": 16, "texts": [[11, 2, "Arming denied: Resolve system health failures firs"], [11, 2, "t\t"]], "events": [[11, 16910493, 38, 2]], "state": [false, "hold"]}
+arm, 0.2 s after the last: {"result": "TEMPORARILY_REJECTED", "ms": 9, "texts": [[9, 2, "Arming denied: Resolve system health failures firs"], [9, 2, "t\t"]], "events": [[9, 16910493, 39, 2]], "state": [false, "hold"]}
+arm, 1 s after the last: {"result": "TEMPORARILY_REJECTED", "ms": 10, "texts": [[10, 2, "Arming denied: Resolve system health failures firs"], [10, 2, "t\t"]], "events": [[10, 16910493, 40, 2]], "state": [false, "hold"]}
+arm, 5 s after the last: {"result": "TEMPORARILY_REJECTED", "ms": 6, "texts": [[6, 2, "Arming denied: Resolve system health failures firs"], [6, 2, "t\t"]], "events": [[6, 16910493, 41, 2]], "state": [false, "hold"]}
+RUN_PREARM_CHECKS: {"result": "ACCEPTED", "ms": 11, "texts": [[12, 4, "Preflight: GPS fix too low"]], "events": [[12, 27825120, 42, 8], [12, 29146769, 43, 4], [12, 28241790, 44, 3], [12, 30612409, 45, 3], [12, 26788467, 46, 3], [12, 17154777, 47, 6], [12, 17231145, 48, 4], [12, 18691879, 49, 8]]}
+35 s without a command: {"texts": [], "events": 0}
+arm, param2 2989: {"result": "TEMPORARILY_REJECTED", "ms": 16, "texts": [[16, 2, "Arming denied: Resolve system health failures firs"], [16, 2, "t\t"]], "state": [false, "hold"]}
+arm, param2 21196: {"result": "TEMPORARILY_REJECTED", "ms": 12, "texts": [[7, 2, "Arming denied: Resolve system health failures firs"], [8, 2, "t\t"]], "state": [false, "hold"]}
+arming is allowed again: {"set": true, "after_s": 3.7}
+arm in mission: {"mode_answer": "ACCEPTED", "result": "TEMPORARILY_REJECTED", "ms": 7, "texts": [[3, 2, "Arming denied: Resolve system health failures firs"], [3, 2, "t\t"]], "state": [false, "mission"]}
+arm in rtl: {"mode_answer": "ACCEPTED", "result": "TEMPORARILY_REJECTED", "ms": 31, "texts": [[31, 2, "Arming denied: Resolve system health failures firs"], [31, 2, "t\t"]], "state": [false, "rtl"]}
+arm in land: {"mode_answer": "ACCEPTED", "result": "TEMPORARILY_REJECTED", "ms": 11, "texts": [[11, 2, "Arming denied: Resolve system health failures firs"], [11, 2, "t\t"]], "state": [false, "land"]}
+arm in takeoff: {"mode_answer": "ACCEPTED", "result": "ACCEPTED", "ms": 13, "texts": [[13, 6, "Armed by external command\t"], [103, 6, "Using default takeoff altitude: 2.5 m\t"], [153, 6, "[logger] ./log/2026-12-29/08_17_10.ulg\t"]], "state": [true, "takeoff"]}
+arm in position: {"mode_answer": "ACCEPTED", "result": "TEMPORARILY_REJECTED", "ms": 15, "texts": [[11, 2, "Arming denied: Resolve system health failures firs"], [11, 2, "t\t"]], "state": [false, "position"]}
+arm in manual: {"mode_answer": "ACCEPTED", "result": "TEMPORARILY_REJECTED", "ms": 5, "texts": [[5, 2, "Arming denied: Resolve system health failures firs"], [5, 2, "t\t"]], "state": [false, "manual"]}
+arm in offboard: {"mode_answer": "ACCEPTED", "result": "TEMPORARILY_REJECTED", "ms": 13, "texts": [[13, 2, "Arming denied: Resolve system health failures firs"], [13, 2, "t\t"]], "state": [false, "offboard"]}
+took: {"seconds": 121.9}
+
+complete: 1 experiments, 0 broke off

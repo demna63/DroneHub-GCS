@@ -378,10 +378,63 @@ def params_switched(run):
     check_all(run, now)
 
 
+def params_armed(run):
+    """The vehicle was lost, its list is being read again by itself, and it is armed: nothing more is asked for in flight, the
+    old list stays, and it is read from the beginning after the vehicle is disarmed"""
+    before = independent(run)
+    connect(run, ok=True, params=len(before))
+    name, value, _ = writable(run)
+
+    def arm(link, on):
+        link.sendall(mavlink.MAVLink_command_long_message(      # 21196: without its checks
+            1, 1, mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, on, 21196, 0, 0, 0, 0, 0).pack(mavlink.MAVLink(None, srcSystem=240)))
+
+    def armed():
+        return bool(run.app.ask('state', 5)['vehicles'][0]['base_mode'] & mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+    with run.simulator.connect() as link:
+        run.proxy.cut = True
+        time.sleep(6)
+
+        def in_the_middle():
+            # The rest is missing: there is something to ask for. And nobody hears of the change in flight, which PX4 says twice
+            run.proxy.use(Loss(rate=1, messages=['PARAM_VALUE'], always=[f'PARAM_VALUE:{name}']))
+            arm(link, 1)
+        run.proxy.at('PARAM_VALUE', 300, in_the_middle)
+        run.proxy.cut = False
+        end = time.monotonic() + 15
+        while not armed():
+            if time.monotonic() > end:
+                raise Failed(f'not armed 15 s after the link is there again: {run.app.ask("params_state", 5, system=1)}')
+            time.sleep(0.05)
+        time.sleep(0.5)
+        start = time.monotonic()
+        set_from_elsewhere(link, name, value)
+        time.sleep(4)                   # both disarm by themselves after 10 s on the ground
+        run.check(armed(), 'disarmed too early: the step proves nothing')
+        asked = [seen.name for seen in run.proxy.since(start, TO_VEHICLE) if seen.name in ('PARAM_REQUEST_LIST', 'PARAM_REQUEST_READ')]
+        run.check(not asked, f'{len(asked)} requests while it is armed: {asked[:5]}')
+        state = run.app.ask('params_state', 5, system=1)
+        run.check(state['state'] == 'outdated' and 'lost' in state['why'] and 'armed' in state['why'], f'while it is armed: {state}')
+        run.check(state['known'] == state['count'] == len(before) and (state['hash'] is not None) == (run.vehicle.name == 'px4'),
+                  f'while it is armed the old list of {len(before)} is there: {state}')
+        has = run.app.ask('params', 10)['values']
+        run.check(set(has) == set(before), f'while it is armed the engine has {len(has)} parameters, and not {len(before)}')
+        run.check(has[name] == before[name] != value, f'{name} is {has[name]} in the engine already: the step proves nothing')
+        run.proxy.use(Loss())
+        landed = time.monotonic()
+        arm(link, 0)
+    wait_complete(run, 60)
+    lists = sum(seen.name == 'PARAM_REQUEST_LIST' for seen in run.proxy.since(landed, TO_VEHICLE))
+    run.check(lists == 1, f'{lists} lists were asked for after it was disarmed')
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {name} = {now[name]}: the step proves nothing')
+    check_all(run, now)
+
+
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused, params_switched,
     params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
-    params_cut_change, params_cut_volatile)}
+    params_cut_change, params_cut_volatile, params_armed)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)
