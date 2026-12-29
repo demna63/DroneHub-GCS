@@ -11,6 +11,8 @@
 
 namespace dh {
 
+struct Request;
+
 /// The parameters of the autopilots, read over the link of an Engine. Like the engine it knows no clock and no thread:
 /// tick() some times a second, after the one of the engine.
 ///
@@ -134,7 +136,6 @@ public:
 
 private:
     struct Table;
-    struct Request;
 
     Table &_table(uint8_t systemId);
     bool _send(Request &request, const mavlink_message_t &message);

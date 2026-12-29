@@ -5,6 +5,8 @@
 #include <deque>
 #include <set>
 
+#include "Identity.h"
+
 namespace dh {
 
 namespace {
@@ -31,28 +33,6 @@ const char *errorText(uint8_t error)
     case MAV_PARAM_ERROR_READ_FAIL: return "the vehicle cannot read it";
     default: return nullptr;                    // about a value that somebody has written
     }
-}
-
-/// The number of the hardware. Empty: it has none
-std::string uidOf(const mavlink_autopilot_version_t &values)
-{
-    const auto &uid2 = values.uid2;             // takes the place of the old one when it is not zero
-    if (std::any_of(std::begin(uid2), std::end(uid2), [](uint8_t byte) { return byte != 0; })) {
-        return "2:" + std::string(std::begin(uid2), std::end(uid2));
-    }
-    return values.uid ? "1:" + std::to_string(values.uid) : std::string();
-}
-
-mavlink_message_t requestMessage(uint8_t systemId, uint32_t id)
-{
-    mavlink_message_t message{};
-    mavlink_command_long_t values{};
-    values.target_system = systemId;
-    values.target_component = MAV_COMP_ID_AUTOPILOT1;
-    values.command = MAV_CMD_REQUEST_MESSAGE;
-    values.param1 = float(id);
-    (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
-    return message;
 }
 
 /// Why a value was not taken. Null: this is not about a value
@@ -105,19 +85,6 @@ mavlink_message_t set(uint8_t systemId, const std::string &name, uint8_t type, u
 }
 
 } // namespace
-
-/// Only what the link has taken is a try. What it refuses again and again ends too, with its reason
-struct Params::Request
-{
-    Time sent;                              ///< or refused
-    int tries = 0;
-    int refused = 0;                        ///< since the last try
-    const char *why = "";
-
-    bool waits(Time now, std::chrono::milliseconds again) const { return tries + refused > 0 && now - sent < again; }
-    bool over(int most) const { return tries >= most || refused >= most; }
-    const char *reason() const { return refused > 0 ? why : "the vehicle does not answer"; }
-};
 
 struct Params::Table
 {
@@ -176,12 +143,7 @@ struct Params::Table
     std::set<std::string> unsure;               ///< written, and nobody knows whether the vehicle has it: is asked when it can be
     std::vector<Changed> changes;               ///< not said yet
 
-    // Whose they are
-    std::string uid;                            ///< of the vehicle that was read, when it has said it
-    bool doubt = false;                         ///< It was lost, or heard at two addresses: another one may have come. Its values do not count
-    bool another = false;                       ///< it has said that it is
-    bool versionCame = false;
-    Request version;
+    Identity identity;                          ///< whose they are
     bool wasComplete = false;                   ///< until it was lost: read again when it is the same
     std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
     std::string again;                          ///< why an Outdated list has to be read again, or empty
@@ -291,19 +253,7 @@ Params::~Params()
     }
 }
 
-bool Params::_send(Request &request, const mavlink_message_t &message)
-{
-    request.sent = _now();
-    const Engine::Sent sent = _engine.send(message);
-    if (!sent) {
-        ++request.refused;
-        request.why = sent.text();
-        return false;
-    }
-    ++request.tries;
-    request.refused = 0;
-    return true;
-}
+bool Params::_send(Request &request, const mavlink_message_t &message) { return request.send(_engine, _now(), message); }
 
 Params::Table &Params::_table(uint8_t systemId)
 {
@@ -423,7 +373,7 @@ void Params::_received(const mavlink_message_t &message)
     const std::string name = nameOf(values.param_id);
     const uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);        // param_value, never as a float
     const bool loading = table.phase == Table::Phase::List || table.phase == Table::Phase::Check || table.phase == Table::Phase::Gaps
-        || (table.phase == Table::Phase::Cut && !table.doubt);
+        || (table.phase == Table::Phase::Cut && !table.identity.doubt);
     // With an index it is a late one of the list, which says how many there were
     if (table.phase == Table::Phase::Check && table.asked && name == table.checkName && values.param_index == kNoIndex) {
         table.checked = values.param_count;
@@ -456,7 +406,7 @@ void Params::_received(const mavlink_message_t &message)
     if (value) {
         param = Param{values.param_type, *value};
     }
-    if (const auto known = table.list.find(name); known != table.list.end() && param && !table.doubt) {
+    if (const auto known = table.list.find(name); known != table.list.end() && param && !table.identity.doubt) {
         bool ours = false;
         if (Table::Write *const write = table.waitsFor(name)) {
             const Table::Item &item = write->items[write->at];
@@ -515,20 +465,8 @@ void Params::_receivedVersion(const mavlink_message_t &message)
         return;
     }
     Table &table = *found->second;
-    mavlink_autopilot_version_t values;
-    mavlink_msg_autopilot_version_decode(&message, &values);
-    const std::string uid = uidOf(values);
-    table.versionCame = true;
-    if (!table.uid.empty() && !uid.empty() && uid != table.uid) {
-        table.another = true;
-        table.doubt = true;
-    } else if (!table.doubt) {
-        table.uid = uid.empty() ? table.uid : uid;
-    } else if (!uid.empty() && uid == table.uid) {
-        table.doubt = false;
-        if (std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
-            table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
-        }
+    if (table.identity.received(message) && std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
+        table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
     }
 }
 
@@ -540,12 +478,10 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         return;
     }
     if (vehicle->lost || vehicle->twoAddresses) {
-        table.doubt = true;
-        table.another = table.versionCame = false;
-        table.version = {};
+        table.identity.lost();
         return;
     }
-    if (table.another) {
+    if (table.identity.another) {
         if (table.status.state == State::Complete || table.status.state == State::Loading) {
             table.status.state = State::Outdated;       // seen for one tick, so that somebody can say it
             table.status.why = "another vehicle with this id has come";
@@ -561,7 +497,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.duringBoot = true;
     } else {
         table.bootsSince.reset();
-        if (table.duringBoot && !table.doubt && table.writes.empty()) {
+        if (table.duringBoot && !table.identity.doubt && table.writes.empty()) {
             if (table.status.state != State::Complete && table.status.state != State::Outdated) {
                 return load(systemId);
             }
@@ -576,22 +512,19 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.status.why = table.again = "the vehicle has " + std::to_string(*table.countNow) + " parameters now, and not "
             + std::to_string(table.status.count) + " any more";
         table.phase = Table::Phase::Idle;
-    } else if (!table.again.empty() && !table.doubt) {
+    } else if (!table.again.empty() && !table.identity.doubt) {
         const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
         if (!armed && table.writes.empty()) {
             return load(systemId);              // not in flight: it takes the link for some time
         }
         table.status.why = table.again + (armed ? ". It is armed: the list is read again when it is disarmed" : "");
     }
-    if (table.doubt && table.status.state == State::Complete) {
+    if (table.identity.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
         table.status.state = State::Outdated;
         table.status.why = "the vehicle was lost, and it is not known whether this is the same one";
     }
-    if (table.versionCame || table.version.tries >= _config.mostReads || table.version.waits(_now(), _config.readAgainAfter)) {
-        return;
-    }
-    (void) _send(table.version, requestMessage(systemId, MAVLINK_MSG_ID_AUTOPILOT_VERSION));
+    table.identity.ask(_engine, _now(), systemId, _config.mostReads, _config.readAgainAfter);
 }
 
 ParamEncoding Params::_encoding(uint8_t systemId) const
@@ -681,7 +614,7 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     using How = Written::How;
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.identity.doubt) {
         for (Table::Write &write : table.writes) {
             if (!write.ended) {
                 if (write.sent) {
@@ -740,7 +673,7 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
 {
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.identity.doubt) {
         table.settled.clear();
         return;
     }
@@ -851,12 +784,12 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             (void) _send(table.time, requestMessage(systemId, MAVLINK_MSG_ID_SYSTEM_TIME));
         }
         const auto open = [&](const Request &one) { return one.tries < _config.mostReads || one.waits(now, _config.readAgainAfter); };
-        if ((table.doubt && !table.versionCame && open(table.version)) || (!table.doubt && !table.booted && open(table.time))) {
+        if ((table.identity.doubt && !table.identity.answered && open(table.identity.request)) || (!table.identity.doubt && !table.booted && open(table.time))) {
             return;
         }
         table.status.state = State::Loading;
         table.status.why.clear();
-        if (table.doubt || !table.booted || *table.booted > table.began) {     // a late answer makes it later, never earlier
+        if (table.identity.doubt || !table.booted || *table.booted > table.began) {     // a late answer makes it later, never earlier
             table.phase = Phase::Paused;        // from the beginning
         } else {
             table.phase = Phase::List;          // then the missing ones, each with all its tries
@@ -883,9 +816,8 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (table.round >= _config.mostRounds) {
             return table.ends(State::Incomplete, "the list was interrupted too often");
         }
-        table.uid.clear();
-        table.doubt = table.another = table.versionCame = table.wasComplete = false;
-        table.version = {};
+        table.identity = {};
+        table.wasComplete = false;
         table.beginRound(now);
     }
 

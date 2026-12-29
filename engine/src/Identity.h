@@ -1,0 +1,31 @@
+#pragma once
+
+#include <string>
+
+#include "Engine.h"
+#include "Request.h"
+
+namespace dh {
+
+/// Whether the vehicle with this id is still the one from which something was read. It is asked for the number of its hardware
+/// (AUTOPILOT_VERSION) then, and again when it comes back. One for each vehicle and each reader: every reader has read from it
+/// at another time
+struct Identity
+{
+    std::string uid;                ///< of the vehicle that was read, when it has said it
+    bool doubt = false;             ///< It was lost, or heard at two addresses: another one may have come. Its values do not count
+    bool another = false;           ///< it has said that it is
+    bool answered = false;          ///< since it was asked the last time
+    Request request;
+
+    /// It is lost, or heard at two addresses
+    void lost();
+    /// An AUTOPILOT_VERSION of it. True: there was a doubt, and it is the same one
+    bool received(const mavlink_message_t &version);
+    /// The question, as often as it is needed. From tick(), while the vehicle is there
+    void ask(Engine &engine, Engine::Time now, uint8_t systemId, int mostTries, std::chrono::milliseconds again);
+};
+
+mavlink_message_t requestMessage(uint8_t systemId, uint32_t id);
+
+} // namespace dh
