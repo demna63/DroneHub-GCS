@@ -418,7 +418,7 @@ constexpr uint16_t kChecks = MAV_CMD_RUN_PREARM_CHECKS;
 
 struct TextsWorld : VehicleWorld
 {
-    TextsWorld() : VehicleWorld(MAV_AUTOPILOT_PX4)
+    explicit TextsWorld(uint8_t autopilot = MAV_AUTOPILOT_PX4) : VehicleWorld(autopilot)
     {
         commands.explain();
         vehicle.armed = true;
@@ -439,25 +439,27 @@ struct TextsWorld : VehicleWorld
 
 TEST_CASE("the vehicle refuses and says why: the user reads it")
 {
-    TextsWorld world;
+    bool px4 = false;
+    SUBCASE("ArduCopter") {}
+    SUBCASE("PX4") { px4 = true; }
+    TextsWorld world(px4 ? MAV_AUTOPILOT_PX4 : MAV_AUTOPILOT_ARDUPILOTMEGA);
     world.disarm();
     world.says("Disarming denied: not landed");
     world.run(5s);
     REQUIRE(world.told.size() == 1);
     CHECK(world.told[0].how == How::Refused);
     CHECK(world.told[0].reasons == std::vector<std::string>{"Disarming denied: not landed"});
-    CHECK(world.count(kChecks) == 0);
+    CHECK(world.count(kChecks) == (px4 ? 1 : 0));               // there the text is only general
 }
 
 TEST_CASE("the vehicle refuses two commands and does not say why: its checks are asked for once, and both are told")
 {
     TextsWorld world;
     world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED};
-    world.setMode("auto");
+    world.setMode("mission");
     world.disarm();
-    world.run(1s);
+    world.run(500ms);
     CHECK(world.told.empty());
-    world.run(1s);
     REQUIRE(world.count(kChecks) == 1);
     world.says("Preflight: GPS fix too low");
     world.run(5s);
