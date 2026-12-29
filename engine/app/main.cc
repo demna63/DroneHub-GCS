@@ -314,7 +314,7 @@ private:
         const auto status = _params.status(system);
         json answer{{"ok", status.state == dh::Params::State::Complete}, {"values", values}};
         if (status.state != dh::Params::State::Complete) {
-            answer["error"] = status.why.empty() ? _name(status.state) : status.why;
+            answer["error"] = status.why.empty() ? _name(status.state) : status.why.c_str();
         } else if (!status.why.empty()) {
             answer["warning"] = status.why;
         }
@@ -324,7 +324,7 @@ private:
     void _paramsState(uint8_t system)
     {
         const auto status = _params.status(system);
-        _answer({{"ok", true}, {"state", _name(status.state)}, {"whole", status.whole}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
+        _answer({{"ok", true}, {"state", _name(status.state)}, {"whole", status.whole}, {"known", status.known}, {"count", status.count}, {"missing", status.missing}, {"old", status.old},
                  {"why", status.why}, {"from_cache", status.fromCache}, {"hash", status.hash ? json(*status.hash) : json()},
                  {"requests", {{"list", status.lists}, {"read", status.reads}}}});
     }
@@ -372,8 +372,12 @@ private:
     void _setParams(const Command &command)
     {
         std::vector<dh::Params::Change> changes;
+        const json shown = command.value("shown", json::object());
         for (const auto &[name, value] : command.at("values").items()) {
             changes.push_back({name, _value(value)});
+            if (shown.contains(name)) {
+                changes.back().shown = _value(shown.at(name));
+            }
         }
         const auto result = std::make_shared<std::optional<dh::Params::WriteResult>>();
         _params.write(command.at("system").get<uint8_t>(), std::move(changes), [result](const auto &all) { *result = all; });
