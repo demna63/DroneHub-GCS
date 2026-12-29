@@ -57,12 +57,17 @@ public:
     struct Event
     {
         enum class Kind {
+            ArmedChanged,       ///< `armed`, `byUs`
+            ModeChanged,        ///< `from`, `to`, `byUs`
             ArmedAgain,         ///< it was disarmed by us just now
             ModeReverted,       ///< it had changed to `from` for us just now, and is in the mode before that, or in one that we ordered earlier
+            StaysInTakeoff,     ///< PX4: a takeoff has broken off, and it could not be brought back to Hold. It takes off with the
+                                ///< next arming, whoever arms
         };
         Kind kind;
         uint8_t systemId = 0;
         uint32_t from = 0, to = 0;      ///< custom_mode
+        bool armed = false, byUs = false;
     };
 
     Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now = Engine::Clock::now);
@@ -80,6 +85,17 @@ public:
     void setMode(uint8_t systemId, std::string_view name, Done done);       ///< Mode::name
     void rtl(uint8_t systemId, Done done) { setMode(systemId, "rtl", std::move(done)); }
     void land(uint8_t systemId, Done done) { setMode(systemId, "land", std::move(done)); }
+
+    /// Whether it may be armed: the plan and the parameters in it are the ones that the user knows. `answer` once, perhaps at once
+    using BeforeArm = std::function<void(uint8_t systemId, std::function<void(bool ok, const std::string &why)> answer)>;
+    /// Without it nothing is armed
+    void checkBy(BeforeArm check) { _beforeArm = std::move(check); }
+    /// Sent once, and only when checkBy() allows it
+    void arm(uint8_t systemId, Done done);
+    /// Of a multicopter that is disarmed: arms it, and takes off to so many metres above where it stands. Done when it has left
+    /// the ground. Each step only while the vehicle is in the mode of the step before: when somebody chooses another mode, or
+    /// the user orders something else, no further step follows. A PX4 that is left disarmed in the mode Takeoff is brought back to Hold
+    void takeoff(uint8_t systemId, float height, Done done);
 
     /// That can be set. Empty also when nobody knows the modes of such a vehicle
     std::vector<Mode> modes(uint8_t systemId) const;
@@ -103,6 +119,7 @@ private:
     const std::function<Time()> _now;
     CommandSender _sender;
     RefusalReasons *_reasons = nullptr;
+    BeforeArm _beforeArm;
     std::function<void(const Event &)> _onEvent;
     std::vector<int> _listeners;
     std::map<uint8_t, Known> _known;

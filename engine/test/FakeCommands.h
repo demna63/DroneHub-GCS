@@ -16,6 +16,7 @@ using Order = dh::CommandSender::Order;
 
 constexpr uint16_t kArm = MAV_CMD_COMPONENT_ARM_DISARM;
 constexpr uint16_t kMode = MAV_CMD_DO_SET_MODE;
+constexpr uint32_t kPx4Takeoff = 4 << 16 | 2 << 24;
 
 /// A vehicle that gets commands over a link that takes its time. It does what ArduCopter 4.7.3 and PX4 1.18.0 do (measured,
 /// docs/B10_VEHICLE_PLAN_ka.md): it does not look at `confirmation`, and a copy is one more command
@@ -33,6 +34,7 @@ struct CommandVehicle : Vehicle
 
     std::vector<mavlink_command_long_t> sent;           ///< by us, lost or not, without the questions for a message
     std::vector<mavlink_command_long_t> got;
+    int flights = 0;                                    ///< it has left the ground
     int asked = 0;                                      ///< for its HEARTBEAT
 };
 
@@ -146,6 +148,15 @@ struct CommandWorld : World
         if (result == MAV_RESULT_ACCEPTED && vehicle.does) {
             if (command.command == kArm) {
                 vehicle.armed = command.param1 == 1;
+                if (vehicle.armed && vehicle.autopilot == MAV_AUTOPILOT_PX4 && vehicle.mode == kPx4Takeoff) {
+                    rises();
+                }
+            } else if (command.command == MAV_CMD_NAV_TAKEOFF) {
+                if (vehicle.autopilot == MAV_AUTOPILOT_PX4) {
+                    vehicle.mode = kPx4Takeoff;                 // and takes off with the next arming, whoever arms
+                } else if (vehicle.armed && vehicle.mode == 4) {
+                    rises();
+                }
             } else if (command.command == kMode) {
                 vehicle.mode = vehicle.autopilot == MAV_AUTOPILOT_PX4 ? uint32_t(command.param2) << 16 | uint32_t(command.param3) << 24
                                                                       : uint32_t(command.param2);
@@ -153,6 +164,25 @@ struct CommandWorld : World
         }
         if (!vehicle.losesAcks) {
             after(vehicle.back, [this, result, number = command.command]() { ack(number, result); });
+        }
+    }
+    /// In a second
+    void rises()
+    {
+        after(1000ms, [this]() {
+            if (vehicle.armed) {
+                ++vehicle.flights;
+                vehicle.state = MAV_STATE_ACTIVE;
+                landed(MAV_LANDED_STATE_TAKEOFF);
+            }
+        });
+    }
+    void landed(uint8_t state)
+    {
+        if (vehicle.autopilot == MAV_AUTOPILOT_PX4) {           // ArduCopter says it only when it is asked to
+            speak([&](mavlink_message_t &message) {
+                (void) mavlink_msg_extended_sys_state_pack_status(1, 1, &vehicle.status, &message, MAV_VTOL_STATE_UNDEFINED, state);
+            });
         }
     }
     /// It has come to us

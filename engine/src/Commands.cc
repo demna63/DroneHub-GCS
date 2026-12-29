@@ -106,6 +106,10 @@ void Commands::disarm(uint8_t systemId, Done done)
           });
 }
 
+void Commands::arm(uint8_t, Done done) { done({.why = "not written yet"}); }
+
+void Commands::takeoff(uint8_t, float, Done done) { done({.why = "not written yet"}); }
+
 void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
 {
     const auto vehicle = _engine.vehicle(systemId);
