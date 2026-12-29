@@ -561,14 +561,14 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     // Before the event of a new vehicle: its handler may send to it
     const Time now = _now();
     const Transport::Peer peer = path.peer;
-    const bool silent = now - path.lastHeartbeat >= _config.silentAfter;
+    const bool back = !path.alive || now - path.lastHeartbeat >= _config.silentAfter;      // the link was closed, or it was silent
     bool before = known->sameId();
     (void) path.settle(now, _config.silentAfter);
     _sameId(*known, before, link.id);
     before = known->sameId();
     (void) path.heartbeatFrom(from, now, _config.silentAfter);
     path.alive = true;
-    if (silent || path.peer != peer) {
+    if (back || path.peer != peer) {
         known->ways.forget(link.id);
     }
     // Of two vehicles the other one does not take the place of the one that was used
@@ -610,7 +610,6 @@ void Engine::_breakPaths(LinkId link)
         const auto path = known->paths.find(link);
         if (path != known->paths.end()) {
             path->second.breaks();
-            known->ways.forget(link);
             _judge(*known);
         }
     }

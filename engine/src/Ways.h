@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dh {
@@ -28,8 +29,8 @@ public:
 
     void add(Id way) { (void) _ways.try_emplace(way); }
     void remove(Id way);
-    /// Somebody else may be there now: silent for long, closed, or another address. That there are two stays until the
-    /// contrary is shown
+    /// Somebody else may be there now: it is heard again after a silence or after the link was closed, or at another address.
+    /// Not before: who was there still counts for who is on the others. That there are two stays until the contrary is shown
     void forget(Id way);
 
     /// What to ask now, once a second. `open`: the ways on which the vehicle is heard. With only one way: nothing
@@ -39,7 +40,8 @@ public:
     bool saysTime(Id way, int64_t ts1, int64_t tc1, Time now);
 
     /// They have not the same number, or not the same clock. Once that is seen it stays, also when one of them is silent: until
-    /// its way is removed, or both have the same number and a clock that is seen to be the same
+    /// its way is removed and the ones that are left are seen to be one vehicle, or both have the same number and a clock that
+    /// is seen to be the same
     bool two() const { return _two; }
 
 private:
@@ -57,11 +59,18 @@ private:
         std::optional<Clock> clock;
     };
 
+    /// What two ways have shown about each other
+    struct Pair
+    {
+        bool two = false;
+        Nanoseconds apart{};                    ///< the clocks, at least, when that has shown that there are two
+    };
+
     void _judge();
 
     std::map<Id, Way> _ways;
+    std::map<std::pair<Id, Id>, Pair> _pairs;   ///< the lower id first
     bool _two = false;
-    Nanoseconds _apart{};                       ///< the clocks, at least, when that has shown that there are two
     int _round = 0;
     int64_t _last = 0;                          ///< ts1: never the same twice
 };
