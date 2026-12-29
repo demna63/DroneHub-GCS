@@ -2852,3 +2852,81 @@ TEST_CASE("the vehicle was lost while it was starting, and is back armed: its li
     CHECK(world.status().state == State::Complete);
     CHECK(world.vehicle.lists == lists + 1);
 }
+
+TEST_CASE("the link is cut again and again while the list is read: from the third time on the status says it, also while it is read (#192)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        const auto says = [&]() { return world.status().why.find("cut again and again") != std::string::npos; };
+        world.params.load(1);
+        for (int cuts = 0; cuts < 6; ++cuts) {
+            CAPTURE(cuts);
+            int loading = 0, said = 0;
+            for (int i = 0; i < 8; ++i) {
+                world.step();
+                if (world.status().state == State::Loading) {
+                    ++loading;
+                    said += says();
+                }
+            }
+            CHECK(loading > 0);                         // the reading goes on
+            CHECK(said == (cuts >= 3 ? loading : 0));
+            cut(world, 6s);
+            CHECK(world.status().state == State::Incomplete);
+            CHECK(world.status().why.find("lost") != std::string::npos);
+            CHECK(says() == (cuts + 1 >= 3));
+        }
+        world.run(120s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.status().why.empty());
+        CHECK(world.right());
+        // It has been finished: the next cut is the first one again
+        world.params.load(1);
+        world.run(500ms);
+        cut(world, 6s);
+        CHECK(world.status().state == State::Incomplete);
+        CHECK_FALSE(says());
+    }
+}
+
+TEST_CASE("the link is cut again before the vehicle has said who it is: that is one more time (#192)")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.params.load(1);
+    world.run(500ms);
+    cut(world, 6s);
+    world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? 1 : 0; };
+    for (int i = 0; i < 2; ++i) {
+        CHECK(world.status().why.find("cut again and again") == std::string::npos);
+        world.run(1s);
+        REQUIRE_FALSE(world.engine.vehicle(1)->lost);
+        cut(world, 6s);
+    }
+    CHECK(world.status().state == State::Incomplete);
+    CHECK(world.status().why.find("lost") != std::string::npos);
+    CHECK(world.status().why.find("cut again and again") != std::string::npos);
+}
+
+TEST_CASE("one long cut is one, and load() counts from the beginning (#192)")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    const auto says = [&]() { return world.status().why.find("cut again and again") != std::string::npos; };
+    world.params.load(1);
+    world.run(500ms);
+    cut(world, 60s);
+    CHECK_FALSE(says());
+    for (int i = 0; i < 2; ++i) {
+        world.run(800ms);
+        cut(world, 6s);
+    }
+    CHECK(says());
+    world.params.load(1);
+    CHECK(world.status().why.empty());
+    world.run(500ms);
+    CHECK(world.status().state == State::Loading);
+    CHECK_FALSE(says());
+    cut(world, 6s);
+    CHECK(world.status().state == State::Incomplete);
+    CHECK_FALSE(says());
+}
