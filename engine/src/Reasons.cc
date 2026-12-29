@@ -102,7 +102,11 @@ void Reasons::tick()
         if (it == _watches.end() || !_over(it->second, now)) {
             continue;
         }
-        const std::vector<Reason> reasons = _reasons(it->second);
+        std::vector<Reason> reasons = _reasons(it->second);
+        if (it->second.missed) {
+            reasons.resize(std::min(reasons.size(), _config.mostTexts - 1));
+            reasons.push_back({kMissing, false});
+        }
         const Found found = std::move(it->second.found);
         _watches.erase(it);
         found(reasons);
@@ -156,6 +160,9 @@ void Reasons::_received(const mavlink_message_t &message)
         }
     }
     if (!_hasRoom(message.sysid)) {
+        for (auto &[id, watch] : _watches) {
+            watch.missed = watch.missed || (watch.systemId == message.sysid && (!watch.found || _now() <= watch.until));
+        }
         return;
     }
     Text text;

@@ -26,7 +26,7 @@ public:
     {
         Duration after{1500};           ///< the answer: so long a text still belongs to it
         Duration kept{10000};           ///< a text, to know its copies and its late pieces
-        size_t mostTexts = 200;         ///< of one vehicle. What was said before the command makes room; more do not count
+        size_t mostTexts = 200;         ///< of one vehicle. What was said before the command makes room; of more only that they were
     };
 
     struct Reason
@@ -35,7 +35,8 @@ public:
                                         ///< of a stranger: perhaps not valid UTF-8. "[...]" stands where pieces are missing
         bool whole = true;              ///< false: something is missing, or perhaps the end is
     };
-    /// In the order in which they came, each once. Empty: the vehicle has not said why
+    /// In the order in which they came, each once. Empty: the vehicle has not said why. When it has said more than there was
+    /// room for, the last one is only "[...]", not whole
     using Found = std::function<void(const std::vector<Reason> &)>;
 
     /// Asks the vehicle to say what its checks find, repeating it when that is needed, and calls `ended` once when that is over:
@@ -75,6 +76,7 @@ private:
         Time until;                     ///< with `found`
         bool checked = false;           ///< asked for
         bool checking = false;          ///< and not over
+        bool missed = false;            ///< a text of its time found no room
         Found found;
     };
 
