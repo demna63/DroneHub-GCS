@@ -23,6 +23,7 @@ private slots:
     void _noListWhileArmed();
     void _unansweredListNotAgainWhileArmed_data();
     void _unansweredListNotAgainWhileArmed();
+    void _retriesEndWhenArmed();
     void _lostLinkIsNotSilence();
     void _stalledOnlyOnce();
 };

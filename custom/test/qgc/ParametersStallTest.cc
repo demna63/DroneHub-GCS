@@ -103,6 +103,22 @@ void answerNoQuestion(Vehicle *vehicle, bool none)
     }
 }
 
+/// Another ground station writes a parameter, with the value that it has already
+void writeAsAnotherStation(Vehicle *vehicle)
+{
+    const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
+    const MockLink *const mock = qobject_cast<MockLink *>(link.get());
+    if (!mock) {
+        return;
+    }
+    mavlink_param_union_t value{};
+    value.param_int32 = mock->paramValue(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("SYS_AUTOSTART")).toInt();
+    const char name[MAVLINK_MSG_PARAM_SET_FIELD_PARAM_ID_LEN] = "SYS_AUTOSTART";
+    mavlink_message_t message{};
+    (void) mavlink_msg_param_set_pack_chan(1, MAV_COMP_ID_MISSIONPLANNER, link->mavlinkChannel(), &message, vehicle->id(), MAV_COMP_ID_AUTOPILOT1, name, value.param_float, MAV_PARAM_TYPE_INT32);
+    (void) vehicle->sendMessageOnLinkThreadSafe(link.get(), message);
+}
+
 QString warning(const Vehicle *vehicle)
 {
     return vehicle->parameterManager()->property("loadWarning").toString();
@@ -142,19 +158,7 @@ void ParametersStallTest::_connectedWithoutTheMissingOne()
     station.setInterval(100);
     const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, &station, [&station](Vehicle *vehicle) {
         answerNoQuestion(vehicle, true);
-        (void) connect(&station, &QTimer::timeout, vehicle, [vehicle] {
-            const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
-            const MockLink *const mock = qobject_cast<MockLink *>(link.get());
-            if (!mock) {
-                return;
-            }
-            mavlink_param_union_t value{};
-            value.param_int32 = mock->paramValue(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("SYS_AUTOSTART")).toInt();
-            const char name[MAVLINK_MSG_PARAM_SET_FIELD_PARAM_ID_LEN] = "SYS_AUTOSTART";
-            mavlink_message_t message{};
-            (void) mavlink_msg_param_set_pack_chan(1, MAV_COMP_ID_MISSIONPLANNER, link->mavlinkChannel(), &message, vehicle->id(), MAV_COMP_ID_AUTOPILOT1, name, value.param_float, MAV_PARAM_TYPE_INT32);
-            (void) vehicle->sendMessageOnLinkThreadSafe(link.get(), message);
-        });
+        (void) connect(&station, &QTimer::timeout, vehicle, [vehicle] { writeAsAnotherStation(vehicle); });
         station.start();
     });
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailMissingParamOnInitialRequest);
@@ -398,6 +402,45 @@ void ParametersStallTest::_unansweredListNotAgainWhileArmed()
     simulated(_vehicle)->setArmed(false);
     QTRY_VERIFY_WITH_TIMEOUT(!_vehicle->armed(), TestTimeout::longMs());
     QTRY_VERIFY_WITH_TIMEOUT(lists() > 0, 1000);
+}
+
+/// The vehicle is armed while the first question for the list is repeated. The rest of the repetitions has to wait, too, and the
+/// connection goes on without them
+void ParametersStallTest::_retriesEndWhenArmed()
+{
+    Fact *const noDownload = SettingsManager::instance()->mavlinkSettings()->noInitialDownloadWhenFlying();
+    const auto restore = qScopeGuard([noDownload, before = noDownload->rawValue()] { noDownload->setRawValue(before); });
+    noDownload->setRawValue(true);
+
+    const auto lists = [](Vehicle *vehicle) { return simulated(vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST); };
+    int whenArmed = -1;
+    QTimer watch;
+    watch.setInterval(10);
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, &watch, [&](Vehicle *vehicle) {
+        (void) connect(&watch, &QTimer::timeout, vehicle, [&, vehicle] {
+            if (lists(vehicle) > 0) {
+                watch.stop();
+                simulated(vehicle)->setArmed(true);
+            }
+        });
+        (void) connect(vehicle, &Vehicle::armedChanged, &watch, [&, vehicle](bool armed) {
+            if (armed) {
+                whenArmed = lists(vehicle);
+            }
+        });
+        watch.start();
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailParamNoResponseToRequestList);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_vehicle->isInitialConnectComplete());
+    QVERIFY(_vehicle->armed());
+    QVERIFY2((whenArmed > 0) && (whenArmed <= ParameterManager::kMaxInitialRequestListRetry), qPrintable(QStringLiteral("armed too late: after %1 questions").arg(whenArmed)));
+    QTest::qWait(3000);     // longer than all the repetitions
+    QCOMPARE(lists(_vehicle), whenArmed);
+    QVERIFY(!warning(_vehicle).isEmpty());
 }
 
 /// While the link is lost nothing can come. That says nothing about the parameters
