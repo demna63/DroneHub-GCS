@@ -954,6 +954,72 @@ TEST_CASE("armed while those are read that the hash does not cover: they do not 
     checkAfterLoss(world, 0);
 }
 
+TEST_CASE("a second vehicle comes while those are read that the hash does not cover: they do not keep the place of read() (#182)")
+{
+    ParamVehicle one = px4();
+    for (const std::string &name : dh::px4Volatile()) {        // more than there is room for at once
+        if (one.notInHash.size() < 25 && one.notInHash.insert(name).second) {
+            one.table.push_back({name, kFloat, bitsOf(0.25f)});
+        }
+    }
+    ParamVehicle two = one;
+    Files files = known(one);
+    World world;
+    dh::Params params(world.engine, [&]() { return world.now; });
+    files.giveTo(params);
+    const auto wire = world.link().first;
+    wire->many = true;
+    int beat = 0;
+    bool secondSpeaks = false;
+    const auto step = [&]() {
+        world.now += 100ms;
+        const bool full = beat++ % 10 == 0;
+        for (auto [vehicle, peer] : {std::pair(&one, 1u), std::pair(&two, 2u)}) {
+            for (const auto &message : wire->takeSent(peer)) {
+                vehicle->handle(message);
+            }
+            if (peer == 2 && !secondSpeaks) {
+                continue;
+            }
+            if (full) {
+                wire->handler->received(vehicle->heartbeat(), peer);
+            }
+            for (const auto &message : vehicle->step()) {
+                if (message.msgid != MAVLINK_MSG_ID_PARAM_VALUE || isHash(message)) {      // the others are lost
+                    wire->handler->received(Vehicle::bytes(message), peer);
+                }
+            }
+        }
+        world.engine.tick();
+        params.tick();
+    };
+    const auto asked = [&]() { return std::set<std::string>(one.names.begin(), one.names.end()).size(); };
+    step();
+    params.load(1, From::Cache);
+    for (int i = 0; i < 100 && asked() < 11; ++i) {
+        step();
+    }
+    REQUIRE(asked() == 11);                     // the hash, and as many as are asked for at once
+    secondSpeaks = true;
+    beat = 0;
+    step();
+    REQUIRE(world.engine.vehicle(1)->twoAddresses);
+    REQUIRE(params.status(1).state == State::Loading);
+    dh::Params::ReadResult result;
+    int answers = 0;
+    params.read(1, "P0050", [&](const auto &answer) {
+        result = answer;
+        ++answers;
+    });
+    for (int i = 0; i < 100; ++i) {             // 10 s: longer than all tries of one question
+        step();
+    }
+    CHECK(params.status(1).state == State::Loading);           // it still waits until there is one
+    CHECK(answers == 1);
+    CHECK_FALSE(result.param);
+    CHECK_MESSAGE(result.why.find("two addresses") != std::string::npos, result.why);
+}
+
 TEST_CASE("the same PX4 is back, and the link is cut while those are read that the hash does not cover: they are read again (#182)")
 {
     Files files;
