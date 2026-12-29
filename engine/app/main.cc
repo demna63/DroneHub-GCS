@@ -347,27 +347,40 @@ private:
     void _checkBeforeArm(uint8_t system)
     {
         const auto result = std::make_shared<std::optional<json>>();
-        _missions.checkBeforeArm(system, [result](const dh::Missions::Checked &checked) { *result = json{{"ok", checked.ok}, {"message", checked.why}}; });
+        _missions.checkBeforeArm(system, [this, system, result](const dh::Missions::Checked &checked) {
+            *result = json{{"ok", checked.ok}, {"message", checked.why}, {"warnings", _planWarnings(system)}};
+        });
         _wait = [result]() { return *result; };
     }
 
     void _missionState(uint8_t system)
     {
-        json answer{{"ok", true}, {"warnings", json::array()}, {"current", json()}};
+        const auto warnings = _missions.warnings(system);
+        json answer{{"ok", true}, {"warnings", _planWarnings(system)}, {"current", json()}};
         if (const auto current = _missions.current(system)) {
             answer["current"] = {{"item", current->item}, {"total", current->total ? json(*current->total) : json()}};
         }
         for (const dh::MissionPart part : dh::kMissionParts) {
             const auto status = _missions.status(system, part);
+            const bool doubts = std::any_of(warnings.begin(), warnings.end(), [part](const dh::Missions::Warning &one) {
+                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Unverified);
+            });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
                                                  {"id", status.id ? json(*status.id) : json()},
+                                                 {"trusted", status.state == dh::Missions::State::Complete && !doubts},
                                                  {"requests", {{"list", status.lists}, {"item", status.reads}}}};
         }
-        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
-            answer["warnings"].push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
-                                          {"text", warning.text}});
-        }
         _answer(answer);
+    }
+
+    json _planWarnings(uint8_t system) const
+    {
+        json all = json::array();
+        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
+            all.push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
+                           {"text", warning.text}});
+        }
+        return all;
     }
 
     void _allParams(uint8_t system)

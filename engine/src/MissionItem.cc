@@ -283,7 +283,7 @@ MissionCompared compareMission(uint8_t autopilot, MissionPart part, const Missio
                 result.changed.push_back({number, "param" + std::to_string(param + 1), one, two});
             }
         }
-        if (a.autocontinue != b.autocontinue) {
+        if (part == MissionPart::Mission && a.autocontinue != b.autocontinue) {        // it means nothing in the other parts, and comes back as 0
             result.changed.push_back({number, "autocontinue", float(a.autocontinue), float(b.autocontinue)});
         }
         if (metres) {

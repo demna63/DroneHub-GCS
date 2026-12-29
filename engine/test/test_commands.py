@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 os.environ['MAVLINK20'] = '1'
@@ -223,6 +224,12 @@ class Upload(Program):
     def connect(self):
         self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
 
+    def wait(self, so):
+        end = time.monotonic() + 10
+        while not so():
+            self.assertLess(time.monotonic(), end, 'not in 10 s')
+            time.sleep(0.02)
+
     def warnings(self):
         return [(one['kind'], one['part']) for one in self.ask('mission_state', system=1)['warnings']]
 
@@ -240,7 +247,8 @@ class Upload(Program):
         self.assertEqual(self.vehicle.items[2][2], 2)           # the frame of DO_JUMP
         self.assertEqual(self.warnings(), [])
         self.assertIn('MissionUploaded', [event['kind'] for event in self.ask('state')['events']])
-        self.assertTrue(self.ask('check_before_arm', system=1)['ok'])
+        self.assertEqual(self.ask('check_before_arm', system=1), {'ok': True, 'message': '', 'warnings': []})
+        self.assertTrue(self.ask('mission_state', system=1)['mission']['trusted'])
 
     def test_a_wrong_plan_is_not_sent(self):
         self.connect()
@@ -254,8 +262,7 @@ class Upload(Program):
     def test_an_armed_vehicle_gets_nothing(self):
         self.connect()
         self.vehicle.armed = True
-        while not any(one['base_mode'] & 128 for one in self.ask('state')['vehicles']):
-            pass
+        self.wait(lambda: any(one['base_mode'] & 128 for one in self.ask('state')['vehicles']))
         answer = self.ask('upload_mission', **PLAN)
         self.assertFalse(answer['ok'], answer)
         self.assertIn('armed', answer['message'])
@@ -266,8 +273,7 @@ class Upload(Program):
         self.vehicle.stops_at = (0, 1)
         self.program.stdin.write(json.dumps({'cmd': 'upload_mission', **PLAN}) + '\n')
         self.program.stdin.flush()
-        while (0, 1) not in [one[:2] for one in self.vehicle.items]:
-            pass
+        self.wait(lambda: (0, 1) in [one[:2] for one in self.vehicle.items])
         self.program.kill()
         self.program.wait(10)
         self.program.stdin.close()
@@ -275,6 +281,10 @@ class Upload(Program):
         self.start(self.state)                                  # the lock went with it
         self.connect()
         self.assertIn(('untrusted', 'mission'), self.warnings())
+        self.assertFalse(self.ask('mission_state', system=1)['mission']['trusted'])
+        answer = self.ask('check_before_arm', system=1)
+        self.assertFalse(answer['ok'])
+        self.assertIn('untrusted', [one['kind'] for one in answer['warnings']])
         self.vehicle.stops_at = None
         self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
         self.assertEqual(self.warnings(), [])

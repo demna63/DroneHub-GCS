@@ -83,7 +83,7 @@ def wait_for_home(vehicle, timeout=90):
 class App:
     """The engine under test, behind the commands of README.md."""
 
-    def __init__(self, path, work):
+    def __init__(self, path, work, arguments=()):
         # A home of its own: no settings and no parameter cache of an earlier run
         home = work / 'home'
         home.mkdir()
@@ -94,7 +94,7 @@ class App:
         self.log = work / 'app.log'
         self.answers = queue.Queue()
         with open(self.log, 'w') as log:
-            self.process = subprocess.Popen([path], cwd=work, env=environment, text=True, errors='replace',
+            self.process = subprocess.Popen([path, *arguments], cwd=work, env=environment, text=True, errors='replace',
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
         threading.Thread(target=self._read, daemon=True).start()
         try:

@@ -1098,3 +1098,44 @@ TEST_CASE("uploads: it comes back and does not say its number any more: nothing 
         CHECK(allUploaded(world.upload(another(5))));
     }
 }
+
+TEST_CASE("uploads: it was lost before it had said its number: what is on the disk about it is known all the same")
+{
+    Store store;
+    {
+        MissionWorld before(with(kArduPilot), &store);
+        before.load();
+        before.vehicle.refuses[{Part::Mission, 3}] = MAV_MISSION_UNSUPPORTED;
+        REQUIRE(before.upload(another()).at(0).has == Has::Mixed);
+    }
+    REQUIRE(store.mark().state == Mark::Untrusted);
+    MissionVehicle vehicle = with(kArduPilot);
+    vehicle.uid.reset();                                // the question or the answer is lost
+    MissionWorld world(vehicle, &store);
+    world.load();
+    CHECK(!world.warns(Kind::Untrusted, Part::Mission));
+    world.vehicle.uid = "drone";
+    world.off(6s);
+    world.run(5s);
+    CHECK(world.warns(Kind::Untrusted, Part::Mission));
+    CHECK(allUploaded(world.upload(another())));
+    CHECK(store.mark().state == Mark::Verified);
+}
+
+TEST_CASE("uploads: after one that has failed late questions get no answer")
+{
+    MissionWorld world(with(kArduPilot));
+    world.load();
+    world.vehicle.keepsOld = true;
+    REQUIRE(world.upload(another()).at(2).how == How::Failed);
+    mavlink_message_t count{};
+    for (const auto &[at, message] : world.asked) {
+        if (message.msgid == MAVLINK_MSG_ID_MISSION_COUNT) {
+            count = message;
+        }
+    }
+    const size_t before = world.vehicle.items.size();
+    world.vehicle.handle(count);
+    world.run(3s);
+    CHECK(world.vehicle.items.size() == before);
+}

@@ -47,6 +47,13 @@ its own, before and after; one that is another then changes by itself.
 | Scenario | What must hold |
 |---|---|
 | `mission-read` | another ground station has uploaded all three parts: `connect` and `download_mission` give exactly what pymavlink reads on a link of its own, with every item asked for once. Nothing that writes is sent, and the vehicle has the same plan afterwards |
+| `mission-again` | what was read, with `DO_JUMP`, is uploaded again: the vehicle has the same items as before. ArduPilot gives a command without a position back in frame 0, and it is sent in frame 2 |
+| `mission-values` | the vehicle changes values without a word (ArduCopter: yaw, a fraction of the hold, 300 turns; PX4: the pitch of the takeoff): uploaded, every change is said, and `download_mission` has what the vehicle has |
+| `mission-wrong-part` | a fence with two points, a NaN: refused with the reason, and nothing at all is sent |
+| `mission-while-flying` | the vehicle flies its mission (another station has started it): another one is refused in this mode and in another one, nothing is sent, and the mission goes on |
+| `mission-cut` | the link is gone after 5 items: unknown. When it is back the plan is only read: ArduCopter has a mixture (`untrusted` until the next upload), PX4 the old one |
+| `mission-mark-kept` | the program is killed after 5 items: the next one with the same `--state` says the same as in `mission-cut`; one with an empty folder says `unverified` |
+| `mission-late-count` | a copy of `MISSION_COUNT` comes after the end and opens the upload again: the vehicle gets the same items, and the plan can be read at once |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
@@ -57,6 +64,9 @@ A sandbox may refuse pseudo terminals (`out of pty devices`): then `link-serial`
 
 ## Commands of `dh-engine`
 
+`dh-engine --state DIR` keeps there what is known about uploads, a file for each vehicle. The folder belongs to one program at a time.
+Without it that ends with the program.
+
 One JSON object per line on stdin, one answer per line on stdout after `DRIVER `. The first line comes by itself.
 
 | Command | Answer |
@@ -66,7 +76,9 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"request_message","system":1,"message":148}` | `ok` when the vehicle has sent that message, within 5 s |
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | as `connect_params`, and then the plan is read too: `{"ok":true,"params":1370}`, or `error` with the parts that are not complete. The units change nothing here |
 | `{"cmd":"download_mission"}` | read from the vehicle now, as in `tools/sitl/README.md`, and `autocontinue`. The home position of ArduPilot is item 0. A part that could not be read is empty, and `message` says why. NaN is `null`. With `"system":1`: of this vehicle, otherwise of the first one |
-| `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`. `warnings`: `kind` (`foreign-items`, `slow-link`), `part`, `text`; they stay as long as their reason |
+| `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | as in `tools/sitl/README.md`: `ok`, `uploaded`, `not_uploaded`, `message` (`part: why`), `warning`; and `has` for each part: what is in the vehicle now (`new`, `old`, `mixed`, `empty`, `unknown`), `changed`: the values that the vehicle has changed. `command` and `frame` are numbers, `null` in `params` is NaN |
+| `{"cmd":"check_before_arm","system":1}` | `ok`, `message`, `warnings`: ArduPilot is read again, PX4 only when it has not said its ids. It does not arm |
+| `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`, `trusted`. `current`: `item`, `total`. `warnings`: `kind` (`foreign-items`, `slow-link`, `changed`, `changes-unknown`, `untrusted`, `unverified`, `recheck-failed`, `starts-in-the-middle`), `part`, `text`; they stay as long as their reason |
 | `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not. With `warning`: read while the vehicle was still starting, what it changes meanwhile may be missing |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
@@ -81,4 +93,5 @@ nobody knows whether something was written, when the list was cut while it was r
 lists are read again by themselves, but not while the vehicle is armed. `ParamChanged` has the name as `text`, `before` and `value`: another ground station or the vehicle
 itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 
-`MissionComplete` and `MissionIncomplete` are the end of a reading of the plan, of all three parts together.
+`MissionComplete` and `MissionIncomplete` are the end of a reading of the plan, of all three parts together. `MissionUploaded` is the end of an upload, whatever has
+become of it: `text` says what is not uploaded.

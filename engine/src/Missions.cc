@@ -377,7 +377,7 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
     if (isArduPilot(vehicle->autopilot)) {
         _asksCurrent(table);
     } else if (table.jobs.empty() && !vehicle->lost && table.current && _now() - table.currentAt <= _config.heartbeatAtMost) {
-        const std::array ids{table.current->mission_id, table.current->fence_id, table.current->rally_points_id};
+        const std::array<uint32_t, kMissionParts.size()> ids{table.current->mission_id, table.current->fence_id, table.current->rally_points_id};
         const bool same = std::all_of(kMissionParts.begin(), kMissionParts.end(), [&](Part part) {
             const Status &status = table.of(part).status;
             return status.state == State::Complete && status.id.value_or(0) == ids[size_t(part)];
@@ -408,7 +408,7 @@ std::optional<Missions::Current> Missions::current(uint8_t systemId) const
         return {};
     }
     const mavlink_mission_current_t &has = *found->second->current;
-    return Current{missionItemNumber(vehicle->autopilot, Part::Mission, has.seq), has.total == UINT16_MAX ? std::nullopt : std::optional<int>(has.total)};
+    return Current{missionItemNumber(vehicle->autopilot, Part::Mission, has.seq), has.total == UINT16_MAX ? std::nullopt : std::optional<int>(int(has.total))};
 }
 
 Missions::Status Missions::status(uint8_t systemId, Part part) const
@@ -1000,6 +1000,9 @@ Missions::Uploaded Missions::_judged(uint8_t systemId, Table &table, State state
         }
         mark.recheckFailed = recheckFailed;
     }
+    if (!one.uploaded()) {
+        table.late[size_t(part)].reset();
+    }
     (void) _save(table);                    // when that fails, the disk still says that an upload has begun
     if (part == Part::Mission && one.uploaded() && vehicle && isArduPilot(vehicle->autopilot)) {
         _asksCurrent(table);
@@ -1112,6 +1115,9 @@ void Missions::_receivedVersion(const mavlink_message_t &message, Table &table)
 {
     if (!table.asksIdentity) {
         return;
+    }
+    if (table.identity.uid.empty()) {
+        table.identity.doubt = false;           // it has never said one, so there is no other that it could be
     }
     (void) table.identity.received(message);
     if (table.identity.another) {               // the marks of the first one wait for it

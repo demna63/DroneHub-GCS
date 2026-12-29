@@ -139,6 +139,17 @@ TEST_CASE("mission: is it the plan that was sent?")
         CHECK(result.changed[0].sent == 90);
         CHECK(result.changed[0].has == 0);
     }
+    SUBCASE("autocontinue in a fence or a rally point means nothing, and comes back as 0: the same") {
+        MissionItems fence{waypoint(1)};
+        fence[0].autocontinue = 1;
+        MissionItems back = fence;
+        back[0].autocontinue = 0;
+        for (const dh::MissionPart part : {dh::MissionPart::Fence, dh::MissionPart::Rally}) {
+            const auto one = dh::compareMission(kArduPilot, part, fence, back);
+            CHECK(one.other == "");
+            CHECK(one.changed.empty());
+        }
+    }
     SUBCASE("autocontinue 0 that comes back as 1: changed") {
         MissionItems stops = sent;
         stops[0].autocontinue = 0;

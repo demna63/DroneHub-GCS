@@ -198,7 +198,9 @@ struct MissionVehicle : Vehicle
         mavlink_mission_current_t values{};
         values.seq = uint16_t(current);
         values.total = uint16_t(has[Part::Mission].size() - (px4() || has[Part::Mission].empty() ? 0 : 1));
-        std::tie(values.mission_id, values.fence_id, values.rally_points_id) = std::tuple(ids[Part::Mission], ids[Part::Fence], ids[Part::Rally]);
+        values.mission_id = ids[Part::Mission];
+        values.fence_id = ids[Part::Fence];
+        values.rally_points_id = ids[Part::Rally];
         return _packed(mavlink_msg_mission_current_encode_status, values);
     }
     mavlink_message_t request(Part part, int seq)
@@ -249,8 +251,13 @@ struct MissionVehicle : Vehicle
         values.command = one.command;
         values.frame = one.frame;
         values.autocontinue = one.autocontinue;
-        std::tie(values.param1, values.param2, values.param3, values.param4) = std::tie(one.params[0], one.params[1], one.params[2], one.params[3]);
-        std::tie(values.x, values.y, values.z) = std::tie(one.x, one.y, one.z);
+        values.param1 = one.params[0];          // packed: GCC binds no reference to them
+        values.param2 = one.params[1];
+        values.param3 = one.params[2];
+        values.param4 = one.params[3];
+        values.x = one.x;
+        values.y = one.y;
+        values.z = one.z;
         values.seq = uint16_t(seq);
         values.mission_type = uint8_t(part);
         _to(values);
@@ -379,6 +386,11 @@ private:
         if (!keepsOld) {
             if (!_inPlace(part)) {
                 has[part] = _receiving->items;
+                if (part != Part::Mission) {                // neither of the two keeps it there, except PX4 in a rally point
+                    for (dh::MissionItem &one : has[part]) {
+                        one.autocontinue = px4() && part == Part::Rally ? one.autocontinue : 0;
+                    }
+                }
             }
             if (px4()) {
                 ids[part] = dh::missionId(got[part]);
