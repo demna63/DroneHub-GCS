@@ -315,6 +315,8 @@ private:
         json answer{{"ok", status.state == dh::Params::State::Complete}, {"values", values}};
         if (status.state != dh::Params::State::Complete) {
             answer["error"] = status.why.empty() ? _name(status.state) : status.why;
+        } else if (!status.why.empty()) {
+            answer["warning"] = status.why;
         }
         _answer(answer);
     }
@@ -322,7 +324,7 @@ private:
     void _paramsState(uint8_t system)
     {
         const auto status = _params.status(system);
-        _answer({{"ok", true}, {"state", _name(status.state)}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
+        _answer({{"ok", true}, {"state", _name(status.state)}, {"whole", status.whole}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
                  {"why", status.why}, {"from_cache", status.fromCache}, {"hash", status.hash ? json(*status.hash) : json()},
                  {"requests", {{"list", status.lists}, {"read", status.reads}}}});
     }
@@ -406,7 +408,7 @@ private:
             }
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
-                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
+                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"deaf", vehicle.deaf}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
                                 {"messages_lost", vehicle.messagesLost}, {"ways", ways},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }
@@ -490,6 +492,7 @@ private:
         case Kind::VehicleLost: return "VehicleLost";
         case Kind::VehicleBack: return "VehicleBack";
         case Kind::LinkChanged: return "LinkChanged";
+        case Kind::VehicleDeaf: return "VehicleDeaf";
         case Kind::SameIdOnLink: return "SameIdOnLink";
         case Kind::SameIdEnded: return "SameIdEnded";
         }

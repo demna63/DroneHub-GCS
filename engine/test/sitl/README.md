@@ -22,6 +22,7 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 | `link-loss-per-way` | PX4 on two channels on one port: nothing lost is 0 % on both; when one way loses 3 of 10, exactly these are counted there, and none on the other one ([#155](https://github.com/demna63/DroneHub-GCS/issues/155)) |
 | `link-two-ports` | one vehicle on two ports of the engine: found once and never taken for two, though it is asked on both; when the way that is used dies, the other one takes its place, and stays when the first one is back |
 | `link-not-heard` | one vehicle on two ports, and only the way to it dies on the one that is used: within 6 s the other one is used and a request is answered, though the heartbeat goes on on both; not back by itself ([#200](https://github.com/demna63/DroneHub-GCS/issues/200)) |
+| `link-not-heard-after-silence` | the same, after both ways were silent for so long that the engine does not know who is there: the number from before is enough to take the other way ([#232](https://github.com/demna63/DroneHub-GCS/issues/232)) |
 | `link-two-vehicles` | two vehicles with one id, a port for each: `SameIdOnLink` within 10 s, and every command is refused, also while the first one is gone ([#199](https://github.com/demna63/DroneHub-GCS/issues/199)). In simulation both have the same number of the hardware, so this is about their clocks. The second one takes the next instance |
 
 Writing is checked by the scenarios of the app, with the same judge: `tools/sitl/run.py engine/build/dh-engine params-clean
@@ -37,6 +38,7 @@ its own, before and after; one that is another then changes by itself.
 | `params-lost` | every tenth value and every tenth request for a single one is lost the first time: only what is missing is read again |
 | `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
 | `params-back` | the link is gone for 6 s and a parameter changes meanwhile: the vehicle that comes back says by the number of its hardware that it is the same, and its list is read once more, and right |
+| `params-back-same` | PX4: the same, but nothing changes, or only one that its hash does not cover: the list is not read again, only those that the hash does not cover, and all are right ([#182](https://github.com/demna63/DroneHub-GCS/issues/182)) |
 | `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
 | `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
 | `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read. Then the whole list once, because what had come before may be old |
@@ -79,8 +81,8 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not. With `warning`: read while the vehicle was still starting, what it changes meanwhile may be missing |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
 | both with `"cache":"DIR"` | the parameters of a PX4 are kept in this folder, and taken from there when its hash is the same |
-| `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
-| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests`, `from_cache` |
+| `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete: `whole` in `params_state` says whether it is a part. `warning` as in `connect_params` |
+| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `whole`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests`, `from_cache`. `whole`: `params` has all names. With `incomplete` they are from before, with the values that have come since |
 | `{"cmd":"set_params","system":1,"values":{"WP_ACC":2.75}}` | written in this order, to this vehicle and to no other. The answer is as in `tools/sitl/README.md`, and `why`: `old_value`, `other_value`, `refused`, `unknown` (the vehicle does not answer: it may have either value), or `not_sent` for the one because of which nothing was sent |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: it has no window with messages |
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |

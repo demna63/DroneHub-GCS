@@ -65,6 +65,7 @@ public:
         bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
         bool twoAddresses = false;      ///< heard at two of one link lately: it has moved, or there are two. Nothing is sent to it.
                                         ///< Also whenever sameId is
+        bool deaf = false;              ///< see VehicleDeaf: what is sent to it gets lost
         LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent or does not hear us there
         uint64_t messagesReceived = 0;  ///< these three: of the way that messages go to it, as in `ways`
         uint64_t messagesLost = 0;
@@ -80,11 +81,13 @@ public:
         /// are seen to lead to the same vehicle, and not when one is silent: the other vehicle must not get its commands. With our own id: there is another ground station with
         /// it. That is said once for a link, changes nothing, and no SameIdEnded follows. Not for our own heartbeat that a
         /// vehicle with two ways passes on from one to the other
-        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
+        /// VehicleDeaf: the heartbeat comes on the link that is used, but the vehicle does not hear us there. Somebody answers on
+        /// another one, but may be another vehicle, so that one is not used. `Vehicle::deaf` says when it is over
+        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded, VehicleDeaf };
         Kind kind;
         LinkId link = 0;
         uint8_t systemId = 0;           ///< of the vehicle; 0 for a link
-        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged)
+        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged) or not (VehicleDeaf)
     };
 
     /// Whether a message went out, and if not, why
@@ -162,7 +165,8 @@ private:
     void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
-    void _askWho(uint8_t systemId, Known &known);       ///< With two links: is it one vehicle?
+    /// With two links: is it one vehicle? `again`: only where answers are missing
+    void _askWho(uint8_t systemId, Known &known, bool again);
     bool _saysWho(Known &known, const mavlink_message_t &message, LinkId link);     ///< True: an answer that nobody else has asked for
     void _sameId(Known &known, bool before, LinkId link);   ///< Says when it has changed
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);
