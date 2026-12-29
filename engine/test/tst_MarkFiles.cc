@@ -54,7 +54,7 @@ MissionMarks marks()
     all[0].state = MissionMark::State::Uploading;
     all[0].print = 0xFFFFFFFFu;
     all[0].wasVerified = true;
-    all[0].sent = {{16, 3, 0, {1.1f, 0, std::numeric_limits<float>::quiet_NaN(), -0.1f}, -426600001, 2147483647, 30.123456f}};
+    all[0].sent.push_back({16, 3, 0, {1.1f, 0, std::numeric_limits<float>::quiet_NaN(), -0.1f}, -426600001, 2147483647, 30.123456f});    // `= {{...}}`: GCC 13 with ASan is wrong about its bounds
     all[1].state = MissionMark::State::Verified;
     all[1].print = 0;
     all[1].changed = {{3, "param4", 90, std::numeric_limits<float>::quiet_NaN()}, {4, "z", 40.6f, 40}};
