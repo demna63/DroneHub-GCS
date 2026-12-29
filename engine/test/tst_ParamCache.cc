@@ -493,7 +493,7 @@ TEST_CASE("the firmware in the file is the one that was said when nobody doubted
     world.toApp = world.toVehicle = [](const auto &) { return 0; };
     world.run(6s);
     REQUIRE(world.status().state == State::Incomplete);
-    // It comes back with the same number: only this answer ends the doubt. Another hash: the list begins again, and nothing else is asked
+    // It comes back with the same number: this answer ends the doubt, but says another firmware. So the vehicle is asked again, for a new list
     world.entry("P0100").bits = bitsOf(77.f);
     world.vehicle.firmware += 1;
     world.beats = true;
@@ -503,7 +503,46 @@ TEST_CASE("the firmware in the file is the one that was said when nobody doubted
     REQUIRE(files.all.size() == 1);
     const auto kept = dh::paramCacheFrom(files.all.begin()->second);
     REQUIRE(kept);
-    CHECK(kept->firmware == dh::paramCacheFrom(known().all.begin()->second)->firmware);
+    ParamVehicle now = px4();
+    now.firmware = world.vehicle.firmware;
+    CHECK(kept->firmware == dh::paramCacheFrom(known(now).all.begin()->second)->firmware);
+}
+
+TEST_CASE("the link is cut while the list is read, and the same vehicle is back with another firmware: the list begins again")
+{
+    for (const uint8_t autopilot : {uint8_t(MAV_AUTOPILOT_PX4), uint8_t(MAV_AUTOPILOT_ARDUPILOTMEGA)}) {
+        for (const bool other : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(other);
+            ParamWorld world(ParamVehicle(autopilot, 1000));
+            world.params.load(1);
+            for (int i = 0; i < 50 && world.status().known < 300; ++i) {
+                world.step();
+            }
+            REQUIRE(world.status().state == State::Loading);
+            REQUIRE(world.status().known >= 300);
+            world.beats = false;
+            world.toApp = world.toVehicle = [](const auto &) { return 0; };
+            world.run(6s);
+            REQUIRE(world.status().state == State::Incomplete);
+            // Nothing else tells: not its time, not the hash and not how many there are
+            world.vehicle.firmware += other;
+            world.vehicle.lists = 0;
+            world.beats = true;
+            world.toApp = world.toVehicle = [](const auto &) { return 1; };
+            // The first end that it comes to. One that has gone on in the middle is Outdated then, and is read once more
+            for (int i = 0; i < 600 && (world.status().state == State::Incomplete || world.status().state == State::Loading); ++i) {
+                world.step();
+            }
+            CHECK(world.status().state == (other ? State::Complete : State::Outdated));
+            CHECK(world.vehicle.lists == (other ? 1 : 0));
+            CHECK(world.vehicle.reads.empty() == other);
+            CHECK(world.right());
+            world.run(30s);
+            CHECK(world.status().state == State::Complete);
+            CHECK(world.vehicle.lists == 1);
+        }
+    }
 }
 
 TEST_CASE("the link is cut again and again: the store is not tried for ever")
