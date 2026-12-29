@@ -45,7 +45,7 @@ public:
     {
         LinkId link = 0;
         Transport::Peer peer = Transport::kOnly;
-        bool current = false;           ///< messages go to it here
+        bool current = false;           ///< messages to it go here, and none at all while `twoAddresses` or `sameId` is set
         bool silent = false;            ///< nothing of the autopilot for `lostAfter`, or no heartbeat on the whole link
         uint64_t messagesReceived = 0;  ///< of the autopilot. Each way has numbers of its own, or a copy of the same ones
         uint64_t messagesLost = 0;
