@@ -118,7 +118,7 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 
 ### CI (`.github/workflows/sitl.yml`)
 - `changes` → `build` (Release + driver) → `run`: 8 job (2 firmware × `plans`, `flights-a`, `flights-b`, `link`), სულ 40 გაშვება (20 სცენარი ორივე firmware-ზე).
-- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `EarlyParametersTest`, `ParametersStallTest` და `FlyActionsUITest`.
+- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `VideoStopTest`, `EarlyParametersTest`, `ParametersStallTest` და `FlyActionsUITest`.
 - `scenarios` აჯამებს ყველას. თუ PR სცენარებს არ ეხება, დანარჩენი job-ები გამოტოვებულია და ის მაშინვე მწვანეა.
 - კომპილაციისა და moc-ის ქეში (ccache, შეკუმშული; moccache) მხოლოდ master-ზე ინახება; თითო სახის ორი ბოლო ჩანაწერი რჩება (`old-caches`). PX4 და ArduCopter ქეშიდან აღდგება; key-ში ფაილების checksum არის.
 - #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
