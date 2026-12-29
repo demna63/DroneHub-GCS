@@ -109,6 +109,8 @@ class Vehicle(threading.Thread):
             self.mav.autopilot_version_send(0, 0, 0, 0, 0, [0] * 8, [0] * 8, [0] * 8, 0, 0, 4711)
         elif kind == 'COMMAND_LONG' and message.command in (400, 176, 22):
             self.orders.append((message.command, message.param1, message.param2, message.param7))
+            if self.result is None:
+                return
             if self.result != mavlink.MAV_RESULT_ACCEPTED:
                 self.mav.statustext_send(mavlink.MAV_SEVERITY_CRITICAL, b'Arm: Battery 1 below minimum arming voltage')
             elif message.command == 400:
@@ -478,13 +480,21 @@ class Commands(Program):
         self.assertIn('parameters', answer['message'])
         self.assertEqual(self.vehicle.orders, [])
 
-    def test_what_has_changed_is_said_before_it_is_armed(self):
+    def test_what_has_changed_is_said_and_does_not_stop_it(self):
+        """A PX4 changes some by itself with each flight"""
         self.vehicle.values['FENCE_ALT_MAX'] = 80.0             # and it says nothing
         answer = self.ask('arm', system=1)
-        self.assertEqual((answer['ok'], answer['how']), (False, 'not_sent'), answer)
-        self.assertIn('FENCE_ALT_MAX', answer['message'])
-        self.assertEqual(self.vehicle.orders, [])
-        self.assertTrue(self.ask('arm', system=1)['ok'])        # the user has read it
+        self.assertEqual((answer['ok'], answer['how'], answer['confirm']), (True, 'done', True), answer)
+        self.assertEqual(answer['changed'], ['FENCE_ALT_MAX'])
+
+    def test_not_waited_for(self):
+        self.vehicle.result = None                              # it does not answer
+        first = self.ask('set_mode', system=1, mode='rtl', wait=False)
+        self.assertTrue(first['ok'])
+        self.vehicle.result = mavlink.MAV_RESULT_ACCEPTED
+        self.assertEqual(self.ask('set_mode', system=1, mode='brake')['how'], 'done')
+        ended = [(one['id'], one['how']) for one in self.ask('state')['events'] if one['kind'] == 'CommandEnded']
+        self.assertEqual(ended, [(first['id'], 'replaced')])
 
     def test_the_modes(self):
         modes = self.ask('modes', system=1)['modes']
