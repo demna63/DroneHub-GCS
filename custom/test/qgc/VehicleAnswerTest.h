@@ -48,8 +48,11 @@ private slots:
     void _oldAcceptedAndTheLastItemIsWantedAgain();
     void _oldAcceptedAndTheLastItemIsRefused();
     void _secondUploadAsksOnlyForTheNumber();
+    void _answerThatWaitsInTheAppIsNoSilence();
+    void _silenceAfterTheAppWasBusyStillEnds();
 
 private:
+    void _sendAndBeBusy(MAV_CMD command);
     void _connectAndUpload(int count = 3);
     void _loadBrokenOff(QList<int> &after);
     void _connectAndWait(MAV_AUTOPILOT autopilot);
