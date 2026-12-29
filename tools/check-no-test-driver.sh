@@ -36,7 +36,13 @@ for artifact in "$@"; do
       hdiutil detach "$MOUNTED" >/dev/null || hdiutil detach -force "$MOUNTED" >/dev/null
       MOUNTED=
       ;;
-    *.zip) unzip -q "$artifact" -d "$inside" ;;
+    *.zip)      # the bash of the Windows runners has no unzip
+      if command -v unzip >/dev/null; then
+        unzip -q "$artifact" -d "$inside"
+      else
+        7z x -y -o"$inside" "$artifact" >/dev/null
+      fi
+      ;;
     *.tar.gz) tar -xzf "$artifact" -C "$inside" ;;
     *.AppImage)     # unpacks itself into the current folder; needs no FUSE
       cp "$artifact" "$TMP/app.AppImage"
