@@ -1,7 +1,22 @@
 diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManager.cc
 --- a/src/FactSystem/ParameterManager.cc
 +++ b/src/FactSystem/ParameterManager.cc
-@@ -28,6 +28,8 @@
+@@ -13,6 +13,7 @@
+ #include "FirmwarePlugin.h"
+ #include "FTPManager.h"
+ #include "MAVLinkProtocol.h"
++#include "MavlinkSettings.h"
+ #include "AppMessages.h"
+ #include "QGCMath.h"
+ #include "QGCApplication.h"
+@@ -22,12 +23,15 @@
+ #include "VehicleLinkManager.h"
+ #include "QGCStateMachine.h"
+ #include "MultiVehicleManager.h"
++#include "SettingsManager.h"
+ 
+ #include <QtCore/QEasingCurve>
+ #include <QtCore/QFile>
  #include <QtCore/QStandardPaths>
  #include <QtCore/QVariantAnimation>
  
@@ -10,7 +25,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  QGC_LOGGING_CATEGORY(ParameterManagerLog, "FactSystem.ParameterManager")
  QGC_LOGGING_CATEGORY(ParameterManagerVerbose1Log, "FactSystem.ParameterManager:verbose1")
  QGC_LOGGING_CATEGORY(ParameterManagerVerbose2Log, "FactSystem.ParameterManager:verbose2")
-@@ -62,6 +64,18 @@
+@@ -62,6 +66,19 @@
  
      _waitingParamTimeoutTimer.setSingleShot(true);
      _waitingParamTimeoutTimer.setInterval(QGC::runningUnitTests() ? 500 : 3000);
@@ -20,6 +35,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    (void) connect(&_noNewParameterTimer, &QTimer::timeout, this, &ParameterManager::_noNewParameterTimeout);
 +    if (!_disableAllRetries) {
 +        (void) connect(_vehicle->vehicleLinkManager(), &VehicleLinkManager::primaryLinkChanged, this, &ParameterManager::_primaryLinkChanged);
++        (void) connect(_vehicle, &Vehicle::armedChanged, this, &ParameterManager::_primaryLinkChanged);     // it may have waited for that
 +        (void) connect(_vehicle->vehicleLinkManager(), &VehicleLinkManager::communicationLostChanged, this, [this]() {
 +            if (_noNewParameterTimer.isActive()) {
 +                _noNewParameterTimer.start();   // a period is only time with a link
@@ -29,7 +45,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (!_logReplay) {
          (void) connect(&_waitingParamTimeoutTimer, &QTimer::timeout, this, &ParameterManager::_waitingParamTimeout);
      }
-@@ -101,6 +115,13 @@
+@@ -101,6 +118,13 @@
      if (_tryftp && (message.compid == MAV_COMP_ID_AUTOPILOT1) && !_initialLoadComplete)
          return;
  
@@ -43,7 +59,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE) {
          mavlink_param_value_t param_value{};
          mavlink_msg_param_value_decode(&message, &param_value);
-@@ -193,6 +214,18 @@
+@@ -193,6 +217,18 @@
          qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Unrequested param update" << parameterName;
      }
  
@@ -62,7 +78,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      // Remove this parameter from the waiting lists
      if (_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
          _waitingReadParamIndexMap[componentId].remove(parameterIndex);
-@@ -259,6 +292,7 @@
+@@ -259,6 +295,7 @@
      _prevWaitingReadParamIndexCount = waitingReadParamIndexCount;
  
      _checkInitialLoadComplete();
@@ -70,7 +86,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  
      qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "_handleParamValue complete";
  }
-@@ -590,6 +624,10 @@
+@@ -590,6 +627,10 @@
  {
      qCDebug(ParameterManagerVerbose1Log) << "ParameterManager::_ftpDownloadProgress:" << progress;
      _setLoadProgress(static_cast<double>(progress));
@@ -81,7 +97,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (progress > 0.001) {
          _paramRequestListTimer.stop();
      }
-@@ -603,13 +641,19 @@
+@@ -603,13 +644,19 @@
  
  void ParameterManager::refreshAllParameters(uint8_t componentId)
  {
@@ -101,7 +117,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      _resetHashCheck();
      _cacheOnlyHashCheck = true;
  
-@@ -644,6 +688,10 @@
+@@ -644,6 +691,10 @@
  
      if (sharedLink->linkConfiguration()->isHighLatency() || _logReplay) {
          // These links don't load params
@@ -112,7 +128,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
          _parametersReady = true;
          _missingParameters = true;
          _initialLoadComplete = true;
-@@ -888,6 +936,11 @@
+@@ -888,6 +939,11 @@
  
      qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "_waitingParamTimeout after" << _waitingParamTimeoutTimer.interval() << "ms";
  
@@ -124,15 +140,15 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      // Now that we have timed out for possibly the first time we can activate the index batch queue
      _indexBatchQueueActive = true;
  
-@@ -908,7 +961,141 @@
+@@ -908,9 +964,149 @@
      if (paramsRequested) {
          qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Restarting _waitingParamTimeoutTimer - re-request";
          _waitingParamTimeoutTimer.start();
 +    } else if (_listIncomplete) {
 +        _updateProgressBar();       // no longer shown while nobody waits for an answer
-+    }
-+}
-+
+     }
+ }
+ 
 +/// DroneHub: every parameter that comes puts _waitingParamTimeoutTimer off, also one that is there already. While another ground
 +/// station read the parameters nobody asked for the missing ones, and InitialConnectStateMachine waited for ever
 +void ParameterManager::_noNewParameterTimeout()
@@ -151,6 +167,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    }
 +    if (_wasOnHighLatencyLink) {
 +        _primaryLinkChanged();
++        _noNewParameterTimer.start();
 +        return;
 +    }
 +
@@ -186,6 +203,11 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        return;
 +    }
 +    if (!_wasOnHighLatencyLink || _vehicle->vehicleLinkManager()->primaryLink().expired()) {
++        return;
++    }
++    // As InitialConnectStateMachine::_shouldSkipForFlying
++    if (_vehicle->armed() && SettingsManager::instance()->mavlinkSettings()->noInitialDownloadWhenFlying()->rawValue().toBool()) {
++        qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "A usual link again, but armed: the list has to wait";
 +        return;
 +    }
 +    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "A usual link again, requesting the list";
@@ -251,7 +273,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +{
 +    if (!_listIncomplete || !_initialLoadComplete) {
 +        return;
-     }
++    }
 +    const auto empty = [](const auto &indexes) { return indexes.isEmpty(); };
 +    if (!std::all_of(_waitingReadParamIndexMap.cbegin(), _waitingReadParamIndexMap.cend(), empty)
 +            || !std::all_of(_failedReadParamIndexMap.cbegin(), _failedReadParamIndexMap.cend(), empty)) {
@@ -263,19 +285,21 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        _missingParameters = false;
 +        emit missingParametersChanged(_missingParameters);
 +    }
- }
- 
++}
++
  void ParameterManager::_requestHashCheck(uint8_t componentId)
-@@ -1368,6 +1555,8 @@
+ {
+     const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
+@@ -1367,6 +1563,8 @@
+             qCWarning(ParameterManagerLog) << _logVehiclePrefix(-1) << "The following parameter indices could not be loaded after the maximum number of retries:" << indexList;
          }
      }
- 
-+    _setListIncomplete(initialLoadFailures);
 +
++    _setListIncomplete(initialLoadFailures);
+ 
      // Signal load complete
      _parametersReady = true;
-     _vehicle->autopilotPlugin()->parametersReadyPreChecks();
-@@ -1408,7 +1597,10 @@
+@@ -1408,7 +1606,10 @@
      }
  
      qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial parameter request list retries exhausted, giving up";
@@ -287,7 +311,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
          const QString errorMsg = tr("Vehicle %1 did not respond to request for parameters. "
                                      "This will cause %2 to be unable to display its full user interface.").arg(_vehicle->id()).arg(QCoreApplication::applicationName());
          qCDebug(ParameterManagerLog) << errorMsg;
-@@ -1562,6 +1754,10 @@
+@@ -1562,6 +1763,10 @@
  
  void ParameterManager::setParameterDownloadSkipped(bool skipped)
  {
