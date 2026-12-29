@@ -17,7 +17,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +    _readRestartCount = 0;
 +    _refusedInARow = 0;
 +    _brokenOffAt = -1;
-+    _itemsSent.clear();
++    _itemsArrived.clear();
      _setTransactionInProgress(TransactionRead);
      _connectToMavlink();
      _requestList();
@@ -108,7 +108,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +    _readRestartCount = 0;
 +    _refusedInARow = 0;
 +    _brokenOffAt = -1;
-+    _itemsSent.clear();
++    _itemsArrived.clear();
 +    _requestList();
 +}
 +
@@ -208,7 +208,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              _itemIndicesToRead << i;
          }
 +        if (missionCount.count != _missionItemCountToRead) {
-+            _itemsSent.clear();     // DroneHub: another plan than in the attempt before
++            _itemsArrived.clear();     // DroneHub: another plan than in the attempt before
 +        }
          _missionItemCountToRead = missionCount.count;
          _requestNextMissionItem();
@@ -219,7 +219,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  
 -        _missionItems.append(item);
 +        (_readBack ? _readBackItems : _missionItems).append(item);
-+        _itemsSent.insert(seq);
++        _itemsArrived.insert(seq);
 +        _unclearError = false; // DroneHub: the vehicle goes on, so the error was for another transfer
      } else {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionItem %1 mission item received item index which was not requested, disregrarding:").arg(_planTypeString()) << seq;
@@ -315,7 +315,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +        return;
 +    }
 +    if (missionAck.type == MAV_MISSION_ERROR && _expectedAck == AckMissionItem && _readRestartCount < _maxReadRestartCount
-+            && !_itemIndicesToRead.isEmpty() && (_itemIndicesToRead[0] != _brokenOffAt || _itemsSent.contains(_itemIndicesToRead[0]))) {
++            && !_itemIndicesToRead.isEmpty() && (_itemIndicesToRead[0] != _brokenOffAt || _itemsArrived.contains(_itemIndicesToRead[0]))) {
 +        // PX4 ends the transfer when an old request comes behind two newer ones. The plan is all right: read it again.
 +        // At the same item for the second time in a row it is no accident but the answer of the vehicle, an error as before,
 +        // unless the vehicle has sent this item in an attempt before: then it does not refuse it.
@@ -415,7 +415,7 @@ diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
      int                 _retryCount;
 +    int                 _readRestartCount =     0;      ///< DroneHub: how often the vehicle has broken off this download
 +    int                 _brokenOffAt =          -1;     ///< DroneHub: the item at which it was broken off last
-+    QSet<int>           _itemsSent;                     ///< DroneHub: what the vehicle has sent in any attempt of this download
++    QSet<int>           _itemsArrived;                  ///< DroneHub: what the vehicle has sent in any attempt of this download
 +    int                 _refusedInARow =        0;      ///< DroneHub: attempts to begin this transfer that only an error has answered
 +    bool                _readRestartPending =   false;  ///< DroneHub: broken off, _ackTimeout asks for the list again
 +    bool                _unclearError =         false;  ///< DroneHub: MAV_MISSION_ERROR came in this transfer, perhaps for something else
