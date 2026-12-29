@@ -907,3 +907,25 @@ TEST_CASE("who only uses the id of a vehicle at another address does not count a
     CHECK(world.engine.vehicle(1)->messagesReceived == 50);
     CHECK(world.engine.vehicle(1)->ways.size() == 1);
 }
+
+TEST_CASE("another vehicle at another address has ways and counts of its own")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1}, b{.vehicle = {.systemId = 2}, .wire = *world.wire, .from = 2, .gets = losesThreeOfTen};
+    b.vehicle.status.current_tx_seq = 60;
+    fly(world, 10, {&a, &b});
+    REQUIRE(world.engine.vehicles().size() == 2);
+    const auto one = *world.engine.vehicle(1), two = *world.engine.vehicle(2);
+    REQUIRE(one.ways.size() == 1);
+    REQUIRE(two.ways.size() == 1);
+    CHECK(one.ways[0].peer == 1);
+    CHECK(two.ways[0].peer == 2);
+    CHECK(one.ways[0].current);
+    CHECK(two.ways[0].current);
+    CHECK(one.messagesReceived == 100);
+    CHECK(one.messagesLost == 0);
+    CHECK(two.messagesReceived == 70);
+    CHECK(two.messagesLost == 30);
+    CHECK_FALSE(one.twoAddresses);
+    CHECK_FALSE(two.twoAddresses);
+}
