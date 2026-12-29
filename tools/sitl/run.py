@@ -389,6 +389,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('app', type=pathlib.Path)
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
+    parser.add_argument('--from', dest='source', type=pathlib.Path, default=SCENARIOS, metavar='DIR', help='another folder with scenarios')
     parser.add_argument('--group', choices=GROUPS, help='the scenarios of this group (groups.json)')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
@@ -402,8 +403,8 @@ def main():
     if arguments.group and arguments.scenarios:
         parser.error('names or a group, not both')
     vehicle = VEHICLES[arguments.vehicle]
-    scenarios = {name: scenario_for(json.loads((SCENARIOS / f'{name}.json').read_text()), vehicle.name)
-                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in SCENARIOS.glob('*.json'))}
+    scenarios = {name: scenario_for(json.loads((arguments.source / f'{name}.json').read_text()), vehicle.name)
+                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in arguments.source.glob('*.json'))}
     work = arguments.work.resolve()
     (work / 'files').mkdir(parents=True, exist_ok=True)
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))

@@ -289,7 +289,12 @@ jobs:
 
       - name: Run the scenarios of the app about the plan
         if: always() && steps.link.outcome != 'skipped'
-        run: tools/sitl/run.py ./dh-engine mission-clean mission-loss mission-never-arrives mission-refused mission-ack-lost mission-reorder --vehicle ${{ matrix.vehicle }} --work sitl-work
+        run: tools/sitl/run.py ./dh-engine mission-clean mission-loss mission-never-arrives mission-refused mission-ack-lost --vehicle ${{ matrix.vehicle }} --work sitl-work
+
+      # Its own copy of mission-reorder: why, is said in it
+      - name: Run mission-reorder
+        if: always() && steps.link.outcome != 'skipped'
+        run: tools/sitl/run.py ./dh-engine --from engine/test/sitl/scenarios --vehicle ${{ matrix.vehicle }} --work sitl-work
 
       - name: Has a sanitizer written anything?
         if: always() && steps.link.outcome != 'skipped'
