@@ -48,12 +48,22 @@ def key_of(message):
     return name
 
 
+def answered_command(message):
+    """'COMMAND_ACK:MAV_CMD_NAV_TAKEOFF', None for other messages. key_of() names no command: it also chooses what Disorder does"""
+    if message.get_type() != 'COMMAND_ACK':
+        return None
+    known = mavlink.enums['MAV_CMD']
+    return f'COMMAND_ACK:{known[message.command].name if message.command in known else message.command}'
+
+
 class Loss:
     """seed, rate: this part of the messages listed in `messages` loses its first transmission.
-    always: these keys never get through."""
+    always: these keys never get through. once: these lose their first transmission, whatever the seed.
+    Both also take the answer to one command, as 'COMMAND_ACK:MAV_CMD_NAV_TAKEOFF'."""
 
-    def __init__(self, seed=0, rate=0.0, messages=(), always=()):
+    def __init__(self, seed=0, rate=0.0, messages=(), always=(), once=()):
         self.seed, self.rate, self.messages, self.always = seed, rate, frozenset(messages), frozenset(always)
+        self.once = frozenset(once)
         self.seen = Counter()
         self.lost = Counter()
 
@@ -64,11 +74,36 @@ class Loss:
     def loses(self, message):
         key = key_of(message)
         self.seen[key] += 1
-        lost = key in self.always or (
+        lost = key in self.always or (key in self.once and self.seen[key] == 1) or (
             key.split(':')[0] in self.messages and self.seen[key] == 1 and self.chosen(key))
+        if answer := answered_command(message):
+            self.seen[answer] += 1
+            if answer in self.always or (answer in self.once and self.seen[answer] == 1):
+                lost, key = True, answer
         if lost:
             self.lost[key] += 1
         return lost
+
+
+class Progress:
+    """The vehicle answers `command` first with MAV_RESULT_IN_PROGRESS, and `ms` later with what it has really said. No
+    autopilot does this with arming; the app must be ready for one that does."""
+
+    def __init__(self, command, ms):
+        self.command, self.seconds = getattr(mavlink, command), ms / 1000
+        self.answered = 0           # how many answers were held back
+
+    def first(self, message):
+        """The answer that comes before this one, None when it is not about the command"""
+        if message.get_type() != 'COMMAND_ACK' or message.command != self.command:
+            return None
+        self.answered += 1
+        first = mavlink.MAVLink_command_ack_message(message.command, mavlink.MAV_RESULT_IN_PROGRESS, 0, 0,
+                                                    message.target_system, message.target_component)
+        sender = mavlink.MAVLink(None, srcSystem=message.get_srcSystem(), srcComponent=message.get_srcComponent())
+        sender.seq = message.get_seq()
+        first.pack(sender)
+        return first
 
 
 class Disorder:
@@ -126,7 +161,7 @@ class Waiting:
 
 
 # What the two sides agree on: the only messages that are worth a line in link.log
-TRACED = ('MISSION_COUNT', 'MISSION_REQUEST', 'MISSION_ITEM', 'MISSION_ACK', 'MISSION_CLEAR', 'PARAM_SET', 'COMMAND_')
+TRACED = ('MISSION_COUNT', 'MISSION_REQUEST', 'MISSION_ITEM', 'MISSION_ACK', 'MISSION_CLEAR', 'PARAM_SET', 'COMMAND_', 'SET_MODE')
 
 
 def trace_of(message):
@@ -211,6 +246,8 @@ class Proxy:
         self.app_side.bind(('127.0.0.1', 0))
         self.parsers = {TO_APP: self._parser(), TO_VEHICLE: self._parser()}
         self.loss = Loss()
+        self.progress = None
+        self.postponed = []         # [(when, message to the app)] of Progress
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
         self.lock = threading.Lock()
@@ -230,6 +267,11 @@ class Proxy:
         with self.lock:
             before, self.loss = self.loss, loss
         return before
+
+    def in_progress(self, rule):
+        """A Progress from now on, or None. An answer that is still held back comes in its time."""
+        with self.lock:
+            self.progress = rule
 
     def disorder(self, rules):
         """{direction: Disorder} from now on, none for a direction that is not named"""
@@ -262,7 +304,8 @@ class Proxy:
     def _run(self):
         try:
             while not self.stopping:
-                due = [when for line in self.lines.values() if (when := line.next_due()) is not None]
+                self._take_postponed()
+                due = [when for line in self.lines.values() if (when := line.next_due()) is not None] + [when for when, _ in self.postponed]
                 wait = min([0.2] + [max(0.0, when - time.monotonic()) for when in due])
                 for ready in select.select([self.vehicle_side, self.app_side], [], [], wait)[0]:
                     try:
@@ -285,7 +328,19 @@ class Proxy:
             with self.lock:
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
                 if not lost and not self.cut:
-                    self.lines[direction].add(message, time.monotonic())
+                    now = time.monotonic()
+                    first = self.progress.first(message) if self.progress and direction == TO_APP else None
+                    if first:
+                        self.postponed.append((now + self.progress.seconds, message))
+                    self.lines[direction].add(first or message, now)
+
+    def _take_postponed(self):
+        now = time.monotonic()
+        with self.lock:
+            for entry in [entry for entry in self.postponed if entry[0] <= now]:
+                self.postponed.remove(entry)
+                if not self.cut:
+                    self.lines[TO_APP].add(entry[1], now)
 
     def _send(self, direction, side, address):
         with self.lock:
