@@ -252,6 +252,7 @@ struct Params::Table
     From from = From::Vehicle;                  ///< what load() was asked for
     int storeTries = 0;                         ///< since then
     bool stored = false;                        ///< `fresh` is, or will be, from the store
+    bool noLastHash = false;                    ///< PX4 was asked for it in vain
     bool storedWrong = false;                   ///< the vehicle has said something that does not go with it
     std::optional<ParamCache> own;              ///< the list from before the loss, to be used as one from the store is
     std::optional<ParamCache> cache;
@@ -425,7 +426,7 @@ struct Params::Table
         uncovered.clear();
         cache.reset();
         hash.reset();
-        hashChanged = hashBefore = unreadable = tooMany = gapsDone = resumed = storedWrong = false;
+        hashChanged = hashBefore = unreadable = tooMany = gapsDone = resumed = storedWrong = noLastHash = false;
         status.count = 0;
         request = {now, 0};
         lastNew = now;
@@ -434,7 +435,7 @@ struct Params::Table
     void beginCheck()
     {
         phase = Phase::Check;
-        asked = false;
+        asked = noLastHash = false;
         request = {};
         checked.reset();
     }
@@ -1549,6 +1550,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return table.ends(State::Incomplete, saysWhy(table.request).then(": it is not known whether these are all"));
         }
         table.checked = table.status.count;     // PX4 counts anew for every message of the list
+        table.noLastHash = true;
     }
     if (!table.checked) {
         return;
@@ -1569,7 +1571,8 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     const bool unproven = table.px4 && !table.stored && table.hash && !table.hashBefore && *table.hash != px4Hash(table.fresh);
     if (table.fresh.size() == count && !table.hashChanged && !unproven) {
         if (!table.resumed) {
-            return table.ends(State::Complete);
+            return table.ends(State::Complete, table.noLastHash
+                ? Why(Reason::NotProven, "the last hash of the vehicle did not come: a value may have changed unseen while the list was read") : Why());
         }
         // What changed while it was cut was not heard. The hash of PX4 does not cover all of them, and ArduPilot has none
         table.again = Why(Reason::Cut, "the link was cut while the list was read, and what had come before may have changed meanwhile");
