@@ -1188,3 +1188,82 @@ TEST_CASE("the same ArduPilot is back after a loss: it has no hash, so the whole
     lose(world);
     checkAfterLoss(world, 1);
 }
+
+namespace {
+/// A vehicle, and later another one with the same id at another address. What `lost` says does not come from either
+struct TwoWithOneId : World
+{
+    ParamVehicle one, two;
+    dh::Params params{engine, [this]() { return now; }};
+    std::shared_ptr<Wire> wire = link().first;
+    bool firstSpeaks = true, secondSpeaks = false;
+    std::function<bool(const mavlink_message_t &)> lost = [](const auto &) { return false; };
+    int beat = 0;
+
+    explicit TwoWithOneId(const ParamVehicle &made) : one(made), two(made) { wire->many = true; }
+    void step()
+    {
+        now += 100ms;
+        const bool full = beat++ % 10 == 0;
+        for (auto [vehicle, peer, speaks] : {std::tuple(&one, 1u, firstSpeaks), std::tuple(&two, 2u, secondSpeaks)}) {
+            for (const auto &message : wire->takeSent(peer)) {
+                if (speaks) {
+                    vehicle->handle(message);
+                }
+            }
+            if (!speaks) {
+                continue;
+            }
+            if (full) {
+                wire->handler->received(vehicle->heartbeat(), peer);
+            }
+            for (const auto &message : vehicle->step()) {
+                if (!lost(message)) {
+                    wire->handler->received(Vehicle::bytes(message), peer);
+                }
+            }
+        }
+        engine.tick();
+        params.tick();
+    }
+    void run(std::chrono::milliseconds time)
+    {
+        for (auto passed = 0ms; passed < time; passed += 100ms) {
+            step();
+        }
+    }
+};
+} // namespace
+
+TEST_CASE("a second vehicle comes while the missing ones are asked for: they do not keep the place of read() (#182)")
+{
+    for (const uint8_t autopilot : {uint8_t(MAV_AUTOPILOT_PX4), uint8_t(MAV_AUTOPILOT_ARDUPILOTMEGA)}) {
+        CAPTURE(int(autopilot));
+        TwoWithOneId world(ParamVehicle(autopilot, 300));
+        world.lost = [](const auto &message) {          // more than are asked for at once
+            return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) >= "P0100" && idOf(message) < "P0140";
+        };
+        world.step();
+        world.params.load(1);
+        for (int i = 0; i < 200 && world.one.reads.size() < 10; ++i) {
+            world.step();
+        }
+        REQUIRE(world.one.reads.size() == 10);
+        world.secondSpeaks = true;
+        world.beat = 0;
+        world.step();
+        REQUIRE(world.engine.vehicle(1)->twoAddresses);
+        REQUIRE(world.params.status(1).state == State::Loading);
+        dh::Params::ReadResult result;
+        int answers = 0;
+        world.params.read(1, "P0050", [&](const auto &answer) {
+            result = answer;
+            ++answers;
+        });
+        world.run(10s);                                 // longer than all tries of one question
+        CHECK(world.params.status(1).state == State::Loading);
+        CHECK(answers == 1);
+        CHECK_FALSE(result.param);
+        CHECK_MESSAGE(result.why.find("two addresses") != std::string::npos, result.why);
+    }
+}
