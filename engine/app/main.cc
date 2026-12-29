@@ -18,6 +18,7 @@
 #include "Udp.h"
 
 using json = nlohmann::json;
+using Command = nlohmann::ordered_json;       // in what order parameters are written is up to who asks
 using namespace std::chrono_literals;
 
 namespace {
@@ -45,7 +46,7 @@ public:
                 if (line.empty()) {
                     continue;
                 }
-                const json command = json::parse(line, nullptr, false);
+                const Command command = Command::parse(line, nullptr, false);
                 quits = command.is_object() && command.contains("cmd") && command["cmd"] == "quit";
                 asio::post(_loop, [this, command]() { _command(command); });
             }
@@ -62,7 +63,7 @@ private:
     /// Asked at every tick until it has an answer
     using Wait = std::function<std::optional<json>()>;
 
-    void _command(const json &command)
+    void _command(const Command &command)
     {
         try {
             const std::string name = command.at("cmd");
@@ -99,7 +100,7 @@ private:
         }
     }
 
-    void _connectLink(const json &command)
+    void _connectLink(const Command &command)
     {
         std::unique_ptr<dh::Transport> transport;
         if (command.contains("tcp_port")) {
@@ -126,7 +127,7 @@ private:
 
     /// The link is open, the vehicle is there, and all its parameters are read. Not `connect` of the app: that promises the
     /// plan too
-    void _connectParams(const json &command)
+    void _connectParams(const Command &command)
     {
         _connectLink(command);
         const auto end = std::chrono::steady_clock::now() + 30s;
@@ -184,7 +185,7 @@ private:
                  {"requests", {{"list", status.lists}, {"read", status.reads}}}});
     }
 
-    void _readParam(const json &command)
+    void _readParam(const Command &command)
     {
         const auto result = std::make_shared<std::optional<dh::Params::ReadResult>>();
         _params.read(command.at("system").get<uint8_t>(), command.at("name").get<std::string>(),
@@ -200,14 +201,14 @@ private:
     }
 
     /// The three lists mean what they do in tools/sitl/README.md. `why` says more: `not_written` is also what may be written
-    void _setParams(const json &command)
+    void _setParams(const Command &command)
     {
         std::vector<dh::Params::Change> changes;
         for (const auto &[name, value] : command.at("values").items()) {
             changes.push_back({name, _value(value)});
         }
         const auto result = std::make_shared<std::optional<dh::Params::WriteResult>>();
-        _params.write(command.value("system", uint8_t(1)), std::move(changes), [result](const auto &all) { *result = all; });
+        _params.write(command.at("system").get<uint8_t>(), std::move(changes), [result](const auto &all) { *result = all; });
         _wait = [result]() -> std::optional<json> {
             if (!*result) {
                 return {};
@@ -241,7 +242,7 @@ private:
     }
 
     /// Asks the vehicle for one message of a kind that it does not send by itself: the way there and back
-    void _requestMessage(const json &command)
+    void _requestMessage(const Command &command)
     {
         const auto system = command.at("system").get<uint8_t>();
         const auto id = command.at("message").get<uint32_t>();
@@ -340,7 +341,7 @@ private:
     }
 
     /// A whole number stays one also when it is written as 5.0: as a float it could be rounded to another one, unnoticed
-    static std::variant<int64_t, float> _value(const json &value)
+    static std::variant<int64_t, float> _value(const Command &value)
     {
         const double number = value.get<double>();
         if (value.is_number_integer() && !(value.is_number_unsigned() && value.get<uint64_t>() > uint64_t(INT64_MAX))) {

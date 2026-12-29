@@ -25,3 +25,6 @@ foreach(name IN ITEMS Udp Tcp Serial)
     dh_warnings(${test})
     add_test(NAME ${test} COMMAND ${test})
 endforeach()
+
+# The program itself, with a vehicle made of pymavlink
+add_test(NAME test_commands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_commands.py $<TARGET_FILE:dh-engine>)
