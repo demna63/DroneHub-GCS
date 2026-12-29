@@ -145,6 +145,7 @@ public:
 private:
     struct Link;
     struct Station;
+    struct Count;
     struct Path;
     struct Known;
     struct Scope;
