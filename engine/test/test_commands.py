@@ -35,7 +35,7 @@ class Vehicle(threading.Thread):
     def write(self, data):
         try:
             self.link.send(data)
-        except ConnectionRefusedError:          # the program has not opened its port yet
+        except ConnectionError:         # the program has not opened its port yet. Windows names it in another way
             pass
 
     def value(self, name, index=65535):
@@ -46,7 +46,7 @@ class Vehicle(threading.Thread):
             self.mav.heartbeat_send(mavlink.MAV_TYPE_QUADROTOR, mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 1, 0, mavlink.MAV_STATE_STANDBY)
             try:
                 data = self.link.recv(65535)
-            except (TimeoutError, ConnectionRefusedError):
+            except (TimeoutError, ConnectionError):
                 continue
             for message in self.mav.parse_buffer(data) or []:
                 self.answer(message)
