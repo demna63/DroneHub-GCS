@@ -32,6 +32,7 @@ private slots:
     void _downloadThatIsRefusedAtOneItem();
     void _downloadThatIsBrokenOffTwiceAtAnItemThatCameBefore();
     void _downloadThatIsAlwaysBrokenOff();
+    void _downloadOfAnotherPlanThatIsRefusedAtOneItem();
     void _downloadThatIsRefusedAtTheList();
     void _uploadThatIsRefusedAtTheCount();
     void _uploadThatIsRefusedInTheMiddle();
@@ -54,7 +55,7 @@ private slots:
 private:
     void _sendAndBeBusy(MAV_CMD command);
     void _connectAndUpload(int count = 3);
-    void _loadBrokenOff(QList<int> &after);
+    void _loadBrokenOff(QList<int> &after, const std::function<void()> &then = {});
     void _connectAndWait(MAV_AUTOPILOT autopilot);
     void _answer(MAV_MISSION_RESULT result);
     void _count(int count);

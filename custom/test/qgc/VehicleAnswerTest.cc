@@ -436,17 +436,20 @@ void VehicleAnswerTest::_downloadThatIsRefusedAtOneItem()
 }
 
 /// Reads the mission from the vehicle, which breaks off each time after an item of `after`: the first attempt after the first
-/// one, and so on. The app waits for the next item then
-void VehicleAnswerTest::_loadBrokenOff(QList<int> &after)
+/// one, and so on. The app waits for the next item then. `then` comes with the last of these breaks, before the next attempt
+void VehicleAnswerTest::_loadBrokenOff(QList<int> &after, const std::function<void()> &then)
 {
     MissionManager *const manager = _vehicle->missionManager();
     const int count = manager->missionItems().count();
     QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
     QObject context;
-    (void) connect(manager, &MissionManager::progressPctChanged, &context, [this, manager, count, &after](double progress) {
+    (void) connect(manager, &MissionManager::progressPctChanged, &context, [this, manager, count, &after, then](double progress) {
         if (!after.isEmpty() && manager->inProgress() && qRound(progress * count) == after.first()) {
             after.removeFirst();
             _answer(MAV_MISSION_ERROR);
+            if (after.isEmpty() && then) {
+                then();
+            }
         }
     }, Qt::QueuedConnection);
     manager->loadFromVehicle();
@@ -490,6 +493,33 @@ void VehicleAnswerTest::_downloadThatIsAlwaysBrokenOff()
     QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
     QCOMPARE(manager->missionItems().count(), 0);
     QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1 + PlanManager::_maxReadRestartCount);
+}
+
+/// Another plan is in the vehicle after the first attempt, with one item more, and it refuses item 1 of it. That item 1 of the
+/// plan before had come says nothing about this one: two errors are a refusal, as always
+void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem()
+{
+    _connectAndUpload(6);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QList<int> counts;
+    (void) connect(_vehicle, &Vehicle::mavlinkMessageReceived, this, [&counts](const mavlink_message_t &message) {
+        if (message.msgid == MAVLINK_MSG_ID_MISSION_COUNT && mavlink_msg_mission_count_get_mission_type(&message) == MAV_MISSION_TYPE_MISSION) {
+            counts.append(mavlink_msg_mission_count_get_count(&message));
+        }
+    });
+    QList<int> after{3};
+    _loadBrokenOff(after, [this]() {
+        _replaceInVehicle(5, MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, 0, 42.67, 30);
+        mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1ErrorAck, MAV_MISSION_ERROR);
+    });
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    QCOMPARE(manager->missionItems().count(), 0);
+    QCOMPARE(counts, QList<int>({5, 6, 6}));
 }
 
 /// The vehicle answers each MISSION_REQUEST_LIST with an error. The app says so after two of them: 3 s, not 10 s.
