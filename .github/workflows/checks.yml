@@ -55,6 +55,10 @@ jobs:
       - name: Conflict copies (iCloud/Finder "name 2.ext")
         run: bash tools/check-conflict-copies.sh
 
+      # The packages themselves are made only by build.yml and android.yml, not in a PR
+      - name: The check for the test driver, with and without unzip
+        run: python3 tools/test_check_no_test_driver.py
+
       # A new QGC version must also change sitl.yml: that is what starts the SITL scenarios with it.
       # The number: a QGC_TAG that is removed or moved must not pass unseen. Change it with the workflows.
       - name: One QGC version in all workflows
