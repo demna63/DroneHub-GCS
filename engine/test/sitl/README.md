@@ -38,6 +38,7 @@ its own, before and after; one that is another then changes by itself.
 | `params-lost` | every tenth value and every tenth request for a single one is lost the first time: only what is missing is read again |
 | `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
 | `params-back` | the link is gone for 6 s and a parameter changes meanwhile: the vehicle that comes back says by the number of its hardware that it is the same, and its list is read once more, and right |
+| `params-back-same` | PX4: the same, but nothing changes, or only one that its hash does not cover: the list is not read again, only those that the hash does not cover, and all are right ([#182](https://github.com/demna63/DroneHub-GCS/issues/182)) |
 | `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
 | `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
 | `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read. Then the whole list once, because what had come before may be old |

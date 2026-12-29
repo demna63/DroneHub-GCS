@@ -27,7 +27,9 @@ void Ways::remove(Id way)
 void Ways::forget(Id way)
 {
     if (const auto found = _ways.find(way); found != _ways.end()) {
-        found->second = Way{.had = found->second.had || !found->second.uid.empty()};
+        const bool had = found->second.had || !found->second.uid.empty();
+        found->second = {};
+        found->second.had = had;
     }
 }
 
