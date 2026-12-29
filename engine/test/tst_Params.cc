@@ -3652,3 +3652,77 @@ TEST_CASE("the first answers to who it is are lost while the list is read: it is
         CHECK(result->front().how == How::Written);
     }
 }
+
+TEST_CASE("a whole list that could not be read again: the status names those that did not come")
+{
+    using Names = std::set<std::string>;
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        Again world(autopilot);
+        CHECK(world.status().old == Names{"P0003"});
+        CHECK(world.status().why.reason == dh::Params::Reason::SomeMissing);
+        world.silent = false;
+        world.params.read(1, "P0003", [](const auto &) {});
+        world.run(1s);
+        CHECK(world.status().old.empty());                      // it has come after all
+        CHECK(world.load().state == State::Complete);
+        CHECK(world.status().old.empty());
+        world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE ? 0 : 1; };
+        CHECK(world.load().state == State::Incomplete);
+        CHECK(world.status().old.size() == 50);                 // nothing came
+    }
+}
+
+TEST_CASE("a list of a vehicle that is perhaps not the one that is back: the values of the two are never together in it")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool whole : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(whole);
+            ParamWorld world(ParamVehicle(autopilot, 1000));
+            if (whole) {
+                REQUIRE(world.load().state == State::Complete);
+            } else {
+                world.params.load(1);
+                world.run(500ms);
+            }
+            cut(world, 6s, [&]() {
+                for (auto &entry : world.vehicle.table) {
+                    entry.bits = std::bit_cast<uint32_t>(std::bit_cast<float>(entry.bits) + 5000.f);
+                }
+                world.vehicle.hash += 1;
+                world.vehicle.uid2 = 8;
+            });
+            REQUIRE(world.status().whole == whole);
+            REQUIRE(world.params.list(1).size() > 100);
+            world.toApp = [](const auto &message) { return isVersion(message) ? 0 : 1; };
+            world.params.load(1);
+            bool together = false;
+            for (int i = 0; i < 300 && !together; ++i) {
+                world.step();
+                const auto list = world.params.list(1);
+                const auto second = std::count_if(list.begin(), list.end(), [](const auto &one) { return std::get<float>(one.second.value.value) >= 5000.f; });
+                together = second > 0 && second < std::ptrdiff_t(list.size());
+            }
+            CHECK_FALSE(together);
+        }
+    }
+}
+
+TEST_CASE("the last hash of PX4 does not come: the list is complete, with a warning")
+{
+    for (const bool first : {true, false}) {                    // the one before the list
+        CAPTURE(first);
+        ParamWorld world(ParamVehicle(kPx4, 100));
+        world.toApp = [first, n = 0](const auto &message) mutable {
+            return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "_HASH_CHECK" && !(++n == 1 && first) ? 0 : 1;
+        };
+        const auto status = world.load();
+        CHECK(status.state == State::Complete);
+        CHECK(status.why.reason == dh::Params::Reason::NotProven);
+        CHECK(status.why.find("hash") != std::string::npos);
+        world.toApp = [](const auto &) { return 1; };
+        CHECK(world.load().state == State::Complete);
+        CHECK(world.status().why.empty());
+    }
+}

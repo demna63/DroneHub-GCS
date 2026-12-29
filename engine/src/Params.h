@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,7 @@ public:
         // It is not whole
         KeepsChanging, Interrupted, TooManyNames, UnknownType, UnknownEncoding, SomeMissing,
         NotInStore,             ///< From::CacheOnly
+        NotProven,              ///< PX4, a Complete list: its last hash did not come
         // It is not written, or not read
         NotRead, BeingRead, NoSuchParameter, WrongName, Twice, CannotHold, Armed,
         MayBeArmed,             ///< the last heartbeat is old
@@ -107,7 +109,9 @@ public:
         size_t known = 0;                   ///< different names, of the list that is being read; otherwise of list()
         uint16_t count = 0;                 ///< how many the vehicle says it has
         std::vector<uint16_t> missing;      ///< indexes
-        Why why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting. Also
+        std::set<std::string> old;          ///< Incomplete and `whole`: those that have not come this time. list() has what they were before
+        Why why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting,
+                                            ///< or the last hash of PX4 did not come. Also
                                             ///< Loading: what it waits for, or that the link is cut too often to finish the list
         std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile. Incomplete: from before
         int lists = 0;                      ///< requests sent since load()
