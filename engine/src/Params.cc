@@ -487,6 +487,14 @@ void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<
     table.writes.push_back(std::move(write));
 }
 
+/// Not made yet: as until now, nobody asks the vehicle
+void Params::checkBeforeArm(uint8_t, std::function<void(const ArmCheck &)> done)
+{
+    ArmCheck result;
+    result.ok = true;
+    done(result);
+}
+
 void Params::_received(const mavlink_message_t &message)
 {
     if (message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION) {

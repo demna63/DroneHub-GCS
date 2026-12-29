@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -128,7 +129,8 @@ public:
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
 
     /// A value in list() is another one now, and no write() has said so: another ground station or the vehicle itself has
-    /// changed it, or it had taken something of which write() could not know. Called from tick(). Not while a list is read: all of it may be new then
+    /// changed it, or it had taken something of which write() could not know. Called from tick(). Not while a list is read: all of it may be new then.
+    /// But when checkBeforeArm() has it read, then after it
     struct Changed
     {
         uint8_t systemId = 0;
@@ -137,6 +139,30 @@ public:
         Param now;
     };
     void onChanged(std::function<void(const Changed &)> handler) { _onChanged = std::move(handler); }
+
+    /// Has the vehicle what list() says? ArduPilot says nothing when it has no room for the message of a changed value. So those
+    /// that decide what happens when something goes wrong in flight are asked for by their names; PX4 has a hash of (nearly) all
+    /// of them, and when it is another one the whole list is read. What is wrong in list() is put right, and onChanged() says so
+    ///
+    /// Only with ok, and with confirm only after somebody has agreed to `changed`, is there nothing against arming
+    struct ArmCheck
+    {
+        struct Difference
+        {
+            std::string name;
+            std::optional<Param> before;    ///< in list() when the check began. Empty: it was not there
+            std::optional<Param> now;       ///< Empty: it is there no more
+        };
+        bool ok = false;                        ///< the vehicle has answered for all of them
+        std::string why;                        ///< when it is not ok
+        bool confirm = false;                   ///< `changed` is not empty
+        std::vector<Difference> changed;
+        std::vector<std::string> notChecked;    ///< names, _HASH_CHECK for a PX4. Empty also when nothing could be asked: `why`
+        std::vector<std::string> absent;        ///< ArduPilot: this vehicle has no such parameter (no battery monitor, no fence)
+    };
+    /// Only when all parameters are known (Complete) and nothing is written. Nothing is written by it. `done` is called once,
+    /// from tick()
+    void checkBeforeArm(uint8_t systemId, std::function<void(const ArmCheck &)> done);
 
     /// Where the parameters of a PX4 are kept (ParamCache.h), whichever way they were asked for. The key is good as the name of a
     /// file. Called from tick(). Without it nothing is kept
