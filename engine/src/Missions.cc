@@ -266,6 +266,11 @@ void Missions::load(uint8_t systemId)
     }
 }
 
+void Missions::load(uint8_t systemId, std::vector<Part>, LoadDone)
+{
+    load(systemId);
+}
+
 void Missions::_adds(uint8_t systemId, Table &table, Job job)
 {
     table.jobs.push_back(std::move(job));
@@ -327,6 +332,11 @@ void Missions::upload(uint8_t systemId, MissionPlan plan, const MissionItem &hom
     job.home = home;
     job.uploaded = std::move(done);
     _upload(systemId, std::move(job));
+}
+
+void Missions::upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, std::vector<Part>, UploadDone done)
+{
+    upload(systemId, std::move(plan), home, std::move(done));
 }
 
 void Missions::clear(uint8_t systemId, std::vector<Part> parts, UploadDone done)

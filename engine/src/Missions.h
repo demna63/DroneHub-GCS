@@ -65,7 +65,17 @@ public:
         std::optional<uint32_t> id;         ///< PX4: opaque_id
         int lists = 0;                      ///< requests sent since load()
         int reads = 0;
+        double progress = 0;                ///< 0 to 1, of the last transfer of this part, and 1 only when it is Complete. It never goes back, also
+                                            ///< when the transfer begins again. Of an upload the reading afterwards is the second half
     };
+
+    /// How the reading of one part has ended
+    struct Loaded
+    {
+        Part part = Part::Mission;
+        Status status;
+    };
+    using LoadDone = std::function<void(const std::vector<Loaded> &)>;
 
     struct Warning
     {
@@ -129,6 +139,9 @@ public:
     /// Reads all three parts, one after the other. One that fails does not stop the next. While something else is going on with
     /// this vehicle it waits for the end of that
     void load(uint8_t systemId);
+    /// Only these, and nothing is asked about the others. It begins after everything that is going on, also after another load().
+    /// `done` is called once, from tick(), with each of them
+    void load(uint8_t systemId, std::vector<Part> parts, LoadDone done);
     Status status(uint8_t systemId, Part part) const;
     /// As it was read from the vehicle: each part from the last time that it was Complete
     MissionPlan plan(uint8_t systemId) const;
@@ -141,6 +154,8 @@ public:
     /// has it as item 0. Nothing is sent when something in the plan is wrong, when the vehicle is armed or may be, or when it cannot
     /// be written down that an upload has begun. `done` is called once, from tick(), with every part
     void upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, UploadDone done);
+    /// Only these. The others stay in the vehicle as they are, and what `plan` has of them does not count
+    void upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, std::vector<Part> parts, UploadDone done);
     void clear(uint8_t systemId, std::vector<Part> parts, UploadDone done);
 
     /// To be called before the user arms: whether the plan in the vehicle is still the one that was confirmed. ArduPilot does not say when
