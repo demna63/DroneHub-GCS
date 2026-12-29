@@ -708,7 +708,15 @@ def link_not_heard_after_silence(run):
         run.connect(udp_port=port)
         time.sleep(8)
         run.check(run.state()['vehicles'][0]['link'] == used, 'the first link should still be used')
-        run.proxy.cut = other.cut = True
+        # The one that is used last, and after one more heartbeat: were both lost at the same moment, it would be chance whether the
+        # engine still goes to the other one
+        start = time.monotonic()
+        other.cut = True
+        while not any(s.name == 'HEARTBEAT' and s.component == 1 for s in run.proxy.since(start, TO_APP)):
+            if time.monotonic() - start > 5:
+                raise Failed('no heartbeat on the link that is used')
+            time.sleep(0.02)
+        run.proxy.cut = True
         run.wait('the vehicle is lost', lambda s: s['vehicles'][0]['lost'], 6)
         time.sleep(4)
         run.proxy.mute = True
