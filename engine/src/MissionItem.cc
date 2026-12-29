@@ -121,6 +121,12 @@ std::string itemProblem(uint8_t autopilot, MissionPart part, const MissionItem &
     if (!(global && place != Place::HasNone) && !(frame == MAV_FRAME_MISSION && place != Place::Has)) {
         return "the frame " + std::to_string(item.frame) + " is not allowed for the command " + std::to_string(item.command);
     }
+    if (global && (item.x < -900000000 || item.x > 900000000)) {
+        return "the latitude is not between -90 and 90 degrees";
+    }
+    if (global && (item.y < -1800000000 || item.y > 1800000000)) {
+        return "the longitude is not between -180 and 180 degrees";
+    }
     return {};
 }
 

@@ -301,7 +301,9 @@ private:
     /// Of a place: degrees become the units of MAVLink
     static dh::MissionItem _item(uint16_t command, uint8_t frame, double lat, double lon, float alt, std::array<float, 4> params = {})
     {
-        return {command, frame, 1, params, int32_t(std::lround(lat * 1e7)), int32_t(std::lround(lon * 1e7)), alt};
+        // What does not fit stays out of the bounds, and is refused: cut off it would be another place
+        const auto units = [](double degrees) { return int32_t(std::llround(std::clamp(degrees * 1e7, double(INT32_MIN), double(INT32_MAX)))); };
+        return {command, frame, 1, params, units(lat), units(lon), alt};
     }
 
     /// `home`: [lat, lon, alt]. In `mission` only an item with `lat` has a place; null in `params` is NaN. What is wrong in it
