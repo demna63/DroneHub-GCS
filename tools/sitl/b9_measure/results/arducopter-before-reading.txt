@@ -1,0 +1,22 @@
+2026-12-29 10:22:05 arducopter 4.7.3, scripts v1.4.3-233-g1200f8b-dirty
+
+=== arducopter autocontinue
+autocontinue 0, mission: {"ack": "ACCEPTED", "back": [1, 1, 1, 1], "opaque": 0, "crc_with_0": 3720084231, "crc_with_1": 313398324, "error": null}
+autocontinue 0, fence: {"ack": "ACCEPTED", "back": [0, 0, 0, 0], "opaque": 0, "crc_with_0": 3365838504, "crc_with_1": 126579099, "error": null}
+autocontinue 0, rally: {"ack": "ACCEPTED", "back": [0, 0, 0, 0], "opaque": 0, "crc_with_0": 3966912023, "crc_with_1": 593996068, "error": null}
+took: {"seconds": 3.7}
+
+=== arducopter timesync
+alone: {"sent": 20, "answered": 20, "copies": 0, "foreign": 0, "asked_of_us": 0, "ms": [0.5, 3.0, 6.8]}
+20 at once: {"sent": 20, "answered": 20, "copies": 0, "foreign": 0, "asked_of_us": 0, "ms": [4.4, 10.2, 16.6]}
+while 500 items go there and back: {"sent": 10, "answered": 10, "copies": 0, "foreign": 0, "asked_of_us": 1, "ms": [0.3, 6.2, 7.8]}
+while 500 items go there and back: {"sent": 10, "answered": 10, "copies": 0, "foreign": 0, "asked_of_us": 0, "ms": [0.3, 3.1, 5.1]}
+while 500 items go there and back: {"sent": 10, "answered": 10, "copies": 0, "foreign": 0, "asked_of_us": 0, "ms": [0.7, 5.3, 6.7]}
+while 500 items go there and back: {"sent": 10, "answered": 10, "copies": 0, "foreign": 0, "asked_of_us": 0, "ms": [0.5, 6.2, 11.6]}
+while 500 items go there and back: {"sent": 10, "answered": 10, "copies": 0, "foreign": 0, "asked_of_us": 0, "ms": [0.7, 4.3, 6.5]}
+while 500 items go there and back: {"sent": 10, "answered": 10, "copies": 0, "foreign": 0, "asked_of_us": 1, "ms": [1.6, 3.3, 6.9]}
+  the plans: {"done": [["ACCEPTED", 500, null], ["ACCEPTED", 500, null], ["ACCEPTED", 500, null]]}
+a quarter is lost each way, 40% twice, 50 to 150 ms: {"sent": 100, "answered": 63, "copies": 46, "foreign": 0, "asked_of_us": 1, "ms": [114.5, 196.3, 299.6]}
+took: {"seconds": 29.6}
+
+complete: 2 experiments, 0 broke off
