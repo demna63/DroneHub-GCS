@@ -55,6 +55,7 @@ struct MissionVehicle : Vehicle
 {
     std::map<Part, dh::MissionItems> has;       ///< as it numbers them: of ArduPilot with the home position
     std::map<Part, uint32_t> ids;               ///< PX4
+    bool saysIds = true;                        ///< PX4: false as before opaque_id
     bool answers = true;
     bool saysTime = true;                       ///< answers TIMESYNC
     bool oldForm = false;                       ///< sends MISSION_ITEM, whatever it is asked
@@ -198,9 +199,9 @@ struct MissionVehicle : Vehicle
         mavlink_mission_current_t values{};
         values.seq = uint16_t(current);
         values.total = uint16_t(has[Part::Mission].size() - (px4() || has[Part::Mission].empty() ? 0 : 1));
-        values.mission_id = ids[Part::Mission];
-        values.fence_id = ids[Part::Fence];
-        values.rally_points_id = ids[Part::Rally];
+        values.mission_id = saysIds ? ids[Part::Mission] : 0;
+        values.fence_id = saysIds ? ids[Part::Fence] : 0;
+        values.rally_points_id = saysIds ? ids[Part::Rally] : 0;
         return _packed(mavlink_msg_mission_current_encode_status, values);
     }
     mavlink_message_t request(Part part, int seq)
@@ -222,7 +223,7 @@ struct MissionVehicle : Vehicle
     {
         mavlink_mission_ack_t values{};
         values.mission_type = uint8_t(part);
-        values.opaque_id = id;
+        values.opaque_id = saysIds ? id : 0;
         _to(values);
         return _packed(mavlink_msg_mission_ack_encode_status, values);
     }
@@ -231,7 +232,7 @@ struct MissionVehicle : Vehicle
         mavlink_mission_count_t values{};
         values.count = uint16_t(other.value_or(int(has[part].size())));
         values.mission_type = uint8_t(part);
-        values.opaque_id = ids[part];
+        values.opaque_id = saysIds ? ids[part] : 0;
         _to(values);
         return _packed(mavlink_msg_mission_count_encode_status, values);
     }

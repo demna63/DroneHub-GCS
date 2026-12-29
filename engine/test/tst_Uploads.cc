@@ -1127,6 +1127,31 @@ TEST_CASE("uploads: what was erased from here is not gone")
     }
 }
 
+TEST_CASE("uploads: before arming a PX4 that says no ids is read again: 0 is not the same plan")
+{
+    MissionWorld world(with(kPx4));
+    world.vehicle.saysCurrent = true;
+    world.vehicle.saysIds = false;
+    world.load();
+    REQUIRE(allUploaded(world.upload(another())));
+    world.run(2s);
+    const size_t lists = world.vehicle.lists.size();
+    CHECK(world.check().ok);
+    CHECK(world.vehicle.lists.size() == lists + 3);
+    for (const Part part : kParts) {
+        CAPTURE(int(part));
+        MissionWorld other(with(kPx4));
+        other.vehicle.saysCurrent = true;
+        other.vehicle.saysIds = false;
+        other.load();
+        REQUIRE(allUploaded(other.upload(another())));
+        other.vehicle.has[part].back().x += 100000;             // another station, as many items
+        other.run(2s);
+        CHECK(!other.check().ok);
+        CHECK(other.warns(Kind::Unverified, part));
+    }
+}
+
 TEST_CASE("uploads: ArduPilot goes on at the number of the old mission, unless MIS_RESTART is 1")
 {
     MissionWorld world(with(kArduPilot));
