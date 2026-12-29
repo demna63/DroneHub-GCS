@@ -315,6 +315,8 @@ private:
         json answer{{"ok", status.state == dh::Params::State::Complete}, {"values", values}};
         if (status.state != dh::Params::State::Complete) {
             answer["error"] = status.why.empty() ? _name(status.state) : status.why;
+        } else if (!status.why.empty()) {
+            answer["warning"] = status.why;
         }
         _answer(answer);
     }
