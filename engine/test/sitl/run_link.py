@@ -53,6 +53,7 @@ class Recorder(Proxy):
         self.readers = {direction: self._parser() for direction in self.seen}
         self.seen_lock = threading.Lock()
         self.deaf = False           # what the vehicle sends gets lost, what it is sent does not
+        self.mute = False           # the other way round
         self.moment = None
         super().__init__(*ports)
 
@@ -72,7 +73,7 @@ class Recorder(Proxy):
                 if self.moment[1] <= 0:
                     action, self.moment = self.moment[2], None
                     action()
-        if not (self.deaf and direction == TO_APP):
+        if not (self.deaf and direction == TO_APP or self.mute and direction == TO_VEHICLE):
             super()._take(direction, data)
 
     def since(self, start, direction=None):
@@ -575,8 +576,159 @@ def link_loss_per_way(run):
 link_loss_per_way.only = 'px4'
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp,
-                                                        link_serial, link_forwarded, link_forwarded_one_port, link_loss_per_way)}
+class TcpToUdp:
+    """The first link of ArduPilot, which speaks TCP, for a proxy, which speaks UDP"""
+
+    def __init__(self, simulator, port):
+        self.tcp = simulator.connect()
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.connect(('127.0.0.1', port))
+        self.stopping = False
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        while not self.stopping:
+            for ready in select.select([self.tcp, self.udp], [], [], 0.02)[0]:
+                with contextlib.suppress(ConnectionError):
+                    data = ready.recv(65535)
+                    (self.udp.send if ready is self.tcp else self.tcp.sendall)(data)
+
+    def close(self):
+        self.stopping = True
+        self.thread.join(2)
+        self.tcp.close()
+        self.udp.close()
+
+
+@contextlib.contextmanager
+def second_way(run, engine_port):
+    """The same vehicle on its other link, the one of read_heartbeat(), and that leads to this port of the engine. Gives its proxy"""
+    bridge = None
+    if run.vehicle.name == 'px4':
+        proxy = Recorder(run.ports.reader_udp, engine_port)
+    else:
+        proxy = Recorder(run.ports.app + 6, engine_port)            # not taken by Ports
+        bridge = TcpToUdp(run.simulator, run.ports.app + 6)
+    try:
+        yield proxy
+    finally:
+        if bridge:
+            bridge.close()
+        proxy.close()
+        write_log(proxy, run.work / 'link-other.log')
+        if proxy.error:
+            run.wrong(f'the other proxy: {proxy.error!r}')
+
+
+@contextlib.contextmanager
+def second_vehicle(run):
+    """Another one with the same id, on ports of its own. Gives its proxy and the port of the engine"""
+    ports, work = Ports(run.ports.instance + 1), run.work / 'other'
+    work.mkdir()
+    simulator = run.vehicle(run.work.parent / 'files', work, ports)
+    proxy = None
+    try:
+        proxy = Recorder(ports.vehicle, ports.app)
+        read_heartbeat(simulator)
+        yield proxy, ports.app
+    finally:
+        if proxy:
+            proxy.close()
+            write_log(proxy, run.work / 'link-other.log')
+            if proxy.error:
+                run.wrong(f'the other proxy: {proxy.error!r}')
+        simulator.close()
+
+
+def kinds_of(state):
+    return [event['kind'] for event in state['events']]
+
+
+def link_two_ports(run):
+    """One vehicle on two ports: it is one, and stays so. When the way that is used dies in both directions, the other one takes its place"""
+    port = run.ports.app + 7                    # not taken by Ports
+    with second_way(run, port) as other:
+        run.connect()
+        run.connect(udp_port=port)
+        time.sleep(15)
+        for name, proxy in (('first', run.proxy), ('other', other)):
+            answers = sum(s.name == 'TIMESYNC' and s.component == 1 for s in proxy.since(0, TO_APP))
+            run.check(answers >= 10, f'the {name} way: {answers} answers to TIMESYNC, so this proves too little')
+        state = run.state()
+        run.check(sorted(kinds_of(state)) == ['LinkOpened', 'LinkOpened', 'VehicleFound'], f'one vehicle should be found once and stay: {kinds_of(state)}')
+        run.check(not state['vehicles'][0]['same_id'], 'one vehicle is taken for two')
+        run.answers('request on two ways')
+        first = state['vehicles'][0]['link']
+        run.proxy.cut = True
+        state = run.wait('the other link is used', lambda s: s['vehicles'][0]['link'] != first, 6)
+        run.check(kinds_of(state)[3:] == ['LinkChanged'], f'events: {kinds_of(state)}')
+        run.answers('request on the other way')
+        run.proxy.cut = False
+        time.sleep(12)
+        state = run.state()
+        run.check(kinds_of(state)[3:] == ['LinkChanged'], f'when the first way is back nothing should change: {kinds_of(state)}')
+        run.answers('request when the first way is back')
+
+
+def link_not_heard(run):
+    """One vehicle on two ports, and only the way to it dies on the one that is used: its heartbeat still comes, and the other way is taken
+    (#200). Twice, so that it goes there and back"""
+    port = run.ports.app + 7                    # not taken by Ports
+    with second_way(run, port) as other:
+        run.connect()
+        proxies = {run.state()['vehicles'][0]['link']: run.proxy}
+        run.connect(udp_port=port)
+        time.sleep(8)
+        for number in (1, 2):
+            used = run.state()['vehicles'][0]['link']
+            proxy = proxies.setdefault(used, other)
+            proxy.mute = True
+            start = time.monotonic()
+            state = run.wait(f'{number}: the other link is used', lambda s: s['vehicles'][0]['link'] != used, 6)
+            took = time.monotonic() - start
+            run.check(took >= 2, f'{number}: changed after {took:.1f} s, at the first answer that was missing')
+            run.answers(f'{number}: request on the other way')
+            beats = [s for s in proxy.since(start, TO_APP) if s.name == 'HEARTBEAT' and s.component == 1]
+            run.check(len(beats) >= 2, f'{number}: {len(beats)} heartbeats on the way that does not reach the vehicle, so this proves nothing')
+            proxy.mute = False
+            time.sleep(8)
+            state = run.state()
+            run.check(kinds_of(state)[3:] == ['LinkChanged'] * number, f'{number}: events: {kinds_of(state)}')
+            run.answers(f'{number}: request when the way is whole again')
+
+
+def link_two_vehicles(run):
+    """Two vehicles with one id, each on a port of its own. In simulation they have the same number of the hardware too, so only
+    their clocks tell. Nothing is sent to them, also when the first one is gone: the other one must not get its commands (#199)"""
+    def refused(when):
+        answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_SYSTEM_TIME)
+        run.check(answer.get('error') == 'two vehicles have this id', f'{when}: a command should be refused: {answer}')
+
+    with second_vehicle(run) as (_, port):
+        run.connect()
+        run.connect(udp_port=port)
+        state = run.wait('two vehicles are noticed', lambda s: s['vehicles'][0]['same_id'], 10)
+        run.check(kinds_of(state)[-1] == 'SameIdOnLink', f'events: {kinds_of(state)}')
+        refused('both are there')
+        used = state['vehicles'][0]['link']
+        run.proxy.cut = True
+        end = time.monotonic() + 12
+        while time.monotonic() < end:
+            refused('the first one is gone')
+            time.sleep(0.5)
+        state = run.state()
+        run.check(state['vehicles'][0]['link'] == used and state['vehicles'][0]['lost'], f'the other vehicle takes its place: {state["vehicles"]}')
+        run.check('LinkChanged' not in kinds_of(state) and 'SameIdEnded' not in kinds_of(state), f'events: {kinds_of(state)}')
+        run.proxy.cut = False
+        run.wait('the first one is back', lambda s: not s['vehicles'][0]['lost'], 5)
+        time.sleep(5)
+        refused('both are there again')
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut,
+                                                        link_one_way, link_tcp, link_serial, link_forwarded, link_forwarded_one_port,
+                                                        link_loss_per_way, link_two_ports, link_two_vehicles, link_not_heard)}
 
 
 def write_log(proxy, path):
@@ -620,7 +772,8 @@ def main(scenarios, description):
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
     parser.add_argument('--arducopter', type=pathlib.Path, metavar='FILE')
     parser.add_argument('--px4', type=pathlib.Path, metavar='DIR')
-    parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9')
+    parser.add_argument('--instance', type=int, default=0, choices=range(20), metavar='0..19',
+                        help='of the ports; link-two-vehicles also takes the next one')
     arguments = parser.parse_args()
     vehicle = VEHICLES[arguments.vehicle]
     work = arguments.work.resolve()
