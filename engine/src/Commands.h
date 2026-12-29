@@ -137,6 +137,7 @@ private:
     std::map<uint8_t, std::vector<Reasons::Ended>> _checks;     ///< who waits for the checks that run
     std::shared_ptr<bool> _alive = std::make_shared<bool>(true);        ///< who is told something may end this
     int _flows = 0;
+    int _orders = 0;                    ///< of modes
     std::vector<Event> _happened;       ///< nobody knows it yet
 };
 
