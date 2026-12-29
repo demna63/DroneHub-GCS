@@ -1,0 +1,20 @@
+2026-12-29 09:53:52 px4 1.18.0, scripts v1.4.3-207-g98bd364
+
+=== px4 stations
+the other station arms: {"answer": "ACCEPTED", "we_see": [], "it_sees": [[400, "ACCEPTED", [240, 190]]], "our_heartbeat": [[25, true, "hold"]]}
+we arm, it disarms at the same moment: {"we_see": [[400, "ACCEPTED", [255, 190]]], "it_sees": [[400, "ACCEPTED", [240, 190]]], "state": [false, "hold"]}
+took: {"seconds": 9.2}
+
+=== px4 fields
+arm, component 0: {"result": "ACCEPTED", "ms": 7, "armed": true, "texts": [[8, 6, "Armed by external command\t"], [72, 6, "[logger] ./log/2026-12-29/07_54_05.ulg\t"]]}
+arm, component 190: {"result": null, "ms": null, "armed": false, "texts": []}
+arm, component 99: {"result": null, "ms": null, "armed": false, "texts": []}
+arm, system 0: {"result": "ACCEPTED", "ms": 17, "armed": true, "texts": [[17, 6, "Armed by external command\t"], [81, 6, "[logger] ./log/2026-12-29/07_54_14.ulg\t"]]}
+arm, system 2: {"result": null, "ms": null, "armed": false, "texts": []}
+arm, system 0, component 0: {"result": "ACCEPTED", "ms": 19, "armed": true, "texts": [[20, 6, "Armed by external command\t"], [84, 6, "[logger] ./log/2026-12-29/07_54_20.ulg\t"]]}
+arm, confirmation 3: {"result": "ACCEPTED", "ms": 18, "armed": true, "texts": [[19, 6, "Armed by external command\t"], [81, 6, "[logger] ./log/2026-12-29/07_54_22.ulg\t"]]}
+arm, COMMAND_INT: {"result": "ACCEPTED", "ms": 9, "armed": true, "texts": [[9, 6, "Armed by external command\t"], [73, 6, "[logger] ./log/2026-12-29/07_54_25.ulg\t"]]}
+a command that does not exist: {"result": "UNSUPPORTED", "ms": 20}
+took: {"seconds": 23.2}
+
+complete: 2 experiments, 0 broke off

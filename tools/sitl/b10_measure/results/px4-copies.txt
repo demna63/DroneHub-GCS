@@ -1,0 +1,11 @@
+2026-12-29 10:13:19 px4 1.18.0, scripts v1.4.3-207-g98bd364-dirty
+
+=== px4 copies
+arm three times at once: {"answers": [[9, "ACCEPTED"], [9, "ACCEPTED"], [9, "ACCEPTED"]], "state": [true, "hold"]}
+arm, disarm, 0.05 s later a copy of arm: {"disarm": "ACCEPTED", "copy": "ACCEPTED", "state": [true, "hold"]}
+arm, disarm, 0.5 s later a copy of arm: {"disarm": "ACCEPTED", "copy": "ACCEPTED", "state": [true, "hold"]}
+arm, disarm, 2 s later a copy of arm: {"disarm": "ACCEPTED", "copy": "ACCEPTED", "state": [true, "hold"]}
+position, altitude, then a copy of position: {"copy": "ACCEPTED", "state": [false, "position"]}
+took: {"seconds": 19.8}
+
+complete: 1 experiments, 0 broke off
