@@ -1,0 +1,221 @@
+{
+  "about": "The mode is changed on the ground with the menu, and in flight a return is stopped with Pause.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "set_mode",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "mode": "rtl",
+      "steady": 2,
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "mode": "rtl"
+      },
+      "within": 5,
+      "on": {
+        "px4": {
+          "why": "the app changes the mode of PX4 with SET_MODE",
+          "sent": {
+            "SET_MODE": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "set_mode",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "mode": "hold",
+      "steady": 2,
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "mode": "hold"
+      },
+      "within": 5,
+      "on": {
+        "px4": {
+          "why": "the app changes the mode of PX4 with SET_MODE",
+          "sent": {
+            "SET_MODE": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "takeoff",
+      "altitude": 10,
+      "steady": 3,
+      "highest": 11.5,
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ],
+        "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+          1,
+          1
+        ],
+        "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
+          1,
+          1
+        ]
+      },
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "on": {
+        "px4": {
+          "why": "PX4 is told to take off first and is armed when it has accepted; it needs no other mode",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
+              1,
+              1
+            ],
+            "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "rtl",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "vehicle": {
+        "armed": true,
+        "mode": "rtl"
+      },
+      "within": 5,
+      "on": {
+        "px4": {
+          "why": "the app changes the mode of PX4 with SET_MODE",
+          "sent": {
+            "SET_MODE": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "pause",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "steady": 3,
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "mode": "hold"
+      },
+      "within": 5,
+      "on": {
+        "px4": {
+          "why": "the app stops PX4 with DO_REPOSITION",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_REPOSITION": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "land",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "vehicle": {
+        "armed": false,
+        "landed": true
+      },
+      "within": 60,
+      "on": {
+        "px4": {
+          "why": "the app changes the mode of PX4 with SET_MODE",
+          "sent": {
+            "SET_MODE": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

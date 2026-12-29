@@ -5,7 +5,7 @@ import unittest
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
-from proxy import TO_APP, TO_VEHICLE, Disorder, Line, Loss, Proxy
+from proxy import TO_APP, TO_VEHICLE, Disorder, Line, Loss, Progress, Proxy
 
 NAMES = [f'P_{i}' for i in range(200)]
 
@@ -41,6 +41,18 @@ class LossTest(unittest.TestCase):
     def test_always(self):
         loss = Loss(always=['PARAM_SET:A'])
         self.assertEqual([loss.loses(param_set(n)) for n in 'ABA'], [True, False, True])
+
+    def test_once(self):
+        loss = Loss(once=['PARAM_SET:A'])
+        self.assertEqual([loss.loses(param_set(n)) for n in 'ABA'], [True, False, False])
+
+    def test_the_answer_to_one_command(self):
+        arm, takeoff = (mavlink.MAVLink_command_ack_message(command, 0) for command in (400, 22))
+        for rule, lost in (('always', [True, False, True]), ('once', [True, False, False])):
+            loss = Loss(**{rule: ['COMMAND_ACK:MAV_CMD_COMPONENT_ARM_DISARM']})
+            self.assertEqual([loss.loses(m) for m in (arm, takeoff, arm)], lost)
+            self.assertEqual(loss.lost, {'COMMAND_ACK:MAV_CMD_COMPONENT_ARM_DISARM': sum(lost)})
+            self.assertEqual(loss.seen['COMMAND_ACK'], 3)
 
 
 def through(rule, names, step=0.001):
@@ -182,6 +194,21 @@ class ProxyTest(unittest.TestCase):
             self.app.recv(1000)
         self.assertEqual(self.proxy.since(before), {TO_APP: ['MISSION_ACK:fence result 1'], TO_VEHICLE: []})
         self.assertEqual(len(self.proxy.log().splitlines()), 2)
+
+    def test_an_answer_that_is_in_progress_first(self):
+        self.proxy.in_progress(Progress('MAV_CMD_COMPONENT_ARM_DISARM', 300))
+        mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+        arm, takeoff = (mav.command_ack_encode(command, 0, 0, 0, 255, 190).pack(mav) for command in (400, 22))
+        start = time.monotonic()
+        self.vehicle.sendto(arm + takeoff, ('127.0.0.1', self.port))
+        first, other, last = (self.app.recv(1000) for _ in range(3))
+        self.assertTrue(0.29 < time.monotonic() - start < 1)
+        self.assertEqual([other, last], [takeoff, arm])         # the others do not wait
+        message = mavlink.MAVLink(None).parse_buffer(first)[0]
+        self.assertEqual((message.command, message.result, message.target_system, message.target_component, message.get_srcSystem(),
+                          message.get_srcComponent()), (400, mavlink.MAV_RESULT_IN_PROGRESS, 255, 190, 1, 1))
+        self.assertEqual(self.proxy.since({TO_APP: 0, TO_VEHICLE: 0})[TO_APP],
+                         ['COMMAND_ACK:400 result 5', 'COMMAND_ACK:22 result 0', 'COMMAND_ACK:400 result 0'])
 
     def test_what_is_lost_does_not_come_twice(self):
         self.proxy.use(Loss(always=['PARAM_SET:B']))

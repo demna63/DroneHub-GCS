@@ -606,8 +606,13 @@ private:
             {QStringLiteral("arm"), QStringLiteral("arm")},   {QStringLiteral("takeoff"), QStringLiteral("takeoff")},
             {QStringLiteral("land"), QStringLiteral("land")}, {QStringLiteral("rtl"), QStringLiteral("return")},
             {QStringLiteral("goto"), QStringLiteral("goto")}, {QStringLiteral("start_mission"), QStringLiteral("mission")},
+            {QStringLiteral("disarm"), QStringLiteral("disarm")}, {QStringLiteral("pause"), QStringLiteral("pause")},
         };
         if (!_testVehicle()) {
+            return;
+        }
+        if (command.value(QStringLiteral("action")).toString() == QStringLiteral("set_mode")) {
+            _setMode(command.value(QStringLiteral("mode")).toString());
             return;
         }
         const QString key = keys.value(command.value(QStringLiteral("action")).toString());
@@ -636,6 +641,31 @@ private:
         }
         _busy = true;
         _confirm(command, QDeadlineTimer(5000));    // a mission opens its dialog a second later
+    }
+
+    /// A mode of the menu in the toolbar, by what it is used for (as in _state). Does what a tap on it does: the menu itself
+    /// is not opened. A mode that is not in the menu is not offered
+    void _setMode(const QString &use)
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        const FirmwarePlugin *const firmware = vehicle->firmwarePlugin();
+        const QHash<QString, QString> modes = {
+            {QStringLiteral("hold"), firmware->pauseFlightMode()}, {QStringLiteral("mission"), firmware->missionFlightMode()},
+            {QStringLiteral("rtl"), firmware->rtlFlightMode()},    {QStringLiteral("land"), firmware->landFlightMode()},
+        };
+        const QString mode = modes.value(use);
+        if (mode.isEmpty()) {
+            _refuse(QStringLiteral("no such mode"));
+            return;
+        }
+        const bool offered = vehicle->flightModeSetAvailable() && vehicle->flightModes().contains(mode);
+        if (offered) {
+            (void) vehicle->setProperty("flightMode", mode);
+        }
+        _answer({{QStringLiteral("ok"), true}, {QStringLiteral("offered"), offered}, {QStringLiteral("message"), mode}});
     }
 
     void _confirm(const QJsonObject &command, const QDeadlineTimer &deadline)

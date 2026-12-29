@@ -23,7 +23,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 import flight
 import plan
-from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Proxy
+from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Progress, Proxy
 from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_with, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -149,6 +149,42 @@ def check_sent(step, loss, most_items=MOST_SENDS):
     problems = [f'sent without being asked: {unasked}'] if unasked else []
     return problems + [f'{key}: sent {count} times' for key, count in sorted(loss.seen.items())
                        if key.split(':')[0] in PLAN_WRITES and not key.endswith(':to app') and count > most_items]
+
+
+def check_commands(step, loss, log):
+    """`sent`: {command: [least, most]}, how often the app has sent it in this step, lost or not, in the order in which they
+    must begin. Every other command that makes it fly or stop must not come. log: the lines of link.log to the vehicle"""
+    if 'sent' not in step:
+        return []
+    problems = [f'{key}: sent {loss.seen[key]} times, not {least} to {most}' for key, (least, most) in step['sent'].items()
+                if not least <= loss.seen[key] <= most]
+    if others := sorted((FLIGHT_COMMANDS & loss.seen.keys()) - step['sent'].keys()):
+        problems.append(f'sent besides: {others}')
+    first = [log.index(key) for key in step['sent'] if key in log]
+    if first != sorted(first):
+        problems.append(f'sent in another order than {list(step["sent"])}: {log}')
+    return problems
+
+
+def check_lost(step, loss):
+    """What the step means to lose must have come, or it proves nothing"""
+    return [f'{key} was not lost, so the step proves nothing about it' for key in step.get('loss', {}).get('once', []) + [
+        k for k in step.get('loss', {}).get('always', []) if k.split(':')[0] in ('COMMAND_ACK', 'COMMAND_LONG', 'COMMAND_INT', 'SET_MODE')]
+        if not loss.lost[key]]
+
+
+def judge(problems, known):
+    """(what to print, whether the run is as expected). known: `known_failure` of the scenario, a fault of the app that has an
+    issue. Only that fault is expected: each problem must be one of its `problems` (regular expressions), and each of these
+    must be there. When the fault is gone the scenario fails until the mark is taken out, so the mark cannot outlive it."""
+    if not known:
+        return [f'WRONG {problem}' for problem in problems] + ['FAILED' if problems else 'passed'], not problems
+    issue = f'issue #{known["issue"]}' if known['issue'] else 'an issue that is not open yet'
+    other = [problem for problem in problems if not any(re.fullmatch(p, problem, re.DOTALL) for p in known['problems'])]
+    gone = [p for p in known['problems'] if not any(re.fullmatch(p, problem, re.DOTALL) for problem in problems)]
+    lines = [f'{"WRONG" if problem in other else "KNOWN"} {problem}' for problem in problems] + \
+        [f'WRONG the known failure did not happen: {p!r}. If the app is right now, take out known_failure ({issue})' for p in gone]
+    return lines + ['FAILED' if other or gone else f'KNOWN FAILURE, {issue}'], not other and not gone
 
 
 def check_set_params(step, answer, loss, before, after):
@@ -286,6 +322,8 @@ def run(scenario, app_path, vehicle, files, work, ports):
             proxy.use(Loss(**step.get('loss', {})))
             rules, proofs = disorder_of(scenario, step)
             proxy.disorder(rules)
+            progress = Progress(**step['progress']) if 'progress' in step else None
+            proxy.in_progress(progress)
             traced = proxy.traced()
             if step['do'] == 'connect':
                 answer = app.ask('connect', udp_port=ports.app, units=units)
@@ -338,6 +376,9 @@ def run(scenario, app_path, vehicle, files, work, ports):
                 lost[f'{name}, {direction}'] = {what: dict(getattr(rule, what)) for what in ('messages', 'twice', 'delayed', 'overtaken')}
             problems += [f'{name}: {p}' for p in check_disorder(rules, proofs, proxy.since(traced))]
             problems += [f'{name}: {p}' for p in check_sent(step, loss, vehicle.most_item_sends)]
+            problems += [f'{name}: {p}' for p in check_commands(step, loss, proxy.since(traced)[TO_VEHICLE]) + check_lost(step, loss)]
+            if progress and not progress.answered:
+                problems.append(f'{name}: no answer was held back, so the step proves nothing about it')
             for kind in step.get('loss', {}).get('messages', []):
                 if not any(key.split(':')[0] == kind for key in loss.lost):
                     problems.append(f'{name}: no {kind} was lost, so the step proves nothing about it')
@@ -415,10 +456,9 @@ def main():
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
         problems = run(scenario, arguments.app.resolve(), vehicle, work / 'files', folder, Ports(arguments.instance))
-        for problem in problems:
-            print(f'  WRONG {problem}')
-        print('  FAILED' if problems else '  passed', flush=True)
-        bad += bool(problems)
+        lines, expected = judge(problems, scenario.get('known_failure'))
+        print(''.join(f'  {line}\n' for line in lines), end='', flush=True)
+        bad += not expected
     sys.exit(1 if bad else 0)
 
 
