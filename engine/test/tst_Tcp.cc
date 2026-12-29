@@ -20,6 +20,9 @@ struct Server
     explicit Server(asio::io_context &loop, uint16_t port = 0)
         : acceptor(loop, tcp::endpoint(asio::ip::address_v4::loopback(), port)), socket(loop)
     {
+        // Else the system lets some MB wait for a side that does not read, on macOS in 39000 pieces for one test. That memory
+        // is shared by all programs: with a dozen of these at once nothing got through any more, and the Mac restarted (#168)
+        acceptor.set_option(tcp::acceptor::receive_buffer_size(16 * 1024));
         acceptor.non_blocking(true);
     }
     uint16_t port() const { return acceptor.local_endpoint().port(); }
