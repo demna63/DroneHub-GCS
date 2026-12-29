@@ -17,7 +17,7 @@
       "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
       "may_become": {},
       "known_failure": {
-        "issue": null,
+        "issue": 226,
         "why": "the app arms PX4 only after the answer to the takeoff, and leaves the vehicle in the mode Takeoff",
         "problems": [
           "3 act: after 40 s armed is False",

@@ -17,7 +17,7 @@
       "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
       "may_become": {},
       "known_failure": {
-        "issue": null,
+        "issue": 225,
         "why": "the app sends the mode of PX4 three times and says nothing when it has not changed",
         "problems": [
           "4 act: the app after 5 s: the user does not read .*"
