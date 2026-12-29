@@ -73,8 +73,14 @@ if(NOT PROJECT_IS_TOP_LEVEL)
     return()
 endif()
 
+# What must outlive the program, in files. Not in the app until something there uses it: its build does not fetch the JSON library
+add_library(dh_files STATIC files/MarkFiles.cc)
+target_include_directories(dh_files PUBLIC files)
+target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
+dh_warnings(dh_files)
+
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_missions dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_files dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()

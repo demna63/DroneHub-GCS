@@ -58,7 +58,7 @@ if(NOT PROJECT_IS_TOP_LEVEL)
     return()
 endif()
 
-# Only for dh-engine, the program of the tests
+# Only for dh_files and for dh-engine, the program of the tests
 add_library(dh_json INTERFACE)
 target_include_directories(dh_json SYSTEM INTERFACE ${json_SOURCE_DIR}/single_include)
 

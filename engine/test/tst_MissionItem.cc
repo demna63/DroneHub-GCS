@@ -51,6 +51,18 @@ TEST_CASE("mission: the home position and the target of DO_JUMP, there and back"
     CHECK(dh::missionItemNumber(kPx4, Part::Rally, 2) == 3);
 }
 
+TEST_CASE("mission: a command without a position is sent with frame 2, also when it was read with 0")
+{
+    MissionItems plan{waypoint(1), command(MAV_CMD_DO_JUMP, {1, 5}), waypoint(2)};
+    plan[1].frame = plan[2].frame = MAV_FRAME_GLOBAL;
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        const MissionItems sent = dh::missionToVehicle(autopilot, plan, waypoint(0));
+        const size_t first = autopilot == kArduPilot ? 1 : 0;
+        CHECK(int(sent[first + 1].frame) == MAV_FRAME_MISSION);
+        CHECK(int(sent[first + 2].frame) == MAV_FRAME_GLOBAL);
+    }
+}
+
 TEST_CASE("mission: the opaque_id of PX4, of plans that were uploaded to PX4 1.18.0 and the numbers that it said")
 {
     // tools/sitl/b9_measure/results: px4-measure.txt (autocontinue 1) and px4-before-reading.txt (autocontinue 0)
@@ -77,6 +89,19 @@ TEST_CASE("mission: the opaque_id of PX4, of plans that were uploaded to PX4 1.1
     }
     CHECK(dh::missionId(mission) == 3720084231u);
     CHECK(dh::missionId({}) == 0);
+}
+
+TEST_CASE("mission: the scale of a position: degrees, metres of a local frame, or none")
+{
+    for (const int frame : {MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_INT, MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                            MAV_FRAME_GLOBAL_TERRAIN_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT_INT}) {
+        CHECK(dh::missionPositionScale(uint8_t(frame)) == 1e7);
+    }
+    for (const int frame : {MAV_FRAME_LOCAL_NED, MAV_FRAME_LOCAL_ENU, MAV_FRAME_LOCAL_OFFSET_NED, MAV_FRAME_BODY_NED, MAV_FRAME_BODY_OFFSET_NED,
+                            MAV_FRAME_BODY_FRD, MAV_FRAME_LOCAL_FRD, MAV_FRAME_LOCAL_FLU}) {
+        CHECK(dh::missionPositionScale(uint8_t(frame)) == 1e4);
+    }
+    CHECK(dh::missionPositionScale(MAV_FRAME_MISSION) == 1);
 }
 
 TEST_CASE("mission: is it the plan that was sent?")
@@ -127,6 +152,17 @@ TEST_CASE("mission: is it the plan that was sent?")
         CHECK(result.changed[0].sent == 90);
         CHECK(result.changed[0].has == 0);
     }
+    SUBCASE("autocontinue in a fence or a rally point means nothing, and comes back as 0: the same") {
+        MissionItems fence{waypoint(1)};
+        fence[0].autocontinue = 1;
+        MissionItems back = fence;
+        back[0].autocontinue = 0;
+        for (const dh::MissionPart part : {dh::MissionPart::Fence, dh::MissionPart::Rally}) {
+            const auto one = dh::compareMission(kArduPilot, part, fence, back);
+            CHECK(one.other == "");
+            CHECK(one.changed.empty());
+        }
+    }
     SUBCASE("autocontinue 0 that comes back as 1: changed") {
         MissionItems stops = sent;
         stops[0].autocontinue = 0;
@@ -157,6 +193,43 @@ TEST_CASE("mission: is it the plan that was sent?")
         CHECK(!dh::compareMission(kArduPilot, Part::Rally, high, low).other.empty());
         low[1].z = 40;
         CHECK(!dh::compareMission(kPx4, Part::Rally, high, low).other.empty());
+    }
+}
+
+TEST_CASE("mission: a place that is not on the earth is not sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            CAPTURE(int(part));
+            MissionPlan plan{{waypoint(1), waypoint(2)}, polygon(4), rallyPoints(2)};
+            MissionItem &item = plan[part][1];
+            for (const auto &[x, y] : std::vector<std::pair<int32_t, int32_t>>{{900000000, 1800000000}, {-900000000, -1800000000}, {0, 0}}) {
+                item.x = x;
+                item.y = y;
+                CHECK(dh::missionProblem(autopilot, plan) == "");
+            }
+            for (const int32_t x : {900000001, -900000001, INT32_MAX, INT32_MIN}) {
+                item.x = x;
+                item.y = 446400000;
+                const std::string text = dh::missionProblem(autopilot, plan);
+                CAPTURE(text);
+                CHECK(contains(text, dh::missionPartName(part)));
+                CHECK(contains(text, "#2"));
+                CHECK(contains(text, "latitude"));
+            }
+            for (const int32_t y : {1800000001, -1800000001, INT32_MAX, INT32_MIN}) {
+                item.x = 426600000;
+                item.y = y;
+                const std::string text = dh::missionProblem(autopilot, plan);
+                CAPTURE(text);
+                CHECK(contains(text, "#2"));
+                CHECK(contains(text, "longitude"));
+            }
+        }
+        MissionPlan plan{{waypoint(1), command(MAV_CMD_DO_JUMP, {1, 2})}, {}, {}};
+        plan.mission[1].x = INT32_MAX;                  // it has no place
+        CHECK(dh::missionProblem(autopilot, plan) == "");
     }
 }
 
@@ -211,7 +284,13 @@ TEST_CASE("mission: what is not sent")
         SUBCASE("local") { plan.mission[0].frame = MAV_FRAME_LOCAL_NED; }
         refused("mission", "#1");
     }
-    SUBCASE("a command without a position in a frame of one") { plan.mission[1].frame = MAV_FRAME_GLOBAL; refused("mission", "#2"); }
+    SUBCASE("a command without a position: frame 0 is how ArduPilot gives it back. No other one") {
+        plan.mission[1].frame = MAV_FRAME_GLOBAL;
+        CHECK(problem() == "");
+        CHECK(problem(kPx4) == "");
+        plan.mission[1].frame = MAV_FRAME_GLOBAL_RELATIVE_ALT;
+        refused("mission", "#2");
+    }
     SUBCASE("above the terrain: ArduPilot only, and not in a fence") {
         plan.mission[0].frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
         CHECK(problem() == "");

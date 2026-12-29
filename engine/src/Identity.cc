@@ -62,7 +62,8 @@ bool Identity::received(const mavlink_message_t &version)
 
 void Identity::ask(Engine &engine, Engine::Time now, uint8_t systemId, int mostTries, std::chrono::milliseconds again)
 {
-    if (!answered && request.tries < mostTries && !request.waits(now, again)) {
+    const bool first = request.tries < mostTries;
+    if (!answered && (first || !doubt || !uid.empty()) && !request.waits(now, first ? again : std::max(again, seldom))) {
         (void) request.send(engine, now, requestMessage(systemId, MAVLINK_MSG_ID_AUTOPILOT_VERSION));
     }
 }

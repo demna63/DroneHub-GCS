@@ -86,7 +86,7 @@ class App:
     # build, as the ones with the test driver are
     SETTINGS = pathlib.Path('.config', 'dronehub.ge' if sys.platform == 'darwin' else 'DroneHub Georgia', 'DroneHubGCS Daily.ini')
 
-    def __init__(self, path, work, engine=False):
+    def __init__(self, path, work, arguments=(), engine=False):
         """engine: the app starts with the engine of DroneHub switched on (EngineHost)"""
         # A home of its own: no settings and no parameter cache of an earlier run
         home = work / 'home'
@@ -101,7 +101,7 @@ class App:
         self.log = work / 'app.log'
         self.answers = queue.Queue()
         with open(self.log, 'w') as log:
-            self.process = subprocess.Popen([path], cwd=work, env=environment, text=True, errors='replace',
+            self.process = subprocess.Popen([path, *arguments], cwd=work, env=environment, text=True, errors='replace',
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
         threading.Thread(target=self._read, daemon=True).start()
         try:
@@ -333,7 +333,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
         simulator = vehicle(files, work, ports)
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
-        app = App(app_path, work, engine)
+        app = App(app_path, work, engine=engine)
         scenario = scenario_with(scenario, app.engine)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
@@ -459,6 +459,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('app', type=pathlib.Path)
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
+    parser.add_argument('--from', dest='source', type=pathlib.Path, default=SCENARIOS, metavar='DIR', help='another folder with scenarios')
     parser.add_argument('--group', choices=GROUPS, help='the scenarios of this group (groups.json)')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
@@ -474,8 +475,8 @@ def main():
     if arguments.group and arguments.scenarios:
         parser.error('names or a group, not both')
     vehicle = VEHICLES[arguments.vehicle]
-    scenarios = {name: scenario_for(json.loads((SCENARIOS / f'{name}.json').read_text()), vehicle.name)
-                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in SCENARIOS.glob('*.json'))}
+    scenarios = {name: scenario_for(json.loads((arguments.source / f'{name}.json').read_text()), vehicle.name)
+                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in arguments.source.glob('*.json'))}
     work = arguments.work.resolve()
     (work / 'files').mkdir(parents=True, exist_ok=True)
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))

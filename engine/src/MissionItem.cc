@@ -115,8 +115,17 @@ std::string itemProblem(uint8_t autopilot, MissionPart part, const MissionItem &
     const bool global = frame == MAV_FRAME_GLOBAL || frame == MAV_FRAME_GLOBAL_RELATIVE_ALT
         || (frame == MAV_FRAME_GLOBAL_TERRAIN_ALT && part == MissionPart::Mission && autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA);
     const Place place = part == MissionPart::Mission ? placeOf(item.command) : Place::Has;
+    if (place == Place::HasNone && frame == MAV_FRAME_GLOBAL) {
+        return {};              // as ArduPilot gives it back
+    }
     if (!(global && place != Place::HasNone) && !(frame == MAV_FRAME_MISSION && place != Place::Has)) {
         return "the frame " + std::to_string(item.frame) + " is not allowed for the command " + std::to_string(item.command);
+    }
+    if (global && (item.x < -900000000 || item.x > 900000000)) {
+        return "the latitude is not between -90 and 90 degrees";
+    }
+    if (global && (item.y < -1800000000 || item.y > 1800000000)) {
+        return "the longitude is not between -180 and 180 degrees";
     }
     return {};
 }
@@ -124,6 +133,25 @@ std::string itemProblem(uint8_t autopilot, MissionPart part, const MissionItem &
 bool near(double a, double b, double tolerance) { return std::abs(a - b) <= tolerance; }
 
 } // namespace
+
+double missionPositionScale(uint8_t frame)
+{
+    switch (plainFrame(frame)) {
+    case MAV_FRAME_MISSION:
+        return 1;
+    case MAV_FRAME_LOCAL_NED:
+    case MAV_FRAME_LOCAL_ENU:
+    case MAV_FRAME_LOCAL_OFFSET_NED:
+    case MAV_FRAME_BODY_NED:
+    case MAV_FRAME_BODY_OFFSET_NED:
+    case MAV_FRAME_BODY_FRD:
+    case MAV_FRAME_LOCAL_FRD:
+    case MAV_FRAME_LOCAL_FLU:
+        return 1e4;
+    default:
+        return 1e7;
+    }
+}
 
 const char *missionPartName(MissionPart part)
 {
@@ -141,6 +169,11 @@ int missionItemNumber(uint8_t autopilot, MissionPart part, int seq) { return hom
 
 MissionItems missionToVehicle(uint8_t autopilot, MissionItems mission, const MissionItem &home)
 {
+    for (MissionItem &item : mission) {
+        if (placeOf(item.command) == Place::HasNone) {
+            item.frame = MAV_FRAME_MISSION;
+        }
+    }
     if (homeIsItem0(autopilot, MissionPart::Mission)) {
         mission.insert(mission.begin(), home);
         return mission;
@@ -206,10 +239,20 @@ bool missionPartHas(MissionPart part, uint16_t command)
 
 std::string missionProblem(uint8_t autopilot, const MissionPlan &plan)
 {
+    const auto problem = findMissionProblem(autopilot, plan);
+    return problem ? std::string(missionPartName(problem->part)) + ": " + problem->why : std::string();
+}
+
+std::optional<MissionProblem> findMissionProblem(uint8_t autopilot, const MissionPlan &plan)
+{
     const auto text = [](MissionPart part, size_t index, const std::string &why) {
-        return std::string(missionPartName(part)) + ": #" + std::to_string(index + 1) + ": " + why;
+        return MissionProblem{part, int(index) + 1, "#" + std::to_string(index + 1) + ": " + why};
     };
     for (const MissionPart part : kMissionParts) {
+        const size_t most = UINT16_MAX - (homeIsItem0(autopilot, part) ? 1 : 0);         // MISSION_COUNT has 16 bits: 65536 would be 0, and that erases
+        if (plan[part].size() > most) {
+            return text(part, most, "there cannot be more than " + std::to_string(most) + " items");
+        }
         for (size_t i = 0; i < plan[part].size(); ++i) {
             if (const std::string why = itemProblem(autopilot, part, plan[part][i]); !why.empty()) {
                 return text(part, i, why);
@@ -269,7 +312,7 @@ MissionCompared compareMission(uint8_t autopilot, MissionPart part, const Missio
                 result.changed.push_back({number, "param" + std::to_string(param + 1), one, two});
             }
         }
-        if (a.autocontinue != b.autocontinue) {
+        if (part == MissionPart::Mission && a.autocontinue != b.autocontinue) {        // it means nothing in the other parts, and comes back as 0
             result.changed.push_back({number, "autocontinue", float(a.autocontinue), float(b.autocontinue)});
         }
         if (metres) {
