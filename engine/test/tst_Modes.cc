@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace dh;
 
@@ -21,23 +22,78 @@ std::string nameOf(uint8_t autopilot, uint32_t number, uint8_t baseMode = kCusto
 }
 } // namespace
 
-TEST_CASE("the mode of a heartbeat: the numbers of mode.h of ArduCopter and px4_custom_mode.h of PX4")
+TEST_CASE("the mode of a heartbeat: every number of mode.h of ArduCopter and px4_custom_mode.h of PX4")
 {
-    CHECK(nameOf(kCopter, 0) == "stabilize");
-    CHECK(nameOf(kCopter, 3) == "auto");
-    CHECK(nameOf(kCopter, 4) == "guided");
-    CHECK(nameOf(kCopter, 5) == "loiter");
-    CHECK(nameOf(kCopter, 6) == "rtl");
-    CHECK(nameOf(kCopter, 9) == "land");
-    CHECK(nameOf(kCopter, 17) == "brake");
-    CHECK(nameOf(kPx4, 0x00010000) == "manual");
-    CHECK(nameOf(kPx4, 0x00030000) == "position");
-    CHECK(nameOf(kPx4, 0x02030000) == "position_slow");
-    CHECK(nameOf(kPx4, 0x02040000) == "takeoff");
-    CHECK(nameOf(kPx4, 0x03040000) == "hold");
-    CHECK(nameOf(kPx4, 0x04040000) == "mission");
-    CHECK(nameOf(kPx4, 0x05040000) == "rtl");
-    CHECK(nameOf(kPx4, 0x06040000) == "land");
+    struct Known { uint32_t number; std::string name, label; };
+    const auto check = [](uint8_t autopilot, const std::vector<Known> &all) {
+        CAPTURE(int(autopilot));
+        CHECK(modesOf(autopilot, kQuad).size() == all.size());
+        for (const Known &one : all) {
+            CAPTURE(one.number);
+            const auto mode = modeOf(autopilot, kQuad, kCustom, one.number);
+            REQUIRE(mode);
+            CHECK(std::string(mode->name) == one.name);
+            CHECK(std::string(mode->label) == one.label);
+        }
+    };
+    check(kCopter, {
+        {0, "stabilize", "Stabilize"},
+        {1, "acro", "Acro"},
+        {2, "alt_hold", "Altitude Hold"},
+        {3, "auto", "Auto"},
+        {4, "guided", "Guided"},
+        {5, "loiter", "Loiter"},
+        {6, "rtl", "RTL"},
+        {7, "circle", "Circle"},
+        {9, "land", "Land"},
+        {11, "drift", "Drift"},
+        {13, "sport", "Sport"},
+        {14, "flip", "Flip"},
+        {15, "autotune", "Autotune"},
+        {16, "pos_hold", "Position Hold"},
+        {17, "brake", "Brake"},
+        {18, "throw", "Throw"},
+        {19, "avoid_adsb", "Avoid ADSB"},
+        {20, "guided_no_gps", "Guided No GPS"},
+        {21, "smart_rtl", "Smart RTL"},
+        {22, "flow_hold", "Flow Hold"},
+        {23, "follow", "Follow"},
+        {24, "zigzag", "ZigZag"},
+        {25, "system_id", "SystemID"},
+        {26, "autorotate", "Autorotate"},
+        {27, "auto_rtl", "Auto RTL"},
+        {28, "turtle", "Turtle"},
+    });
+    check(kPx4, {
+        {0x00010000, "manual", "Manual"},
+        {0x00020000, "altitude", "Altitude"},
+        {0x00030000, "position", "Position"},
+        {0x00050000, "acro", "Acro"},
+        {0x00060000, "offboard", "Offboard"},
+        {0x00070000, "stabilized", "Stabilized"},
+        {0x000a0000, "termination", "Termination"},
+        {0x000b0000, "altitude_cruise", "Altitude Cruise"},
+        {0x01030000, "orbit", "Orbit"},
+        {0x02030000, "position_slow", "Position Slow"},
+        {0x01040000, "ready", "Ready"},
+        {0x02040000, "takeoff", "Takeoff"},
+        {0x03040000, "hold", "Hold"},
+        {0x04040000, "mission", "Mission"},
+        {0x05040000, "rtl", "Return"},
+        {0x06040000, "land", "Land"},
+        {0x08040000, "follow", "Follow Target"},
+        {0x09040000, "precision_land", "Precision Landing"},
+        {0x0a040000, "vtol_takeoff", "VTOL Takeoff"},
+        {0x0b040000, "external1", "External 1"},
+        {0x0c040000, "external2", "External 2"},
+        {0x0d040000, "external3", "External 3"},
+        {0x0e040000, "external4", "External 4"},
+        {0x0f040000, "external5", "External 5"},
+        {0x10040000, "external6", "External 6"},
+        {0x11040000, "external7", "External 7"},
+        {0x12040000, "external8", "External 8"},
+        {0x13040000, "guided_course", "Guided Course"},
+    });
 }
 
 TEST_CASE("a number that is not known has no name, and never the one of another mode")
@@ -130,19 +186,19 @@ TEST_CASE("MAV_CMD_DO_SET_MODE: the number is param2 for ArduCopter, and param2 
 
 TEST_CASE("a mode that must not be set has no params: after Takeoff of PX4 the next arming would be a takeoff")
 {
-    std::set<std::string_view> not_;
-    for (const Mode &mode : modesOf(kPx4, kQuad)) {
-        CHECK(modeParams(kPx4, kQuad, mode).has_value() == mode.canBeSet);
-        if (!mode.canBeSet) {
-            not_.insert(mode.name);
+    const auto forbidden = [](uint8_t autopilot) {
+        std::set<std::string> names;
+        for (const Mode &mode : modesOf(autopilot, kQuad)) {
+            CHECK(modeParams(autopilot, kQuad, mode).has_value() == mode.canBeSet);
+            if (!mode.canBeSet) {
+                names.insert(std::string(mode.name));
+            }
         }
-    }
-    CHECK(not_ == std::set<std::string_view>{"termination", "orbit", "ready", "takeoff", "vtol_takeoff", "external1", "external2", "external3", "external4",
-              "external5", "external6", "external7", "external8", "guided_course"});
-    for (const auto name : {"auto_rtl", "autorotate", "avoid_adsb"}) {
-        CAPTURE(name);
-        CHECK_FALSE(modeParams(kCopter, kQuad, *modeNamed(kCopter, kQuad, name)));
-    }
+        return names;
+    };
+    CHECK(forbidden(kCopter) == std::set<std::string>{"auto_rtl", "autorotate", "avoid_adsb"});
+    CHECK(forbidden(kPx4) == std::set<std::string>{"termination", "orbit", "ready", "takeoff", "vtol_takeoff", "external1", "external2", "external3",
+              "external4", "external5", "external6", "external7", "external8", "guided_course"});
     for (const uint8_t autopilot : {kCopter, kPx4}) {           // what an operator needs when something is wrong
         CHECK(modeParams(autopilot, kQuad, *modeNamed(autopilot, kQuad, "rtl")));
         CHECK(modeParams(autopilot, kQuad, *modeNamed(autopilot, kQuad, "land")));
