@@ -47,10 +47,10 @@ class CheckTest(unittest.TestCase):
         for on, state in ((False, 'Running'), (True, 'Off'), (True, 'Failed'), (True, ''), (False, None)):
             self.assertWrong(f'is {state!r}', check_engine(on, state, once))
         self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice))
-        self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice[:6]))
-        for found in (0.02, 0.5, 0.98):         # the one more when the app finds the vehicle, then once a second
-            self.assertEqual(check_engine(True, 'Running', [0.0] + [found + n for n in range(5)]), [])
-        for few in ([], once[:5]):
+        self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice[:7]))
+        for found in (0.0, 0.5, 0.98):          # the one more when the app finds the vehicle, then once a second, 5% early
+            self.assertEqual(check_engine(True, 'Running', [0.0] + [found + 0.95 * n for n in range(6)]), [])
+        for few in ([], once[:6]):
             self.assertWrong('say nothing', check_engine(True, 'Running', few))
 
     def test_every_parameter_of_the_app(self):

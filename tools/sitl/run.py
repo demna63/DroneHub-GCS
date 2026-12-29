@@ -173,7 +173,8 @@ def check_commands(step, loss, log):
     return problems
 
 
-ENOUGH_HEARTBEATS = 6
+# The timer of the app may be 5% early: with the one more at the start, six can come at 5 / (4 * 0.95) = 1.32 a second, seven at 1.26
+ENOUGH_HEARTBEATS = 7
 
 
 def check_engine(on, state, heartbeats):
