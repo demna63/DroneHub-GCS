@@ -41,6 +41,7 @@ struct Way
 
 struct WaysWorld : World
 {
+    using World::World;
     std::deque<Craft> crafts;
     std::deque<Way> ways;
     std::mt19937 random{1};
@@ -1184,4 +1185,128 @@ TEST_CASE("ways: answers to the questions between two rounds are not compared: t
             CHECK(world.count(Kind::SameIdOnLink) == 0);
         }
     }
+}
+
+// The only way is asked too, when Config::askOnlyWay is set (docs/E1_LINK_PLAN_ka.md, 5.3)
+
+namespace {
+struct OneWay : WaysWorld
+{
+    Craft &vehicle = craft();
+    Way &a = way(vehicle);
+
+    OneWay() : WaysWorld({.askOnlyWay = true}) {}
+    std::optional<dh::Engine::Time> lastAnswer() const { return engine.vehicle(1)->ways.at(0).lastAnswer; }
+};
+} // namespace
+
+TEST_CASE("ways: the only way is asked for the clock once a second, and it is known when the vehicle has answered last")
+{
+    OneWay world;
+    world.run(20s);
+    CHECK(world.a.timeAsked >= 18);
+    CHECK(world.a.timeAsked <= 21);
+    CHECK(world.a.numberAsked == 0);
+    CHECK(world.a.commands == 0);
+    REQUIRE(world.lastAnswer());
+    CHECK(world.now - *world.lastAnswer() <= 1s);
+    CHECK(world.count(Kind::VehicleDeaf) == 0);
+}
+
+TEST_CASE("ways: the only way is deaf: that is said once, and stays so until the vehicle answers")
+{
+    OneWay world;
+    world.run(10s);
+    world.a.up = false;
+    world.run(3s);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    world.run(2s);
+    CHECK(world.engine.vehicle(1)->deaf);
+    REQUIRE(world.lastAnswer());
+    const auto last = *world.lastAnswer();
+    CHECK(world.now - last >= 4s);
+    world.run(60s);
+    CHECK(world.engine.vehicle(1)->deaf);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+    CHECK(world.lastAnswer() == last);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    world.a.up = true;
+    world.run(2s);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+}
+
+TEST_CASE("ways: one answer by chance, or a loss, does not end the questions on the only way: it is seen again that it is deaf")
+{
+    OneWay world;
+    world.run(10s);
+    world.a.up = false;
+    world.run(10s);
+    REQUIRE(world.count(Kind::VehicleDeaf) == 1);
+    SUBCASE("one answer") {
+        world.a.up = true;
+        world.run(1s);
+        world.a.up = false;
+    }
+    SUBCASE("lost and back") {
+        world.a.down = false;
+        world.run(10s);
+        CHECK(world.engine.vehicle(1)->lost);
+        world.a.down = true;
+        world.run(1s);
+        CHECK_FALSE(world.engine.vehicle(1)->lost);
+        CHECK_FALSE(world.lastAnswer());                // who is there now has not answered
+    }
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    world.run(6s);
+    CHECK(world.engine.vehicle(1)->deaf);
+    CHECK(world.count(Kind::VehicleDeaf) == 2);
+}
+
+TEST_CASE("ways: a vehicle that never answers TIMESYNC on its only way is not said to be deaf, nor to have answered")
+{
+    OneWay world;
+    world.vehicle.saysTime = false;
+    world.run(60s);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    CHECK(world.count(Kind::VehicleDeaf) == 0);
+    CHECK_FALSE(world.lastAnswer());
+    CHECK(world.a.timeAsked >= 58);
+    CHECK(world.a.timeAsked <= 61);
+}
+
+TEST_CASE("ways: a pause of the engine or a quarter of loss does not make the only way look deaf")
+{
+    int deaf = 0;
+    for (unsigned seed = 1; seed <= 20; ++seed) {
+        OneWay world;
+        world.random.seed(seed);
+        world.run(10s);
+        for (auto passed = 0ms; passed < 5000ms; passed += 1000ms) {
+            world.a.toEngine.push_back({world.now + passed, world.a.speaks.heartbeat()});
+        }
+        world.now += 5s;
+        world.run(3s);
+        CHECK(world.count(Kind::VehicleDeaf) == 0);
+        world.a.loss = 0.25;
+        world.run(120s);
+        deaf += world.count(Kind::VehicleDeaf);
+    }
+    MESSAGE("deaf ", deaf, " times in 40 minutes");
+    CHECK(deaf <= 9);
+}
+
+TEST_CASE("ways: when the vehicle hears us on neither of two ways, that is said too")
+{
+    WaysWorld world({.askOnlyWay = true});
+    Craft &craft = world.craft();
+    Way &a = world.way(craft), &b = world.way(craft);
+    world.run(10s);
+    a.up = b.up = false;
+    world.run(6s);
+    CHECK(world.engine.vehicle(1)->deaf);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+    b.up = true;
+    world.run(6s);
+    CHECK(world.engine.vehicle(1)->link == b.id);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
 }
