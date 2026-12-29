@@ -1129,6 +1129,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.phase = Phase::Paused;
         table.fresh.clear();                    // nobody knows of which one they are
         table.have.clear();
+        table.uncovered.clear();                // else they keep the places of read()
         table.status.count = 0;
         if (!table.pausedSince) {
             table.pausedSince = now;
