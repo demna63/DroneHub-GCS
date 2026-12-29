@@ -206,6 +206,8 @@ private:
     void _tickSettled(uint8_t systemId, Table &table);
     void _tickCheck(uint8_t systemId, Table &table);
     std::string _begin(uint8_t systemId, Table &table);
+    bool _mayReadFirst(uint8_t systemId, const Table &table, const std::vector<Change> &changes) const;
+    bool _readFirst(uint8_t systemId, Table &table);
 
     Engine &_engine;
     const Config _config;
