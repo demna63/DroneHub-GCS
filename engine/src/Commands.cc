@@ -54,13 +54,13 @@ struct Commands::Known
         int id = 0;
         bool takesOff = false, px4 = false;
         float height = 0;
-        Done done;
+        Done done{};
         Step step = Step::Check;
         uint32_t before = 0;                ///< the mode when it was ordered
         uint32_t ours = 0;                  ///< the mode in which it takes off
         bool reached = false;               ///< has been in that one
         int sent = 0;
-        std::optional<Time> until;          ///< to leave the ground
+        std::optional<Time> until{};        ///< to leave the ground
     };
     std::optional<Flow> flow;
     std::optional<Time> back;               ///< a PX4 that may still go into the mode Takeoff: not to be left there. Until then at least
