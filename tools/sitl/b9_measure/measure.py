@@ -605,7 +605,7 @@ NAN = float('nan')
 def e_values(w):
     """What comes back of what was sent"""
     g = w.gcs
-    cases = [wp(0, 1750, frame=5), wp(1, 30), wp(2, 30.123456, p=(5.4, 3.7, 2.2, 0)), wp(3, 30, p=(0, 0, 0, 90)), wp(4, 30, p=(0, 0, 0, NAN)), wp(5, 1800.55, frame=0), wp(6, 40, frame=3), wp(7, 40, frame=5),
+    cases = [wp(0, 1750, frame=5), wp(1, 30), wp(2, 30.123456, p=(5.4, 3.7, 2.2, 0)), wp(2, 30, p=(5.4, 3.7, 0, 0)), wp(3, 30, p=(0, 0, 0, 90)), wp(4, 30, p=(0, 0, 0, NAN)), wp(5, 1800.55, frame=0), wp(6, 40, frame=3), wp(7, 40, frame=5),
              (178, 2, (1, 7.5, -1, 0), 0, 0, 0.0), (178, 2, (1, 7.123456, -1, 0), 0, 0, 0.0), (177, 2, (2, 3, 0, 0), 0, 0, 0.0), (206, 2, (25.5, 0, 1, 0), 0, 0, 0.0), wp(12, 20, cmd=19, p=(12, 0, 1, NAN)), wp(13, 20, cmd=19, p=(12.6, 0, 30, 0)),
              (195, 6, (0, 0, 0, 0), 426600000, 446400000, 5.0), (93, 2, (4, -1, -1, -1), 0, 0, 0.0), wp(16, 25, cmd=22, p=(15, 0, 0, NAN)), (20, 2, (0, 0, 0, 0), 0, 0, 0.0), wp(18, 0, cmd=21, p=(0, 0, 0, NAN))]
     cases += [wp(19, 20, frame=10), wp(20, 20, cmd=82), wp(21, 20, cmd=18, p=(2, 0, 20.4, 0)), wp(22, 20, cmd=18, p=(300, 0, 500, 0))]
@@ -629,7 +629,10 @@ def e_values(w):
     u = g.upload(f, F)
     d = g.download(F)
     out('fence', ack=u['ack'], items=[(m.command, m.frame, round(m.param1, 3), m.z) for m in d['items']])
-    r = [(5100, 6, (0, 0, 0, 0), 426600000, 446400000, 40.6), (5100, 5, (0, 0, 0, 0), 426600000, 446400000, 1790.5), (5100, 3, (0, 0, 0, 90), 426600000, 446400000, 10.0)]
+    r = [(5100, 6, (0, 0, 0, 0), 426600000, 446400000, 40.6)]
+    u = g.upload(r, R)
+    out('one rally point at 40.6 m', ack=u['ack'], z=[m.z for m in g.download(R)['items']])
+    r = [*r, (5100, 5, (0, 0, 0, 0), 426600000, 446400000, 1790.5), (5100, 3, (0, 0, 0, 90), 426600000, 446400000, 10.0)]
     u = g.upload(r, R)
     d = g.download(R)
     out('rally', ack=u['ack'], items=[(m.command, m.frame, m.param4, m.z) for m in d['items']])
@@ -637,19 +640,20 @@ def e_values(w):
 
 def e_erase(w):
     g = w.gcs
-    g.upload(fence(6), F)
-    time.sleep(1.5)
-    out('polygon', count=g.download(F)['count'])
-    mk = g.mark()
-    t = time.monotonic()
-    u = g.upload([(5003, 5, (300, 0, 0, 0), 426600000, 446400000, 0.0)], F)
-    res = []
-    while time.monotonic() < t + 4:
-        d = g.download(F)
-        res.append((round(time.monotonic() - t, 2), d.get('count')))
-        time.sleep(0.02)
-    changes = [r for i, r in enumerate(res) if not i or res[i - 1][1] != r[1]]
-    out('one circle in its place', ack=u['ack'], count_over_time=changes, FENCE_TOTAL=[(round(a - t, 2), m.param_value) for a, m in g.since(mk, 'PARAM_VALUE') if m.param_id == 'FENCE_TOTAL'], said=g.said(mk))
+    for _ in range(5):
+        g.upload(fence(6), F)
+        time.sleep(1.5)
+        out('polygon', count=g.download(F)['count'])
+        mk = g.mark()
+        t = time.monotonic()
+        u = g.upload([(5003, 5, (300, 0, 0, 0), 426600000, 446400000, 0.0)], F)
+        res = []
+        while time.monotonic() < t + 2:
+            d = g.download(F)
+            res.append((round(time.monotonic() - t, 2), d.get('count')))
+            time.sleep(0.02)
+        changes = [r for i, r in enumerate(res) if not i or res[i - 1][1] != r[1]]
+        out('one circle in its place', ack=u['ack'], count_over_time=changes, FENCE_TOTAL=[(round(a - t, 2), m.param_value) for a, m in g.since(mk, 'PARAM_VALUE') if m.param_id == 'FENCE_TOTAL'], said=g.said(mk))
 
 
 def e_slow(w):
@@ -699,7 +703,7 @@ def main():
             print(f'\n=== {chosen.vehicle} {e}', flush=True)
             t = time.monotonic()
             try:
-                idle(w)
+                if e != 'empty': idle(w)       # it uploads a plan
                 experiments[e](w)
             except Exception:
                 failed += 1

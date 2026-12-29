@@ -19,7 +19,7 @@ Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/READM
 
 | Command | What is measured |
 |---|---|
-| `measure.py V empty` | an empty plan; a request with nothing open |
+| `measure.py V empty` | an empty plan (only as the first experiment); a request with nothing open |
 | `measure.py V clean` | upload and download of 15, 100 and 500 items; 1, 5 and 20 requests at once; `opaque_id` against our CRC32 |
 | `measure.py V current` | `MISSION_CURRENT`: how often, ids, a change by another station, setting the current item |
 | `measure.py V interval` | `MISSION_CURRENT` on request; what tells of a change by another station (`MIS_TOTAL` ...) |
@@ -31,7 +31,7 @@ Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/READM
 | `measure.py V dup` | copies and wrong numbers, during a transfer and after it |
 | `measure.py V limits` | how much fits; `COUNT 0`, `CLEAR_ALL` |
 | `measure.py V values` | what comes back of each value |
-| `measure.py V erase` | one circle in the place of a polygon |
+| `measure.py V erase` | one circle in the place of a polygon, five times |
 | `measure.py V slow` | a round trip of 0.2, 0.8 and 2 s, without loss. The first `MISSION_ACK` counts as the end, so for ArduCopter at 2 s see `round-trip` |
 | `rules.py V round-trip` | the rules of the plan at a round trip of 2 s |
 | `rules.py V bad-link` | the rules of the plan with loss, copies, disorder and delay; is what they say true |
