@@ -1,0 +1,15 @@
+diff --git a/src/Vehicle/MavCommandQueue.cc b/src/Vehicle/MavCommandQueue.cc
+index cc49014..1baef2f 100644
+--- a/src/Vehicle/MavCommandQueue.cc
++++ b/src/Vehicle/MavCommandQueue.cc
+@@ -24,7 +24,9 @@ MavCommandQueue::MavCommandQueue(Vehicle* vehicle)
+     _responseCheckTimer.setSingleShot(false);
+     _responseCheckTimer.setInterval(_responseCheckIntervalMSecs());
+     _responseCheckTimer.start();
+-    connect(&_responseCheckTimer, &QTimer::timeout, this, &MavCommandQueue::_responseTimeoutCheck);
++    // DroneHub: queued, so that the answers that have come while the app was busy are read before it looks at the clock.
++    // Otherwise it says that the vehicle does not respond to a command that the vehicle has confirmed.
++    connect(&_responseCheckTimer, &QTimer::timeout, this, &MavCommandQueue::_responseTimeoutCheck, Qt::QueuedConnection);
+ }
+ 
+ MavCommandQueue::~MavCommandQueue()

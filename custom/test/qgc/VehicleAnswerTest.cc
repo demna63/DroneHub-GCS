@@ -3,6 +3,7 @@
 #include "Fact.h"
 #include "FactMetaData.h"
 #include "MAVLinkProtocol.h"
+#include "MavCommandQueue.h"
 #include "MissionCommandTree.h"
 #include "MissionCommandUIInfo.h"
 #include "MissionItem.h"
@@ -13,6 +14,7 @@
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtTest/QSignalSpy>
 
@@ -318,6 +320,38 @@ void VehicleAnswerTest::_breakOffBeforeTheFirstItem()
     QCOMPARE(errors.count(), 0);
     QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
     QCOMPARE(manager->missionItems().count(), 2); // PX4 does not get the home position
+}
+
+/// The command goes out, and in the same event the app is busy for longer than it waits for the answer. So it is when the
+/// first vehicle comes: its commands are sent, then the Fly view is made
+void VehicleAnswerTest::_sendAndBeBusy(MAV_CMD command)
+{
+    (void) QMetaObject::invokeMethod(this, [this, command]() {
+        _vehicle->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, command, false /* showError */);
+        QThread::msleep(MavCommandQueue::kTestAckTimeoutMs + 200);
+    }, Qt::QueuedConnection);
+}
+
+/// The answer was there, but the app looked at the clock first and said that the vehicle does not respond
+void VehicleAnswerTest::_answerThatWaitsInTheAppIsNoSilence()
+{
+    _connectAndWait(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QSignalSpy results(_vehicle, &Vehicle::mavCommandResult);
+    _sendAndBeBusy(MAV_CMD_COMPONENT_ARM_DISARM);
+    QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, TestTimeout::mediumMs());
+    QCOMPARE(results.first().at(2).toInt(), static_cast<int>(MAV_CMD_COMPONENT_ARM_DISARM));
+    QCOMPARE(results.first().at(4).toInt(), static_cast<int>(MavCommandQueue::MavCmdResultCommandResultOnly));
+    QCOMPARE(results.first().at(3).toInt(), static_cast<int>(MAV_RESULT_ACCEPTED));
+}
+
+void VehicleAnswerTest::_silenceAfterTheAppWasBusyStillEnds()
+{
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression("Giving up sending command"));
+    _connectAndWait(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QSignalSpy results(_vehicle, &Vehicle::mavCommandResult);
+    _sendAndBeBusy(MockLink::MAV_CMD_MOCKLINK_NO_RESPONSE_NO_RETRY);
+    QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, MavCommandQueue::kTestMaxWaitMs);
+    QCOMPARE(results.first().at(4).toInt(), static_cast<int>(MavCommandQueue::MavCmdResultFailureNoResponseToCommand));
 }
 
 /// PX4 with the two items of _threeItems()
