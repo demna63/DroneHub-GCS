@@ -2,13 +2,15 @@
 #
 #   cmake -S engine -B engine/build -G Ninja -DPython3_EXECUTABLE=<python with pymavlink 2.4.50>
 #   cmake --build engine/build && ctest --test-dir engine/build --output-on-failure
+#
+# As a part of the app (custom/src/engine/engine.cmake) only the libraries, with the MAVLink headers of the app
 cmake_minimum_required(VERSION 3.25)
 project(DroneHubEngine LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-if(NOT CMAKE_BUILD_TYPE)
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 option(DH_ENGINE_ASAN "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -47,12 +49,6 @@ add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
 target_link_libraries(dh_missions PUBLIC dh_link)
 dh_warnings(dh_missions)
 
-# What must outlive the program, in files
-add_library(dh_files STATIC files/MarkFiles.cc)
-target_include_directories(dh_files PUBLIC files)
-target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
-dh_warnings(dh_files)
-
 # The commands. Like the parameters
 add_library(dh_commands STATIC src/CommandSender.cc src/Commands.cc)
 target_link_libraries(dh_commands PUBLIC dh_link dh_modes dh_reasons)
@@ -72,6 +68,16 @@ add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
+
+if(NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif()
+
+# What must outlive the program, in files. Not in the app until something there uses it: its build does not fetch the JSON library
+add_library(dh_files STATIC files/MarkFiles.cc)
+target_include_directories(dh_files PUBLIC files)
+target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
+dh_warnings(dh_files)
 
 add_executable(dh-engine app/main.cc)
 target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_files dh_json)

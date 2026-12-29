@@ -4,7 +4,7 @@ import unittest
 from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_fence_warning, check_lost, check_others, \
+from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_lost, check_others, \
     check_params, check_sent, check_set_params, disorder_of, judge
 from vehicles import ENGINES, VEHICLES, Failed, scenario_for, scenario_with
 
@@ -40,6 +40,18 @@ class GroupsTest(unittest.TestCase):
 class CheckTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_engine_in_the_app(self):
+        once, twice = [n * 1.0 for n in range(10)], [n * 0.5 for n in range(20)]
+        self.assertEqual(check_engine(False, 'Off', once) + check_engine(True, 'Running', once), [])
+        for on, state in ((False, 'Running'), (True, 'Off'), (True, 'Failed'), (True, ''), (False, None)):
+            self.assertWrong(f'is {state!r}', check_engine(on, state, once))
+        self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice))
+        self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice[:7]))
+        for found in (0.0, 0.5, 0.98):          # the one more when the app finds the vehicle, then once a second, 5% early
+            self.assertEqual(check_engine(True, 'Running', [0.0] + [found + 0.95 * n for n in range(6)]), [])
+        for few in ([], once[:6]):
+            self.assertWrong('say nothing', check_engine(True, 'Running', few))
 
     def test_every_parameter_of_the_app(self):
         scenario = {'may_change': '^GYR$', 'may_become': {'TOTAL': [0, 1], 'NEW': [None, 5]}}

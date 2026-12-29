@@ -37,6 +37,9 @@
 
 #include "AppMessages.h"
 #include "CustomPlugin.h"
+#ifdef DRONEHUB_ENGINE
+#include "EngineHost.h"
+#endif
 #include "Fact.h"
 #include "FenceCheck.h"
 #include "FirmwarePlugin.h"
@@ -717,6 +720,17 @@ private:
     }
 
     /// What the app holds for the state of the vehicle, and what it shows
+    /// Off, Running, Stopped or Failed (EngineHost); empty in a build without the engine
+    static QString _engineState()
+    {
+#ifdef DRONEHUB_ENGINE
+        const EngineHost *const host = qobject_cast<CustomPlugin *>(QGCCorePlugin::instance())->engineHost();
+        return QVariant::fromValue(host->state()).toString();
+#else
+        return {};
+#endif
+    }
+
     void _state()
     {
         Vehicle *const vehicle = _testVehicle();
@@ -765,6 +779,7 @@ private:
                  {QStringLiteral("lon"), position.longitude()},
                  {QStringLiteral("link_lost"), vehicle->vehicleLinkManager()->communicationLost()},
                  {QStringLiteral("status"), status},
+                 {QStringLiteral("engine"), _engineState()},
                  {QStringLiteral("messages"), messages}});
     }
 
