@@ -96,6 +96,8 @@ private:
                 _uploadMission(command);
             } else if (name == "check_before_arm") {
                 _checkBeforeArm(command.at("system").get<uint8_t>());
+            } else if (name == "confirm_gone") {
+                _confirmGone(command);
             } else if (name == "mission_state") {
                 _missionState(command.at("system").get<uint8_t>());
             } else if (name == "refresh_params") {
@@ -328,7 +330,9 @@ private:
     /// Of a place: degrees become the units of MAVLink
     static dh::MissionItem _item(uint16_t command, uint8_t frame, double lat, double lon, float alt, std::array<float, 4> params = {})
     {
-        return {command, frame, 1, params, int32_t(std::lround(lat * 1e7)), int32_t(std::lround(lon * 1e7)), alt};
+        // What does not fit stays out of the bounds, and is refused: cut off it would be another place
+        const auto units = [](double degrees) { return int32_t(std::llround(std::clamp(degrees * 1e7, double(INT32_MIN), double(INT32_MAX)))); };
+        return {command, frame, 1, params, units(lat), units(lon), alt};
     }
 
     /// `home`: [lat, lon, alt]. In `mission` only an item with `lat` has a place; null in `params` is NaN. What is wrong in it
@@ -414,6 +418,19 @@ private:
         _wait = [result]() { return *result; };
     }
 
+    void _confirmGone(const Command &command)
+    {
+        const std::string name = command.at("part").get<std::string>();
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            if (name == dh::missionPartName(part)) {
+                const std::string why = _missions.confirmGone(command.at("system").get<uint8_t>(), part);
+                why.empty() ? _answer({{"ok", true}}) : _refuse(why);
+                return;
+            }
+        }
+        _refuse("there is no part " + name);
+    }
+
     void _missionState(uint8_t system)
     {
         const auto warnings = _missions.warnings(system);
@@ -424,7 +441,8 @@ private:
         for (const dh::MissionPart part : dh::kMissionParts) {
             const auto status = _missions.status(system, part);
             const bool doubts = std::any_of(warnings.begin(), warnings.end(), [part](const dh::Missions::Warning &one) {
-                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Unverified);
+                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Gone
+                                            || one.kind == dh::Missions::Warning::Kind::Unverified);
             });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
                                                  {"progress", status.progress}, {"id", status.id ? json(*status.id) : json()},
@@ -544,7 +562,7 @@ private:
             }
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
-                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
+                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"deaf", vehicle.deaf}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
                                 {"messages_lost", vehicle.messagesLost}, {"ways", ways},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }
@@ -629,6 +647,7 @@ private:
         case Kind::VehicleLost: return "VehicleLost";
         case Kind::VehicleBack: return "VehicleBack";
         case Kind::LinkChanged: return "LinkChanged";
+        case Kind::VehicleDeaf: return "VehicleDeaf";
         case Kind::SameIdOnLink: return "SameIdOnLink";
         case Kind::SameIdEnded: return "SameIdEnded";
         }
@@ -680,6 +699,7 @@ private:
         case dh::Missions::Warning::Kind::ChangesUnknown: return "changes-unknown";
         case dh::Missions::Warning::Kind::Untrusted: return "untrusted";
         case dh::Missions::Warning::Kind::Unverified: return "unverified";
+        case dh::Missions::Warning::Kind::Gone: return "gone";
         case dh::Missions::Warning::Kind::RecheckFailed: return "recheck-failed";
         case dh::Missions::Warning::Kind::StartsInTheMiddle: return "starts-in-the-middle";
         }

@@ -55,6 +55,7 @@ struct MissionVehicle : Vehicle
 {
     std::map<Part, dh::MissionItems> has;       ///< as it numbers them: of ArduPilot with the home position
     std::map<Part, uint32_t> ids;               ///< PX4
+    bool saysIds = true;                        ///< PX4: false as before opaque_id
     bool answers = true;
     bool saysTime = true;                       ///< answers TIMESYNC
     bool oldForm = false;                       ///< sends MISSION_ITEM, whatever it is asked
@@ -64,6 +65,7 @@ struct MissionVehicle : Vehicle
     std::map<std::pair<Part, int>, int> refuses;    ///< item: MAV_MISSION_RESULT
     std::map<Part, size_t> room{{Part::Mission, 650}, {Part::Fence, 70}, {Part::Rally, 46}};
     bool erasesFence = false;                   ///< ArduPilot: accepted, and gone 0.1 s later
+    int erasesAfter = 100;                      ///< ms
     bool keepsOld = false;                      ///< it accepts, and has the old plan all the same
     bool changesValues = false;                 ///< as they do: the yaw of a waypoint, the pitch of a takeoff
     std::optional<std::string> uid = "drone";   ///< its number; empty: only zeros; none: it does not answer
@@ -198,9 +200,9 @@ struct MissionVehicle : Vehicle
         mavlink_mission_current_t values{};
         values.seq = uint16_t(current);
         values.total = uint16_t(has[Part::Mission].size() - (px4() || has[Part::Mission].empty() ? 0 : 1));
-        values.mission_id = ids[Part::Mission];
-        values.fence_id = ids[Part::Fence];
-        values.rally_points_id = ids[Part::Rally];
+        values.mission_id = saysIds ? ids[Part::Mission] : 0;
+        values.fence_id = saysIds ? ids[Part::Fence] : 0;
+        values.rally_points_id = saysIds ? ids[Part::Rally] : 0;
         return _packed(mavlink_msg_mission_current_encode_status, values);
     }
     mavlink_message_t request(Part part, int seq)
@@ -222,7 +224,7 @@ struct MissionVehicle : Vehicle
     {
         mavlink_mission_ack_t values{};
         values.mission_type = uint8_t(part);
-        values.opaque_id = id;
+        values.opaque_id = saysIds ? id : 0;
         _to(values);
         return _packed(mavlink_msg_mission_ack_encode_status, values);
     }
@@ -231,7 +233,7 @@ struct MissionVehicle : Vehicle
         mavlink_mission_count_t values{};
         values.count = uint16_t(other.value_or(int(has[part].size())));
         values.mission_type = uint8_t(part);
-        values.opaque_id = ids[part];
+        values.opaque_id = saysIds ? ids[part] : 0;
         _to(values);
         return _packed(mavlink_msg_mission_count_encode_status, values);
     }
@@ -397,7 +399,7 @@ private:
             }
         }
         _last = std::pair(part, _receiving->count - 1);
-        _erase = erasesFence && part == Part::Fence ? 100 : 0;
+        _erase = erasesFence && part == Part::Fence ? erasesAfter : 0;
         _receiving.reset();
         _out.push_back(accepted(part, px4() ? ids[part] : 0));
     }

@@ -121,6 +121,12 @@ std::string itemProblem(uint8_t autopilot, MissionPart part, const MissionItem &
     if (!(global && place != Place::HasNone) && !(frame == MAV_FRAME_MISSION && place != Place::Has)) {
         return "the frame " + std::to_string(item.frame) + " is not allowed for the command " + std::to_string(item.command);
     }
+    if (global && (item.x < -900000000 || item.x > 900000000)) {
+        return "the latitude is not between -90 and 90 degrees";
+    }
+    if (global && (item.y < -1800000000 || item.y > 1800000000)) {
+        return "the longitude is not between -180 and 180 degrees";
+    }
     return {};
 }
 
@@ -243,6 +249,10 @@ std::optional<MissionProblem> findMissionProblem(uint8_t autopilot, const Missio
         return MissionProblem{part, int(index) + 1, "#" + std::to_string(index + 1) + ": " + why};
     };
     for (const MissionPart part : kMissionParts) {
+        const size_t most = UINT16_MAX - (homeIsItem0(autopilot, part) ? 1 : 0);         // MISSION_COUNT has 16 bits: 65536 would be 0, and that erases
+        if (plan[part].size() > most) {
+            return text(part, most, "there cannot be more than " + std::to_string(most) + " items");
+        }
         for (size_t i = 0; i < plan[part].size(); ++i) {
             if (const std::string why = itemProblem(autopilot, part, plan[part][i]); !why.empty()) {
                 return text(part, i, why);

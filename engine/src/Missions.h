@@ -86,6 +86,7 @@ public:
             ChangesUnknown,     ///< it is uploaded, but whether the vehicle has changed something is not known
             Untrusted,          ///< a part is neither the old one nor the new one, or it is not known what is there
             Unverified,         ///< a part that was not uploaded from here, or that somebody has changed
+            Gone,               ///< a part that was uploaded from here is not there any more. Until it is uploaded again, or confirmGone()
             RecheckFailed,      ///< ArduPilot: it was not read again before it was armed. Until checkBeforeArm() succeeds
             StartsInTheMiddle,  ///< ArduPilot: a new mission goes on at the number of the old one
         };
@@ -159,8 +160,12 @@ public:
     void clear(uint8_t systemId, std::vector<Part> parts, UploadDone done);
 
     /// To be called before the user arms: whether the plan in the vehicle is still the one that was confirmed. ArduPilot does not say when
-    /// another station has changed it, so it is read again; PX4 says the ids all the time. It does not arm. `done`: from tick()
+    /// another station has changed it, so it is read again; PX4 says the ids all the time,
+    /// and is read only when one is 0 (unknown, or there is nothing) or another one. It does not arm. `done`: from tick()
     void checkBeforeArm(uint8_t systemId, CheckDone done);
+
+    /// The user has read that this part is Gone, and that is right. Empty when it is done, otherwise why not
+    std::string confirmGone(uint8_t systemId, Part part);
 
     /// Of the mission. ArduPilot is asked for it only after an upload or a check
     std::optional<Current> current(uint8_t systemId) const;
@@ -188,6 +193,7 @@ private:
     std::string _save(Table &table);
     void _sortsOut(uint8_t systemId, Table &table, Part part);
     static bool _untrusted(const Table &table, Part part);
+    static bool _gone(const Table &table, Part part);
     static bool _unverified(const Table &table, Part part);
     static std::string _doubtsAbout(const Table &table, Part part);
     void _receivedVersion(const mavlink_message_t &message, Table &table);

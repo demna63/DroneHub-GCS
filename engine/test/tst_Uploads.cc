@@ -203,6 +203,50 @@ TEST_CASE("uploads: PX4 proves it with the opaque_id. When it cannot be read aft
     CHECK(!world.warns(Kind::Unverified, Part::Mission));
 }
 
+TEST_CASE("uploads: PX4 has confirmed the plan, then says another id, and cannot be read: not uploaded")
+{
+    Store store;
+    MissionWorld world(with(kPx4), &store);
+    world.load();
+    const auto becomesAnother = [&world]() {
+        world.vehicle.ids[Part::Mission] = 4712;
+        world.vehicle.has[Part::Mission].back().z = 80;
+    };
+    const auto isCount = [](const mavlink_message_t &message) {
+        return message.msgid == MAVLINK_MSG_ID_MISSION_COUNT && Part(mavlink_msg_mission_count_get_mission_type(&message)) == Part::Mission;
+    };
+    int counts = 0;
+    SUBCASE("before it is read") {
+        world.toApp = [&](const auto &message) {
+            if (isAnswer(message, Part::Mission)) {
+                becomesAnother();
+            }
+            return isItem(message, Part::Mission) ? 0 : 1;
+        };
+    }
+    SUBCASE("while it is read") {
+        world.toApp = [&](const auto &message) { return isCount(message) ? int(++counts == 1) : isItem(message, Part::Mission) ? 0 : 1; };
+        world.meanwhile = [&]() {
+            if (counts == 1 && world.vehicle.ids[Part::Mission] != 4712) {
+                becomesAnother();
+                world.wire->handler->received(Vehicle::bytes(world.vehicle.count(Part::Mission)), 1);
+            }
+        };
+    }
+    const auto answer = world.upload(another());
+    REQUIRE(answer.size() == 3);
+    CHECK(world.vehicle.ids[Part::Mission] == 4712);
+    CHECK(!answer[0].uploaded());
+    CHECK(answer[0].how == How::Unknown);
+    CHECK(answer[0].has == Has::Unknown);
+    CHECK(!answer[0].why.empty());
+    CHECK(answer[1].uploaded());
+    CHECK(store.mark().state == Mark::Uploading);
+    CHECK(world.warns(Kind::Untrusted, Part::Mission));
+    world.toApp = [](const auto &) { return 1; };
+    CHECK(!world.check().ok);
+}
+
 TEST_CASE("uploads: PX4 has said ACCEPTED to an earlier plan: that does not count")
 {
     MissionWorld world(with(kPx4));
@@ -452,6 +496,32 @@ TEST_CASE("uploads: ArduPilot takes the fence, and erases it 0.1 s later: not up
     CHECK(answer[2].uploaded());
 }
 
+TEST_CASE("uploads: ArduPilot erases the fence 0.9 s after it has taken it: it is read only 1 s after that, and is not uploaded")
+{
+    MissionWorld world(with(kArduPilot));
+    world.load();
+    world.vehicle.erasesFence = true;
+    world.vehicle.erasesAfter = 900;
+    std::optional<MissionWorld::Time> taken;
+    world.toApp = [&](const auto &message) {
+        if (isAnswer(message, Part::Fence)) {
+            taken = world.now;
+        }
+        return 1;
+    };
+    world.asked.clear();
+    const auto answer = world.upload(another());
+    REQUIRE(answer.size() == 3);
+    CHECK(answer[1].how == How::Failed);
+    CHECK(answer[1].has == Has::Empty);
+    REQUIRE(taken);
+    const auto list = std::find_if(world.asked.begin(), world.asked.end(), [](const auto &one) {
+        return one.second.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_LIST && Part(mavlink_msg_mission_request_list_get_mission_type(&one.second)) == Part::Fence;
+    });
+    REQUIRE(list != world.asked.end());
+    CHECK(list->first - *taken >= 1s);
+}
+
 TEST_CASE("uploads: PX4 is busy and names another part in its ERROR: asked again")
 {
     MissionWorld world(with(kPx4));
@@ -568,6 +638,35 @@ TEST_CASE("uploads: something in the plan is wrong: nothing is sent, not even th
         CHECK(contains(answer[1].why, "#3"));
         CHECK(written(world) == 0);
         CHECK(world.missions.plan(1).mission.size() == 8);
+    }
+}
+
+TEST_CASE("uploads: more items than MISSION_COUNT can say: nothing is sent. 65536 would be 0, and that erases")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const Part part : kParts) {
+            CAPTURE(int(autopilot));
+            CAPTURE(int(part));
+            MissionWorld world(with(autopilot));
+            world.load();
+            const auto had = world.vehicle.has[part].size();
+            MissionPlan plan = another();
+            const MissionItem one = part == Part::Fence ? MissionItem{MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION, MAV_FRAME_GLOBAL, 1, {50}, 426600000, 446400000, 0} : plan[part][0];
+            const size_t most = homeIsItem0(autopilot, part) ? 65534 : 65535;
+            plan[part].assign(most, one);
+            CHECK(dh::missionProblem(autopilot, plan) == "");
+            plan[part].push_back(one);
+            const auto answer = world.upload(plan);
+            REQUIRE(answer.size() == 3);
+            for (const Uploaded &each : answer) {
+                CHECK(each.how == How::NotSent);
+                CHECK(!each.why.empty());
+            }
+            CHECK(answer[size_t(part)].item == int(most) + 1);
+            CHECK(contains(answer[size_t(part)].why, std::to_string(most)));
+            CHECK(written(world) == 0);
+            CHECK(world.vehicle.has[part].size() == had);
+        }
     }
 }
 
@@ -1001,6 +1100,155 @@ TEST_CASE("uploads: before arming PX4 is not read when its ids are the right one
         world.vehicle.armed = true;
         world.run(2s);
         CHECK(world.missions.warnings(1).empty());
+    }
+}
+
+TEST_CASE("uploads: a part that was uploaded from here is gone: not good before arming, until it is uploaded again or the user says that it is right")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const Part part : kParts) {
+            CAPTURE(int(autopilot));
+            CAPTURE(int(part));
+            const MissionPlan plan = another();
+            MissionPlan without = plan;
+            without[part].clear();
+            // Another station has erased it, or the vehicle has lost it
+            const auto vanishes = [part](MissionWorld &world) {
+                world.vehicle.has[part].resize(!world.vehicle.px4() && part == Part::Mission ? 1 : 0);
+                world.vehicle.ids[part] = 0;
+                world.run(2s);
+            };
+            const auto isGone = [part](MissionWorld &world) {
+                const auto checked = world.check();
+                CHECK(!checked.ok);
+                CHECK(contains(checked.why, dh::missionPartName(part)));
+                for (const Part one : kParts) {
+                    CHECK(world.warns(Kind::Gone, one) == (one == part));
+                }
+            };
+            Store store;
+            MissionVehicle vehicle = with(autopilot);
+            vehicle.saysCurrent = true;
+            MissionWorld world(vehicle, &store);
+            world.load();
+            REQUIRE(allUploaded(world.upload(plan)));
+            REQUIRE(world.check().ok);
+            CHECK(!world.missions.confirmGone(1, part).empty());        // it is there
+            vanishes(world);
+            isGone(world);
+            isGone(world);                                              // it does not wear off
+            world.vehicle.armed = true;
+            world.run(2s);
+            world.vehicle.armed = false;
+            world.run(2s);
+            isGone(world);
+            for (const bool uploads : {true, false}) {
+                CAPTURE(uploads);
+                Store same = store;
+                MissionWorld next(world.vehicle, &same);                // the next program
+                next.run(3s);
+                next.load();
+                isGone(next);
+                if (uploads) {
+                    CHECK(allUploaded(next.upload(plan)));
+                } else {
+                    CHECK(next.missions.confirmGone(1, part) == "");
+                }
+                CHECK(next.missions.warnings(1).empty());
+                CHECK(next.check().ok);
+                MissionWorld third(next.vehicle, &same);
+                third.run(3s);
+                third.load();
+                CHECK(third.check().ok);
+                if (!uploads) {                                         // that nothing is there is right, and not anything else
+                    third.vehicle.has[part] = world.vehicle.px4() || part != Part::Mission ? plan[part] : dh::missionToVehicle(autopilot, plan[part], MissionWorld::home());
+                    third.vehicle.ids[part] = 4712;
+                    third.run(2s);
+                    CHECK(!third.check().ok);
+                    CHECK(third.warns(Kind::Unverified, part));
+                }
+            }
+            // An upload that is broken off does not make it good
+            world.vehicle.refuses[{part, 1}] = MAV_MISSION_UNSUPPORTED;
+            CHECK(!allUploaded(world.upload(plan)));
+            CHECK(!world.check().ok);
+        }
+    }
+}
+
+TEST_CASE("uploads: a part is gone, and the upload that should bring it back is cut off: still not good")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(with(autopilot));
+        world.load();
+        REQUIRE(allUploaded(world.upload(another())));
+        world.vehicle.has[Part::Mission].resize(world.vehicle.px4() ? 0 : 1);
+        world.vehicle.ids[Part::Mission] = 0;
+        world.load();
+        world.vehicle.items.clear();
+        cutAt(world, another(), 0);
+        world.vehicle.reboots();
+        world.vehicle.has[Part::Mission].resize(world.vehicle.px4() ? 0 : 1);
+        world.off(20s);
+        world.run(60s);
+        REQUIRE(world.status().state == State::Complete);
+        REQUIRE(world.missions.plan(1).mission.empty());
+        CHECK(!world.check().ok);
+    }
+}
+
+TEST_CASE("uploads: what was erased from here is not gone")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool clears : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(clears);
+            Store store;
+            MissionVehicle vehicle = with(autopilot);
+            vehicle.saysCurrent = true;
+            MissionWorld world(vehicle, &store);
+            world.load();
+            REQUIRE(allUploaded(world.upload(another())));
+            if (clears) {
+                world.missions.clear(1, {Part::Mission, Part::Fence, Part::Rally}, {});
+                world.run(20s);
+            } else {
+                CHECK(allUploaded(world.upload({})));
+            }
+            CHECK(world.missions.warnings(1).empty());
+            CHECK(world.check().ok);
+            MissionWorld next(world.vehicle, &store);
+            next.run(3s);
+            next.load();
+            CHECK(next.missions.warnings(1).empty());
+            CHECK(next.check().ok);
+        }
+    }
+}
+
+TEST_CASE("uploads: before arming a PX4 that says no ids is read again: 0 is not the same plan")
+{
+    MissionWorld world(with(kPx4));
+    world.vehicle.saysCurrent = true;
+    world.vehicle.saysIds = false;
+    world.load();
+    REQUIRE(allUploaded(world.upload(another())));
+    world.run(2s);
+    const size_t lists = world.vehicle.lists.size();
+    CHECK(world.check().ok);
+    CHECK(world.vehicle.lists.size() == lists + 3);
+    for (const Part part : kParts) {
+        CAPTURE(int(part));
+        MissionWorld other(with(kPx4));
+        other.vehicle.saysCurrent = true;
+        other.vehicle.saysIds = false;
+        other.load();
+        REQUIRE(allUploaded(other.upload(another())));
+        other.vehicle.has[part].back().x += 100000;             // another station, as many items
+        other.run(2s);
+        CHECK(!other.check().ok);
+        CHECK(other.warns(Kind::Unverified, part));
     }
 }
 

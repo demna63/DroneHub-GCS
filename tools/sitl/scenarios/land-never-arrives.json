@@ -15,14 +15,7 @@
     "px4": {
       "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
       "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
-      "may_become": {},
-      "known_failure": {
-        "issue": 225,
-        "why": "the app sends the mode of PX4 three times and says nothing when it has not changed",
-        "problems": [
-          "4 act: the app after 5 s: the user does not read .*"
-        ]
-      }
+      "may_become": {}
     }
   },
   "steps": [
@@ -123,7 +116,8 @@
               1,
               3
             ]
-          }
+          },
+          "message": "(აპარატი არ გადავიდა ფრენის რეჟიმში: (დაშვება|Land)\\.|The vehicle has not changed to the flight mode Land\\.)"
         }
       },
       "message": "((აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): .+|ბრძანების გაგზავნა შეუძლებელია: ველოდები წინა პასუხს იმავე ბრძანებაზე\\.+|Unable to send command: Waiting on previous response to same command\\.+)"

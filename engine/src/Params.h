@@ -115,7 +115,8 @@ public:
     void load(uint8_t systemId, From from = From::Vehicle);
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
-    /// cut, but not before it is disarmed and nothing is written.
+    /// cut, but not before it is disarmed and nothing is written. Of a PX4 that was only lost, and has the same hash and as many
+    /// as list(), only those are read that the hash does not cover.
     /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on,
     /// unless another vehicle comes meanwhile: that one is read by itself, and so not while it is armed
     Status status(uint8_t systemId) const;
