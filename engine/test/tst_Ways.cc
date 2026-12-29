@@ -1218,9 +1218,9 @@ TEST_CASE("ways: the only way is deaf: that is said once, and stays so until the
     OneWay world;
     world.run(10s);
     world.a.up = false;
-    world.run(3s);
+    world.run(2400ms);
     CHECK_FALSE(world.engine.vehicle(1)->deaf);
-    world.run(2s);
+    world.run(2600ms);
     CHECK(world.engine.vehicle(1)->deaf);
     REQUIRE(world.lastAnswer());
     const auto last = *world.lastAnswer();
@@ -1309,4 +1309,27 @@ TEST_CASE("ways: when the vehicle hears us on neither of two ways, that is said 
     world.run(6s);
     CHECK(world.engine.vehicle(1)->link == b.id);
     CHECK_FALSE(world.engine.vehicle(1)->deaf);
+}
+
+TEST_CASE("ways: when nothing comes any more the vehicle is lost, and not said to be deaf before that")
+{
+    for (const int ways : {1, 2}) {
+        for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {    // of the silence, to the heartbeats
+            CAPTURE(ways);
+            CAPTURE(phase.count());
+            WaysWorld world({.askOnlyWay = true});
+            Craft &craft = world.craft();
+            for (int i = 0; i < ways; ++i) {
+                (void) world.way(craft);
+            }
+            world.run(10s + phase);
+            for (Way &way : world.ways) {
+                way.up = way.down = false;
+            }
+            world.run(10s);
+            CHECK(world.engine.vehicle(1)->lost);
+            CHECK(world.count(Kind::VehicleLost) == 1);
+            CHECK(world.count(Kind::VehicleDeaf) == 0);
+        }
+    }
 }
