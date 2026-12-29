@@ -26,6 +26,7 @@ struct CommandSender::Open
     Order order;
     Done done;
     bool once = false;
+    std::string stopped{};          ///< why it is not sent any more
 
     int tries = 0;
     int refusedByLink = 0;          ///< since the last try
@@ -161,7 +162,20 @@ void CommandSender::send(Order order, Done done)
     _tell();
 }
 
-void CommandSender::stop(uint8_t, uint16_t, const std::string &) {}
+void CommandSender::stop(uint8_t systemId, uint16_t command, const std::string &why)
+{
+    const auto known = _known.find(systemId);
+    if (known == _known.end()) {
+        return;
+    }
+    for (std::list<Open> *const list : {&known->second.open, &known->second.waiting}) {
+        for (Open &one : *list) {
+            if (one.order.command == command && one.stopped.empty()) {
+                one.stopped = why;
+            }
+        }
+    }
+}
 
 void CommandSender::_begin(Known &known, Open one)
 {
@@ -296,7 +310,7 @@ std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &o
 {
     const Time now = _now();
     const uint8_t systemId = one.order.systemId;
-    const auto ends = [&one](How how, const char *why = "") { return Result{.how = how, .result = one.result, .why = why, .sent = one.tries}; };
+    const auto ends = [&one](How how, const std::string &why = {}) { return Result{.how = how, .result = one.result, .why = why, .sent = one.tries}; };
 
     if (one.shows || (one.accepted && !one.order.isSo)) {
         return ends(How::Done);
@@ -310,6 +324,9 @@ std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &o
 
     const bool linkRefuses = one.refusedByLink > 0 && (one.once || one.refusedByLink >= one.order.most);
     if (one.tries == 0) {
+        if (!one.stopped.empty()) {
+            return ends(How::NotSent, one.stopped);
+        }
         if (linkRefuses) {
             return ends(How::NotSent, "the link does not take it");
         }
@@ -340,6 +357,9 @@ std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &o
     }
     if (now - one.last < _roundTrip.wait(systemId, one.tries - 1)) {
         return {};
+    }
+    if (!one.stopped.empty()) {
+        return ends(How::Replaced, one.stopped);
     }
     if (!one.once && !one.progress && one.tries < one.order.most && !linkRefuses) {
         if (one.refusedByLink == 0 || now - one.tried >= _config.refusedAgain) {
@@ -384,6 +404,10 @@ void CommandSender::tick()
         while (!known.waiting.empty() && known.open.size() < _config.mostOpen) {
             Open next = std::move(known.waiting.front());
             known.waiting.pop_front();
+            if (!next.stopped.empty()) {
+                _end(known, next, {.how = How::NotSent, .why = next.stopped});
+                continue;
+            }
             if (!next.order.evenIfSilent && (!known.heard || now - *known.heard > _config.old)) {
                 _end(known, next, {.how = How::NotSent, .why = "how the vehicle is now is not known: nothing was heard of it lately"});
                 continue;

@@ -1,15 +1,217 @@
 #include "Commands.h"
 
+#include <utility>
+
 namespace dh {
+
+namespace {
+
+constexpr uint16_t kDisarm = MAV_CMD_COMPONENT_ARM_DISARM;
+constexpr uint16_t kSetMode = MAV_CMD_DO_SET_MODE;
+
+bool bringsHome(const Mode &mode) { return mode.name == "rtl" || mode.name == "land"; }
+
+/// A copy that comes late is on the safe side. ArduCopter has no "hold", but these two
+int mostOf(const Mode &mode)
+{
+    return bringsHome(mode) || mode.name == "hold" || mode.name == "brake" || mode.name == "loiter" ? 5 : 3;
+}
+
+} // namespace
+
+struct Commands::Known
+{
+    struct Change
+    {
+        uint32_t from = 0, to = 0;
+        Time until;
+    };
+
+    std::optional<uint32_t> mode;           ///< of the last HEARTBEAT
+    bool flies = false;                     ///< as it says itself
+    std::optional<uint32_t> ordered;        ///< open
+    int order = 0;                          ///< its number
+    uint32_t before = 0;                    ///< the mode when it was ordered
+    std::map<uint32_t, Time> late;          ///< modes that we have ordered: until then a copy of that may still come
+    std::optional<Change> changed;          ///< by us just now
+    std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
+};
 
 Commands::Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now)
     : _engine(engine), _roundTrip(roundTrip), _now(now), _sender(engine, roundTrip, now)
 {
+    // After the ones of _sender: it has judged the same HEARTBEAT already
+    const auto listen = [this](uint32_t id, void (Commands::*what)(const mavlink_message_t &)) {
+        _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = id, .certain = true},
+                                            [this, what](const mavlink_message_t &message, Engine::LinkId) { (this->*what)(message); }));
+    };
+    listen(MAVLINK_MSG_ID_HEARTBEAT, &Commands::_heartbeat);
+    listen(MAVLINK_MSG_ID_EXTENDED_SYS_STATE, &Commands::_landed);
 }
-Commands::~Commands() = default;
-void Commands::disarm(uint8_t, Done done) { done({}); }
-void Commands::setMode(uint8_t, std::string_view, Done done) { done({}); }
-std::vector<Mode> Commands::modes(uint8_t) const { return {}; }
-void Commands::tick() { _sender.tick(); }
+
+Commands::~Commands()
+{
+    for (const int listener : _listeners) {
+        _engine.unlisten(listener);
+    }
+    for (const int watch : _watches) {
+        _reasons->drop(watch);
+    }
+}
+
+std::vector<Mode> Commands::modes(uint8_t systemId) const
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        return {};
+    }
+    std::vector<Mode> modes = modesOf(vehicle->autopilot, vehicle->type);
+    std::erase_if(modes, [](const Mode &mode) { return !mode.canBeSet; });
+    return modes;
+}
+
+void Commands::disarm(uint8_t systemId, Done done)
+{
+    _sender.stop(systemId, kSetMode, "a newer command: to disarm");
+    _send({.systemId = systemId, .command = kDisarm, .params = {0}, .most = 5, .isSo = [](const auto &state) { return !state.armed; },
+           .newest = true, .evenIfSilent = true},
+          [this, systemId, done = std::move(done)](const Result &result) {
+              if (result.how == How::Done) {
+                  _known[systemId].disarmed = _late(systemId);
+              }
+              done(result);
+          });
+}
+
+void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        return done({.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
+    }
+    if (modesOf(vehicle->autopilot, vehicle->type).empty()) {
+        return done({.why = "the modes of this vehicle are not known"});
+    }
+    const auto mode = modeNamed(vehicle->autopilot, vehicle->type, name);
+    const auto params = mode ? modeParams(vehicle->autopilot, vehicle->type, *mode) : std::nullopt;
+    if (!params) {
+        return done({.why = mode ? "this mode cannot be set" : "this vehicle has no such mode"});
+    }
+    const uint32_t number = mode->customMode;
+    Known &known = _known[systemId];
+    if (known.ordered) {
+        known.late[*known.ordered] = _late(systemId);
+    }
+    known.ordered = number;
+    known.before = vehicle->customMode;
+    known.mode = vehicle->customMode;
+    known.changed.reset();
+    const int order = ++known.order;
+    _send({.systemId = systemId, .command = kSetMode, .params = {params->base, params->main, params->sub}, .most = mostOf(*mode),
+           .isSo = [number](const auto &state) { return state.mode == number; }, .newest = true, .evenIfSilent = bringsHome(*mode)},
+          [this, systemId, order, number, done = std::move(done)](const Result &result) {
+              Known &now = _known[systemId];
+              if (result.sent > 0) {
+                  now.late[number] = _late(systemId);
+              }
+              if (now.order == order) {
+                  now.ordered.reset();
+                  if (result.how == How::Done && now.before != number) {
+                      now.changed = Known::Change{now.before, number, _late(systemId)};
+                  }
+              }
+              done(result);
+          });
+}
+
+/// `ended` changes what is known, at once; the user is told when the reasons are there, too
+void Commands::_send(CommandSender::Order order, Done done)
+{
+    const uint8_t systemId = order.systemId;
+    const bool disarms = order.command == kDisarm;
+    const std::optional<int> watch = _reasons ? std::optional(_reasons->watch(systemId)) : std::nullopt;
+    if (watch) {
+        _watches.insert(*watch);
+    }
+    _sender.send(std::move(order), [this, systemId, disarms, watch, done = std::move(done)](const CommandSender::Result &sent) {
+        Result result{.how = sent.how, .result = sent.result, .why = sent.why, .sent = sent.sent};
+        const auto tell = [this, systemId, disarms, done](Result refused) {
+            if (disarms && refused.how == How::Refused && refused.reasons.empty() && _known[systemId].flies) {
+                refused.why = "the vehicle is in the air";
+            }
+            done(refused);
+        };
+        if (!watch) {
+            return tell(std::move(result));
+        }
+        if (result.how != How::Refused) {
+            _watches.erase(*watch);
+            _reasons->drop(*watch);
+            return tell(std::move(result));
+        }
+        _reasons->refused(*watch, [this, watch, tell, result](std::vector<std::string> reasons) {
+            _watches.erase(*watch);
+            Result refused = result;
+            refused.reasons = std::move(reasons);
+            tell(std::move(refused));
+        });
+    });
+}
+
+/// Until then what we have sent may still come
+Commands::Time Commands::_late(uint8_t systemId) const { return _now() + 2 * _roundTrip.wait(systemId); }
+
+void Commands::_landed(const mavlink_message_t &message)
+{
+    const uint8_t state = mavlink_msg_extended_sys_state_get_landed_state(&message);
+    _known[message.sysid].flies = state == MAV_LANDED_STATE_IN_AIR || state == MAV_LANDED_STATE_TAKEOFF || state == MAV_LANDED_STATE_LANDING;
+}
+
+void Commands::_heartbeat(const mavlink_message_t &message)
+{
+    mavlink_heartbeat_t values;
+    mavlink_msg_heartbeat_decode(&message, &values);
+    const Time now = _now();
+    const uint32_t mode = values.custom_mode;
+    const bool armed = (values.base_mode & MAV_MODE_FLAG_SAFETY_ARMED) != 0;
+    Known &known = _known[message.sysid];
+    std::erase_if(known.late, [now](const auto &one) { return now >= one.second; });
+
+    // A mode that nobody here has ordered: the last wish is not ours. Whether the pilot or the vehicle itself has chosen it,
+    // the HEARTBEAT does not say
+    if (known.ordered && known.mode && mode != *known.mode && mode != *known.ordered && !known.late.contains(mode)) {
+        _sender.stop(message.sysid, kSetMode, "the mode was changed on the vehicle meanwhile");
+    }
+    known.mode = mode;
+
+    if (known.changed && now >= known.changed->until) {
+        known.changed.reset();
+    }
+    if (known.changed && mode != known.changed->to) {
+        const Known::Change change = *known.changed;
+        known.changed.reset();
+        const bool hasLanded = values.autopilot == MAV_AUTOPILOT_PX4 && !armed
+            && modeOf(values.autopilot, values.type, values.base_mode, change.to).value_or(Mode()).name == "land";
+        if (!hasLanded && (mode == change.from || known.late.contains(mode))) {
+            _happened.push_back({Event::Kind::ModeReverted, message.sysid, change.to, mode});
+        }
+    }
+    if (known.disarmed && armed) {
+        if (now < *known.disarmed) {
+            _happened.push_back({.kind = Event::Kind::ArmedAgain, .systemId = message.sysid});
+        }
+        known.disarmed.reset();
+    }
+}
+
+void Commands::tick()
+{
+    _sender.tick();
+    for (const Event &event : std::exchange(_happened, {})) {
+        if (_onEvent) {
+            _onEvent(event);
+        }
+    }
+}
 
 } // namespace dh

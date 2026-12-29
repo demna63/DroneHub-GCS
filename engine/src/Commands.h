@@ -68,7 +68,7 @@ public:
     Commands(const Commands &) = delete;
     Commands &operator=(const Commands &) = delete;
 
-    /// Without it a refusal has no reasons. It must live longer than this
+    /// Before the first command. Without it a refusal has no reasons. It must live longer than this
     void explainBy(RefusalReasons *reasons) { _reasons = reasons; }
 
     /// `done` is called once, perhaps before these return, and may order the next thing
@@ -86,12 +86,21 @@ public:
 private:
     struct Known;
 
+    void _send(CommandSender::Order order, Done done);
+    Time _late(uint8_t systemId) const;
+    void _heartbeat(const mavlink_message_t &message);
+    void _landed(const mavlink_message_t &message);
+
     Engine &_engine;
     RoundTrip &_roundTrip;
     const std::function<Time()> _now;
     CommandSender _sender;
     RefusalReasons *_reasons = nullptr;
     std::function<void(const Event &)> _onEvent;
+    std::vector<int> _listeners;
+    std::map<uint8_t, Known> _known;
+    std::set<int> _watches;             ///< of `_reasons`
+    std::vector<Event> _happened;       ///< nobody knows it yet
 };
 
 } // namespace dh

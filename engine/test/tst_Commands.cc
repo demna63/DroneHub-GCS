@@ -147,6 +147,31 @@ TEST_CASE("a newer command ends the repetition of the older one at once")
     }
 }
 
+TEST_CASE("one that has not gone out yet and is stopped is never sent")
+{
+    CommandWorld world;
+    SUBCASE("the link has not taken it") {
+        world.wire->takes = false;
+        world.order(mode(6));
+        world.sender->stop(1, kMode, "something newer");
+        world.run(50ms);
+        world.wire->takes = true;
+    }
+    SUBCASE("it waits for its turn") {
+        world.vehicle.losesAcks = true;
+        for (uint16_t number = 0; number < 4; ++number) {
+            world.sender->send({.systemId = 1, .command = uint16_t(MAV_CMD_DO_SET_SERVO + number)}, [](const auto &) {});
+        }
+        world.order(mode(6));
+        world.sender->stop(1, kMode, "something newer");
+    }
+    world.run(20s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0].how == How::NotSent);
+    CHECK(world.results[0].why == "something newer");
+    CHECK(world.count(kMode) == 0);
+}
+
 TEST_CASE("a mode does not end the repetition of a disarm")
 {
     VehicleWorld world;
