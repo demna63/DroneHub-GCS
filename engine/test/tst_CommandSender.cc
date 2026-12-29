@@ -930,6 +930,27 @@ TEST_CASE("the link has made two of an arm that was refused: its second refusal 
     CHECK(world.vehicle.armed);
 }
 
+TEST_CASE("the same, and then no heartbeat comes: unknown, and no third arm")
+{
+    SlowWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(arm());
+    world.run(500ms);
+    REQUIRE(world.results.size() == 1);
+    world.vehicle.beats = false;
+    world.vehicle.loses = isArmOrDisarm;
+    world.order(arm());
+    world.run(250ms);
+    world.ack(kArm, MAV_RESULT_FAILED);
+    world.run(1600ms);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+    world.order(arm());
+    REQUIRE(world.results.size() == 3);
+    CHECK(world.results[2].how == How::NotSent);
+    CHECK(world.arms() == 2);
+}
+
 TEST_CASE("an answer that has not come for long is not waited for any more")
 {
     SlowWorld world;
