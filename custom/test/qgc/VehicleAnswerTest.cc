@@ -495,10 +495,18 @@ void VehicleAnswerTest::_downloadThatIsAlwaysBrokenOff()
     QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1 + PlanManager::_maxReadRestartCount);
 }
 
+void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem_data()
+{
+    QTest::addColumn<int>("after");     // the last item that came of the plan before
+    QTest::newRow("the item came before") << 3;
+    QTest::newRow("the plan before was broken off at this item") << 0;
+}
+
 /// Another plan is in the vehicle after the first attempt, with one item more, and it refuses item 1 of it. That item 1 of the
-/// plan before had come says nothing about this one: two errors are a refusal, as always
+/// plan before had come, or was the place of a break, says nothing about this one: two errors are a refusal, as always
 void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem()
 {
+    QFETCH(int, after);
     _connectAndUpload(6);
     MissionManager *const manager = _vehicle->missionManager();
     QSignalSpy errors(manager, &MissionManager::error);
@@ -508,8 +516,8 @@ void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem()
             counts.append(mavlink_msg_mission_count_get_count(&message));
         }
     });
-    QList<int> after{3};
-    _loadBrokenOff(after, [this]() {
+    QList<int> breaks{after};
+    _loadBrokenOff(breaks, [this]() {
         _replaceInVehicle(5, MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, 0, 42.67, 30);
         mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1ErrorAck, MAV_MISSION_ERROR);
     });
