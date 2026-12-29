@@ -3,28 +3,53 @@
 # Has nothing to do with QGroundControl and does not build it. What is tested and how: engine/test/sitl/README.md.
 # The simulators and the proxy are the ones of tools/sitl, so a change there starts this too.
 #
-# Not a required check. With `paths` it could not be one as it stands: GitHub would wait for ever for a run that never starts.
+# Starts in every PR, so that "engine" can be a required check: with `paths` GitHub would wait for ever for a run that never
+# starts. "engine" is green when all of the rest is. When nothing here has changed, the rest is skipped and it is green at once.
 
 name: DroneHub Engine
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['engine/**', 'tools/sitl/**', '.github/workflows/engine.yml']
   push:
     branches: [master]
     paths: ['engine/**', 'tools/sitl/**', '.github/workflows/engine.yml']
 
 permissions:
   contents: read
+  pull-requests: read     # the list of the changed files
 
 concurrency:
   group: engine-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: does this change concern the engine?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.changed.outputs.engine }}   # empty when started by hand or on master: everything runs
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: changed
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # The same as in `push` above
+          filters: |
+            engine:
+              - engine/**
+              - tools/sitl/**
+              - .github/workflows/engine.yml
+
   unit:
     name: unit tests${{ matrix.asan == 'ON' && ', ASan + UBSan' || '' }}
+    needs: changes
+    if: needs.changes.outputs.engine != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -63,16 +88,17 @@ jobs:
           python3 -m unittest discover engine/test/sitl
 
       - name: Hand the program over
-        if: matrix.asan == 'OFF'
         uses: actions/upload-artifact@v7
         with:
-          name: dh-engine
+          name: dh-engine${{ matrix.asan == 'ON' && '-asan' || '' }}
           path: engine/build/dh-engine
           retention-days: 1
 
   # The same tests with the compilers of the other two systems of the app. The scenarios stay on Linux
   desktop:
     name: unit tests, ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.engine != 'false'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -124,8 +150,9 @@ jobs:
         if: runner.os == 'Windows'
         run: echo "::notice::Windows has no pseudo terminal. Not run here - of tst_serial all cases with a cable, and the Python tests of engine/test/sitl"
 
+  # Each one also with ASan + UBSan: some mistakes show only with a real autopilot
   scenarios:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}${{ matrix.asan && ', ASan + UBSan' || '' }}
     needs: unit
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -135,6 +162,12 @@ jobs:
         include:
           - {vehicle: arducopter, name: ArduCopter}
           - {vehicle: px4, name: PX4}
+          - {vehicle: arducopter, name: ArduCopter, asan: '-asan'}
+          - {vehicle: px4, name: PX4, asan: '-asan'}
+    # They write to stderr, which is app.log. UBSan ends the program too: engine/CMakeLists.txt
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -148,7 +181,7 @@ jobs:
       - name: Take the program
         uses: actions/download-artifact@v8
         with:
-          name: dh-engine
+          name: dh-engine${{ matrix.asan }}
 
       # The entry that sitl.yml saves on master: the same path and the same key. Without it Docker Hub is asked
       - name: Which PX4
@@ -181,10 +214,37 @@ jobs:
         if: always() && steps.link.outcome != 'skipped'
         run: tools/sitl/run.py ./dh-engine params-clean params-loss params-dup params-never-arrives params-delay --vehicle ${{ matrix.vehicle }} --work sitl-work
 
+      - name: Has a sanitizer written anything?
+        if: always() && steps.link.outcome != 'skipped'
+        run: engine/test/sitl/check_logs.py sitl-work
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: engine-logs-${{ matrix.vehicle }}
+          name: engine-logs-${{ matrix.vehicle }}${{ matrix.asan }}
           path: sitl-work/*/*.log
           if-no-files-found: ignore
+
+  # The one to require. Not "scenarios": that is the one of sitl.yml
+  engine:
+    name: engine
+    needs: [changes, unit, desktop, scenarios]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Is everything green?
+        env:
+          CONCERNED: ${{ needs.changes.outputs.engine }}
+          CHANGES: ${{ needs.changes.result }}
+          UNIT: ${{ needs.unit.result }}              # of all of them: "success" only when each is
+          DESKTOP: ${{ needs.desktop.result }}
+          SCENARIOS: ${{ needs.scenarios.result }}
+        run: |
+          echo "changes: $CHANGES, concerned: ${CONCERNED:-by hand or master}, unit: $UNIT, desktop: $DESKTOP, scenarios: $SCENARIOS"
+          case "$CONCERNED/$CHANGES/$UNIT/$DESKTOP/$SCENARIOS" in
+            false/success/skipped/skipped/skipped) echo "nothing here has changed" ;;
+            true/success/success/success/success | /success/success/success/success) echo "all unit tests and scenarios passed" ;;
+            *) echo "::error::not all unit tests and scenarios have passed"; exit 1 ;;
+          esac

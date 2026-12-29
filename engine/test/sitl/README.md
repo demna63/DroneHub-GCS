@@ -34,6 +34,9 @@ its own, before and after; one that is another then changes by itself.
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
+CI runs all of them also with ASan + UBSan. `check_logs.py <work>` then looks for a sanitizer in every `app.log`, where the
+stderr of the program goes: it also fails when the scenario itself has passed.
+
 A sandbox may refuse pseudo terminals (`out of pty devices`): then `link-serial` and `tst_serial` must run outside of it.
 
 ## Commands of `dh-engine`
