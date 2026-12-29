@@ -687,7 +687,8 @@ void Params::_received(const mavlink_message_t &message)
     if (value) {
         param = Param{values.param_type, *value};
     }
-    if (const auto known = table.list.find(name); known != table.list.end() && param && !table.identity.doubt) {
+    if (const auto known = table.list.find(name); known != table.list.end() && param && !table.identity.doubt
+        && (table.ours || !table.whole)) {      // else it is perhaps the list of another vehicle
         bool ours = false;
         bool late = false;                      // perhaps, and so it says nothing
         if (Table::Write *const write = table.waitsFor(name)) {
@@ -1443,6 +1444,9 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.pausedSince.reset();
         if (table.round >= _config.mostRounds) {
             return table.ends(State::Incomplete, Why(Reason::Interrupted, "the list was interrupted too often"));
+        }
+        if (table.identity.doubt && !table.whole) {
+            table.dropsList();                  // the values of the one that is there would go into it
         }
         table.ours = table.ours && !table.identity.doubt;
         table.forgets();
