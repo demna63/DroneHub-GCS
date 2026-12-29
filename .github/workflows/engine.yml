@@ -219,7 +219,7 @@ jobs:
           grep -qE 'test cases: +[1-9]' cable.log || { echo "::error::no test has run"; exit 1; }
           echo "::notice::Not tested on Windows - a device that is unplugged: com0com cannot show it (#171)"
 
-  # Each one also with ASan + UBSan: some mistakes show only with a real autopilot. In two parts, because all of them in one job
+  # Each one also with ASan + UBSan: some mistakes show only with a real autopilot. In parts, because all of them in one job
   # take longer than its time
   scenarios:
     name: ${{ matrix.vehicle == 'px4' && 'PX4' || 'ArduCopter' }}, ${{ matrix.part }}${{ matrix.asan && ', ASan + UBSan' || '' }}
@@ -231,7 +231,7 @@ jobs:
       matrix:
         vehicle: [arducopter, px4]
         asan: ['', '-asan']
-        part: [link and parameters, plan]
+        part: [link and parameters, plan, arming and modes, commands in the air]
     # They write to stderr, which is app.log. UBSan ends the program too: engine/CMakeLists.txt
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -284,6 +284,15 @@ jobs:
         if: always() && steps.ready.outcome == 'success' && matrix.part == 'plan'
         run: engine/test/sitl/run_mission.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
 
+      # Two parts: all 15 take 18 minutes with ArduCopter. test_run_commands.py checks that each one is in one of them
+      - name: Run the scenarios of arming and the modes
+        if: always() && steps.ready.outcome == 'success' && matrix.part == 'arming and modes'
+        run: engine/test/sitl/run_commands.py ./dh-engine arm-disarm arm-reason arm-lost arm-ack-lost arm-in-progress arm-late-copy mode-all mode-newer --vehicle ${{ matrix.vehicle }} --work sitl-work
+
+      - name: Run the scenarios of the commands in the air and with a bad link
+        if: always() && steps.ready.outcome == 'success' && matrix.part == 'commands in the air'
+        run: engine/test/sitl/run_commands.py ./dh-engine mode-refused rtl-lost-once land-never-arrives disarm-in-air commands-bad-link commands-cut commands-other-station --vehicle ${{ matrix.vehicle }} --work sitl-work
+
       # The ones of the app, with the same judge: what is written must be in the vehicle
       - name: Run the scenarios of the app about parameters
         if: always() && steps.ready.outcome == 'success' && matrix.part == 'link and parameters'
@@ -306,7 +315,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: engine-logs-${{ matrix.vehicle }}${{ matrix.asan }}-${{ matrix.part == 'plan' && 'plan' || 'parameters' }}
+          name: engine-logs-${{ matrix.vehicle }}${{ matrix.asan }}-${{ matrix.part == 'link and parameters' && 'parameters' || matrix.part }}
           path: sitl-work/*/*.log
           if-no-files-found: ignore
 

@@ -1,7 +1,9 @@
 """python -m unittest discover engine/test/sitl"""
+import re
 import threading
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from run_commands import ARM, MODE, SCENARIOS, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
@@ -162,6 +164,11 @@ class ScenariosTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(function.arguments, ('--allow-commands',))
                 self.assertTrue(function.__doc__)
+
+    def test_ci_runs_each_one_once(self):
+        workflow = Path(__file__).parents[3] / '.github/workflows/engine.yml'
+        runs = re.findall(r'run_commands\.py \./dh-engine (.*?) --vehicle', workflow.read_text(encoding='utf-8'))
+        self.assertEqual(sorted(' '.join(runs).split()), sorted(SCENARIOS))
 
 
 if __name__ == '__main__':
