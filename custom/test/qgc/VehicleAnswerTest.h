@@ -52,11 +52,16 @@ private slots:
     void _secondUploadAsksOnlyForTheNumber();
     void _answerThatWaitsInTheAppIsNoSilence();
     void _silenceAfterTheAppWasBusyStillEnds();
+    void _answerAfterInProgressIsWaitedFor_data();
+    void _answerAfterInProgressIsWaitedFor();
+    void _silenceAfterInProgressIsSaidAsItIs_data();
+    void _silenceAfterInProgressIsSaidAsItIs();
     void _modeOfPx4ThatDoesNotChangeIsSaid_data();
     void _modeOfPx4ThatDoesNotChangeIsSaid();
 
 private:
     void _sendAndBeBusy(MAV_CMD command);
+    static QStringList _saidSince(qsizetype before);
     void _connectAndUpload(int count = 3);
     void _loadBrokenOff(QList<int> &after, const std::function<void()> &then = {});
     void _connectAndWait(MAV_AUTOPILOT autopilot);
