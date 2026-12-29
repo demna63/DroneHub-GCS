@@ -1198,6 +1198,92 @@ TEST_CASE("uploads: a part is gone, and the upload that should bring it back is 
     }
 }
 
+TEST_CASE("uploads: what could not be written down does not count either after another vehicle was there")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool confirms : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(confirms);
+            Store store;
+            MissionWorld world(with(autopilot), &store);
+            world.load();
+            REQUIRE(allUploaded(world.upload(another())));
+            const auto comes = [&world](const MissionVehicle &vehicle) {
+                world.beats = world.vehicle.answers = false;
+                world.run(12s);
+                world.vehicle = vehicle;
+                world.beats = world.vehicle.answers = true;
+                world.run(40s);
+                world.load();
+            };
+            if (confirms) {
+                world.vehicle.has[Part::Mission].resize(world.vehicle.px4() ? 0 : 1);
+                world.vehicle.ids[Part::Mission] = 0;
+                world.load();
+                REQUIRE(world.warns(Kind::Gone, Part::Mission));
+            }
+            store.fails = "no space left on device";
+            if (confirms) {
+                CHECK(contains(world.missions.confirmGone(1, Part::Mission), "no space left on device"));
+            } else {
+                for (const Uploaded &one : world.upload(another())) {
+                    CHECK(one.how == How::NotSent);
+                }
+            }
+            CHECK(world.warns(Kind::Gone, Part::Mission) == confirms);
+            const MissionVehicle first = world.vehicle;
+            MissionVehicle other = with(autopilot);
+            other.uid = "the other";
+            comes(other);
+            REQUIRE(world.warns(Kind::Unverified, Part::Mission));      // it is known that this is another one
+            comes(first);
+            CHECK(world.warns(Kind::Gone, Part::Mission) == confirms);
+            CHECK(world.check().ok == !confirms);
+            for (const Part part : kParts) {
+                CHECK(!world.warns(Kind::Untrusted, part));
+            }
+            if (confirms) {                                             // there is room again
+                store.fails.clear();
+                CHECK(world.missions.confirmGone(1, Part::Mission) == "");
+                comes(other);
+                comes(first);
+                CHECK(world.check().ok);
+            }
+        }
+    }
+}
+
+TEST_CASE("uploads: a part was uploaded and could not be read afterwards, and then it is gone")
+{
+    for (const Part part : kParts) {
+        for (const bool restarts : {false, true}) {
+            CAPTURE(int(part));
+            CAPTURE(restarts);
+            Store store;
+            MissionWorld world(with(kPx4), &store);                     // only PX4 proves an upload without a reading
+            world.load();
+            world.toApp = [part](const auto &message) { return isItem(message, part) ? 0 : 1; };
+            REQUIRE(allUploaded(world.upload(another())));
+            REQUIRE(world.warns(Kind::ChangesUnknown, part));
+            CHECK(!world.warns(Kind::Gone, part));                      // it was not read: nobody knows
+            world.vehicle.has[part].clear();
+            world.vehicle.ids[part] = 0;
+            world.toApp = [](const auto &) { return 1; };
+            MissionWorld next(world.vehicle, &store);
+            next.run(3s);
+            MissionWorld &now = restarts ? next : world;
+            now.load();
+            CHECK(now.warns(Kind::Gone, part));
+            const auto checked = now.check();
+            CHECK(!checked.ok);
+            CHECK(contains(checked.why, dh::missionPartName(part)));
+            CHECK(now.missions.confirmGone(1, part) == "");
+            CHECK(!now.warns(Kind::Gone, part));
+            CHECK(now.check().ok);
+        }
+    }
+}
+
 TEST_CASE("uploads: what was erased from here is not gone")
 {
     for (const uint8_t autopilot : kBoth) {

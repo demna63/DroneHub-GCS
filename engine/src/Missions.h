@@ -246,6 +246,7 @@ private:
     Uploaded _judged(uint8_t systemId, Table &table, State state, const Why &why);
 
     std::string _save(Table &table);
+    void _takesBack(Table &table, Part part, const MissionMark &before);
     void _sortsOut(uint8_t systemId, Table &table, Part part);
     static bool _untrusted(const Table &table, Part part);
     static bool _gone(const Table &table, Part part);
