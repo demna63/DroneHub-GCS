@@ -16,6 +16,8 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 | `link-cut` | lost 3.5 s after the last heartbeat, back within 5 s as the same vehicle; after 6 s and after 13 s without a link |
 | `link-one-way` | only the way from the vehicle breaks, for 31 s: the heartbeat goes on, and the vehicle still answers a command |
 | `link-tcp`, `link-serial` | the same vehicle over TCP and over a serial port (a pseudo terminal behind a bridge): nothing lost; unplugged is noticed at once, plugged in again it is back within 5 s |
+| `link-forwarded` | PX4 on two MAVLink channels with forwarding, a port of the engine for each: our own heartbeat comes back on the other one and is not taken for another ground station ([#201](https://github.com/demna63/DroneHub-GCS/issues/201)); one that has our id is still found; the vehicle is found once and answers |
+| `link-forwarded-one-port` | the same with both channels on one port; that the vehicle counts as two there is not judged ([#155](https://github.com/demna63/DroneHub-GCS/issues/155)) |
 
 Writing is checked by the scenarios of the app, with the same judge: `tools/sitl/run.py engine/build/dh-engine params-clean
 params-loss params-dup params-never-arrives params-delay`. What the engine does in another way stands there in `with`.
