@@ -8,7 +8,7 @@ import time
 
 from run_link import Failed, main, mavlink
 from proxy import TO_APP, TO_VEHICLE, Disorder, Loss
-from run import App, read_vehicle
+from run import App, read_vehicle, wait_for_home
 from vehicles import HOME
 
 
@@ -117,9 +117,11 @@ def params_back(run):
     run.proxy.cut = False
     end, state = time.monotonic() + 15, None
     while time.monotonic() < end:
+        # First that it is back, and then the state: what was asked for before that is the one from before the loss
+        back = not run.app.ask('state', 5)['vehicles'][0]['lost'] and any(
+            s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP))
         state = run.app.ask('params_state', 5, system=1)
-        if not run.app.ask('state', 5)['vehicles'][0]['lost'] and state['state'] == 'complete' and any(
-                s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP)):
+        if back and state['state'] == 'complete':
             break
         time.sleep(0.2)
     else:
@@ -153,9 +155,11 @@ def params_back_same(run):
         run.proxy.cut = False
         end, state = time.monotonic() + 15, None
         while time.monotonic() < end:
+            # First that it is back, and then the state: what was asked for before that is the one from before the loss
+            back = not run.app.ask('state', 5)['vehicles'][0]['lost'] and any(
+                s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP))
             state = run.app.ask('params_state', 5, system=1)
-            if not run.app.ask('state', 5)['vehicles'][0]['lost'] and state['state'] == 'complete' and any(
-                    s.name == 'AUTOPILOT_VERSION' for s in run.proxy.since(asked, TO_APP)):
+            if back and state['state'] == 'complete':
                 break
             time.sleep(0.2)
         else:
@@ -504,6 +508,8 @@ params_cache_restart.only = 'px4'
 def params_armed(run):
     """The vehicle was lost, its list is being read again by itself, and it is armed: nothing more is asked for in flight, the
     old list stays, and it is read from the beginning after the vehicle is disarmed"""
+    if run.vehicle.name == 'arducopter':        # with it BARO*_GND_PRESS change, and it does not say so for each
+        wait_for_home(run.simulator)
     before = independent(run)
     connect(run, ok=True, params=len(before))
     name, value, _ = writable(run)
