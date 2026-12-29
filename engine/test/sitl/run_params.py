@@ -182,7 +182,8 @@ def wait_complete(run, timeout):
 
 
 def params_cut(run):
-    """The link is gone in the middle of the list. It is said, and afterwards only the missing ones are read"""
+    """The link is gone in the middle of the list. It is said, and afterwards only the missing ones are read. What had come
+    before may be old then, so the whole list follows, once (#183)"""
     before = independent(run)
 
     def cut():
@@ -193,10 +194,16 @@ def params_cut(run):
     missing = len(state['missing'])
     run.check(100 <= missing <= len(before) - 100, f'{missing} missing of {len(before)}: the cut was not in the middle, the step proves nothing')
     time.sleep(2.5)
+    back = time.monotonic()
     run.proxy.cut = False
     state = wait_complete(run, 90)
     run.check(state['requests']['list'] == 1, f'the list was asked for again: {state["requests"]}')
     run.check(state['requests']['read'] <= missing + 20, f'{state["requests"]}, but only {missing} were missing')
+    sent = [seen.name for seen in run.proxy.since(back, TO_VEHICLE)]
+    lists, reads = sent.count('PARAM_REQUEST_LIST'), sent.count('PARAM_REQUEST_READ')
+    run.check(lists == 1 and reads <= missing + 20, f'after the cut {lists} lists and {reads} single ones were asked for, {missing} were missing')
+    kinds = [event['kind'] for event in run.state()['events'] if event['kind'].startswith('Params')]
+    run.check(kinds == ['ParamsIncomplete', 'ParamsOutdated', 'ParamsComplete'], f'events: {kinds}')
     check_all(run, before)
 
 

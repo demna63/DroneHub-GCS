@@ -1586,9 +1586,23 @@ void cut(ParamWorld &world, std::chrono::milliseconds time, const std::function<
     world.toApp = toApp;
     world.toVehicle = toVehicle;
 }
+
+/// After a cut. First only the missing ones: no other list than the `lists` before it. All are there then, but what had come before
+/// the cut may be old, so the whole list is read after it (#183). The test looks how often
+void missingThenAll(ParamWorld &world, std::chrono::milliseconds most, int lists)
+{
+    for (auto passed = 0ms; passed < most && world.status().state != State::Outdated; passed += 100ms) {
+        world.step();
+    }
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.status().why.find("cut") != std::string::npos);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == lists);
+    world.run(20s);
+}
 } // namespace
 
-TEST_CASE("the link is cut while the list is read: afterwards only the missing ones are asked for")
+TEST_CASE("the link is cut while the list is read: afterwards only the missing ones are asked for, and then the whole list once")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
         CAPTURE(int(autopilot));
@@ -1603,10 +1617,10 @@ TEST_CASE("the link is cut while the list is read: afterwards only the missing o
         REQUIRE(status.missing.size() < 900);
         world.vehicle.reads.clear();
         world.meanwhile = [&]() { CHECK((world.status().state != State::Loading || world.status().why.empty())); };
-        world.run(120s);
+        missingThenAll(world, 120s, 1);
         CHECK(world.status().state == State::Complete);
         CHECK(world.right());
-        CHECK(world.vehicle.lists == 1);
+        CHECK(world.vehicle.lists == 2);
         CHECK(std::vector<uint16_t>(world.vehicle.reads.begin(), world.vehicle.reads.end()) == status.missing);
     }
 }
@@ -1673,10 +1687,10 @@ TEST_CASE("the link is cut again and again while one parameter is asked for: wha
         cut(world, 6s);
     }
     comes = true;
-    world.run(20s);
+    missingThenAll(world, 20s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the vehicle reboots while the link is cut: its list is read from the beginning")
@@ -1732,6 +1746,8 @@ TEST_CASE("the link is cut while something is written, and the vehicle has taken
 TEST_CASE("it stays unknown whether something was written: the list is not called complete")
 {
     WriteWorld world(kArduPilot);
+    world.vehicle.armed = true;                         // else it is read again by itself: the next test
+    world.run(1s);
     world.toApp = [](const auto &message) { return isValue(message) && idOf(message) == "P0001" ? 0 : 1; };
     CHECK(world.written({{"P0001", 9.f}})[0].how == How::Unknown);
     world.run(20s);
@@ -1926,10 +1942,10 @@ TEST_CASE("the list is cut again after it has begun anew: that start of the vehi
     world.run(500ms);
     REQUIRE(world.status().state == State::Loading);
     cut(world, 6s);
-    world.run(60s);
+    missingThenAll(world, 60s, 2);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 2);
+    CHECK(world.vehicle.lists == 3);
 }
 
 TEST_CASE("the list is cut, and a parameter changes before it goes on: the new value counts")
@@ -1944,10 +1960,10 @@ TEST_CASE("the list is cut, and a parameter changes before it goes on: the new v
     REQUIRE(world.status().state == State::Incomplete);     // it does not know yet whether the vehicle has rebooted
     world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
     says(world, 3);
-    world.run(60s);
+    missingThenAll(world, 60s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the list is cut twice, and the vehicle reboots in the second one: what it said between does not count")
@@ -1977,10 +1993,10 @@ TEST_CASE("the list is cut: the question for the start of the vehicle has all it
     int times = 0;
     world.toApp = [&](const auto &message) { return message.msgid == MAVLINK_MSG_ID_SYSTEM_TIME && ++times < 5 ? 0 : 1; };
     cut(world, 6s);
-    world.run(60s);
+    missingThenAll(world, 60s, 1);
     CHECK(times == 5);
     CHECK(world.status().state == State::Complete);
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the list is cut, and it cannot be known whether it is the same vehicle: from the beginning")
@@ -1996,7 +2012,7 @@ TEST_CASE("the list is cut, and it cannot be known whether it is the same vehicl
     CHECK(world.vehicle.lists == 2);
 }
 
-TEST_CASE("the list is cut, and the vehicle says only afterwards that it has been on since before the list: only the missing ones")
+TEST_CASE("the list is cut, and the vehicle says only afterwards that it has been on since before the list: first only the missing ones")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 1000));
     world.vehicle.saysTime = false;                     // as ArduPilot while it starts
@@ -2007,10 +2023,10 @@ TEST_CASE("the list is cut, and the vehicle says only afterwards that it has bee
     const auto missing = world.status().missing;
     REQUIRE(missing.size() > 100);
     world.vehicle.reads.clear();
-    world.run(120s);
+    missingThenAll(world, 120s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
     CHECK(std::vector<uint16_t>(world.vehicle.reads.begin(), world.vehicle.reads.end()) == missing);
 }
 
@@ -2046,10 +2062,10 @@ TEST_CASE("the list is cut after one has been asked for in vain: it is asked for
     REQUIRE(world.status().state == State::Loading);
     cut(world, 6s);
     comes = true;
-    world.run(20s);
+    missingThenAll(world, 20s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the link is cut before anything of the list has come: it is asked for with all tries again")
