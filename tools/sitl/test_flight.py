@@ -42,6 +42,13 @@ class FlightTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
 
+    def test_the_user_can_read_it(self):
+        step = {'told': 'Mode change to Auto failed'}
+        for app, state in ((App(status_menu=['Mode change to Auto failed: x']), STATE), (App(), {**STATE, 'messages': ['Mode change to Auto failed']})):
+            self.assertEqual(flight.untold(app, step, state), [])
+        self.assertWrong('not told', flight.untold(App(), step, STATE))
+        self.assertEqual(flight.untold(App(), {}, STATE), [])
+
     def test_the_vehicle(self):
         def missing(wanted, numbering=0, **more):
             return flight.unfulfilled(wanted, watcher(**more), HOME[:2], numbering)

@@ -1,7 +1,7 @@
 {
   "plans": ["fence-erased", "fence-lost-later", "mission-ack-lost", "mission-clean", "mission-loss", "mission-never-arrives", "mission-refused",
             "params-clean", "params-loss", "params-never-arrives"],
-  "flights-a": ["link-loss", "takeoff-land", "takeoff-feet"],
-  "flights-b": ["mission-fly", "rtl", "arm-refused"],
+  "flights-a": ["link-loss", "takeoff-land", "takeoff-feet", "arm-disarm", "takeoff-disarmed", "arm-never-arrives", "arm-ack-lost"],
+  "flights-b": ["mission-fly", "rtl", "arm-refused", "mode-change", "mode-refused", "rtl-lost-once"],
   "link": ["params-dup", "params-delay", "mission-reorder", "flight-delay"]
 }
