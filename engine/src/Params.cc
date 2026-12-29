@@ -272,6 +272,7 @@ struct Params::Table
         status.fromCache = stored && !own && state == State::Complete;
         keep = (!stored || own) && state == State::Complete;        // the store may have an older one than `own`
         stored = false;
+        gaps.clear();                           // else these two keep the places of read()
         uncovered.clear();
         own.reset();
         cache.reset();
@@ -388,6 +389,7 @@ void Params::_load(uint8_t systemId, From from, std::string byItself)
     table.from = from;
     table.storeTries = 0;
     table.stored = table.keep = false;
+    table.gaps.clear();
     table.uncovered.clear();
     table.own.reset();
     table.cache.reset();
@@ -618,6 +620,11 @@ void Params::_receivedVersion(const mavlink_message_t &message)
         table.firmware = firmwareOf(values);
     } else if (same && firmwareOf(values) != table.firmware) {
         table.otherFirmware = true;             // its list begins again, and then it is asked for its firmware again
+    }
+    if (same && table.status.state == State::Complete) {        // before a tick() has seen that it is back
+        table.wasComplete = true;
+        table.status.state = State::Outdated;
+        table.status.why = "the vehicle was lost, and its parameters may have changed meanwhile";
     }
     if (same && std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
         table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
