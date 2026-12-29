@@ -1,6 +1,7 @@
 #include "Params.h"
 
 #include <algorithm>
+#include <cstring>
 #include <deque>
 #include <set>
 
@@ -9,6 +10,8 @@ namespace dh {
 namespace {
 
 constexpr uint16_t kNoIndex = 65535;
+constexpr const char *kUnknownEncoding = "it is not known how this autopilot sends whole numbers";
+const std::string kNotRight = "not written, because the list of the parameters may be wrong: ";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
@@ -40,16 +43,29 @@ std::string uidOf(const mavlink_autopilot_version_t &values)
     return values.uid ? "1:" + std::to_string(values.uid) : std::string();
 }
 
-mavlink_message_t requestVersion(uint8_t systemId)
+mavlink_message_t requestMessage(uint8_t systemId, uint32_t id)
 {
     mavlink_message_t message{};
     mavlink_command_long_t values{};
     values.target_system = systemId;
     values.target_component = MAV_COMP_ID_AUTOPILOT1;
     values.command = MAV_CMD_REQUEST_MESSAGE;
-    values.param1 = float(MAVLINK_MSG_ID_AUTOPILOT_VERSION);
+    values.param1 = float(id);
     (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
     return message;
+}
+
+/// Why a value was not taken. Null: this is not about a value
+const char *refusalText(uint8_t error)
+{
+    switch (error) {
+    case MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE: return "the vehicle says that the value is out of range";
+    case MAV_PARAM_ERROR_READ_ONLY: return "the vehicle says that it can only be read";
+    case MAV_PARAM_ERROR_TYPE_UNSUPPORTED: return "the vehicle does not support its type";
+    case MAV_PARAM_ERROR_TYPE_MISMATCH: return "the vehicle says that it has another type";
+    case MAV_PARAM_ERROR_READ_FAIL: return nullptr;
+    default: return errorText(error);
+    }
 }
 
 mavlink_message_t requestList(uint8_t systemId)
@@ -74,14 +90,41 @@ mavlink_message_t requestRead(uint8_t systemId, int16_t index, const std::string
     return message;
 }
 
+mavlink_message_t set(uint8_t systemId, const std::string &name, uint8_t type, uint32_t bits)
+{
+    mavlink_message_t message{};
+    mavlink_param_set_t values{};
+    values.target_system = systemId;
+    values.target_component = MAV_COMP_ID_AUTOPILOT1;
+    values.param_type = type;
+    std::copy_n(name.data(), std::min(name.size(), kNameLength), values.param_id);
+    static_assert(sizeof(values.param_value) == sizeof(bits));
+    std::memcpy(&values.param_value, &bits, sizeof(bits));          // never as a float: some whole numbers look like a NaN
+    (void) mavlink_msg_param_set_encode(0, 0, &message, &values);
+    return message;
+}
+
 } // namespace
+
+/// Only what the link has taken is a try. What it refuses again and again ends too, with its reason
+struct Params::Request
+{
+    Time sent;                              ///< or refused
+    int tries = 0;
+    int refused = 0;                        ///< since the last try
+    const char *why = "";
+
+    bool waits(Time now, std::chrono::milliseconds again) const { return tries + refused > 0 && now - sent < again; }
+    bool over(int most) const { return tries >= most || refused >= most; }
+    const char *reason() const { return refused > 0 ? why : "the vehicle does not answer"; }
+};
 
 struct Params::Table
 {
     /// List: its messages come. Check: how many are there now, and the hash. Gaps: the missing ones, one by one.
-    /// Paused: two vehicles may have this id, nothing can be asked
-    enum class Phase { Idle, List, Check, Gaps, Paused };
-    struct Request { Time sent; int tries = 0; };
+    /// Paused: two vehicles may have this id, nothing can be asked. Cut: the vehicle was lost meanwhile. What has come is kept,
+    /// and when the same one is back and has not rebooted it goes on
+    enum class Phase { Idle, List, Check, Gaps, Paused, Cut };
     struct Read
     {
         std::string name;
@@ -90,9 +133,48 @@ struct Params::Table
         std::optional<ReadResult> result;
     };
 
+    using Value = std::variant<int64_t, float>;
+    struct Item
+    {
+        uint8_t type = 0;
+        uint32_t bits = 0;
+        Value value;                            ///< what the vehicle must say
+        Value before;
+    };
+    struct Write
+    {
+        std::vector<Change> changes;
+        std::function<void(const WriteResult &)> done;
+        WriteResult results;                    ///< one for each change, from the beginning
+        std::vector<Item> items;                ///< empty until it has begun
+        size_t at = 0;
+        Request request;                        ///< of the one at `at`: to write it, and then to read it
+        bool sent = false;                      ///< once at least
+        bool reading = false;
+        bool ended = false;
+
+        /// The one at `at`. After anything but Written the others are not sent
+        void ends(Written::How how, std::string why = {})
+        {
+            results[at].how = how;
+            results[at].why = std::move(why);
+            request = {};
+            sent = reading = false;
+            ++at;
+            ended = how != Written::How::Written || at == changes.size();
+        }
+    };
+    /// The vehicle has confirmed our value. For a while another one may be a late answer from before: it does not count until
+    /// the vehicle has been asked
+    struct Settled { Time until; std::optional<Request> request; };
+
     Status status;
     List list;
     std::deque<Read> reads;
+    std::deque<Write> writes;                   ///< the first one is being made
+    std::map<std::string, Settled> settled;
+    std::set<std::string> unsure;               ///< written, and nobody knows whether the vehicle has it: is asked when it can be
+    std::vector<Changed> changes;               ///< not said yet
 
     // Whose they are
     std::string uid;                            ///< of the vehicle that was read, when it has said it
@@ -100,7 +182,12 @@ struct Params::Table
     bool another = false;                       ///< it has said that it is
     bool versionCame = false;
     Request version;
-    bool wasComplete = false;                   ///< until it was lost: right again when it is the same
+    bool wasComplete = false;                   ///< until it was lost: read again when it is the same
+    std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
+    std::string again;                          ///< why an Outdated list has to be read again, or empty
+
+    std::optional<Time> bootsSince;             ///< the vehicle is still starting
+    bool duringBoot = false;                    ///< it was, since load(): values may have changed without a word
 
     // The load() that is going on
     Phase phase = Phase::Idle;
@@ -120,13 +207,26 @@ struct Params::Table
     std::optional<uint16_t> checked;            ///< how many there are, said after the list
     bool gapsDone = false;
     std::map<uint16_t, Request> gaps;
+    Time began;                                 ///< the list
+    std::optional<Time> booted;                 ///< by our clock, said after a cut
+    Request time;                               ///< to say it
 
-    /// Requests for single ones that the vehicle may still have before it
+    /// Requests about single ones, also writes, that the vehicle may still have before it
     size_t outstanding(const Config &config, Time now) const
     {
-        const auto open = [&](const Request &one) { return one.tries < config.mostReads || now - one.sent < config.readAgainAfter; };
+        const auto open = [&](const Request &one) { return !one.over(config.mostReads) || now - one.sent < config.readAgainAfter; };
         return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return open(gap.second); })
-                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; }));
+                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; })
+                      + std::count_if(settled.begin(), settled.end(), [](const auto &one) { return one.second.request && one.second.request->tries > 0; })
+                      + (!writes.empty() && !writes.front().ended && writes.front().request.tries > 0));
+    }
+    /// The write that has been sent and waits for what the vehicle says about this parameter, or null
+    Write *waitsFor(const std::string &name)
+    {
+        if (writes.empty() || writes.front().ended || !writes.front().sent || writes.front().changes[writes.front().at].name != name) {
+            return nullptr;
+        }
+        return &writes.front();
     }
     std::vector<uint16_t> missing() const
     {
@@ -162,6 +262,7 @@ struct Params::Table
         status.count = 0;
         request = {now, 0};
         lastNew = now;
+        began = now;
     }
     void beginCheck()
     {
@@ -176,7 +277,8 @@ Params::Params(Engine &engine, std::function<Time()> now) : Params(engine, Confi
 
 Params::Params(Engine &engine, Config config, std::function<Time()> now) : _engine(engine), _config(config), _now(std::move(now))
 {
-    for (const uint32_t id : {uint32_t(MAVLINK_MSG_ID_PARAM_VALUE), uint32_t(MAVLINK_MSG_ID_PARAM_ERROR), uint32_t(MAVLINK_MSG_ID_AUTOPILOT_VERSION)}) {
+    for (const uint32_t id : {uint32_t(MAVLINK_MSG_ID_PARAM_VALUE), uint32_t(MAVLINK_MSG_ID_PARAM_ERROR), uint32_t(MAVLINK_MSG_ID_AUTOPILOT_VERSION),
+                              uint32_t(MAVLINK_MSG_ID_SYSTEM_TIME)}) {
         _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = id, .certain = true},
                                             [this](const mavlink_message_t &message, Engine::LinkId) { _received(message); }));
     }
@@ -187,6 +289,20 @@ Params::~Params()
     for (const int listener : _listeners) {
         _engine.unlisten(listener);
     }
+}
+
+bool Params::_send(Request &request, const mavlink_message_t &message)
+{
+    request.sent = _now();
+    const Engine::Sent sent = _engine.send(message);
+    if (!sent) {
+        ++request.refused;
+        request.why = sent.text();
+        return false;
+    }
+    ++request.tries;
+    request.refused = 0;
+    return true;
 }
 
 Params::Table &Params::_table(uint8_t systemId)
@@ -205,7 +321,11 @@ void Params::load(uint8_t systemId)
     table.have.clear();
     table.hash.reset();
     table.round = 0;
+    table.unsure.clear();
     table.pausedSince.reset();
+    table.duringBoot = false;
+    table.countNow.reset();
+    table.again.clear();
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -239,6 +359,26 @@ void Params::read(uint8_t systemId, const std::string &name, std::function<void(
     _table(systemId).reads.push_back(std::move(read));
 }
 
+void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done)
+{
+    Table &table = _table(systemId);
+    Table::Write write;
+    for (const Change &change : changes) {
+        write.results.push_back({change.name, Written::How::NotSent, {}});
+    }
+    write.changes = std::move(changes);
+    write.done = std::move(done);
+    if (write.changes.empty()) {
+        write.ended = true;
+    } else if (table.status.state != State::Complete) {
+        const State state = table.status.state;
+        write.ends(Written::How::NotSent, state == State::None ? "the parameters of the vehicle have not been read"
+                   : state == State::Loading ? "the parameters are being read" : state == State::Outdated ? kNotRight + table.status.why
+                   : "the parameters are not all known: " + table.status.why);
+    }
+    table.writes.push_back(std::move(write));
+}
+
 void Params::_received(const mavlink_message_t &message)
 {
     if (message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
@@ -250,19 +390,29 @@ void Params::_received(const mavlink_message_t &message)
         return;
     }
     Table &table = *found->second;
+    if (message.msgid == MAVLINK_MSG_ID_SYSTEM_TIME) {
+        table.booted = _now() - std::chrono::milliseconds(mavlink_msg_system_time_get_time_boot_ms(&message));
+        return;
+    }
     if (message.msgid == MAVLINK_MSG_ID_PARAM_ERROR) {
         mavlink_param_error_t values;
         mavlink_msg_param_error_decode(&message, &values);
-        const char *const text = errorText(values.error);
         const Engine::Config &us = _engine.config();
-        if (!text || values.target_system != us.systemId || values.target_component != us.componentId) {
+        if (values.target_system != us.systemId || values.target_component != us.componentId) {
             return;
         }
         // Only by the name. PX4 fills either the name or the index and leaves the other as it finds it in the memory
         const std::string name = nameOf(values.param_id);
-        for (Table::Read &read : table.reads) {
-            if (read.request && !read.result && read.name == name) {
-                read.result = ReadResult{{}, text};
+        if (const char *const text = errorText(values.error)) {
+            for (Table::Read &read : table.reads) {
+                if (read.request && !read.result && read.name == name) {
+                    read.result = ReadResult{{}, text};
+                }
+            }
+        }
+        if (Table::Write *const write = table.waitsFor(name)) {
+            if (const char *const text = refusalText(values.error)) {
+                write->ends(Written::How::Refused, text);
             }
         }
         return;
@@ -272,12 +422,18 @@ void Params::_received(const mavlink_message_t &message)
     mavlink_msg_param_value_decode(&message, &values);
     const std::string name = nameOf(values.param_id);
     const uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);        // param_value, never as a float
-    const bool loading = table.phase == Table::Phase::List || table.phase == Table::Phase::Check || table.phase == Table::Phase::Gaps;
+    const bool loading = table.phase == Table::Phase::List || table.phase == Table::Phase::Check || table.phase == Table::Phase::Gaps
+        || (table.phase == Table::Phase::Cut && !table.doubt);
     // With an index it is a late one of the list, which says how many there were
     if (table.phase == Table::Phase::Check && table.asked && name == table.checkName && values.param_index == kNoIndex) {
         table.checked = values.param_count;
     }
     const auto vehicle = _engine.vehicle(message.sysid);
+    // ArduPilot repeats in the list, which has an index, how many there were when it began. PX4 counts anew every time
+    const bool countsNow = values.param_index == kNoIndex || (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4);
+    if (table.status.state == State::Complete && countsNow && values.param_count != table.status.count) {
+        table.countNow = values.param_count;
+    }
     if (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 && name == kHash) {
         if (loading) {
             table.hashChanged = table.hashChanged || (table.hash && *table.hash != bits);
@@ -296,16 +452,47 @@ void Params::_received(const mavlink_message_t &message)
             read.result = value ? ReadResult{Param{values.param_type, *value}, {}} : ReadResult{{}, "nobody can say what its number means"};
         }
     }
-    if (const auto known = table.list.find(name); known != table.list.end() && value && !table.doubt) {
-        known->second = {values.param_type, *value};
+    std::optional<Param> param;
+    if (value) {
+        param = Param{values.param_type, *value};
+    }
+    if (const auto known = table.list.find(name); known != table.list.end() && param && !table.doubt) {
+        bool ours = false;
+        if (Table::Write *const write = table.waitsFor(name)) {
+            const Table::Item &item = write->items[write->at];
+            if (param->value.value == item.value) {
+                write->ends(Written::How::Written);
+                ours = true;
+                table.unsure.erase(name);
+                table.settled[name] = {_now() + _config.lateAnswers, {}};
+            } else if (write->reading) {
+                const bool old = param->value.value == item.before;
+                write->ends(old ? Written::How::OldValue : Written::How::OtherValue,
+                            old ? "the vehicle still has the old value" : "the vehicle has another value now");
+            }                                   // else it may be from before, or of another station
+        } else if (const auto settled = table.settled.find(name); settled != table.settled.end()) {
+            auto &request = settled->second.request;
+            const bool same = param->value.value == known->second.value.value;
+            if (!(same && !table.unsure.contains(name)) && !(request && request->tries > 0)) {
+                param = known->second;
+                request = Request();
+            } else {
+                request.reset();
+                table.unsure.erase(name);
+            }
+        }
+        if (!ours && !loading && !(param->value.value == known->second.value.value)) {
+            table.changes.push_back({message.sysid, name, known->second, *param});
+        }
+        known->second = *param;
     }
     if (!loading) {
         return;
     }
-    if (value && table.fresh.size() >= _config.mostParams && !table.fresh.contains(name)) {
+    if (param && table.fresh.size() >= _config.mostParams && !table.fresh.contains(name)) {
         table.tooMany = true;
-    } else if (value) {
-        table.fresh[name] = {values.param_type, *value};
+    } else if (param) {
+        table.fresh[name] = *param;
     } else {
         table.unreadable = true;
     }
@@ -340,8 +527,7 @@ void Params::_receivedVersion(const mavlink_message_t &message)
     } else if (!uid.empty() && uid == table.uid) {
         table.doubt = false;
         if (std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
-            table.status.state = State::Complete;
-            table.status.why.clear();
+            table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
         }
     }
 }
@@ -369,18 +555,43 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.list.clear();
         return load(systemId);
     }
+    // Not every PARAM_VALUE arrives while ArduPilot starts: what its calibration changes may be missing
+    if (vehicle->status == MAV_STATE_BOOT) {
+        table.bootsSince = table.bootsSince.value_or(_now());
+        table.duringBoot = true;
+    } else {
+        table.bootsSince.reset();
+        if (table.duringBoot && !table.doubt && table.writes.empty()) {
+            if (table.status.state != State::Complete && table.status.state != State::Outdated) {
+                return load(systemId);
+            }
+            table.duringBoot = false;
+            table.status.state = State::Outdated;       // seen for one tick
+            table.status.why = table.again = "the vehicle has started since the list was read";
+            return;
+        }
+    }
+    if (table.countNow && table.status.state == State::Complete) {
+        table.status.state = State::Outdated;
+        table.status.why = table.again = "the vehicle has " + std::to_string(*table.countNow) + " parameters now, and not "
+            + std::to_string(table.status.count) + " any more";
+        table.phase = Table::Phase::Idle;
+    } else if (!table.again.empty() && !table.doubt) {
+        const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
+        if (!armed && table.writes.empty()) {
+            return load(systemId);              // not in flight: it takes the link for some time
+        }
+        table.status.why = table.again + (armed ? ". It is armed: the list is read again when it is disarmed" : "");
+    }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
         table.status.state = State::Outdated;
         table.status.why = "the vehicle was lost, and it is not known whether this is the same one";
     }
-    const Time now = _now();
-    if (table.versionCame || table.version.tries >= _config.mostReads
-        || (table.version.tries > 0 && now - table.version.sent < _config.readAgainAfter)) {
+    if (table.versionCame || table.version.tries >= _config.mostReads || table.version.waits(_now(), _config.readAgainAfter)) {
         return;
     }
-    table.version = {now, table.version.tries + 1};
-    (void) _engine.send(requestVersion(systemId));
+    (void) _send(table.version, requestMessage(systemId, MAVLINK_MSG_ID_AUTOPILOT_VERSION));
 }
 
 ParamEncoding Params::_encoding(uint8_t systemId) const
@@ -397,22 +608,172 @@ ParamEncoding Params::_encoding(uint8_t systemId) const
 
 void Params::tick()
 {
-    std::vector<std::pair<std::function<void(const ReadResult &)>, ReadResult>> done;
+    std::vector<std::function<void()>> done;
     for (const auto &[systemId, table] : _tables) {
         _tickIdentity(systemId, *table);
+        _tickWrites(systemId, *table);
+        _tickSettled(systemId, *table);
         _tickReads(systemId, *table);           // before the many of the list: somebody waits for it
         _tickLoad(systemId, *table);
+        for (Changed &change : std::exchange(table->changes, {})) {
+            done.push_back([this, change = std::move(change)]() {
+                if (_onChanged) {
+                    _onChanged(change);
+                }
+            });
+        }
         std::erase_if(table->reads, [&](Table::Read &read) {
             if (!read.result) {
                 return false;
             }
-            done.emplace_back(std::move(read.done), std::move(*read.result));
+            done.push_back([call = std::move(read.done), result = std::move(*read.result)]() { call(result); });
+            return true;
+        });
+        std::erase_if(table->writes, [&](Table::Write &write) {
+            if (!write.ended) {
+                return false;
+            }
+            done.push_back([call = std::move(write.done), results = std::move(write.results)]() { call(results); });
             return true;
         });
     }
-    for (const auto &[call, result] : done) {   // may ask for the next one
-        call(result);
+    for (const auto &call : done) {             // may ask for the next one
+        call();
     }
+}
+
+/// Everything that can be known before anything is sent. Not empty: why it cannot be made
+std::string Params::_begin(uint8_t systemId, Table &table)
+{
+    Table::Write &write = table.writes.front();
+    if (table.status.state == State::Outdated) {        // since it was asked for: the write before it has switched others on
+        return kNotRight + table.status.why;
+    }
+    const ParamEncoding encoding = _encoding(systemId);
+    std::set<std::string> names;
+    std::vector<Table::Item> items;
+    for (; write.at < write.changes.size(); ++write.at) {
+        const Change &change = write.changes[write.at];
+        const auto known = table.list.find(change.name);
+        if (known == table.list.end()) {
+            return "the vehicle has no such parameter";
+        }
+        if (!names.insert(change.name).second) {
+            return "it is there twice";
+        }
+        if (encoding == ParamEncoding::Unknown) {
+            return kUnknownEncoding;
+        }
+        const auto bits = encodeParam(encoding, known->second.type, change.value);
+        const auto value = bits ? decodeParam(encoding, known->second.type, *bits) : std::nullopt;
+        if (!value) {
+            return "the parameter cannot hold exactly this value";
+        }
+        items.push_back({known->second.type, *bits, value->value, known->second.value.value});
+    }
+    write.at = 0;
+    write.items = std::move(items);
+    return {};
+}
+
+void Params::_tickWrites(uint8_t systemId, Table &table)
+{
+    using How = Written::How;
+    const Time now = _now();
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
+        for (Table::Write &write : table.writes) {
+            if (!write.ended) {
+                if (write.sent) {
+                    table.unsure.insert(write.changes[write.at].name);
+                }
+                write.ends(write.sent ? How::Unknown : How::NotSent, !vehicle ? "there is no such vehicle" : vehicle->lost
+                           ? "the vehicle is lost" : vehicle->twoAddresses ? "the vehicle is heard at two addresses"
+                           : "it may be another vehicle now");
+            }
+        }
+        return;
+    }
+    const auto next = std::find_if(table.writes.begin(), table.writes.end(), [](const auto &write) { return !write.ended; });
+    if (next != table.writes.begin()) {
+        return;                                 // the ended ones go first
+    }
+    if (table.writes.empty()) {
+        return;
+    }
+    Table::Write &write = *next;
+    if (write.items.empty()) {
+        if (std::string why = _begin(systemId, table); !why.empty()) {
+            return write.ends(How::NotSent, std::move(why));
+        }
+    }
+    if (write.request.waits(now, _config.readAgainAfter)) {
+        return;
+    }
+    if (write.request.tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+        return;                                 // before the reads that wait too: they are ticked later
+    }
+    const std::string &name = write.changes[write.at].name;
+    const Table::Item &item = write.items[write.at];
+    if (!write.reading && write.request.over(_config.mostWrites)) {
+        if (!write.sent) {
+            return write.ends(How::NotSent, write.request.reason());
+        }
+        write.reading = true;
+        write.request = {};
+    }
+    if (write.reading && write.request.over(_config.mostReads)) {
+        table.unsure.insert(name);
+        return write.ends(How::Unknown, write.request.reason() + std::string(": it may have the old value or the new one"));
+    }
+    if (write.reading) {
+        (void) _send(write.request, requestRead(systemId, -1, name));
+        return;
+    }
+    table.settled.erase(name);
+    if (_send(write.request, set(systemId, name, item.type, item.bits))) {
+        write.sent = true;
+    }
+}
+
+void Params::_tickSettled(uint8_t systemId, Table &table)
+{
+    const Time now = _now();
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
+        table.settled.clear();
+        return;
+    }
+    if (table.status.state == State::Complete || !table.again.empty()) {        // in flight the list may have to wait, this one not
+        for (const std::string &name : table.unsure) {
+            if (auto &settled = table.settled[name]; !settled.request) {
+                settled = {now, Request()};
+            }
+        }
+    }
+    std::erase_if(table.settled, [&](auto &one) {
+        auto &request = one.second.request;
+        if (!request) {
+            return now >= one.second.until;
+        }
+        if (request->waits(now, _config.readAgainAfter)) {
+            return false;
+        }
+        if (request->over(_config.mostReads)) {
+            if (table.unsure.contains(one.first) && table.status.state == State::Complete) {
+                table.status.state = State::Outdated;
+                table.status.why = "it is not known whether " + one.first + " has been written: " + request->reason();
+            } else if (!table.again.empty()) {
+                table.unsure.erase(one.first);          // the whole list will tell
+            }
+            return true;
+        }
+        if (request->tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+            return false;
+        }
+        (void) _send(*request, requestRead(systemId, -1, one.first));
+        return false;
+    });
 }
 
 void Params::_tickReads(uint8_t systemId, Table &table)
@@ -427,18 +788,20 @@ void Params::_tickReads(uint8_t systemId, Table &table)
             read.result = ReadResult{{}, vehicle ? "the vehicle is lost" : "there is no such vehicle"};
             continue;
         }
-        if (read.request && now - read.request->sent < _config.readAgainAfter) {
+        if (read.request && read.request->waits(now, _config.readAgainAfter)) {
             continue;
         }
-        if (read.request && read.request->tries >= _config.mostReads) {
-            read.result = ReadResult{{}, vehicle->twoAddresses ? "the vehicle is heard at two addresses" : "the vehicle does not answer"};
+        if (read.request && read.request->over(_config.mostReads)) {
+            read.result = ReadResult{{}, vehicle->twoAddresses ? "the vehicle is heard at two addresses" : read.request->reason()};
             continue;
         }
         if (!read.request && table.outstanding(_config, now) >= _config.mostOutstanding) {
             continue;
         }
-        read.request = Table::Request{now, read.request ? read.request->tries + 1 : 1};
-        (void) _engine.send(requestRead(systemId, -1, read.name));
+        if (!read.request) {
+            read.request.emplace();
+        }
+        (void) _send(*read.request, requestRead(systemId, -1, read.name));
     }
 }
 
@@ -453,11 +816,23 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         return;
     }
+    if (vehicle && vehicle->lost && table.phase != Phase::Paused) {
+        if (table.phase != Phase::Cut) {
+            List come = table.fresh;
+            table.ends(State::Incomplete, "the vehicle is lost");
+            table.fresh = std::move(come);
+            table.phase = Phase::Cut;
+        }
+        table.booted.reset();
+        table.time = {};
+        return;
+    }
     if (!vehicle || vehicle->lost) {
         return table.ends(State::Incomplete, vehicle ? "the vehicle is lost" : "there is no such vehicle");
     }
     const Time now = _now();
     if (vehicle->twoAddresses) {
+        table.status.state = State::Loading;
         table.phase = Phase::Paused;
         table.fresh.clear();                    // nobody knows of which one they are
         table.have.clear();
@@ -471,15 +846,42 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.status.why = "the vehicle is heard at two addresses: waiting until there is one";
         return;
     }
+    if (table.phase == Phase::Cut) {            // is it still the same start of the vehicle?
+        if (!table.booted && table.time.tries < _config.mostReads && !table.time.waits(now, _config.readAgainAfter)) {
+            (void) _send(table.time, requestMessage(systemId, MAVLINK_MSG_ID_SYSTEM_TIME));
+        }
+        const auto open = [&](const Request &one) { return one.tries < _config.mostReads || one.waits(now, _config.readAgainAfter); };
+        if ((table.doubt && !table.versionCame && open(table.version)) || (!table.doubt && !table.booted && open(table.time))) {
+            return;
+        }
+        table.status.state = State::Loading;
+        table.status.why.clear();
+        if (table.doubt || !table.booted || *table.booted > table.began) {     // a late answer makes it later, never earlier
+            table.phase = Phase::Paused;        // from the beginning
+        } else {
+            table.phase = Phase::List;          // then the missing ones, each with all its tries
+            table.request = {};
+            table.gaps.clear();
+            table.gapsDone = false;
+            table.lastNew = now;
+        }
+    }
     if (table.phase == Phase::Paused) {
+        if (!table.writes.empty()) {
+            return;                             // they were asked for first
+        }
+        if (table.bootsSince && now - *table.bootsSince < _config.bootAtMost) {
+            table.status.why = "the vehicle is still starting";
+            return;
+        }
         table.status.why.clear();
         table.px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4;
         if (_encoding(systemId) == ParamEncoding::Unknown) {
-            return table.ends(State::Incomplete, "it is not known how this autopilot sends whole numbers");
+            return table.ends(State::Incomplete, kUnknownEncoding);
         }
         table.pausedSince.reset();
         if (table.round >= _config.mostRounds) {
-            return table.ends(State::Incomplete, "the list was interrupted too often: the vehicle was heard at two addresses");
+            return table.ends(State::Incomplete, "the list was interrupted too often");
         }
         table.uid.clear();
         table.doubt = table.another = table.versionCame = table.wasComplete = false;
@@ -492,27 +894,23 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
     if (table.phase == Phase::List) {
         if (table.have.empty()) {
-            if (table.request.tries > 0 && now - table.request.sent < _config.listAgainAfter) {
+            if (table.request.waits(now, _config.listAgainAfter)) {
                 return;
             }
-            if (table.request.tries >= _config.mostListsUnanswered) {
-                return table.ends(State::Incomplete, "the vehicle does not answer the request for the list");
+            if (table.request.over(_config.mostListsUnanswered)) {
+                return table.ends(State::Incomplete, table.request.reason() + std::string(": the request for the list"));
             }
-            table.request = {now, table.request.tries + 1};
-            ++table.status.lists;
-            (void) _engine.send(requestList(systemId));
+            table.status.lists += _send(table.request, requestList(systemId));
             return;
         }
         // PX4 sends a value that has changed with its index too. A few of many are no list: asking for the whole one again is
         // far less than asking for each of the others
         const bool few = table.have.size() <= _config.mostOutstanding && table.have.size() < table.status.count;
-        if (few && table.request.tries < _config.mostListsUnanswered) {
+        if (few && !table.request.over(_config.mostListsUnanswered)) {
             if (now - std::max(table.lastNew, table.request.sent) >= _config.listAgainAfter) {
                 table.have.clear();             // else the new list seems to have reached the place of these
                 table.fresh.clear();
-                table.request = {now, table.request.tries + 1};
-                ++table.status.lists;
-                (void) _engine.send(requestList(systemId));
+                table.status.lists += _send(table.request, requestList(systemId));
             }
             return;
         }
@@ -525,8 +923,8 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (table.phase == Phase::Gaps) {
         const std::vector<uint16_t> missing = table.missing();
         std::erase_if(table.gaps, [&](const auto &gap) { return gap.first >= table.status.count; });
-        const auto over = [&](const Table::Request &request) {
-            return request.tries >= _config.mostReads && now - request.sent >= _config.readAgainAfter;
+        const auto over = [&](const Request &request) {
+            return request.over(_config.mostReads) && now - request.sent >= _config.readAgainAfter;
         };
         const size_t waiting = table.outstanding(_config, now);
         // Not every one of hundreds has to fail five times when the vehicle has fallen silent
@@ -543,10 +941,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
                 continue;
             }
             room -= gap == table.gaps.end();
-            Table::Request &request = table.gaps[index];
-            request = {now, request.tries + 1};
-            ++table.status.reads;
-            (void) _engine.send(requestRead(systemId, int16_t(index)));
+            table.status.reads += _send(table.gaps[index], requestRead(systemId, int16_t(index)));
         }
         if (open) {
             return;
@@ -557,18 +952,16 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
 
     // ArduPilot repeats in the whole list how many there were when it began. Only a question after it tells how many there are
     if (!table.checked && (!table.asked || now - table.request.sent >= _config.readAgainAfter)) {
-        if (table.request.tries < _config.mostReads) {
+        if (!table.request.over(_config.mostReads)) {
             // Another one each time: the way of this one may be the trouble
             table.checkName = table.px4 || table.fresh.empty()
                 ? kHash : std::next(table.fresh.begin(), long(size_t(table.request.tries) % table.fresh.size()))->first;
             table.asked = true;
-            table.request = {now, table.request.tries + 1};
-            ++table.status.reads;
-            (void) _engine.send(requestRead(systemId, -1, table.checkName));
+            table.status.reads += _send(table.request, requestRead(systemId, -1, table.checkName));
             return;
         }
-        if (!table.px4) {
-            return table.ends(State::Incomplete, "the vehicle does not answer any more: it is not known whether these are all");
+        if (!table.px4 || table.request.refused > 0) {
+            return table.ends(State::Incomplete, table.request.reason() + std::string(": it is not known whether these are all"));
         }
         table.checked = table.status.count;     // PX4 counts anew for every message of the list
     }

@@ -100,6 +100,10 @@ expectation, next to the common one and with the reason. It is possible for the 
 {"do": "arm_dialog", "expected": true, "on": {"px4": {"why": "PX4 keeps the circle", "expected": false}}}
 ```
 
+`with` does the same for another engine than the app, by the name in its `ready`. It may only be about the way to the result; what
+must be written and compared is the same for all (`test_run.py`). `connect_params` is a step of `dh-engine` alone: the vehicle is
+found and its parameters are read, but no plan.
+
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
 ### Flights
@@ -151,7 +155,14 @@ runs its own tests like that, too. Every other check stays on, and what it repor
 
 `exit_two.py` ends the app with two vehicles, in five ways: both connected, the link of one just closed, both selected. It
 starts two ArduCopters without the proxy, takes the same `--arducopter`, `--work` and `--instance` (and the instance after it)
-and also looks for what ASan has written. CI runs it without ASan, where only a crash or a hang is seen.
+and also looks for what ASan has written. CI runs it without ASan, where only a crash or a hang is
+seen. With and without ASan the driver ends the app with 98 when the thread of the map cache still runs while the
+application is destroyed.
+
+When a program crashes in CI, `crash_stacks.py` reads its core dump with gdb: the thread that crashed is in the output of the
+job, all threads are in `crashes/` of its logs. The core itself is not kept. A Release build has the names of the functions
+but no lines, and a stack that comes from the JIT code of QML ends there. Each job first lets
+the app crash once on purpose, without JIT, to see that this works.
 
 ## Commands (`custom/test/driver`)
 

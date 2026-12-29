@@ -17,6 +17,9 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 | `link-one-way` | only the way from the vehicle breaks, for 31 s: the heartbeat goes on, and the vehicle still answers a command |
 | `link-tcp`, `link-serial` | the same vehicle over TCP and over a serial port (a pseudo terminal behind a bridge): nothing lost; unplugged is noticed at once, plugged in again it is back within 5 s |
 
+Writing is checked by the scenarios of the app, with the same judge: `tools/sitl/run.py engine/build/dh-engine params-clean
+params-loss params-dup params-never-arrives params-delay`. What the engine does in another way stands there in `with`.
+
 `run_params.py`, with the same arguments, checks the parameters. Every value is compared with what pymavlink reads on a link of
 its own, before and after; one that is another then changes by itself.
 
@@ -26,9 +29,19 @@ its own, before and after; one that is another then changes by itself.
 | `params-list-lost` | the first request for the list is lost: asked for again, and the list is complete |
 | `params-lost` | every tenth value and every tenth request for a single one is lost the first time: only what is missing is read again |
 | `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
-| `params-back` | the link is gone for 6 s: the vehicle that comes back says by the number of its hardware that it is the same, and its list is not read again |
+| `params-back` | the link is gone for 6 s and a parameter changes meanwhile: the vehicle that comes back says by the number of its hardware that it is the same, and its list is read once more, and right |
+| `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
+| `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
+| `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read |
+| `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
+| `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
+| `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
+| `params-switched` | the vehicle has more parameters than before (ArduCopter: `BTN_ENABLE`; PX4: after its first mission) and one is written: the list is read again by itself, and is right |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
+
+CI runs all of them also with ASan + UBSan. `check_logs.py <work>` then looks for a sanitizer in every `app.log`, where the
+stderr of the program goes: it also fails when the scenario itself has passed.
 
 A sandbox may refuse pseudo terminals (`out of pty devices`): then `link-serial` and `tst_serial` must run outside of it.
 
@@ -45,9 +58,14 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
 | `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests` |
+| `{"cmd":"set_params","system":1,"values":{"WP_ACC":2.75}}` | written in this order, to this vehicle and to no other. The answer is as in `tools/sitl/README.md`, and `why`: `old_value`, `other_value`, `refused`, `unknown` (the vehicle does not answer: it may have either value), or `not_sent` for the one because of which nothing was sent |
+| `{"cmd":"close_messages"}` | `{"ok":true}`: it has no window with messages |
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
-The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle.
+The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle, when
+nobody knows whether something was written, or when the same one was lost, has started or has another number of parameters now: these
+lists are read again by themselves, but not while the vehicle is armed. `ParamChanged` has the name as `text`, `before` and `value`: another ground station or the vehicle
+itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 
 `connect` promises the parameters and the plan (`tools/sitl/README.md`). The engine cannot read the plan yet and refuses it.

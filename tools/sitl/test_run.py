@@ -6,7 +6,7 @@ from collections import Counter
 from proxy import TO_APP, TO_VEHICLE, Loss
 from run import GROUPS, MOST_SENDS, SCENARIOS, check_disorder, check_fence_warning, check_others, check_params, check_sent, \
     check_set_params, disorder_of
-from vehicles import VEHICLES, scenario_for
+from vehicles import ENGINES, VEHICLES, Failed, scenario_for, scenario_with
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -70,6 +70,28 @@ class CheckTest(unittest.TestCase):
         log[TO_APP] = ['MISSION_ACK:fence result 13']
         self.assertWrong('no answer', check_disorder(rules, proofs, log))
         self.assertEqual(disorder_of({'link': both}, {'link': {}}), ({}, {}))       # the step has its own
+
+    def test_an_engine_has_its_own_expectation(self):
+        scenario = {'may_change': '', 'steps': [{'do': 'connect', 'loss': 1, 'on': {'px4': {'why': 'x', 'loss': 2}},
+                                                'with': {'dh-engine': {'why': 'y', 'loss': 3}}}, {'do': 'params'}]}
+        for vehicle, loss in (('arducopter', 1), ('px4', 2)):
+            for engine, expected in (('DroneHub', loss), (None, loss), ('dh-engine', 3)):
+                steps = scenario_with(scenario_for(scenario, vehicle), engine)['steps']
+                self.assertEqual(steps, [{'do': 'connect', 'loss': expected}, {'do': 'params'}])
+        for wrong in ({'dh-engine': {'loss': 3}}, {'other': {'why': 'y'}}):
+            with self.assertRaises(Failed):
+                scenario_with({'steps': [{'do': 'connect', 'with': wrong}]}, 'DroneHub')
+
+    def test_the_engine_is_asked_for_the_same_result(self):
+        """Its own values are only about the way there: what must be written and compared is the same for both"""
+        for path in SCENARIOS.glob('*.json'):
+            for vehicle in VEHICLES:
+                scenario = scenario_for(json.loads(path.read_text()), vehicle)
+                app, *engines = (scenario_with(scenario, engine) for engine in ('DroneHub', *ENGINES))
+                for own in engines:
+                    self.assertEqual({k: v for k, v in own.items() if k != 'steps'}, {k: v for k, v in app.items() if k != 'steps'})
+                    self.assertEqual([s for s in own['steps'] if s['do'] not in ('connect', 'connect_params')],
+                                     [s for s in app['steps'] if s['do'] != 'connect'], path.stem)
 
     def test_a_flight_with_delay_must_be_the_same_flight(self):
         delayed, usual = (json.loads((SCENARIOS / f'{name}.json').read_text()) for name in ('flight-delay', 'rtl'))

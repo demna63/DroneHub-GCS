@@ -3,28 +3,54 @@
 # Has nothing to do with QGroundControl and does not build it. What is tested and how: engine/test/sitl/README.md.
 # The simulators and the proxy are the ones of tools/sitl, so a change there starts this too.
 #
-# Not a required check. With `paths` it could not be one as it stands: GitHub would wait for ever for a run that never starts.
+# Starts in every PR, so that "engine" can be a required check: with `paths` GitHub would wait for ever for a run that never
+# starts. "engine" is green when all of the rest is, but for windows-serial. When nothing here has changed, the rest is
+# skipped and it is green at once.
 
 name: DroneHub Engine
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['engine/**', 'tools/sitl/**', '.github/workflows/engine.yml']
   push:
     branches: [master]
     paths: ['engine/**', 'tools/sitl/**', '.github/workflows/engine.yml']
 
 permissions:
   contents: read
+  pull-requests: read     # the list of the changed files
 
 concurrency:
   group: engine-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: does this change concern the engine?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.changed.outputs.engine }}   # empty when started by hand or on master: everything runs
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: changed
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # The same as in `push` above
+          filters: |
+            engine:
+              - engine/**
+              - tools/sitl/**
+              - .github/workflows/engine.yml
+
   unit:
     name: unit tests${{ matrix.asan == 'ON' && ', ASan + UBSan' || '' }}
+    needs: changes
+    if: needs.changes.outputs.engine != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -63,15 +89,139 @@ jobs:
           python3 -m unittest discover engine/test/sitl
 
       - name: Hand the program over
-        if: matrix.asan == 'OFF'
         uses: actions/upload-artifact@v7
         with:
-          name: dh-engine
+          name: dh-engine${{ matrix.asan == 'ON' && '-asan' || '' }}
           path: engine/build/dh-engine
           retention-days: 1
 
+  # The same tests with the compilers of the other two systems of the app. The scenarios stay on Linux
+  desktop:
+    name: unit tests, ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.engine != 'false'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, name: Windows (MSVC)}
+          - {os: macos-latest, name: macOS (Apple Clang)}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install build deps
+        run: python -m pip install 'pymavlink==2.4.50'
+
+      # The path of Python as CMake reads it, also on Windows. Without -G: there it is Visual Studio, which finds MSVC by itself
+      - name: Configure
+        run: |
+          python="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
+          cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPython3_EXECUTABLE="$python"
+
+      - name: Build
+        run: cmake --build engine/build --config RelWithDebInfo --parallel
+
+      # By their names: a test that is no longer built would say nothing
+      - name: Run the tests
+        run: |
+          ctest --test-dir engine/build -C RelWithDebInfo --no-tests=error --verbose > unit.log 2>&1 || { cat unit.log; exit 1; }
+          grep -E 'test cases:|tests passed' unit.log
+          for test in tst_link tst_params tst_udp tst_tcp tst_serial; do
+            grep -qE "Test +#[0-9]+: $test .*Passed" unit.log || { echo "::error::$test has not run"; exit 1; }
+          done
+
+      # They import pty, which Python does not have on Windows. They test the judge of the scenarios, not the engine
+      - name: Run the tests of the scenarios
+        if: runner.os != 'Windows'
+        run: python -m unittest discover engine/test/sitl
+
+      - name: Say what is not tested here
+        if: runner.os == 'Windows'
+        run: echo "::notice::Windows has no pseudo terminal. Not run here - of tst_serial the suite cable (the job windows-serial runs it), and the Python tests of engine/test/sitl"
+
+  # The suite "cable" of tst_serial, with a pair of virtual ports. Not a part of "engine" below, on purpose: the driver is
+  # signed in the old way, and a new image of the runner that refuses it must not stop every pull request. It is red then
+  windows-serial:
+    name: serial ports, Windows (com0com)
+    needs: changes
+    if: needs.changes.outputs.engine != 'false'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SHA256: 6e5d4359865277430d4ae88c73fb7e648a0ed8e81aea5002478179cfcb0bb0e1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Cache com0com
+        uses: actions/cache@v4
+        with:
+          path: com0com.zip
+          key: com0com-${{ env.SHA256 }}
+
+      # Only its publisher is trusted, and only on this machine, which is thrown away. The check of signatures stays on
+      - name: Install com0com with the pair COM10, COM11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path com0com.zip)) {
+            curl.exe -fsSL --retry 3 -o com0com.zip 'https://downloads.sourceforge.net/project/com0com/com0com/3.0.0.0/com0com-3.0.0.0-i386-and-x64-signed.zip'
+          }
+          $hash = (Get-FileHash com0com.zip -Algorithm SHA256).Hash
+          if ($hash -ne $env:SHA256) { throw "com0com.zip is another file: $hash" }
+          Expand-Archive com0com.zip com0com
+          $setup = Get-ChildItem com0com -Recurse -Filter 'Setup_com0com*x64*.exe' | Select-Object -First 1
+          $signature = Get-AuthenticodeSignature $setup.FullName
+          if ($signature.Status -ne 'Valid') { throw "the signature of com0com: $($signature.Status)" }
+          Export-Certificate -Cert $signature.SignerCertificate -FilePath com0com.cer | Out-Null
+          Import-Certificate -FilePath com0com.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          $env:CNC_INSTALL_CNCA0_CNCB0_PORTS = 'NO'
+          $env:CNC_INSTALL_COMX_COMX_PORTS = 'NO'
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Set-Location 'C:\Program Files (x86)\com0com'
+          ./setupc.exe --silent install PortName=COM10 PortName=COM11
+          $ports = [System.IO.Ports.SerialPort]::GetPortNames()
+          if ('COM10' -notin $ports -or 'COM11' -notin $ports) { throw "Windows does not start the driver, there are only: $ports" }
+
+      - name: Build
+        shell: bash
+        run: |
+          python -m pip install 'pymavlink==2.4.50'
+          python="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
+          cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPython3_EXECUTABLE="$python"
+          cmake --build engine/build --config RelWithDebInfo --target tst_serial --parallel
+
+      # doctest is content when there is no such suite
+      - name: Run the tests with a cable
+        shell: bash
+        env:
+          DH_SERIAL_PAIR: COM10,COM11
+        run: |
+          "$(find engine/build -name tst_serial.exe)" -ts=cable -d | tee cable.log
+          grep -qE 'test cases: +[1-9]' cable.log || { echo "::error::no test has run"; exit 1; }
+          echo "::notice::Not tested on Windows - a device that is unplugged: com0com cannot show it (#171)"
+
+  # Each one also with ASan + UBSan: some mistakes show only with a real autopilot
   scenarios:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}${{ matrix.asan && ', ASan + UBSan' || '' }}
     needs: unit
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -81,6 +231,12 @@ jobs:
         include:
           - {vehicle: arducopter, name: ArduCopter}
           - {vehicle: px4, name: PX4}
+          - {vehicle: arducopter, name: ArduCopter, asan: '-asan'}
+          - {vehicle: px4, name: PX4, asan: '-asan'}
+    # They write to stderr, which is app.log. UBSan ends the program too: engine/CMakeLists.txt
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -94,7 +250,7 @@ jobs:
       - name: Take the program
         uses: actions/download-artifact@v8
         with:
-          name: dh-engine
+          name: dh-engine${{ matrix.asan }}
 
       # The entry that sitl.yml saves on master: the same path and the same key. Without it Docker Hub is asked
       - name: Which PX4
@@ -122,10 +278,42 @@ jobs:
         if: always() && steps.link.outcome != 'skipped'
         run: engine/test/sitl/run_params.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
 
+      # The ones of the app, with the same judge: what is written must be in the vehicle
+      - name: Run the scenarios of the app about parameters
+        if: always() && steps.link.outcome != 'skipped'
+        run: tools/sitl/run.py ./dh-engine params-clean params-loss params-dup params-never-arrives params-delay --vehicle ${{ matrix.vehicle }} --work sitl-work
+
+      - name: Has a sanitizer written anything?
+        if: always() && steps.link.outcome != 'skipped'
+        run: engine/test/sitl/check_logs.py sitl-work
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: engine-logs-${{ matrix.vehicle }}
+          name: engine-logs-${{ matrix.vehicle }}${{ matrix.asan }}
           path: sitl-work/*/*.log
           if-no-files-found: ignore
+
+  # The one to require. Not "scenarios": that is the one of sitl.yml
+  engine:
+    name: engine
+    needs: [changes, unit, desktop, scenarios]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Is everything green?
+        env:
+          CONCERNED: ${{ needs.changes.outputs.engine }}
+          CHANGES: ${{ needs.changes.result }}
+          UNIT: ${{ needs.unit.result }}              # of all of them: "success" only when each is
+          DESKTOP: ${{ needs.desktop.result }}
+          SCENARIOS: ${{ needs.scenarios.result }}
+        run: |
+          echo "changes: $CHANGES, concerned: ${CONCERNED:-by hand or master}, unit: $UNIT, desktop: $DESKTOP, scenarios: $SCENARIOS"
+          case "$CONCERNED/$CHANGES/$UNIT/$DESKTOP/$SCENARIOS" in
+            false/success/skipped/skipped/skipped) echo "nothing here has changed" ;;
+            true/success/success/success/success | /success/success/success/success) echo "all unit tests and scenarios passed" ;;
+            *) echo "::error::not all unit tests and scenarios have passed"; exit 1 ;;
+          esac

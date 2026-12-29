@@ -17,6 +17,32 @@
   "steps": [
     {
       "do": "connect",
+      "with": {
+        "dh-engine": {
+          "why": "it reads no plan yet, so it cannot promise what `connect` does. It reads the parameters one by one from both, not as a file",
+          "do": "connect_params",
+          "link": {
+            "to_app": {
+              "seed": 1,
+              "dup": 0.3,
+              "proves": {
+                "twice": [
+                  "PARAM_VALUE"
+                ]
+              }
+            },
+            "to_vehicle": {
+              "seed": 4,
+              "dup": 0.3,
+              "proves": {
+                "twice": [
+                  "PARAM_REQUEST_LIST"
+                ]
+              }
+            }
+          }
+        }
+      },
       "link": {
         "to_app": {
           "seed": 1,

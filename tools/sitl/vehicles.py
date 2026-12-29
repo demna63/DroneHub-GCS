@@ -229,16 +229,29 @@ class PX4(Simulator):
 VEHICLES = {vehicle.name: vehicle for vehicle in (ArduCopter, PX4)}
 
 
+ENGINES = {'dh-engine'}       # what `ready` says of each; the app has no expectation of its own, the common one is its
+
+
 def scenario_for(scenario, name):
     """The scenario as the vehicle `name` gets it: what stands in `on` for it takes the place of the common values."""
+    return _own(scenario, 'on', name, VEHICLES.keys(), 'vehicle')
+
+
+def scenario_with(scenario, engine):
+    """The scenario for what answers the commands: what stands in `with` for it takes the place of the values of the app.
+    After scenario_for."""
+    return _own(scenario, 'with', engine, ENGINES, 'engine')
+
+
+def _own(scenario, key, name, known, what):
     def own(part):
         part = dict(part)
-        other = part.pop('on', {})
-        if unknown := other.keys() - VEHICLES.keys():
-            raise Failed(f'unknown vehicle {unknown}')
-        for vehicle, values in other.items():
+        other = part.pop(key, {})
+        if unknown := other.keys() - known:
+            raise Failed(f'unknown {what} {unknown}')
+        for one, values in other.items():
             if not values.get('why'):
-                raise Failed(f'{vehicle} is expected to do something else, and no reason is given')
+                raise Failed(f'{one} is expected to do something else, and no reason is given')
         return {**part, **{k: v for k, v in other.get(name, {}).items() if k != 'why'}}
     result = own(scenario)
     result['steps'] = [own(step) for step in result['steps']]

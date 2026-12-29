@@ -1,0 +1,3 @@
+2026-12-29 02:58:22 arducopter 4.7.3, scripts v1.4.3-177-g198f75c-dirty
+round trip 2 s, 15 items: uploaded by read back (accepted) {'INVALID_SEQUENCE': 27, 'ACCEPTED': 1} accepted after s [32.3] with the read back 64.6 items sent 44 in the vehicle 15 41.0
+complete

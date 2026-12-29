@@ -24,7 +24,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 import flight
 import plan
 from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Proxy
-from vehicles import VEHICLES, Failed, Ports, scenario_for, stop
+from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_with, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCENARIOS = HERE / 'scenarios'
@@ -98,7 +98,7 @@ class App:
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
         threading.Thread(target=self._read, daemon=True).start()
         try:
-            self._answer('start', 60)
+            self.engine = self._answer('start', 60).get('ready')
         except Failed:
             self.close()
             raise
@@ -274,6 +274,7 @@ def run(scenario, app_path, vehicle, files, work, ports):
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
         app = App(app_path, work)
+        scenario = scenario_with(scenario, app.engine)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
             if step['do'] in flight.STEPS:
@@ -289,11 +290,15 @@ def run(scenario, app_path, vehicle, files, work, ports):
             if step['do'] == 'connect':
                 answer = app.ask('connect', udp_port=ports.app, units=units)
                 app.ask('close_messages')       # that the units hold from now on
+            elif step['do'] == 'connect_params':
+                answer = app.ask('connect_params', udp_port=ports.app)
             elif step['do'] == 'set_params':
                 already = [n for n, v in step['values'].items() if n not in before or params.same(before[n], v)]
                 if already:
                     raise Failed(f'the scenario changes nothing with {already}')
-                answer = app.ask('set_params', values=step['values'])
+                # The app writes to the vehicle that it shows; an engine has to be told which one
+                which = {'system': 1} if app.engine in ENGINES else {}
+                answer = app.ask('set_params', values=step['values'], **which)
                 asked |= set(step['values'])
             elif step['do'] == 'upload_mission':
                 has = plan.read(simulator)
@@ -338,7 +343,7 @@ def run(scenario, app_path, vehicle, files, work, ports):
                     problems.append(f'{name}: no {kind} was lost, so the step proves nothing about it')
             if step['do'] in FENCE_STEPS:
                 problems += [f'{name}: {p}' for p in check_fence_warning(step, answer)]
-            if step['do'] == 'connect':
+            if step['do'] in ('connect', 'connect_params'):
                 if not answer['ok']:
                     problems.append(f'{name}: {answer}')
             elif step['do'] in flight.STEPS:
