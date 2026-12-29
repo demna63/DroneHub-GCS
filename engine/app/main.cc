@@ -1,5 +1,6 @@
 /// The engine behind the commands of tools/sitl: one JSON object per line on stdin, one answer per line on stdout after
 /// `DRIVER `. For the tests only (test/sitl/README.md); it can send nothing that moves a vehicle.
+#include <algorithm>
 #include <asio/io_context.hpp>
 #include <asio/post.hpp>
 #include <asio/steady_timer.hpp>
@@ -14,6 +15,7 @@
 #include <thread>
 
 #include "Engine.h"
+#include "Missions.h"
 #include "Params.h"
 #include "Serial.h"
 #include "Tcp.h"
@@ -80,8 +82,14 @@ private:
                 _refuse("busy");
             } else if (name == "connect_link") {
                 _connectLink(command);
+            } else if (name == "connect") {
+                _connectParams(command, true);
             } else if (name == "connect_params") {
-                _connectParams(command);
+                _connectParams(command, false);
+            } else if (name == "download_mission") {
+                _downloadMission(command);
+            } else if (name == "mission_state") {
+                _missionState(command.at("system").get<uint8_t>());
             } else if (name == "refresh_params") {
                 _load(command.at("system").get<uint8_t>(), command.value("cache", ""));
             } else if (name == "params") {
@@ -133,20 +141,20 @@ private:
         };
     }
 
-    /// The link is open, the vehicle is there, and all its parameters are read. Not `connect` of the app: that promises the
-    /// plan too
-    void _connectParams(const Command &command)
+    /// The link is open, the vehicle is there, and all its parameters are read. `connect` of the app promises
+    /// the plan too. It has no units to choose here
+    void _connectParams(const Command &command, bool withPlan)
     {
         const std::string folder = command.value("cache", "");
         _connectLink(command);
         const auto end = std::chrono::steady_clock::now() + 30s;
-        _wait = [this, end, folder, opened = _wait]() -> std::optional<json> {
+        _wait = [this, end, folder, withPlan, opened = _wait]() -> std::optional<json> {
             if (const auto link = opened(); link && !link->at("ok")) {
                 return link;
             }
             const auto vehicles = _engine.vehicles();
             if (!vehicles.empty()) {
-                _load(vehicles.front().systemId, folder);
+                _load(vehicles.front().systemId, folder, withPlan);
                 return {};
             }
             if (std::chrono::steady_clock::now() > end) {
@@ -157,7 +165,7 @@ private:
     }
 
     /// folder: where the parameters of a PX4 are kept, or empty
-    void _load(uint8_t system, const std::string &folder)
+    void _load(uint8_t system, const std::string &folder, bool withPlan = false)
     {
         if (!folder.empty()) {
             _params.useStore({[folder](const std::string &key) -> std::optional<std::string> {
@@ -180,7 +188,7 @@ private:
         }
         _params.load(system, folder.empty() ? dh::Params::From::Vehicle : dh::Params::From::Cache);
         _loaded.insert_or_assign(system, dh::Params::State::Loading);
-        _wait = [this, system]() -> std::optional<json> {
+        _wait = [this, system, withPlan]() -> std::optional<json> {
             const auto status = _params.status(system);
             if (status.state == dh::Params::State::Loading) {
                 return {};
@@ -190,10 +198,111 @@ private:
                 if (!status.why.empty()) {
                     answer["warning"] = status.why;
                 }
-                return answer;
+                if (!withPlan) {
+                    return answer;
+                }
+                _readPlan(system, [this, system, answer]() mutable {
+                    if (const std::string wrong = _wrongInPlan(system); !wrong.empty()) {
+                        answer["ok"] = false;
+                        answer["error"] = wrong;
+                    }
+                    return answer;
+                });
+                return {};
             }
             return json{{"ok", false}, {"error", status.why}, {"params", status.known}, {"missing", status.missing.size()}};
         };
+    }
+
+    void _readPlan(uint8_t system, std::function<json()> answer)
+    {
+        _missions.load(system);
+        _planned.insert_or_assign(system, dh::Missions::State::Loading);
+        _wait = [this, system, answer = std::move(answer)]() -> std::optional<json> {
+            return _planState(system) == dh::Missions::State::Loading ? std::nullopt : std::optional(answer());
+        };
+    }
+
+    /// Of all three parts. Complete: each of them is
+    dh::Missions::State _planState(uint8_t system) const
+    {
+        using State = dh::Missions::State;
+        State all = State::Complete;
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            const State one = _missions.status(system, part).state;
+            if (one == State::Loading || one == State::None) {
+                return one;
+            }
+            all = one == State::Incomplete ? one : all;
+        }
+        return all;
+    }
+
+    /// Why it is not complete, for each part, or empty
+    std::string _wrongInPlan(uint8_t system) const
+    {
+        std::string text;
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            if (const auto status = _missions.status(system, part); status.state != dh::Missions::State::Complete) {
+                text += (text.empty() ? "" : "; ") + std::string(dh::missionPartName(part)) + ": " + (status.why.empty() ? _name(status.state) : status.why);
+            }
+        }
+        return text;
+    }
+
+    /// From the vehicle now. With the numbers of the app: the home position of ArduPilot is item 0, and the target of DO_JUMP
+    /// is as the user counts
+    void _downloadMission(const Command &command)
+    {
+        const auto vehicles = _engine.vehicles();
+        if (vehicles.empty() && !command.contains("system")) {
+            _refuse("there is no vehicle");
+            return;
+        }
+        const uint8_t system = command.contains("system") ? command["system"].get<uint8_t>() : vehicles.front().systemId;
+        _readPlan(system, [this, system]() {
+            const std::string wrong = _wrongInPlan(system);
+            json answer{{"ok", wrong.empty()}, {"message", wrong}};
+            const dh::MissionPlan plan = _missions.plan(system);
+            for (const dh::MissionPart part : dh::kMissionParts) {
+                json items = json::array();
+                const auto add = [&items](const dh::MissionItem &item) {
+                    const double scale = item.frame == MAV_FRAME_MISSION ? 1 : 1e7;
+                    json params = json::array();
+                    for (const float param : item.params) {
+                        params.push_back(param);        // NaN becomes null
+                    }
+                    params.insert(params.end(), {item.x / scale, item.y / scale, item.z});
+                    items.push_back({{"seq", items.size()}, {"command", item.command}, {"frame", item.frame},
+                                     {"autocontinue", item.autocontinue}, {"params", params}});
+                };
+                // An old plan is not an answer to what is in the vehicle now
+                if (_missions.status(system, part).state == dh::Missions::State::Complete) {
+                    if (const auto home = _missions.home(system); home && part == dh::MissionPart::Mission) {
+                        add(*home);
+                    }
+                    std::for_each(plan[part].begin(), plan[part].end(), add);
+                }
+                answer[dh::missionPartName(part)] = items;
+            }
+            return answer;
+        });
+    }
+
+    void _missionState(uint8_t system)
+    {
+        json answer{{"ok", true}, {"warnings", json::array()}};
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            const auto status = _missions.status(system, part);
+            answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
+                                                 {"id", status.id ? json(*status.id) : json()},
+                                                 {"requests", {{"list", status.lists}, {"item", status.reads}}}};
+        }
+        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
+            answer["warnings"].push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
+                                          {"text", warning.text}});
+        }
+        _answer(answer);
     }
 
     void _allParams(uint8_t system)
@@ -332,6 +441,15 @@ private:
     {
         _engine.tick();
         _params.tick();
+        _roundTrip.tick();
+        _missions.tick();
+        for (auto &[system, state] : _planned) {
+            const auto now = _planState(system);
+            if (std::exchange(state, now) != now && now != dh::Missions::State::Loading) {
+                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete" : "MissionIncomplete"},
+                                   {"link", 0}, {"system", system}, {"text", _wrongInPlan(system)}});
+            }
+        }
         for (auto &[system, state] : _loaded) {
             const auto now = _params.status(system).state;
             if (std::exchange(state, now) != now && now != dh::Params::State::Loading) {
@@ -384,6 +502,26 @@ private:
         return "";
     }
 
+    static const char *_name(dh::Missions::State state)
+    {
+        switch (state) {
+        case dh::Missions::State::None: return "none";
+        case dh::Missions::State::Loading: return "loading";
+        case dh::Missions::State::Complete: return "complete";
+        case dh::Missions::State::Incomplete: return "incomplete";
+        }
+        return "";
+    }
+
+    static const char *_name(dh::Missions::Warning::Kind kind)
+    {
+        switch (kind) {
+        case dh::Missions::Warning::Kind::ForeignItems: return "foreign-items";
+        case dh::Missions::Warning::Kind::SlowLink: return "slow-link";
+        }
+        return "";
+    }
+
     static const char *_name(dh::Params::Written::How how)
     {
         switch (how) {
@@ -427,7 +565,10 @@ private:
     asio::steady_timer _timer;
     dh::Engine _engine;
     dh::Params _params{_engine};
+    dh::RoundTrip _roundTrip{_engine};
+    dh::Missions _missions{_engine, _roundTrip};
     std::map<uint8_t, dh::Params::State> _loaded;       ///< what was last said of each in the events
+    std::map<uint8_t, dh::Missions::State> _planned;
     json _events = json::array();
     Wait _wait;
 };

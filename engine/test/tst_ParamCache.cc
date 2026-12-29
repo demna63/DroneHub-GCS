@@ -479,6 +479,33 @@ TEST_CASE("the link is cut meanwhile: what is not known yet is not shown, and it
     }
 }
 
+TEST_CASE("the firmware in the file is the one that was said when nobody doubted which vehicle it is")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    world.params.load(1, From::Vehicle);
+    for (int i = 0; i < 50 && world.status().known < 50; ++i) {
+        world.step();
+    }
+    REQUIRE(world.status().state == State::Loading);
+    REQUIRE(world.status().known >= 50);
+    world.beats = false;
+    world.toApp = world.toVehicle = [](const auto &) { return 0; };
+    world.run(6s);
+    REQUIRE(world.status().state == State::Incomplete);
+    // It comes back with the same number: only this answer ends the doubt. Another hash: the list begins again, and nothing else is asked
+    world.entry("P0100").bits = bitsOf(77.f);
+    world.vehicle.firmware += 1;
+    world.beats = true;
+    world.toApp = world.toVehicle = [](const auto &) { return 1; };
+    CHECK(world.ends().state == State::Complete);
+    CHECK(world.right());
+    REQUIRE(files.all.size() == 1);
+    const auto kept = dh::paramCacheFrom(files.all.begin()->second);
+    REQUIRE(kept);
+    CHECK(kept->firmware == dh::paramCacheFrom(known().all.begin()->second)->firmware);
+}
+
 TEST_CASE("the link is cut again and again: the store is not tried for ever")
 {
     Files files = known();

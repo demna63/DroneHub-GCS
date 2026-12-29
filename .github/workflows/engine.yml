@@ -85,7 +85,7 @@ jobs:
         run: |
           ctest --test-dir engine/build --no-tests=error --verbose > unit.log 2>&1 || { cat unit.log; exit 1; }
           grep -E 'test cases:|tests passed' unit.log
-          [ "$(grep -c 'test cases:' unit.log)" -ge 5 ] || { echo "::error::a test program is missing"; exit 1; }
+          [ "$(grep -c 'test cases:' unit.log)" -ge 6 ] || { echo "::error::a test program is missing"; exit 1; }
           python3 -m unittest discover engine/test/sitl
 
       - name: Hand the program over
@@ -138,7 +138,7 @@ jobs:
         run: |
           ctest --test-dir engine/build -C RelWithDebInfo --no-tests=error --verbose > unit.log 2>&1 || { cat unit.log; exit 1; }
           grep -E 'test cases:|tests passed' unit.log
-          for test in tst_link tst_params tst_udp tst_tcp tst_serial; do
+          for test in tst_link tst_params tst_missions tst_udp tst_tcp tst_serial; do
             grep -qE "Test +#[0-9]+: $test .*Passed" unit.log || { echo "::error::$test has not run"; exit 1; }
           done
 
@@ -277,6 +277,10 @@ jobs:
       - name: Run the scenarios of the parameters
         if: always() && steps.link.outcome != 'skipped'
         run: engine/test/sitl/run_params.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
+
+      - name: Run the scenarios of the plan
+        if: always() && steps.link.outcome != 'skipped'
+        run: engine/test/sitl/run_mission.py ./dh-engine --vehicle ${{ matrix.vehicle }} --work sitl-work
 
       # The ones of the app, with the same judge: what is written must be in the vehicle
       - name: Run the scenarios of the app about parameters

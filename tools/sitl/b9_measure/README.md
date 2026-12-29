@@ -31,6 +31,8 @@ Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/READM
 | `measure.py V dup` | copies and wrong numbers, during a transfer and after it |
 | `measure.py V limits` | how much fits; `COUNT 0`, `CLEAR_ALL` |
 | `measure.py V values` | what comes back of each value |
+| `measure.py V autocontinue` | an item with `autocontinue` 0, in each part: what comes back, and what PX4 counts into `opaque_id` |
+| `measure.py V timesync` | whether `TIMESYNC` is answered and how fast: alone, 20 at once, while 500 items go there and back, with loss and copies |
 | `measure.py V erase` | one circle in the place of a polygon, five times |
 | `measure.py V slow` | a round trip of 0.2, 0.8 and 2 s, without loss. The first `MISSION_ACK` counts as the end, so for ArduCopter at 2 s see `round-trip` |
 | `rules.py V round-trip` | the rules of the plan at a round trip of 2 s |
@@ -47,4 +49,5 @@ scripts; `-dirty` means that the change was not committed yet: it is the one tha
 |---|---|
 | `*-measure.txt` | all experiments of `measure.py` |
 | `*-again.txt` | `empty`, `values` and `erase` after a correction of the scripts; they count instead of the ones in `*-measure.txt` |
+| `*-before-reading.txt` | `autocontinue` and `timesync`, measured before the code of the reading |
 | `*-bad-link.txt`, `*-round-trip.txt` | `rules.py`, with the full comparison |

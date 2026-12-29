@@ -62,7 +62,8 @@ public:
     {
         /// SameIdOnLink, with the id of a vehicle: its heartbeat keeps coming from two addresses, so there are most likely
         /// two vehicles. Until SameIdEnded nothing is sent to that id. With our own id: there is another ground station with
-        /// it. That is said once for a link, changes nothing, and no SameIdEnded follows
+        /// it. That is said once for a link, changes nothing, and no SameIdEnded follows. Not for our own heartbeat that a
+        /// vehicle with two ways passes on from one to the other
         enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
         Kind kind;
         LinkId link = 0;
@@ -134,6 +135,7 @@ private:
     struct Path;
     struct Known;
     struct Scope;
+    struct OwnHeartbeat { Time time; LinkId link; Transport::Peer peer; mavlink_message_t message; };
     using Entry = std::pair<Filter, Listener>;
 
     std::shared_ptr<Station> _stationOf(Link &link, Transport::Peer peer);      ///< Null: no room for another one
@@ -144,6 +146,8 @@ private:
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);
+    /// Sent from here just before on another way, and passed on by the vehicle (PX4 with forwarding) from its own address
+    bool _isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const;
     bool _sendToAll(Link &link, const mavlink_message_t &message);
     void _report();                         ///< Hands out the events, when nothing is being changed
 
@@ -155,6 +159,7 @@ private:
     std::map<int, std::shared_ptr<const Entry>> _listeners;
     std::vector<std::unique_ptr<Link>> _removed;        ///< until the next tick: one of them may be calling right now
     std::deque<Event> _events;
+    std::deque<OwnHeartbeat> _ownHeartbeats;            ///< of the last seconds, on every way
     int _changing = 0;
     bool _reporting = false;
     int _lastId = 0;
