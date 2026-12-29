@@ -46,6 +46,15 @@ uint16_t freePort(asio::io_context &loop)
 
 } // namespace
 
+TEST_CASE("settles() waits its time also when nothing waits in the loop")
+{
+    // Else what was sent to a closed port is still on its way when the test opens the port again
+    asio::io_context loop;
+    const auto start = std::chrono::steady_clock::now();
+    settles(loop);
+    CHECK(std::chrono::steady_clock::now() - start >= 50ms);
+}
+
 TEST_CASE("each address is a peer, and an answer goes only to it")
 {
     asio::io_context loop;
