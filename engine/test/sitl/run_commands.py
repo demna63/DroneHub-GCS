@@ -206,6 +206,11 @@ class Judge:
         self.run.check(answer.get('result') == result, f'{answer}, expected {result}')
         self.run.check(bool(said) and all(word in said for word in words), f'the reason is {said!r}, expected {words}')
 
+    def refused_without_a_word(self, answer, result, why):
+        """The vehicle gives no reason: then the engine says its own, in `why`, and does not give it out as one of the vehicle"""
+        self.run.check(answer.get('result') == result, f'{answer}, expected {result}')
+        self.run.check(answer.get('reasons') == [] and why in (answer.get('why') or ''), f'{answer}: expected is no reason of the vehicle, and {why!r} in `why`')
+
     def silent(self, seconds, since, what):
         """The engine commands nothing by itself"""
         time.sleep(seconds)
@@ -450,8 +455,10 @@ def disarm_in_air(run, judge):
     """The vehicle refuses it. ArduCopter says no word about it: then the engine does"""
     judge.take_off()
     answer = judge.ask('disarm', 'refused')
-    is_px4 = run.vehicle.name == 'px4'
-    judge.refused(answer, 'TEMPORARILY_REJECTED' if is_px4 else 'FAILED', *(['not landed'] if is_px4 else []))
+    if run.vehicle.name == 'px4':
+        judge.refused(answer, 'TEMPORARILY_REJECTED', 'not landed')
+    else:
+        judge.refused_without_a_word(answer, 'FAILED', 'the vehicle is in the air')
     judge.still_flies(5)
     judge.ask('set_mode', 'done', mode='land')
     judge.on_ground()

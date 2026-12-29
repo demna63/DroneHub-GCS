@@ -126,6 +126,19 @@ class JudgeTest(unittest.TestCase):
             judge.refused(answer, 'FAILED', *(['Battery 1'] if answer['reasons'] else []))
             self.assertEqual(len(problems), 1, answer)
 
+    def test_the_engine_says_why_when_the_vehicle_does_not(self):
+        problems = []
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='arducopter'), check=lambda right, text: right or problems.append(text),
+                              proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, None)
+        right = {'result': 'FAILED', 'reasons': [], 'why': 'the vehicle is in the air'}
+        judge.refused_without_a_word(right, 'FAILED', 'in the air')
+        self.assertEqual(problems, [])
+        for wrong in ({'result': 'DENIED'}, {'why': ''}, {'why': None}, {'reasons': ['the vehicle is in the air']}):
+            problems.clear()
+            judge.refused_without_a_word({**right, **wrong}, 'FAILED', 'in the air')
+            self.assertEqual(len(problems), 1, wrong)
+
 
 class ScenariosTest(unittest.TestCase):
     def test_each_one_allows_commands_and_says_what_it_is(self):
