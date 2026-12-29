@@ -65,6 +65,7 @@ public:
         std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile
         int lists = 0;                      ///< requests sent since load()
         int reads = 0;
+        bool fromCache = false;             ///< Complete: only those that the hash of PX4 does not cover were read
     };
 
     struct ReadResult
@@ -104,7 +105,11 @@ public:
     /// Reads all of them again. What was known before stays in list() until this has ended. When the vehicle gets lost it is
     /// Incomplete, and goes on by itself when it is back: with the missing ones, or from the beginning when it has rebooted or
     /// may be another one
-    void load(uint8_t systemId);
+    ///
+    /// From::Cache: PX4 only, and only when it says before and after that it has the same as in the store. Those that its hash
+    /// does not cover are read all the same. When anything speaks against it the whole list is read
+    enum class From { Vehicle, Cache };
+    void load(uint8_t systemId, From from = From::Vehicle);
     Status status(uint8_t systemId) const;
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started or has another number of parameters, but not before it is disarmed and nothing is written
@@ -130,6 +135,15 @@ public:
     };
     void onChanged(std::function<void(const Changed &)> handler) { _onChanged = std::move(handler); }
 
+    /// Where the parameters of a PX4 are kept (ParamCache.h), whichever way they were asked for. The key is good as the name of a
+    /// file. Called from tick(). Without it nothing is kept
+    struct Store
+    {
+        std::function<std::optional<std::string>(const std::string &key)> read;
+        std::function<void(const std::string &key, const std::string &text)> write;
+    };
+    void useStore(Store store) { _store = std::move(store); }
+
     void tick();
 
 private:
@@ -153,6 +167,7 @@ private:
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::function<void(const Changed &)> _onChanged;
+    Store _store;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };

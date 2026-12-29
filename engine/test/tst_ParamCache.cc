@@ -1,0 +1,501 @@
+#include <doctest.h>
+
+#include "FakeParams.h"
+#include "ParamCache.h"
+
+using namespace fake;
+using State = dh::Params::State;
+using From = dh::Params::From;
+
+namespace {
+constexpr uint8_t kFloat = MAV_PARAM_TYPE_REAL32, kInt = MAV_PARAM_TYPE_INT32;
+
+uint32_t bitsOf(float value) { return std::bit_cast<uint32_t>(value); }
+
+/// 300 parameters, 5 of which its hash does not cover
+ParamVehicle px4()
+{
+    ParamVehicle vehicle(MAV_AUTOPILOT_PX4, 295);
+    vehicle.table[7] = {"P0007", kInt, uint32_t(-1062731519)};
+    for (const char *name : {"CAL_ACC0_XOFF", "CAL_BARO0_OFF", "CAL_GYRO0_XOFF", "CAL_MAG0_XOFF", "LND_FLIGHT_T_LO"}) {
+        vehicle.table.push_back({name, kFloat, bitsOf(0.25f)});
+        vehicle.notInHash.insert(name);
+    }
+    vehicle.hashIsReal = true;
+    return vehicle;
+}
+
+/// Each engine that is made with it has the files of the one before
+struct Files
+{
+    std::map<std::string, std::string> all;
+    int reads = 0, writes = 0;
+
+    void giveTo(dh::Params &params)
+    {
+        params.useStore({[this](const std::string &key) -> std::optional<std::string> {
+                             ++reads;
+                             return all.contains(key) ? std::optional(all.at(key)) : std::nullopt;
+                         },
+                         [this](const std::string &key, const std::string &text) { ++writes; all[key] = text; }});
+    }
+};
+
+struct CacheWorld : ParamWorld
+{
+    CacheWorld(ParamVehicle made, Files &files) : ParamWorld(std::move(made)) { files.giveTo(params); }
+
+    dh::Params::Status loadFrom(From from)
+    {
+        params.load(1, from);
+        return ends();
+    }
+    dh::Params::Status ends(std::chrono::seconds most = 60s)
+    {
+        for (auto passed = 0ms; passed < most && status().state != State::Complete; passed += 100ms) {
+            step();
+        }
+        const auto result = status();
+        run(1s);                                // what is kept is kept after it
+        return result;
+    }
+    ParamVehicle::Entry &entry(const std::string &name)
+    {
+        return *std::find_if(vehicle.table.begin(), vehicle.table.end(), [&](const auto &one) { return one.name == name; });
+    }
+    void says(const std::string &name)
+    {
+        const auto at = size_t(&entry(name) - vehicle.table.data());
+        wire->handler->received(Vehicle::bytes(vehicle.value(vehicle.table[at], uint16_t(at), uint16_t(vehicle.table.size()))));
+    }
+    std::set<std::string> namesAsked() const { return {vehicle.names.begin(), vehicle.names.end()}; }
+};
+
+/// The files after the first load of this vehicle
+Files known(const ParamVehicle &vehicle = px4())
+{
+    Files files;
+    CacheWorld world(vehicle, files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    REQUIRE(files.all.size() == 1);
+    files.reads = files.writes = 0;
+    return files;
+}
+
+bool isHash(const mavlink_message_t &message)
+{
+    return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "_HASH_CHECK";
+}
+
+/// It is complete and right, and the whole list was read
+void checkWhole(CacheWorld &world, const dh::Params::Status &status, int lists = 1)
+{
+    CHECK(status.state == State::Complete);
+    CHECK_FALSE(status.fromCache);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == lists);
+}
+} // namespace
+
+TEST_CASE("the hash of PX4: names and values in the order of the names, without those that it calls volatile")
+{
+    // Made with zlib of Python
+    const dh::Params::List list{{"MC_ROLL_P", {kFloat, {6.5f, true}}}, {"COM_X", {kInt, {int64_t(-1), true}}},
+                                {"BAT_LOW_THR", {kFloat, {0.15f, true}}}, {"CAL_BARO0_OFF", {kFloat, {3.f, true}}}};
+    CHECK(dh::px4Hash(list) == 0x7e004931);
+    CHECK(dh::px4Hash(list, {}) != 0x7e004931);
+    CHECK(dh::px4Volatile().size() == 101);
+    CHECK(dh::px4Volatile().contains("SENS_DPRES_OFF"));
+}
+
+TEST_CASE("what is kept comes back as it was, and a damaged file does not")
+{
+    dh::ParamCache cache{"2:07ff", "17956095 0a0b", 0xfedcba98, {}};
+    cache.list = {{"A", {kInt, {int64_t(-1234567891), true}}}, {"B", {kFloat, {0.1f, true}}}, {"C", {kFloat, {-0.f, true}}},
+                  {"D", {kFloat, {std::bit_cast<float>(0x7fc00001u), true}}}, {"ABCDEFGHIJKLMNOP", {kInt, {int64_t(2147483647), true}}}};
+    const std::string text = dh::paramCacheText(cache);
+    const auto back = dh::paramCacheFrom(text);
+    REQUIRE(back);
+    CHECK(back->vehicle == cache.vehicle);
+    CHECK(back->firmware == cache.firmware);
+    CHECK(back->hash == cache.hash);
+    CHECK(back->list.size() == cache.list.size());
+    CHECK(dh::px4Hash(back->list, {}) == dh::px4Hash(cache.list, {}));
+    CHECK(std::get<int64_t>(back->list.at("A").value.value) == -1234567891);
+    CHECK(back->list.at("B").type == kFloat);
+
+    for (size_t i = 0; i < text.size(); ++i) {
+        CAPTURE(i);
+        std::string damaged = text;
+        damaged[i] = char(damaged[i] ^ 1);
+        CHECK_FALSE(dh::paramCacheFrom(damaged));
+        CHECK_FALSE(dh::paramCacheFrom(text.substr(0, i)));
+    }
+    CHECK_FALSE(dh::paramCacheFrom(text + "x"));
+    CHECK_FALSE(dh::paramCacheFrom(text + text));
+}
+
+TEST_CASE("the second time only those are read that the hash does not cover")
+{
+    Files files;
+    {
+        CacheWorld world(px4(), files);
+        checkWhole(world, world.loadFrom(From::Cache));         // there is nothing yet
+        CHECK(files.writes == 1);
+    }
+    CacheWorld world(px4(), files);
+    world.entry("CAL_BARO0_OFF").bits = bitsOf(-11.f);          // the hash is the same
+    const auto status = world.loadFrom(From::Cache);
+    CHECK(status.state == State::Complete);
+    CHECK(status.fromCache);
+    CHECK(status.known == 300);
+    CHECK(status.count == 300);
+    CHECK(status.missing.empty());
+    CHECK(status.hash == world.vehicle.realHash());
+    CHECK(status.lists == 0);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 0);
+    CHECK(world.vehicle.reads.empty());
+    auto asked = world.vehicle.notInHash;
+    asked.insert("_HASH_CHECK");
+    CHECK(world.namesAsked() == asked);
+    CHECK(world.vehicle.names.size() == 7);                     // the hash before and after
+}
+
+TEST_CASE("a list from the store is one like any other: it can be written, and changes are said")
+{
+    Files files = known();
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Cache).fromCache);
+    dh::Params::WriteResult result;
+    world.params.write(1, {{"P0010", 9.f}}, [&](const auto &all) { result = all; });
+    world.run(2s);
+    REQUIRE(result.size() == 1);
+    CHECK(result[0].how == dh::Params::Written::How::Written);
+    CHECK(world.right());
+    int changes = 0;
+    world.params.onChanged([&](const auto &) { ++changes; });
+    world.run(5s);
+    world.entry("P0020").bits = bitsOf(77.f);
+    world.says("P0020");
+    world.run(1s);
+    CHECK(changes == 1);
+    CHECK(world.right());
+}
+
+TEST_CASE("a value has changed since: the hash says so, the whole list is read and kept in place of the old one")
+{
+    Files files = known();
+    const auto before = files.all;
+    ParamVehicle vehicle = px4();
+    vehicle.table[100].bits = bitsOf(77.f);
+    {
+        CacheWorld world(vehicle, files);
+        checkWhole(world, world.loadFrom(From::Cache));
+        CHECK(files.all.size() == 1);
+        CHECK(files.all != before);
+    }
+    CacheWorld world(vehicle, files);
+    CHECK(world.loadFrom(From::Cache).fromCache);
+    CHECK(world.right());
+}
+
+TEST_CASE("the hash is the same, but not the parameters that it does not cover: the whole list")
+{
+    enum class Case { OneMore, OneLess, Another };
+    for (const Case which : {Case::OneMore, Case::OneLess, Case::Another}) {
+        CAPTURE(int(which));
+        Files files = known();
+        ParamVehicle vehicle = px4();
+        if (which != Case::OneMore) {                           // PX4 still answers for it, but it is in no list any more
+            vehicle.unused.push_back(vehicle.table.back());
+            vehicle.table.pop_back();
+        }
+        if (which != Case::OneLess) {
+            vehicle.table.push_back({"CAL_MAG1_XOFF", kFloat, bitsOf(4.f)});
+            vehicle.notInHash.insert("CAL_MAG1_XOFF");
+        }
+        CacheWorld world(vehicle, files);
+        checkWhole(world, world.loadFrom(From::Cache));
+    }
+}
+
+TEST_CASE("one that the hash does not cover is not there any more, and PX4 says so: the whole list, at once")
+{
+    Files files = known();
+    ParamVehicle vehicle = px4();
+    vehicle.table.back() = {"CAL_MAG1_XOFF", kFloat, bitsOf(4.f)};
+    vehicle.notInHash.insert("CAL_MAG1_XOFF");
+    CacheWorld world(vehicle, files);
+    checkWhole(world, world.loadFrom(From::Cache));
+    CHECK(std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "LND_FLIGHT_T_LO") == 1);
+}
+
+TEST_CASE("only who asks for it gets a list from the store")
+{
+    Files files = known();
+    CacheWorld world(px4(), files);
+    checkWhole(world, world.loadFrom(From::Vehicle));
+    CHECK(files.reads == 0);
+    CHECK(files.writes == 1);
+    // Whatever is read by itself after a loss is the whole list
+    world.beats = false;
+    world.toApp = [](const auto &) { return 0; };
+    world.run(6s);
+    world.beats = true;
+    world.toApp = [](const auto &) { return 1; };
+    world.run(20s);
+    checkWhole(world, world.status(), 2);
+    CHECK(files.reads == 0);
+}
+
+TEST_CASE("ArduPilot has no hash: nothing is kept and nothing is looked for")
+{
+    Files files;
+    for (int i = 0; i < 2; ++i) {
+        CacheWorld world(ParamVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, 300), files);
+        checkWhole(world, world.loadFrom(From::Cache));
+    }
+    CHECK(files.reads == 0);
+    CHECK(files.writes == 0);
+}
+
+TEST_CASE("the file is damaged, of another vehicle or of another firmware: the whole list")
+{
+    enum class Case { Damaged, Empty, OtherVehicle, OtherFirmware, WrongValue };
+    for (const Case which : {Case::Damaged, Case::Empty, Case::OtherVehicle, Case::OtherFirmware, Case::WrongValue}) {
+        CAPTURE(int(which));
+        ParamVehicle other = px4();
+        other.uid2 = which == Case::OtherVehicle ? 9 : 7;
+        other.firmware += which == Case::OtherFirmware;
+        Files files = known(px4());
+        const std::string key = files.all.begin()->first;
+        std::string text = known(other).all.begin()->second;
+        if (which == Case::Damaged) {
+            text[text.size() / 2] ^= 1;
+        } else if (which == Case::Empty) {
+            text.clear();
+        } else if (which == Case::WrongValue) {                 // whole, but it is not what the hash was made of
+            auto cache = dh::paramCacheFrom(text);
+            REQUIRE(cache);
+            cache->list.at("P0100").value.value = 77.f;
+            text = dh::paramCacheText(*cache);
+        }
+        files.all = {{key, text}};
+        CacheWorld world(px4(), files);
+        checkWhole(world, world.loadFrom(From::Cache));
+        CHECK(files.reads == 1);
+        CacheWorld next(px4(), files);                          // it has been replaced
+        CHECK(next.loadFrom(From::Cache).fromCache);
+    }
+}
+
+TEST_CASE("each vehicle has a file of its own, whose name holds only letters, digits and -")
+{
+    Files files;
+    for (const uint8_t uid : {7, 9}) {
+        ParamVehicle vehicle = px4();
+        vehicle.uid2 = uid;
+        CacheWorld(vehicle, files).loadFrom(From::Vehicle);
+    }
+    CHECK(files.all.size() == 2);
+    for (const auto &[key, text] : files.all) {
+        CHECK(key.size() > 4);
+        CHECK(std::all_of(key.begin(), key.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-'; }));
+    }
+}
+
+TEST_CASE("a vehicle without a number, or one that does not say it: nothing is kept, and the whole list is read")
+{
+    for (const bool answers : {true, false}) {
+        CAPTURE(answers);
+        Files files;
+        for (int i = 0; i < 2; ++i) {
+            ParamVehicle vehicle = px4();
+            vehicle.uid2 = 0;
+            CacheWorld world(vehicle, files);
+            world.toApp = [&](const auto &message) { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION && !answers ? 0 : 1; };
+            checkWhole(world, world.loadFrom(From::Cache));
+        }
+        CHECK(files.writes == 0);
+    }
+}
+
+TEST_CASE("the vehicle calls another one volatile that nobody here knows of: nothing is kept")
+{
+    Files files;
+    ParamVehicle vehicle = px4();
+    vehicle.notInHash.insert("P0050");
+    CacheWorld world(vehicle, files);
+    checkWhole(world, world.loadFrom(From::Cache));
+    CHECK(files.writes == 0);
+    vehicle.notInHash = {"CAL_ACC0_XOFF"};                      // or it covers one that is volatile here
+    CacheWorld next(vehicle, files);
+    checkWhole(next, next.loadFrom(From::Cache));
+    CHECK(files.writes == 0);
+}
+
+TEST_CASE("a value changes while those are read that the hash does not cover: the one from the store is never called right")
+{
+    enum class Case { InHashSaid, InHashUnsaid, VolatileSaid };
+    for (const Case which : {Case::InHashSaid, Case::InHashUnsaid, Case::VolatileSaid}) {
+        CAPTURE(int(which));
+        Files files = known();
+        CacheWorld world(px4(), files);
+        const std::string name = which == Case::VolatileSaid ? "CAL_ACC0_XOFF" : "P0100";
+        bool changed = false;
+        world.toApp = [&](const auto &message) {                // its answer is on the way already
+            if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "CAL_ACC0_XOFF" && !changed) {
+                changed = true;
+                world.entry(name).bits = bitsOf(77.f);
+            }
+            return 1;
+        };
+        bool said = which == Case::InHashUnsaid;
+        world.meanwhile = [&]() {
+            if (changed && !said) {
+                said = true;
+                world.says(name);
+            }
+        };
+        const auto status = world.loadFrom(From::Cache);
+        REQUIRE(changed);
+        CHECK(status.state == State::Complete);
+        CHECK(world.right());
+        CHECK(status.fromCache == (which == Case::VolatileSaid));
+    }
+}
+
+TEST_CASE("answers get lost: they are asked for again, and never more at once than there is room for")
+{
+    ParamVehicle vehicle = px4();
+    int n = 0;
+    for (const std::string &name : dh::px4Volatile()) {
+        if (vehicle.notInHash.insert(name).second) {
+            vehicle.table.push_back({name, kFloat, bitsOf(float(++n))});
+        }
+    }
+    Files files = known(vehicle);
+    CacheWorld world(vehicle, files);
+    std::set<std::string> lost;
+    world.toApp = [&](const auto &message) {
+        return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && lost.insert(idOf(message)).second ? 0 : 1;
+    };
+    const auto status = world.loadFrom(From::Cache);
+    CHECK(status.fromCache);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 0);
+    CHECK(world.mostAtOnce <= 10);
+    CHECK(world.vehicle.names.size() == 2 * 101 + 3);
+}
+
+TEST_CASE("one of them never comes, or the hash does not: the whole list")
+{
+    enum class Case { Volatile, FirstHash, LastHash };
+    for (const Case which : {Case::Volatile, Case::FirstHash, Case::LastHash}) {
+        CAPTURE(int(which));
+        Files files = known();
+        CacheWorld world(px4(), files);
+        int hashes = 0;
+        world.toApp = [&](const auto &message) {
+            if (world.vehicle.lists > 0) {
+                return 1;
+            }
+            if (isHash(message)) {
+                ++hashes;
+                return which == Case::FirstHash || (which == Case::LastHash && hashes > 1) ? 0 : 1;
+            }
+            return which == Case::Volatile && message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "CAL_BARO0_OFF" ? 0 : 1;
+        };
+        checkWhole(world, world.loadFrom(From::Cache));
+        CHECK(world.vehicle.names.size() <= 5 + 5 + 7);
+    }
+}
+
+TEST_CASE("the link is cut meanwhile: what is not known yet is not shown, and it begins again when the vehicle is back")
+{
+    for (const auto after : {0ms, 100ms, 200ms, 300ms, 400ms, 500ms, 600ms}) {
+        CAPTURE(after.count());
+        Files files = known();
+        CacheWorld world(px4(), files);
+        world.toApp = [&](const auto &message) {                // stays in the middle until the link is cut
+            return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "CAL_BARO0_OFF" ? 0 : 1;
+        };
+        world.params.load(1, From::Cache);
+        world.run(after);
+        world.beats = false;
+        world.toApp = world.toVehicle = [](const auto &) { return 0; };
+        world.entry("CAL_BARO0_OFF").bits = world.entry("CAL_ACC0_XOFF").bits = bitsOf(-11.f);
+        world.run(6s);
+        CHECK(world.status().state == State::Incomplete);
+        CHECK(world.params.list(1).empty());
+        world.beats = true;
+        world.toApp = world.toVehicle = [](const auto &) { return 1; };
+        const auto status = world.ends();
+        CHECK(status.fromCache);
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == 0);
+    }
+}
+
+TEST_CASE("the link is cut again and again: the store is not tried for ever")
+{
+    Files files = known();
+    CacheWorld world(px4(), files);
+    world.params.load(1, From::Cache);
+    const auto never = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "CAL_BARO0_OFF" ? 0 : 1; };
+    for (int i = 0; i < 10 && world.vehicle.lists == 0; ++i) {
+        world.toApp = never;
+        world.toVehicle = [](const auto &) { return 1; };
+        world.beats = true;
+        world.run(2s);
+        world.beats = false;
+        world.toApp = world.toVehicle = [](const auto &) { return 0; };
+        world.run(6s);
+    }
+    CHECK(world.vehicle.lists == 1);
+    CHECK(files.reads == 3);
+}
+
+TEST_CASE("two vehicles with the id: what is in the store is not taken before there is one again")
+{
+    Files files = known();
+    CacheWorld world(px4(), files);
+    auto [other, id] = world.link();
+    other->handler->received(world.vehicle.heartbeat());
+    world.params.load(1, From::Cache);
+    for (int i = 0; i < 20; ++i) {
+        other->handler->received(world.vehicle.heartbeat());
+        world.step();
+        CHECK(world.status().state != State::Complete);
+    }
+    CHECK(world.ends().fromCache);
+    CHECK(world.right());
+}
+
+TEST_CASE("the vehicle has just been switched on: the store is asked when it has started")
+{
+    Files files = known();
+    CacheWorld world(px4(), files);
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    world.params.load(1, From::Cache);
+    world.run(3s);
+    CHECK(files.reads == 0);
+    world.vehicle.state = MAV_STATE_STANDBY;
+    CHECK(world.ends().fromCache);
+    CHECK(world.right());
+}
+
+TEST_CASE("one is read by its name while the store is used: it gets its answer")
+{
+    Files files = known();
+    CacheWorld world(px4(), files);
+    std::optional<dh::Params::ReadResult> result;
+    world.params.load(1, From::Cache);
+    world.params.read(1, "CAL_ACC0_XOFF", [&](const auto &one) { result = one; });
+    CHECK(world.ends().fromCache);
+    REQUIRE(result);
+    CHECK(result->param);
+    CHECK(world.right());
+}

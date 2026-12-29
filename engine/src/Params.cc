@@ -314,7 +314,7 @@ Params::Table &Params::_table(uint8_t systemId)
     return *table;
 }
 
-void Params::load(uint8_t systemId)
+void Params::load(uint8_t systemId, From)
 {
     Table &table = _table(systemId);
     table.fresh.clear();

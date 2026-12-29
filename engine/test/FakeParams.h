@@ -18,9 +18,13 @@ struct ParamVehicle : Vehicle
 
     std::vector<Entry> table;
     uint32_t hash = 1000;               ///< PX4
+    bool hashIsReal = false;            ///< made of names and values as PX4 does, and not `hash`
+    std::set<std::string> notInHash;    ///< volatile
+    std::vector<Entry> unused;          ///< PX4 has them, but not in its list: it answers for them without an index
     bool answers = true;
     uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
     uint8_t uid2 = 7;
+    uint32_t firmware = 0x011200ff;
     int versions = 0;                   ///< how often it was asked for them
     uint32_t sinceBoot = 60000;         ///< ms
     bool saysTime = true;               ///< since when it is on, when it is asked
@@ -114,7 +118,10 @@ struct ParamVehicle : Vehicle
             }
             const auto entry = index >= 0 ? (size_t(index) < table.size() ? table.begin() + index : table.end())
                                           : std::find_if(table.begin(), table.end(), [&](const Entry &one) { return one.name == name; });
-            if (entry != table.end()) {
+            const auto hidden = std::find_if(unused.begin(), unused.end(), [&](const Entry &one) { return index < 0 && one.name == name; });
+            if (entry == table.end() && hidden != unused.end()) {
+                out.push_back(value(*hidden, 65535, uint16_t(table.size())));
+            } else if (entry != table.end()) {
                 const uint16_t at = px4() ? uint16_t(entry - table.begin()) : index >= 0 ? uint16_t(index) : uint16_t(65535);
                 out.push_back(value(*entry, at, uint16_t(table.size())));
             } else if (index < 0 || px4()) {
@@ -143,6 +150,7 @@ struct ParamVehicle : Vehicle
         values.capabilities = px4() ? MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_BYTEWISE : MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST;
         values.uid = uid;
         values.uid2[17] = uid2;
+        values.flight_sw_version = firmware;
         mavlink_message_t message{};
         (void) mavlink_msg_autopilot_version_encode(systemId, MAV_COMP_ID_AUTOPILOT1, &message, &values);
         return message;
@@ -179,7 +187,30 @@ struct ParamVehicle : Vehicle
         (void) mavlink_msg_param_value_encode_status(systemId, component, &status, &message, &values);
         return message;
     }
-    mavlink_message_t hashNow() { return value({"_HASH_CHECK", MAV_PARAM_TYPE_UINT32, hash}, 65535, uint16_t(table.size())); }
+    mavlink_message_t hashNow() { return value({"_HASH_CHECK", MAV_PARAM_TYPE_UINT32, hashIsReal ? realHash() : hash}, 65535, uint16_t(table.size())); }
+    uint32_t realHash() const
+    {
+        std::map<std::string, uint32_t> sorted;
+        for (const Entry &entry : table) {
+            if (!notInHash.contains(entry.name)) {
+                sorted[entry.name] = entry.bits;
+            }
+        }
+        uint32_t crc = 0;
+        const auto add = [&crc](uint8_t byte) {
+            crc ^= byte;
+            for (int bit = 0; bit < 8; ++bit) {
+                crc = crc >> 1 ^ (crc & 1 ? 0xEDB88320u : 0u);
+            }
+        };
+        for (const auto &[name, bits] : sorted) {
+            std::for_each(name.begin(), name.end(), add);
+            for (int i = 0; i < 4; ++i) {
+                add(uint8_t(bits >> 8 * i));
+            }
+        }
+        return crc;
+    }
     mavlink_message_t error(const std::string &name, int16_t index, uint8_t what, uint8_t station = 255)
     {
         mavlink_param_error_t values{};
