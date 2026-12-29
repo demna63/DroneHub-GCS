@@ -619,6 +619,11 @@ void Params::_receivedVersion(const mavlink_message_t &message)
     } else if (same && firmwareOf(values) != table.firmware) {
         table.otherFirmware = true;             // its list begins again, and then it is asked for its firmware again
     }
+    if (same && table.status.state == State::Complete) {        // before a tick() has seen that it is back
+        table.wasComplete = true;
+        table.status.state = State::Outdated;
+        table.status.why = "the vehicle was lost, and its parameters may have changed meanwhile";
+    }
     if (same && std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
         table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
         table.againSame = table.px4 && !table.otherFirmware;
