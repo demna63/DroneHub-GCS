@@ -1678,17 +1678,48 @@ TEST_CASE("the list is cut: the question for the start of the vehicle has all it
     CHECK(world.vehicle.lists == 1);
 }
 
-TEST_CASE("the list is cut, and it cannot be known whether it is the same vehicle or the same start: from the beginning")
+TEST_CASE("the list is cut, and it cannot be known whether it is the same vehicle: from the beginning")
 {
-    for (const bool number : {false, true}) {           // which of the two is not known
-        CAPTURE(number);
-        ParamWorld world(ParamVehicle(kArduPilot, 1000));
-        world.vehicle.uid2 = number ? 0 : 7;
-        world.vehicle.saysTime = number;
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.vehicle.uid2 = 0;
+    world.params.load(1);
+    world.run(500ms);
+    cut(world, 6s, [&]() { world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f); });
+    world.run(60s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 2);
+}
+
+TEST_CASE("the list is cut, and the vehicle says only afterwards that it has been on since before the list: only the missing ones")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.vehicle.saysTime = false;                     // as ArduPilot while it starts
+    world.params.load(1);
+    world.run(500ms);
+    world.vehicle.saysTime = true;
+    cut(world, 6s);
+    const auto missing = world.status().missing;
+    REQUIRE(missing.size() > 100);
+    world.vehicle.reads.clear();
+    world.run(120s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 1);
+    CHECK(std::vector<uint16_t>(world.vehicle.reads.begin(), world.vehicle.reads.end()) == missing);
+}
+
+TEST_CASE("the list is cut, and the vehicle reboots at once, soon after it was switched on: the whole list")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        world.vehicle.sinceBoot = 300;
         world.params.load(1);
         world.run(500ms);
-        world.vehicle.saysTime = true;
-        cut(world, 6s, [&]() { world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f); });
+        world.vehicle.reboot();
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);        // it had come already
+        cut(world, 6s);
         world.run(60s);
         CHECK(world.status().state == State::Complete);
         CHECK(world.right());
