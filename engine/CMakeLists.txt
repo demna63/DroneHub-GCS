@@ -47,6 +47,11 @@ add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
 target_link_libraries(dh_missions PUBLIC dh_link)
 dh_warnings(dh_missions)
 
+# Why a vehicle has refused a command. Like the parameters
+add_library(dh_reasons STATIC src/Reasons.cc)
+target_link_libraries(dh_reasons PUBLIC dh_link)
+dh_warnings(dh_reasons)
+
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
