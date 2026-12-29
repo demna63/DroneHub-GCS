@@ -12,5 +12,8 @@ private slots:
 
     void _stopEndsTheOpening();
     void _opensAgainAfterStop();
+    void _stopEndsEveryTime();
     void _stopWithoutStart();
+    void _onlyUdpOnMacIsOpenedOtherwise_data();
+    void _onlyUdpOnMacIsOpenedOtherwise();
 };

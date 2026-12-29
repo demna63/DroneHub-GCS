@@ -2,12 +2,18 @@
 
 #include "QtMultimediaReceiver.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QThread>
 #include <QtCore/QThreadPool>
 #include <QtMultimedia/QMediaPlayer>
 #include <QtNetwork/QUdpSocket>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+
+#include <atomic>
+#include <thread>
 
 namespace {
 
@@ -83,6 +89,48 @@ void VideoStopTest::_opensAgainAfterStop()
     receiver.stop();
 }
 
+/// Now and then a stop did not end at all (#221): FFmpeg waited for its own thread, and that one for a packet. One stop in
+/// about 30 on macOS, hence so many here
+void VideoStopTest::_stopEndsEveryTime()
+{
+    constexpr int kStops = 300;
+    const QString uri = silentStream();
+    QVERIFY(!uri.isEmpty());
+
+    // A stop that does not end holds this thread for good, and no packet frees it: only the end of the app is left
+    std::atomic<int> stopping = 0;  // the number of the stop that is going on, 0 between two
+    std::atomic<bool> finished = false;
+    std::thread watchdog([&stopping, &finished]() {
+        int seen = 0;
+        QElapsedTimer since;
+        while (!finished) {
+            const int now = stopping;
+            if ((now == 0) || (now != seen)) {
+                seen = now;
+                since.start();
+            } else if (since.hasExpired(kEndsMsecs)) {
+                qFatal("VideoStopTest: stop %d of %d has not ended in %d ms", now, kStops, kEndsMsecs);
+            }
+            QThread::msleep(10);
+        }
+    });
+    const auto endWatchdog = qScopeGuard([&watchdog, &finished]() {
+        finished = true;
+        watchdog.join();
+    });
+
+    QtMultimediaReceiver receiver;
+    receiver.setUri(uri);
+    for (int i = 1; i <= kStops; ++i) {
+        receiver.start(3);
+        QVERIFY(opens(receiver));
+        stopping = i;
+        receiver.stop();
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(kEndsMsecs));
+        stopping = 0;
+    }
+}
+
 void VideoStopTest::_stopWithoutStart()
 {
     QtMultimediaReceiver receiver;
@@ -90,6 +138,32 @@ void VideoStopTest::_stopWithoutStart()
     receiver.stop();
     QCOMPARE(stopped.count(), 1);
     QCOMPARE(stopped.first().first().value<VideoReceiver::STATUS>(), VideoReceiver::STATUS_INVALID_STATE);
+}
+
+void VideoStopTest::_onlyUdpOnMacIsOpenedOtherwise_data()
+{
+    QTest::addColumn<QString>("uri");
+    QTest::addColumn<QString>("onMac");
+    QTest::newRow("udp") << "udp://0.0.0.0:5600" << "udp://0.0.0.0:5600?fifo_size=0&buffer_size=5390336";
+    QTest::newRow("udp with an option") << "udp://0.0.0.0:5600?reuse=1"
+                                        << "udp://0.0.0.0:5600?reuse=1&fifo_size=0&buffer_size=5390336";
+    QTest::newRow("udp with its own sizes") << "udp://0.0.0.0:5600?fifo_size=9&buffer_size=8"
+                                            << "udp://0.0.0.0:5600?fifo_size=9&buffer_size=8";
+    QTest::newRow("rtsp") << "rtsp://192.168.1.10:554/live?a=1" << "rtsp://192.168.1.10:554/live?a=1";
+    QTest::newRow("tcp") << "tcp://192.168.1.10:5600" << "tcp://192.168.1.10:5600";
+    QTest::newRow("http") << "http://192.168.1.10/video" << "http://192.168.1.10/video";
+}
+
+/// The thread of FFmpeg that could not be ended is there for UDP alone, and was seen to hang on macOS alone (#221)
+void VideoStopTest::_onlyUdpOnMacIsOpenedOtherwise()
+{
+    QFETCH(QString, uri);
+    QFETCH(QString, onMac);
+#ifdef Q_OS_MACOS
+    QCOMPARE(QtMultimediaReceiver::sourceFor(uri).toString(), onMac);
+#else
+    QCOMPARE(QtMultimediaReceiver::sourceFor(uri).toString(), uri);
+#endif
 }
 
 UT_REGISTER_TEST(VideoStopTest, TestLabel::Unit)

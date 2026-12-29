@@ -1,6 +1,10 @@
 #include "Engine.h"
 
 #include <algorithm>
+#include <tuple>
+
+#include "Identity.h"
+#include "Ways.h"
 
 namespace dh {
 
@@ -118,6 +122,7 @@ struct Engine::Path
 
     Time lastHeartbeat;
     bool alive = false;
+    bool closed = false;                        ///< the link was, and no heartbeat has come since
     Transport::Peer peer = Transport::kOnly;    ///< of the vehicle: stays as long as its heartbeat still comes from there
     std::map<Transport::Peer, Address> addresses;   ///< all where the heartbeat of its autopilot came from lately
     int again = 0;                              ///< heartbeats from `peer` since another address is there
@@ -191,10 +196,11 @@ struct Engine::Known
 {
     Vehicle vehicle;
     std::map<LinkId, Path> paths;
+    Ways ways;                                  ///< the same links
 
     bool sameId() const
     {
-        return std::any_of(paths.begin(), paths.end(), [](const auto &entry) { return entry.second.sameId; });
+        return ways.two() || std::any_of(paths.begin(), paths.end(), [](const auto &entry) { return entry.second.sameId; });
     }
     bool twoAddresses(Time now, Clock::duration silence) const
     {
@@ -285,10 +291,10 @@ void Engine::removeLink(LinkId id)
     for (const auto &[systemId, known] : _vehicles) {
         const auto path = known->paths.find(id);
         if (path != known->paths.end()) {
-            if (path->second.sameId) {
-                _events.push_back({Event::Kind::SameIdEnded, id, systemId, {}});
-            }
+            const bool before = known->sameId();
             known->paths.erase(path);
+            known->ways.remove(id);
+            _sameId(*known, before, id);
         }
     }
 }
@@ -323,15 +329,22 @@ void Engine::tick()
         values.system_status = MAV_STATE_ACTIVE;
         mavlink_status_t status{};
         (void) mavlink_msg_heartbeat_encode_status(_config.systemId, _config.componentId, &status, &message, &values);
+        for (const auto &[systemId, known] : _vehicles) {
+            _askWho(systemId, *known);
+        }
         for (const auto &[id, link] : _links) {
             (void) _sendToAll(*link, message);
         }
     }
     for (const auto &[systemId, known] : _vehicles) {
         for (auto &[id, path] : known->paths) {
-            if (path.settle(now, _config.silentAfter)) {
-                _events.push_back({Event::Kind::SameIdEnded, id, systemId, {}});
+            const bool before = known->sameId();
+            const Transport::Peer peer = path.peer;
+            (void) path.settle(now, _config.silentAfter);
+            if (path.peer != peer) {
+                known->ways.forget(id);
             }
+            _sameId(*known, before, id);
             if (path.alive && now - path.lastHeartbeat >= _config.lostAfter) {
                 path.breaks();
             }
@@ -502,16 +515,20 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
     bool certain = false;
     const auto known = _vehicles.find(message.sysid);
     if (known != _vehicles.end()) {
-        const auto path = known->second->paths.find(link.id);
-        certain = path != known->second->paths.end() && path->second.peer == from && !known->second->sameId()
-            && !known->second->twoAddresses(_now(), _config.silentAfter);
+        auto path = known->second->paths.find(link.id);
         if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
             const auto count = path->second.counts.find(from);
             if (count != path->second.counts.end() && count->second.alive) {
                 count->second.lastHeard = _now();
                 count->second.sequence.add(message.seq);
             }
+            if (path->second.peer == from && _saysWho(*known->second, message, link.id)) {
+                return;
+            }
+            path = known->second->paths.find(link.id);      // who was told that there are two may have removed the link
         }
+        certain = path != known->second->paths.end() && path->second.peer == from && !known->second->sameId()
+            && !known->second->twoAddresses(_now(), _config.silentAfter);
         if (known->second->vehicle.link != link.id) {
             return;                             // the same comes on the other link
         }
@@ -542,21 +559,28 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     }
     Vehicle &vehicle = known->vehicle;
     Path &path = known->paths[link.id];
+    known->ways.add(link.id);
     // Before the event of a new vehicle: its handler may send to it
     const Time now = _now();
-    if (path.settle(now, _config.silentAfter)) {
-        _events.push_back({Event::Kind::SameIdEnded, link.id, message.sysid, {}});
-    }
-    const bool two = path.heartbeatFrom(from, now, _config.silentAfter);
+    const Transport::Peer peer = path.peer;
+    // Only then somebody else may be there. Not after each lost heartbeat: who does not hear us cannot say the number again
+    const bool back = std::exchange(path.closed, false) || now - path.lastHeartbeat >= _config.silentAfter;
+    bool before = known->sameId();
+    (void) path.settle(now, _config.silentAfter);
+    _sameId(*known, before, link.id);
+    before = known->sameId();
+    (void) path.heartbeatFrom(from, now, _config.silentAfter);
     path.alive = true;
-    if (first || vehicle.lost) {
+    if (back || path.peer != peer) {
+        known->ways.forget(link.id);
+    }
+    // Of two vehicles the other one does not take the place of the one that was used
+    if (first || (vehicle.lost && (!known->ways.two() || vehicle.link == link.id))) {
         vehicle.link = link.id;
         vehicle.lost = false;
         _events.push_back({first ? Event::Kind::VehicleFound : Event::Kind::VehicleBack, link.id, message.sysid, {}});
     }
-    if (two) {
-        _events.push_back({Event::Kind::SameIdOnLink, link.id, message.sysid, {}});
-    }
+    _sameId(*known, before, link.id);
     // A slower link must not bring back an old mode, and a second vehicle with this id not its own
     if (vehicle.link == link.id && path.peer == from) {
         vehicle.autopilot = values.autopilot;
@@ -589,6 +613,7 @@ void Engine::_breakPaths(LinkId link)
         const auto path = known->paths.find(link);
         if (path != known->paths.end()) {
             path->second.breaks();
+            path->second.closed = true;
             _judge(*known);
         }
     }
@@ -597,19 +622,86 @@ void Engine::_breakPaths(LinkId link)
 void Engine::_judge(Known &known)
 {
     Vehicle &vehicle = known.vehicle;
-    const auto current = known.paths.find(vehicle.link);
-    if (vehicle.lost || (current != known.paths.end() && current->second.alive)) {
+    if (vehicle.lost) {
         return;
     }
-    const auto best = std::max_element(known.paths.begin(), known.paths.end(), [](const auto &a, const auto &b) {
-        return std::pair(a.second.alive, a.second.lastHeartbeat) < std::pair(b.second.alive, b.second.lastHeartbeat);
+    const Time now = _now();
+    const auto current = known.paths.find(vehicle.link);
+    if (current != known.paths.end() && current->second.alive) {
+        if (!known.ways.deaf(vehicle.link, now)) {
+            return;
+        }
+        // Its heartbeat still comes, but nothing gets there. Only to a way that is known to lead to the same vehicle: here the
+        // choice is not between that one and none
+        const auto better = std::find_if(known.paths.begin(), known.paths.end(), [&](const auto &entry) {
+            return entry.first != vehicle.link && entry.second.alive && known.ways.works(entry.first, now) && known.ways.sameVehicle(vehicle.link, entry.first);
+        });
+        if (better != known.paths.end()) {
+            vehicle.link = better->first;
+            _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle does not hear us on the other link"});
+        }
+        return;
+    }
+    const auto best = std::max_element(known.paths.begin(), known.paths.end(), [&](const auto &a, const auto &b) {
+        const auto rank = [&](const auto &entry) { return std::tuple(entry.second.alive, known.ways.works(entry.first, now), entry.second.lastHeartbeat); };
+        return rank(a) < rank(b);
     });
-    if (best != known.paths.end() && best->second.alive) {
+    if (best != known.paths.end() && best->second.alive && !known.ways.two()) {
         vehicle.link = best->first;
-        _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, {}});
+        _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle is not heard on the other link"});
     } else {
         vehicle.lost = true;
         _events.push_back({Event::Kind::VehicleLost, vehicle.link, vehicle.systemId, {}});
+    }
+}
+
+void Engine::_askWho(uint8_t systemId, Known &known)
+{
+    std::vector<LinkId> open;
+    for (const auto &[id, path] : known.paths) {
+        if (path.alive && path.inUse(_now(), _config.silentAfter) == 1) {       // of two addresses nobody knows which one would answer
+            open.push_back(id);
+        }
+    }
+    for (const Ways::Question &question : known.ways.ask(_now(), open)) {
+        const auto link = _links.find(question.way);
+        if (link == _links.end()) {
+            continue;
+        }
+        const Transport::Peer peer = known.paths.at(question.way).peer;
+        if (question.number) {
+            (void) _sendTo(*link->second, peer, requestMessage(systemId, MAVLINK_MSG_ID_AUTOPILOT_VERSION));
+        }
+        if (question.clock) {
+            mavlink_timesync_t values{};
+            values.ts1 = *question.clock;
+            values.target_system = systemId;
+            values.target_component = MAV_COMP_ID_AUTOPILOT1;
+            mavlink_message_t message{};
+            (void) mavlink_msg_timesync_encode(0, 0, &message, &values);
+            (void) _sendTo(*link->second, peer, message);
+        }
+    }
+}
+
+bool Engine::_saysWho(Known &known, const mavlink_message_t &message, LinkId link)
+{
+    const Scope scope(*this);
+    const bool before = known.sameId();
+    bool ours = false;
+    if (message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION) {
+        known.ways.saysNumber(link, uidOf(message));
+    } else if (message.msgid == MAVLINK_MSG_ID_TIMESYNC) {
+        ours = known.ways.saysTime(link, mavlink_msg_timesync_get_ts1(&message), mavlink_msg_timesync_get_tc1(&message), _now());
+    }
+    _sameId(known, before, link);
+    return ours;
+}
+
+void Engine::_sameId(Known &known, bool before, LinkId link)
+{
+    if (known.sameId() != before) {
+        _events.push_back({before ? Event::Kind::SameIdEnded : Event::Kind::SameIdOnLink, link, known.vehicle.systemId, {}});
     }
 }
 
