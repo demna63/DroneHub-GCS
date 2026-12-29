@@ -256,6 +256,26 @@ struct Params::Table
             ofList = status;
         }
     }
+    /// What has not ended yet: nothing more of it is sent
+    void endsWrites(const char *why)
+    {
+        for (Write &write : writes) {
+            if (!write.ended) {
+                if (write.sent) {
+                    unsure.insert(write.changes[write.at].name);
+                }
+                write.ends(write.sent ? Written::How::Unknown : Written::How::NotSent, why);
+            }
+        }
+    }
+    /// `status` is the one of `list` again
+    void showsList()
+    {
+        status.known = ofList.known;
+        status.count = ofList.count;
+        status.missing = ofList.missing;
+        status.hash = ofList.hash;
+    }
     void forgets()                              ///< whose they are. It is asked again
     {
         uid.clear();
@@ -578,6 +598,8 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
             table.phase = Table::Phase::Idle;
             return;
         }
+        table.endsWrites("another vehicle with this id has come");      // before the doubt ends: they were for the other one
+        table.settled.clear();
         table.list.clear();
         table.ofList = {};
         table.forgets();                        // this one is the vehicle from now on
@@ -710,17 +732,8 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
-        for (Table::Write &write : table.writes) {
-            if (!write.ended) {
-                if (write.sent) {
-                    table.unsure.insert(write.changes[write.at].name);
-                }
-                write.ends(write.sent ? How::Unknown : How::NotSent, !vehicle ? "there is no such vehicle" : vehicle->lost
-                           ? "the vehicle is lost" : vehicle->twoAddresses ? "the vehicle is heard at two addresses"
-                           : "it may be another vehicle now");
-            }
-        }
-        return;
+        return table.endsWrites(!vehicle ? "there is no such vehicle" : vehicle->lost ? "the vehicle is lost"
+                                : vehicle->twoAddresses ? "the vehicle is heard at two addresses" : "it may be another vehicle now");
     }
     const auto next = std::find_if(table.writes.begin(), table.writes.end(), [](const auto &write) { return !write.ended; });
     if (next != table.writes.begin()) {
@@ -847,6 +860,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
     if (vehicle && vehicle->lost && (table.phase != Phase::Paused || !table.byItself.empty())) {
         if (table.phase == Phase::Paused) {     // nothing has come, list() is the one from before and the status too
+            table.showsList();
             table.status.state = State::Incomplete;
             table.status.why = "the vehicle is lost";
             table.phase = Phase::Cut;
@@ -911,10 +925,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.gaps.clear();
         table.round = 0;
         table.status.state = State::Outdated;
-        table.status.known = table.ofList.known;
-        table.status.count = table.ofList.count;
-        table.status.missing = table.ofList.missing;
-        table.status.hash = table.ofList.hash;
+        table.showsList();
         table.status.why = table.byItself + kReadWhenDisarmed;
         return;
     }
