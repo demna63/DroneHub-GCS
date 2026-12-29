@@ -610,6 +610,12 @@ TEST_CASE("there is a list already, and the link is cut while the store is used:
     world.toApp = [](const auto &) { return 1; };
     world.beats = true;
     world.beat = 0;
+    world.vehicle.state = MAV_STATE_BOOT;                       // it waits until the vehicle has started
+    world.run(2s);
+    CHECK(world.status().state == State::Loading);
+    CHECK(world.status().known == 0);                           // not how many the store has
+    world.vehicle.state = MAV_STATE_STANDBY;
+    world.beat = 0;
     const auto after = world.ends();
     CHECK(after.state == State::Complete);
     CHECK(after.fromCache);
