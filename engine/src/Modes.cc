@@ -73,6 +73,15 @@ const std::vector<Mode> kPx4{
     {"guided_course", "Guided Course", px4(kAuto, 19), false},
 };
 
+template<typename Matches>
+std::optional<Mode> find(const std::vector<Mode> &modes, const Matches &matches)
+{
+    const auto found = std::find_if(modes.begin(), modes.end(), matches);
+    return found == modes.end() ? std::nullopt : std::optional(*found);
+}
+
+} // namespace
+
 bool isMulticopter(uint8_t type)
 {
     switch (type) {
@@ -88,15 +97,6 @@ bool isMulticopter(uint8_t type)
         return false;
     }
 }
-
-template<typename Matches>
-std::optional<Mode> find(const std::vector<Mode> &modes, const Matches &matches)
-{
-    const auto found = std::find_if(modes.begin(), modes.end(), matches);
-    return found == modes.end() ? std::nullopt : std::optional(*found);
-}
-
-} // namespace
 
 const std::vector<Mode> &modesOf(uint8_t autopilot, uint8_t type)
 {

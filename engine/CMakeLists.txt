@@ -54,8 +54,8 @@ target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
 dh_warnings(dh_files)
 
 # The commands. Like the parameters
-add_library(dh_commands STATIC src/CommandSender.cc)
-target_link_libraries(dh_commands PUBLIC dh_link)
+add_library(dh_commands STATIC src/CommandSender.cc src/Commands.cc)
+target_link_libraries(dh_commands PUBLIC dh_link dh_modes dh_reasons)
 dh_warnings(dh_commands)
 
 # The flight modes: a table
