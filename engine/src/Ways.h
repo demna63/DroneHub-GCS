@@ -33,8 +33,9 @@ public:
     /// Not before: who was there still counts for who is on the others. That there are two stays until the contrary is shown
     void forget(Id way);
 
-    /// What to ask now, once a second. `open`: the ways on which the vehicle is heard. With only one way: nothing
-    std::vector<Question> ask(Time now, const std::vector<Id> &open);
+    /// What to ask now, once a second. `open`: the ways on which the vehicle is heard. With only one way: nothing.
+    /// But a way that is `deaf` is asked for the clock also when it is the only one: else nobody would see that it is over
+    std::vector<Question> ask(Time now, const std::vector<Id> &open, std::optional<Id> deaf = {});
     void saysNumber(Id way, const std::string &uid);
     /// False: it is no answer to one of these questions on this way
     bool saysTime(Id way, int64_t ts1, int64_t tc1, Time now);
@@ -47,7 +48,8 @@ public:
     /// Whether the vehicle has answered lately on this way: it hears us there, and we hear it. True for one that has never
     /// answered a TIMESYNC on any: nothing is known
     bool works(Id way, Time now) const;
-    /// It answers no more there, though it has been asked long enough
+    /// It answers no more there, though it has been asked long enough. False is no answer: perhaps nobody is asked. That it is
+    /// over is said by works()
     bool deaf(Id way, Time now) const;
     /// The number that was said there. Empty: not since somebody else may be there, or the vehicle has none
     std::string number(Id way) const;
