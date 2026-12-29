@@ -887,6 +887,40 @@ TEST_CASE("an answer that is quicker than most is an answer, also right after an
     }
 }
 
+TEST_CASE("the link has made two of a mode that was refused: its second refusal comes too soon to be about the new one")
+{
+    SlowWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(mode(3));
+    world.run(1s);
+    REQUIRE(world.results.size() == 1);
+    REQUIRE(world.results[0].how == How::Refused);
+    world.vehicle.there = 1s;                       // the new one takes its time
+    world.order(mode(6));
+    world.vehicle.there = 200ms;
+    world.run(100ms);
+    world.ack(kMode, MAV_RESULT_FAILED);
+    world.run(5s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Done);
+}
+
+TEST_CASE("an answer that has not come for long is not waited for any more")
+{
+    SlowWorld world;
+    world.vehicle.losesAcks = true;
+    world.order(mode(9));
+    world.run(10s);
+    REQUIRE(world.results.size() == 1);
+    world.vehicle.losesAcks = false;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(mode(3));
+    world.run(5s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Refused);
+    CHECK(world.results[1].sent == 1);
+}
+
 TEST_CASE("the link has made two of the disarm: its second answer does not allow a second arm")
 {
     SlowWorld world;

@@ -412,8 +412,7 @@ void CommandSender::Work::_ack(const mavlink_message_t &message)
     }
     Open &one = *found;
     // One before has no answer yet, and may never get one. If this is its answer, it says nothing about the new one; the
-    // HEARTBEAT decides, or the next answer
-    // Or it comes too soon: the link has made two of the command before, and this is the second answer to it
+    // HEARTBEAT decides, or the next answer. Or it comes too soon: the link has made two of the command before, and this is the second answer to it
     if ((to && *to != one.number) || (one.mixed && quickest && now - one.first < *quickest / 2)) {
         one.doubtful = true;
         return;
