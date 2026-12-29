@@ -27,9 +27,15 @@ struct Commands::Known
 
     std::optional<uint32_t> mode;           ///< of the last HEARTBEAT
     bool flies = false;                     ///< as it says itself
-    std::optional<uint32_t> ordered;        ///< open
-    int order = 0;                          ///< its number
-    uint32_t before = 0;                    ///< the mode when it was ordered
+    struct Order
+    {
+        uint32_t mode = 0;
+        uint32_t before = 0;                ///< the mode when it was ordered
+        bool home = false;                  ///< to return or to land
+    };
+    /// Open, by their numbers. More than one only for a moment: a newer one ends the older one, but not when it was not sent
+    std::map<int, Order> orders;
+    std::optional<uint32_t> ordered() const { return orders.empty() ? std::nullopt : std::optional(orders.rbegin()->second.mode); }
     std::map<uint32_t, Time> late;          ///< modes that we have ordered: until then a copy of that may still come
     std::optional<Change> changed;          ///< by us just now
     std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
@@ -122,26 +128,26 @@ void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
     }
     const uint32_t number = mode->customMode;
     Known &known = _known[systemId];
-    if (known.ordered) {
-        known.late[*known.ordered] = _late(systemId);
+    if (const auto older = known.ordered()) {
+        known.late[*older] = _late(systemId);
     }
-    known.ordered = number;
-    known.before = vehicle->customMode;
     known.mode = vehicle->customMode;
-    known.changed.reset();
-    const int order = ++known.order;
+    const std::optional<Known::Change> changed = std::exchange(known.changed, {});
+    const int order = ++_orders;
+    known.orders[order] = {number, vehicle->customMode, bringsHome(*mode)};
     _send({.systemId = systemId, .command = kSetMode, .params = {params->base, params->main, params->sub}, .most = isSafe(*mode) ? 5 : 3,
            .isSo = [number](const auto &state) { return state.mode == number; }, .newest = true, .urgent = isSafe(*mode), .evenIfSilent = bringsHome(*mode)},
-          [this, systemId, order, number, done = std::move(done)](const Result &result) {
+          [this, systemId, order, number, changed, done = std::move(done)](const Result &result) {
               Known &now = _known[systemId];
+              const uint32_t before = now.orders[order].before;
+              now.orders.erase(order);
               if (result.sent > 0) {
                   now.late[number] = _late(systemId);
               }
-              if (now.order == order) {
-                  now.ordered.reset();
-                  if (result.how == How::Done && now.before != number) {
-                      now.changed = Known::Change{now.before, number, _late(systemId)};
-                  }
+              if (result.how == How::Done && now.orders.empty() && before != number) {
+                  now.changed = Known::Change{before, number, _late(systemId)};
+              } else if (result.sent == 0 && !now.changed) {
+                  now.changed = changed;            // nothing has happened
               }
               done(result);
           });
@@ -231,7 +237,7 @@ void Commands::_heartbeat(const mavlink_message_t &message)
 
     // A mode that nobody here has ordered: the last wish is not ours. Whether the pilot or the vehicle itself has chosen it,
     // the HEARTBEAT does not say
-    if (known.ordered && known.mode && mode != *known.mode && mode != *known.ordered && !known.late.contains(mode)) {
+    if (const auto ordered = known.ordered(); ordered && known.mode && mode != *known.mode && mode != *ordered && !known.late.contains(mode)) {
         _sender.stop(message.sysid, kSetMode, "the mode was changed on the vehicle meanwhile");
     }
     known.mode = mode;
