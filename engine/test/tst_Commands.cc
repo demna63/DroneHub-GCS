@@ -813,6 +813,26 @@ TEST_CASE("arm: to disarm while the check runs ends it: nothing is armed afterwa
     CHECK(world.told.size() == 2);
 }
 
+TEST_CASE("arm: a check that was given up does not answer for the next one")
+{
+    ArmWorld world;
+    world.slow = true;
+    world.arm();
+    const auto old = world.answer;
+    world.disarm();
+    world.run(1s);
+    world.arm();
+    old();
+    world.run(2s);
+    CHECK(world.arms() == 0);
+    world.ok = false;
+    world.answer();
+    world.run(5s);
+    CHECK(world.arms() == 0);
+    REQUIRE(world.told.size() == 3);
+    CHECK(world.told[2].how == How::NotSent);
+}
+
 TEST_CASE("arm: not a PX4 in the mode Takeoff: it would take off. Also when it goes there while the check runs")
 {
     ArmWorld world(MAV_AUTOPILOT_PX4);
