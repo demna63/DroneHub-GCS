@@ -272,6 +272,7 @@ struct Params::Table
         status.fromCache = stored && !own && state == State::Complete;
         keep = (!stored || own) && state == State::Complete;        // the store may have an older one than `own`
         stored = false;
+        gaps.clear();                           // else these two keep the places of read()
         uncovered.clear();
         own.reset();
         cache.reset();
@@ -388,6 +389,7 @@ void Params::_load(uint8_t systemId, From from, std::string byItself)
     table.from = from;
     table.storeTries = 0;
     table.stored = table.keep = false;
+    table.gaps.clear();
     table.uncovered.clear();
     table.own.reset();
     table.cache.reset();
