@@ -2,12 +2,18 @@
 
 #include "QtMultimediaReceiver.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QThread>
 #include <QtCore/QThreadPool>
 #include <QtMultimedia/QMediaPlayer>
 #include <QtNetwork/QUdpSocket>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+
+#include <atomic>
+#include <thread>
 
 namespace {
 
@@ -81,6 +87,48 @@ void VideoStopTest::_opensAgainAfterStop()
     receiver.start(3);
     QVERIFY(opens(receiver));
     receiver.stop();
+}
+
+/// Now and then a stop did not end at all (#221): FFmpeg waited for its own thread, and that one for a packet. One stop in
+/// about 30 on macOS, hence so many here
+void VideoStopTest::_stopEndsEveryTime()
+{
+    constexpr int kStops = 300;
+    const QString uri = silentStream();
+    QVERIFY(!uri.isEmpty());
+
+    // A stop that does not end holds this thread for good, and no packet frees it: only the end of the app is left
+    std::atomic<int> stopping = 0;  // the number of the stop that is going on, 0 between two
+    std::atomic<bool> finished = false;
+    std::thread watchdog([&stopping, &finished]() {
+        int seen = 0;
+        QElapsedTimer since;
+        while (!finished) {
+            const int now = stopping;
+            if ((now == 0) || (now != seen)) {
+                seen = now;
+                since.start();
+            } else if (since.hasExpired(kEndsMsecs)) {
+                qFatal("VideoStopTest: stop %d of %d has not ended in %d ms", now, kStops, kEndsMsecs);
+            }
+            QThread::msleep(10);
+        }
+    });
+    const auto endWatchdog = qScopeGuard([&watchdog, &finished]() {
+        finished = true;
+        watchdog.join();
+    });
+
+    QtMultimediaReceiver receiver;
+    receiver.setUri(uri);
+    for (int i = 1; i <= kStops; ++i) {
+        receiver.start(3);
+        QVERIFY(opens(receiver));
+        stopping = i;
+        receiver.stop();
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(kEndsMsecs));
+        stopping = 0;
+    }
 }
 
 void VideoStopTest::_stopWithoutStart()

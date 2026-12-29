@@ -12,5 +12,6 @@ private slots:
 
     void _stopEndsTheOpening();
     void _opensAgainAfterStop();
+    void _stopEndsEveryTime();
     void _stopWithoutStart();
 };
