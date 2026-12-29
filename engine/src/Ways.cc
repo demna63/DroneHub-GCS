@@ -7,9 +7,12 @@ namespace dh {
 namespace {
 constexpr std::chrono::milliseconds kSameClock{50};     ///< The clocks of one vehicle on two ways agreed within 21 ms (docs/B11_DUAL_LINK_PLAN_ka.md)
 constexpr std::chrono::milliseconds kDeafAfter{3500};   ///< without an answer; like the heartbeat, Engine::Config::lostAfter
+constexpr std::chrono::milliseconds kDoubt{1500};       ///< without an answer: from here on the way is asked more often
+constexpr std::chrono::milliseconds kAgain{250};        ///< that often, until it answers or is deaf
 constexpr std::chrono::seconds kTooLate{10};            ///< an answer
 constexpr std::chrono::seconds kPause{2};               ///< between two rounds, which are a second apart
 constexpr int kMostWait = 10;                           ///< seconds until the number is asked for again: 1, 2, 4, then this
+constexpr int kMostTries = 10;                          ///< once a second, for one that has said it before
 constexpr int64_t kOurs = int64_t(1) << 62;             ///< Others who ask with TIMESYNC (RoundTrip) count from the time, far below
 constexpr int64_t kNoClock = int64_t(1) << 61;          ///< ns: 73 years since the start
 } // namespace
@@ -24,7 +27,9 @@ void Ways::remove(Id way)
 void Ways::forget(Id way)
 {
     if (const auto found = _ways.find(way); found != _ways.end()) {
+        const bool had = found->second.had || !found->second.uid.empty();
         found->second = {};
+        found->second.had = had;
     }
 }
 
@@ -53,14 +58,13 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
         // While there seem to be two it may change without a silence: a radio is put on the other one
         if (_ways.size() > 1 && (way.uid.empty() || _two) && --way.wait <= 0) {
             question.number = true;
-            way.wait = way.tries < 3 ? 1 << way.tries : kMostWait;
+            // One that has a number can say it: until then a deaf way cannot be left, nor this one be taken instead of one
+            way.wait = way.had && way.tries < kMostTries ? 1 : way.tries < 3 ? 1 << way.tries : kMostWait;
             ++way.tries;
         }
         std::erase_if(way.asked, [&](const Asked &one) { return now - one.sent > kTooLate; });
         if (open.size() > 1 || id == deaf) {    // one clock alone says nothing, but that somebody answers
-            _last = std::max(_last + 1, kOurs + int64_t(Nanoseconds(now.time_since_epoch()).count()));
-            way.asked.push_back({_last, _round, now});
-            question.clock = _last;
+            question.clock = _ask(way, _round, now);
             way.asking = way.asking.value_or(now);
         }
         if (question.number || question.clock) {
@@ -68,6 +72,31 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
         }
     }
     return questions;
+}
+
+std::vector<Ways::Question> Ways::askAgain(Time now, const std::vector<Id> &open)
+{
+    std::vector<Question> questions;
+    for (const Id id : open) {
+        const auto found = _ways.find(id);
+        // One that never answers is not in doubt: works() says so
+        if (!_answers || found == _ways.end() || !found->second.asking || found->second.asked.empty()) {
+            continue;
+        }
+        Way &way = found->second;
+        const auto missing = now - std::max(*way.asking, way.answered.value_or(*way.asking));
+        if (missing >= kDoubt && missing < kDeafAfter && now - way.asked.back().sent >= kAgain) {
+            questions.push_back({id, false, _ask(way, 0, now)});
+        }
+    }
+    return questions;
+}
+
+int64_t Ways::_ask(Way &way, int round, Time now)
+{
+    _last = std::max(_last + 1, kOurs + int64_t(Nanoseconds(now.time_since_epoch()).count()));
+    way.asked.push_back({_last, round, now});
+    return _last;
 }
 
 void Ways::saysNumber(Id way, const std::string &uid)
@@ -96,7 +125,7 @@ bool Ways::saysTime(Id way, int64_t ts1, int64_t tc1, Time now)
         _answers = true;
     }
     auto &clock = found->second.clock;
-    if (now - was.sent <= kTooLate && tc1 > 0 && tc1 < kNoClock && (!clock || clock->round < was.round)) {
+    if (was.round > 0 && now - was.sent <= kTooLate && tc1 > 0 && tc1 < kNoClock && (!clock || clock->round < was.round)) {
         const Nanoseconds said{tc1};
         clock = Clock{was.round, said - now.time_since_epoch(), said - was.sent.time_since_epoch()};
         _judge();
