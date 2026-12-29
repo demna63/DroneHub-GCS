@@ -1,5 +1,6 @@
 #include "ParametersStallTest.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QTimer>
@@ -234,6 +235,26 @@ int questions(Vehicle *vehicle)
            + simulated(vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST);
 }
 
+/// After it has connected QGC asks for the gimbal a few times, once with each heartbeat. A command without an answer because the test
+/// takes the link away would be warned of. True when the vehicle has got no command for longer than two heartbeats
+bool noMoreCommands(Vehicle *vehicle)
+{
+    const auto commands = [vehicle] { return simulated(vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_LONG); };
+    QElapsedTimer all, quiet;
+    all.start();
+    quiet.start();
+    for (int before = commands(); quiet.elapsed() < 2500; QTest::qWait(50)) {
+        if (all.hasExpired(20000)) {
+            return false;
+        }
+        if (const int now = commands(); now != before) {
+            before = now;
+            quiet.start();
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 /// Each byte of a high latency link costs money and time: the missing ones have to wait until there is another link
@@ -346,6 +367,7 @@ void ParametersStallTest::_lostLinkIsNotSilence()
     if (QTest::currentTestFailed()) {
         return;
     }
+    QVERIFY(noMoreCommands(_vehicle));
     ParameterManager *const parameters = _vehicle->parameterManager();
     QSignalSpy stalled(parameters, &ParameterManager::loadStalled);
     MockLink *const mock = simulated(_vehicle);
