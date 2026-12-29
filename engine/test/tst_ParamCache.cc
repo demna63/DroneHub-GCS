@@ -1311,3 +1311,206 @@ TEST_CASE("two vehicles with the id do not go away while the list is read: when 
     CHECK(status.missing.empty());
     CHECK_FALSE(status.hash);                           // nobody knows of which one it is
 }
+
+TEST_CASE("the vehicle is back, and says its number before the first tick() after its heartbeat: the list is still read again")
+{
+    for (const uint8_t autopilot : {uint8_t(MAV_AUTOPILOT_PX4), uint8_t(MAV_AUTOPILOT_ARDUPILOTMEGA)}) {
+        for (const int firmware : {0, 1}) {
+            for (const bool heartbeatFirst : {true, false}) {
+                CAPTURE(int(autopilot));
+                CAPTURE(firmware);
+                CAPTURE(heartbeatFirst);
+                Files files;
+                CacheWorld world(autopilot == MAV_AUTOPILOT_PX4 ? px4() : ParamVehicle(autopilot, 300), files);
+                REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+                const auto toApp = world.toApp, toVehicle = world.toVehicle;
+                world.beats = false;
+                world.toApp = world.toVehicle = [](const auto &) { return 0; };
+                world.run(6s);
+                REQUIRE(world.engine.vehicle(1)->lost);
+                world.vehicle.lists = 0;
+                world.vehicle.firmware += uint32_t(firmware);
+                world.entry("P0020").bits = bitsOf(77.f);           // and nobody has heard of it
+                world.toApp = toApp;
+                world.toVehicle = toVehicle;
+                world.beats = true;
+                world.beat = 1;                                     // not at once: the one below is the first
+                const auto version = Vehicle::bytes(world.vehicle.version());
+                if (!heartbeatFirst) {
+                    world.wire->handler->received(version);
+                }
+                world.wire->handler->received(world.vehicle.heartbeat());
+                if (heartbeatFirst) {
+                    world.wire->handler->received(version);         // another station has asked for it, or it was on its way
+                }
+                world.engine.tick();
+                world.params.tick();
+                CHECK(world.status().state != State::Complete);
+                world.run(1s);
+                checkWhole(world, world.ends());
+            }
+        }
+    }
+}
+
+namespace {
+/// A list whose missing ones are being asked for, as many at once as there is room for
+void untilTheMissingOnes(ParamWorld &world)
+{
+    world.toApp = [](const auto &message) {
+        return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) >= "P0100" && idOf(message) < "P0140" ? 0 : 1;
+    };
+    world.params.load(1);
+    for (int i = 0; i < 200 && world.vehicle.reads.size() < 10; ++i) {
+        world.step();
+    }
+    REQUIRE(world.vehicle.reads.size() == 10);
+}
+/// How long read() takes, or nothing within 30 s
+std::optional<std::chrono::milliseconds> timeOfRead(ParamWorld &world)
+{
+    int answers = 0;
+    dh::Params::ReadResult result;
+    world.params.read(1, "P0050", [&](const auto &answer) {
+        result = answer;
+        ++answers;
+    });
+    for (auto passed = 0ms; passed < 30s; passed += 100ms) {
+        world.step();
+        if (answers) {
+            CHECK(answers == 1);
+            CHECK_MESSAGE(result.param, result.why);
+            return passed;
+        }
+    }
+    return {};
+}
+} // namespace
+
+TEST_CASE("the list ends while the missing ones are asked for: they do not keep the place of read()")
+{
+    for (const uint8_t autopilot : {uint8_t(MAV_AUTOPILOT_PX4), uint8_t(MAV_AUTOPILOT_ARDUPILOTMEGA)}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 300));
+        untilTheMissingOnes(world);
+        for (int i = 0; i < 10100; ++i) {                           // more names than a vehicle can have
+            char name[17];
+            std::snprintf(name, sizeof name, "X%05d", i);
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.value({name, kFloat, 0}, 65535, 300)));
+        }
+        world.step();
+        REQUIRE(world.status().state == State::Incomplete);
+        const auto time = timeOfRead(world);
+        CHECK_MESSAGE(time.value_or(30s) <= 1s, time.value_or(30s).count(), " ms");
+    }
+}
+
+TEST_CASE("the list begins again while the missing ones are asked for, and has to wait: they do not keep the place of read()")
+{
+    for (const uint8_t autopilot : {uint8_t(MAV_AUTOPILOT_PX4), uint8_t(MAV_AUTOPILOT_ARDUPILOTMEGA)}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 300));
+        untilTheMissingOnes(world);
+        world.vehicle.state = MAV_STATE_BOOT;
+        world.wire->handler->received(world.vehicle.heartbeat());
+        world.params.load(1);
+        const auto time = timeOfRead(world);
+        CHECK_MESSAGE(time.value_or(30s) <= 1s, time.value_or(30s).count(), " ms");
+    }
+}
+
+namespace {
+/// The hash that PX4 sends before the list is lost, `most` times. Its answers to questions come
+void losesTheFirstHash(CacheWorld &world, int most = 1000)
+{
+    world.toApp = [&world, most, said = 0, lost = 0](const auto &message) mutable {
+        if (!isHash(message)) {
+            return 1;
+        }
+        const auto asked = std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "_HASH_CHECK");
+        if (++said - lost > asked && lost < most) {
+            ++lost;
+            return 0;
+        }
+        return 1;
+    };
+}
+
+/// P0050 changes in these lists after it has come, and nobody hears of it
+void changesUnseen(CacheWorld &world, std::set<int> lists)
+{
+    world.meanwhile = [&world, lists]() mutable {
+        if (world.vehicle.reached() >= 200 && world.vehicle.reached() < 300 && lists.erase(world.vehicle.lists) > 0) {
+            world.entry("P0050").bits = bitsOf(1000.f + float(world.vehicle.lists));
+        }
+    };
+}
+} // namespace
+
+TEST_CASE("the first hash of PX4 is lost and a value changes unseen: the old one is never called right (#231)")
+{
+    for (const int most : {1, 1000}) {
+        CAPTURE(most);
+        Files files;
+        CacheWorld world(px4(), files);
+        losesTheFirstHash(world, most);
+        changesUnseen(world, {1});
+        checkWhole(world, world.loadFrom(From::Vehicle), 2);
+        CHECK(world.entry("P0050").bits == bitsOf(1001.f));
+        CHECK(files.writes == 1);
+    }
+}
+
+TEST_CASE("the first hash of PX4 is lost and nothing changes: the list goes with the last one, and is read once (#231)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    losesTheFirstHash(world);
+    checkWhole(world, world.loadFrom(From::Vehicle), 1);
+    CHECK(files.writes == 1);
+}
+
+TEST_CASE("the first hash of PX4 is lost, and it covers others than we think: read twice, and complete when the hash stays (#231)")
+{
+    for (const bool changes : {false, true}) {
+        CAPTURE(changes);
+        ParamVehicle vehicle = px4();
+        vehicle.notInHash.insert("P0060");
+        Files files;
+        CacheWorld world(vehicle, files);
+        losesTheFirstHash(world);               // of the second list too: the last hash of the one before is as good
+        changesUnseen(world, changes ? std::set<int>{2} : std::set<int>{});
+        checkWhole(world, world.loadFrom(From::Vehicle), changes ? 3 : 2);
+    }
+}
+
+TEST_CASE("the first hash of PX4 is always lost and a value changes unseen in every list: not complete (#231)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    losesTheFirstHash(world);
+    changesUnseen(world, {1, 2, 3});
+    CHECK(world.loadFrom(From::Vehicle).state == State::Incomplete);
+    CHECK(world.vehicle.lists == 3);
+    CHECK(files.writes == 0);
+}
+
+TEST_CASE("the first hash of PX4 is lost, and somebody asks for it in the middle of the list: that one is not the first (#231)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    losesTheFirstHash(world, 1);
+    changesUnseen(world, {1});
+    const auto change = world.meanwhile;
+    bool asked = false;
+    world.meanwhile = [&]() {
+        change();
+        if (!asked && world.entry("P0050").bits == bitsOf(1001.f)) {
+            asked = true;
+            world.vehicle.names.push_back("_HASH_CHECK");       // by another station: the answer comes to all
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.hashNow()));
+        }
+    };
+    checkWhole(world, world.loadFrom(From::Vehicle), 2);
+    CHECK(asked);
+}

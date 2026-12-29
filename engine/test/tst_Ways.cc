@@ -848,3 +848,203 @@ TEST_CASE("ways: a deaf way is over when the vehicle hears us there again, and i
     CHECK(world.count(Kind::VehicleDeaf) == 1);
     CHECK(world.count(Kind::LinkChanged) == 0);
 }
+
+// That nobody is asked any more is no answer: a way stays deaf until the vehicle hears us there (#240)
+
+namespace {
+struct Deaf : Silence
+{
+    int arrived = 0;                            ///< commands on the first way, before it was dead
+
+    /// The first way is used and dead towards the vehicle, and nobody knows who is on the second one
+    Deaf()
+    {
+        vehicle.saysNumber = false;
+        commandsFor(10);
+        a.up = false;
+        run(10s);
+        REQUIRE(used() == a.id);
+        REQUIRE(count(Kind::VehicleDeaf) == 1);
+        REQUIRE(engine.vehicle(1)->deaf);
+        arrived = a.commands;
+    }
+    void staysDeafFor(std::chrono::seconds time)
+    {
+        for (auto passed = 0s; passed < time; ++passed) {
+            CAPTURE(passed.count());
+            CHECK(engine.vehicle(1)->deaf);
+            CHECK(used() == a.id);
+            run(1s);
+        }
+        CHECK(engine.vehicle(1)->deaf);
+        CHECK(count(Kind::VehicleDeaf) == 1);           // once
+        CHECK(count(Kind::VehicleLost) == 0);
+        CHECK(a.commands == arrived);
+    }
+    void isOverWhenItHearsUs()
+    {
+        a.up = true;
+        run(3s);
+        CHECK_FALSE(engine.vehicle(1)->deaf);
+        CHECK(command() == Why::Sent);
+        run(10s);
+        CHECK(a.commands == arrived + 1);
+        CHECK_FALSE(engine.vehicle(1)->deaf);
+        CHECK(count(Kind::VehicleDeaf) == 1);
+    }
+};
+} // namespace
+
+TEST_CASE("ways: a deaf way stays deaf when the other one falls silent")
+{
+    Deaf world;
+    world.b.up = world.b.down = false;
+    world.staysDeafFor(30s);
+    world.isOverWhenItHearsUs();
+    const int asked = world.a.timeAsked;                // with one way again nothing, as before
+    world.run(10s);
+    CHECK(world.a.timeAsked == asked);
+}
+
+TEST_CASE("ways: a deaf way stays deaf when the link of the other one is removed")
+{
+    Deaf world;
+    world.engine.removeLink(world.b.id);
+    world.staysDeafFor(30s);
+    world.isOverWhenItHearsUs();
+}
+
+TEST_CASE("ways: a deaf way stays deaf after a pause of the engine")
+{
+    for (const auto pause : {2000ms, 2500ms, 3000ms}) {
+        for (auto phase = 0ms; phase < 1000ms; phase += 200ms) {
+            CAPTURE(pause.count());
+            CAPTURE(phase.count());
+            Deaf world;
+            world.run(phase);
+            // The vehicle speaks on, and what it says waits for the engine
+            for (auto passed = 0ms; passed < pause; passed += 1000ms) {
+                for (Way &way : world.ways) {
+                    way.toEngine.push_back({world.now + passed, way.speaks.heartbeat()});
+                }
+            }
+            world.now += pause;
+            world.staysDeafFor(15s);
+            world.isOverWhenItHearsUs();
+        }
+    }
+}
+
+TEST_CASE("ways: a vehicle that was deaf and lost is not deaf when it is back")
+{
+    Deaf world;
+    world.a.down = world.b.up = world.b.down = false;
+    world.run(10s);
+    CHECK(world.engine.vehicle(1)->lost);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    world.a.up = world.a.down = true;
+    world.run(10s);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+}
+
+// What #235 has left: a number that is lost on the way, and answers that are lost by chance
+
+TEST_CASE("ways: after the silence the number is asked for until it comes, and the deaf way can be left")
+{
+    Silence world;
+    world.commandsFor(10);
+    REQUIRE(world.used() == world.a.id);
+    world.silentFor(10s);
+    world.a.up = true;                                  // whole again
+    world.vehicle.saysNumber = false;                   // it answers, but its first four numbers are lost
+    world.run(4500ms);
+    CHECK(world.engine.vehicle(1)->link == world.a.id);
+    world.vehicle.saysNumber = true;
+    world.run(1200ms);
+    world.a.up = false;                                 // and now it does not hear us there
+    world.run(10s);
+    CHECK(world.used() == world.b.id);
+    CHECK(world.commandsOnB() == 10);
+    CHECK(world.count(Kind::VehicleDeaf) == 0);
+}
+
+TEST_CASE("ways: a number that was known and does not come any more is not asked for all the time")
+{
+    Silence world;
+    world.commandsFor(10);
+    world.silentFor(10s);
+    world.a.up = true;
+    world.vehicle.saysNumber = false;
+    const int before = world.a.numberAsked;
+    world.run(60s);
+    CHECK(world.a.numberAsked - before >= 10);
+    CHECK(world.a.numberAsked - before <= 16);
+}
+
+TEST_CASE("ways: a way that loses a quarter of all messages is not taken for a deaf one")
+{
+    int deaf = 0, changed = 0, asked = 0;
+    for (unsigned seed = 1; seed <= 20; ++seed) {
+        TwoWays world;
+        world.random.seed(seed);
+        world.vehicle.saysNumber = false;               // so it could not be left
+        world.a.loss = world.b.loss = 0.25;
+        world.run(120s);
+        deaf += world.count(Kind::VehicleDeaf);
+        changed += world.count(Kind::LinkChanged);
+        asked += world.a.timeAsked;
+    }
+    MESSAGE("deaf ", deaf, ", other link ", changed, ", questions that came a second ", asked / 2400.0);
+    CHECK(deaf <= 9);                                   // in 40 minutes; 92 when it was asked once a second only
+}
+
+TEST_CASE("ways: only a way that is in doubt is asked more often, and only until it is deaf")
+{
+    TwoWays world;
+    SUBCASE("the number is known") {}
+    SUBCASE("it is not") { world.vehicle.saysNumber = false; }
+    world.commandsFor(10);
+    const auto asked = [&](std::chrono::seconds time) {
+        const int before = world.a.timeAsked;
+        world.run(time);
+        return world.a.timeAsked - before;
+    };
+    CHECK(asked(10s) == 10);
+    Craft &silent = world.craft(world.vehicle);         // the same one, but on this way it does not answer any more
+    silent.saysTime = false;
+    world.a.craft = &silent;
+    const int doubt = asked(5s);
+    CHECK(doubt >= 10);
+    CHECK(doubt <= 14);
+    CHECK(asked(20s) <= 20);
+}
+
+TEST_CASE("ways: a vehicle that starts again while one way is in doubt is not taken for two")
+{
+    for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {        // of the start, to the questions
+        CAPTURE(phase.count());
+        TwoWays world;
+        world.vehicle.saysNumber = false;
+        world.commandsFor(10);
+        world.b.up = false;
+        world.run(2s + phase);
+        world.vehicle.clock = std::chrono::duration_cast<std::chrono::milliseconds>(world.began - world.now);
+        world.b.up = true;
+        world.run(10s);
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+        CHECK(world.command() == Why::Sent);
+    }
+}
+
+TEST_CASE("ways: a vehicle that never answers TIMESYNC is not asked more often")
+{
+    WaysWorld world;
+    Craft &craft = world.craft({.saysTime = false});
+    Way &a = world.way(craft);
+    (void) world.way(craft);
+    world.run(20s);
+    CHECK(a.timeAsked >= 18);
+    CHECK(a.timeAsked <= 21);
+}
