@@ -193,6 +193,7 @@ private:
     void _tickReads(uint8_t systemId, Table &table);
     void _tickWrites(uint8_t systemId, Table &table);
     void _tickSettled(uint8_t systemId, Table &table);
+    void _tickCheck(uint8_t systemId, Table &table);
     std::string _begin(uint8_t systemId, Table &table);
 
     Engine &_engine;

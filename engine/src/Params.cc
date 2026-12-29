@@ -18,6 +18,14 @@ constexpr const char *kStarting = "the vehicle is still starting";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
+/// What ArduCopter does when something goes wrong in flight, and what it does not check before it arms. In each row the name in
+/// 4.7.3, and the one that older versions have
+const std::vector<std::vector<std::string>> kBeforeArm{
+    {"FS_THR_ENABLE"}, {"FS_THR_VALUE"}, {"FS_GCS_ENABLE"}, {"FS_EKF_ACTION"},
+    {"BATT_FS_LOW_ACT"}, {"BATT_FS_CRT_ACT"}, {"BATT_LOW_VOLT"}, {"BATT_CRT_VOLT"},
+    {"FENCE_ENABLE"}, {"FENCE_TYPE"}, {"FENCE_ACTION"}, {"FENCE_ALT_MAX"}, {"FENCE_RADIUS"},
+    {"RTL_ALT_M", "RTL_ALT"}, {"ARMING_SKIPCHK", "ARMING_CHECK"}};
+
 /// No zero at the end of one that fills the field
 template <size_t N>
 std::string nameOf(const char (&field)[N])
@@ -193,6 +201,26 @@ struct Params::Table
     /// the vehicle has been asked
     struct Settled { Time until; std::optional<Request> request; };
 
+    /// A checkBeforeArm()
+    struct Check
+    {
+        std::function<void(const ArmCheck &)> done;
+        ArmCheck result;
+        bool ended = false;
+
+        List before;                            ///< `list` when it began
+        std::vector<std::string> names;         ///< to ask for. Empty until it has begun
+        std::map<std::string, ReadResult> answers;
+        bool asks = false;
+        size_t waits = 0;                       ///< for so many answers
+        int question = 0;                       ///< counts them. An answer to an earlier one does not count
+        int rounds = 0;                         ///< of questions since the list was read
+        bool loading = false;                   ///< the list is read again
+        int loads = 0;                          ///< how often it was
+        std::optional<List> wrong;              ///< the list that did not go with the hash, until another one has come
+        bool wasWrong = false;
+    };
+
     Status status;
     List list;
     Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
@@ -201,6 +229,7 @@ struct Params::Table
     std::map<std::string, Settled> settled;
     std::set<std::string> unsure;               ///< written, and nobody knows whether the vehicle has it: is asked when it can be
     std::vector<Changed> changes;               ///< not said yet
+    std::deque<std::shared_ptr<Check>> checks;  ///< the first one is being made. Its reads have it too
 
     // Whose they are
     std::string uid;                            ///< of the vehicle that was read, when it has said it
@@ -487,12 +516,11 @@ void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<
     table.writes.push_back(std::move(write));
 }
 
-/// Not made yet: as until now, nobody asks the vehicle
-void Params::checkBeforeArm(uint8_t, std::function<void(const ArmCheck &)> done)
+void Params::checkBeforeArm(uint8_t systemId, std::function<void(const ArmCheck &)> done)
 {
-    ArmCheck result;
-    result.ok = true;
-    done(result);
+    auto check = std::make_shared<Table::Check>();
+    check->done = std::move(done);
+    _table(systemId).checks.push_back(std::move(check));
 }
 
 void Params::_received(const mavlink_message_t &message)
@@ -739,6 +767,7 @@ void Params::tick()
         _tickIdentity(systemId, *table);
         _tickWrites(systemId, *table);
         _tickSettled(systemId, *table);
+        _tickCheck(systemId, *table);
         _tickReads(systemId, *table);           // before the many of the list: somebody waits for it
         _tickLoad(systemId, *table);
         _tickStore(*table);
@@ -756,6 +785,10 @@ void Params::tick()
             done.push_back([call = std::move(read.done), result = std::move(*read.result)]() { call(result); });
             return true;
         });
+        if (!table->checks.empty() && table->checks.front()->ended) {
+            done.push_back([check = std::move(table->checks.front())]() { check->done(check->result); });
+            table->checks.pop_front();
+        }
         std::erase_if(table->writes, [&](Table::Write &write) {
             if (!write.ended) {
                 return false;
@@ -922,6 +955,189 @@ void Params::_tickReads(uint8_t systemId, Table &table)
         }
         (void) _send(*read.request, requestRead(systemId, -1, read.name));
     }
+}
+
+void Params::_tickCheck(uint8_t systemId, Table &table)
+{
+    if (table.checks.empty()) {
+        return;
+    }
+    const std::shared_ptr<Table::Check> held = table.checks.front();
+    Table::Check &check = *held;
+    ArmCheck &result = check.result;
+    const auto ends = [&](std::string why) {
+        check.ended = true;
+        result.ok = why.empty();
+        result.why = std::move(why);
+        const bool whole = table.status.state == State::Complete;       // what is missing in another one may be there
+        for (const auto &[name, before] : check.before) {
+            const auto now = table.list.find(name);
+            if (now == table.list.end()) {
+                if (whole) {
+                    result.changed.push_back({name, before, {}});
+                }
+            } else if (!(now->second.value.value == before.value.value)) {
+                result.changed.push_back({name, before, now->second});
+            }
+        }
+        if (table.px4 && !check.before.empty()) {
+            for (const auto &[name, now] : table.list) {
+                if (!check.before.contains(name)) {
+                    result.changed.push_back({name, {}, now});
+                }
+            }
+        }
+        std::sort(result.changed.begin(), result.changed.end(), [](const auto &one, const auto &other) { return one.name < other.name; });
+        result.confirm = !result.changed.empty();
+    };
+    const auto notChecked = [&](const std::string &why) {
+        std::string names;
+        for (const std::string &name : result.notChecked) {
+            names += (names.empty() ? "" : ", ") + name;
+        }
+        ends("could not be checked: " + names + ": " + why);
+    };
+
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle || vehicle->lost || vehicle->twoAddresses) {
+        return ends(!vehicle ? "there is no such vehicle" : vehicle->lost ? "the vehicle is lost" : "the vehicle is heard at two addresses");
+    }
+    if (!table.writes.empty()) {
+        return ends("parameters are being written");
+    }
+    if (table.bootsSince) {
+        return ends(kStarting);
+    }
+    if (table.status.state != State::Complete) {
+        // It is right only when the list is, so it waits for one that is read again by itself. Not in flight
+        const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
+        const bool comes = !armed
+            && (table.status.state == State::Loading || (table.status.state == State::Outdated && !table.again.empty()));
+        if (comes && !check.loading && ++check.loads > _config.mostRounds) {
+            return ends("the parameters keep changing");
+        }
+        if (check.names.empty() || !comes) {
+            if (check.wrong) {
+                result.notChecked = {kHash};
+                return notChecked(table.status.why);
+            }
+            return ends(table.status.state == State::None ? "the parameters of the vehicle have not been read"
+                        : table.status.state == State::Loading ? "the parameters are being read" : table.status.why);
+        }
+        check.loading = true;
+        return;
+    }
+    if (std::exchange(check.loading, false)) {          // all questions again: these answers may be from before
+        check.asks = false;
+        check.rounds = 0;
+        check.answers.clear();
+        if (const auto wrong = std::exchange(check.wrong, {})) {
+            for (const auto &[name, before] : *wrong) {
+                if (const auto now = table.list.find(name); now != table.list.end() && !(now->second.value.value == before.value.value)) {
+                    table.changes.push_back({systemId, name, before, now->second});
+                }
+            }
+        }
+    }
+    const bool px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4;
+    if (check.names.empty()) {
+        if (!px4 && vehicle->autopilot != MAV_AUTOPILOT_ARDUPILOTMEGA) {
+            return ends("nobody knows which parameters of this autopilot are important");
+        }
+        if (px4) {
+            check.names = {kHash};
+        }
+        for (const auto &names : kBeforeArm) {
+            const auto known = std::find_if(names.begin(), names.end(), [&](const auto &name) { return table.list.contains(name); });
+            if (px4) {
+                break;
+            }
+            (known != names.end() ? check.names : result.absent).push_back(known != names.end() ? *known : names.front());
+        }
+        if (check.names.empty()) {
+            return ends("the vehicle has none of the parameters that are important before arming");
+        }
+        for (const auto &[name, param] : table.list) {
+            if (px4 || std::find(check.names.begin(), check.names.end(), name) != check.names.end()) {
+                check.before[name] = param;             // the others of ArduPilot change by themselves, as its counters do
+            }
+        }
+    }
+    // A value that may be old, or one that nobody knows whether it was written: the vehicle is being asked
+    if (std::any_of(table.settled.begin(), table.settled.end(), [](const auto &one) { return bool(one.second.request); })) {
+        return;
+    }
+    if (!std::exchange(check.asks, true)) {
+        ++check.rounds;
+        ++check.question;
+        check.waits = 0;
+        for (const std::string &name : check.names) {
+            if (check.answers.contains(name)) {
+                continue;
+            }
+            ++check.waits;
+            read(systemId, name, [held, name, question = check.question](const ReadResult &answer) {
+                if (question == held->question) {
+                    held->answers[name] = answer;
+                    --held->waits;
+                }
+            });
+        }
+        return;
+    }
+    if (check.waits > 0) {
+        return;
+    }
+
+    std::string why;
+    for (const std::string &name : check.names) {
+        const ReadResult &answer = check.answers.at(name);
+        if (!answer.param) {
+            result.notChecked.push_back(name);
+            why = answer.why;
+        }
+    }
+    if (px4 && result.notChecked.empty()) {
+        if (std::get<int64_t>(check.answers.at(kHash).param->value.value) == int64_t(px4Hash(table.list))) {
+            return ends({});
+        }
+        if (check.wasWrong) {
+            result.notChecked = {kHash};
+            return notChecked("the vehicle has another hash than its list, also after the list was read again");
+        }
+        check.wasWrong = true;
+        check.wrong = table.list;
+        table.status.state = State::Outdated;
+        table.status.why = table.again = "the vehicle has another hash than its list: something has changed, and nobody has heard of it";
+        return;
+    }
+    if (!px4) {
+        // The answer goes into the list too. When it has not, it was a late one from before a write: once more
+        std::vector<std::string> late;
+        for (const std::string &name : check.names) {
+            const auto &param = check.answers.at(name).param;
+            const auto has = table.list.find(name);
+            if (param && (has == table.list.end() || !(has->second.value.value == param->value.value))) {
+                late.push_back(name);
+            }
+        }
+        if (!late.empty() && check.rounds < _config.mostRounds) {
+            result.notChecked.clear();
+            for (const std::string &name : late) {
+                check.answers.erase(name);
+            }
+            check.asks = false;
+            return;
+        }
+        for (const std::string &name : late) {
+            result.notChecked.push_back(name);
+            why = "it keeps changing";
+        }
+    }
+    if (!result.notChecked.empty()) {
+        return notChecked(why);
+    }
+    ends({});
 }
 
 void Params::_tickLoad(uint8_t systemId, Table &table)
