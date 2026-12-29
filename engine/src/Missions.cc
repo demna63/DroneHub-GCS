@@ -164,6 +164,7 @@ struct Missions::Table
     MissionItems fresh;                     ///< as the vehicle counts
     std::optional<Time> brokenOff;          ///< it has said so, but the item may come all the same: then that was about something older
     int brokenOffAt = -1;                   ///< the item at which it was broken off the last time
+    int mostCame = 0;                       ///< items of this plan, in any of its readings: the vehicle does not refuse these
     bool maybeOff = false;                  ///< It has said so since the list was asked for, and then the item came: sent before that, or after it
     int restarts = 0;
     bool oldForm = false;                   ///< the item has come as a MISSION_ITEM
@@ -192,10 +193,16 @@ struct Missions::Table
         enters(Phase::Again, now);
         pause = after;
     }
+    /// What was with the plan before does not count
+    void isAnotherPlan()
+    {
+        brokenOffAt = -1;
+        mostCame = 0;
+    }
     void beginsPart(Time now)
     {
         restarts = 0;
-        brokenOffAt = -1;
+        isAnotherPlan();
         maybeOff = false;
         enters(Phase::List, now);
     }
@@ -525,9 +532,12 @@ void Missions::_received(const mavlink_message_t &message)
         }
         if (table.phase == Phase::Items && (values.count != table.count || values.opaque_id != table.id)) {
             // The plan is another one now. What is still on its way from before must not be taken for the new one
-            table.brokenOffAt = -1;
+            table.isAnotherPlan();
             table.beginsAgain(_now(), _roundTrip.wait(message.sysid));
         } else if (table.phase == Phase::List && table.request.tries > 0) {
+            if (values.count != table.count || values.opaque_id != table.id) {
+                table.isAnotherPlan();
+            }
             table.count = values.count;
             table.id = values.opaque_id;
             if (table.uploads() && table.id != 0 && table.id == table.sending.id) {
@@ -549,6 +559,7 @@ void Missions::_received(const mavlink_message_t &message)
         }
         table.fresh.push_back({values.command, values.frame, values.autocontinue, {values.param1, values.param2, values.param3, values.param4},
                                values.x, values.y, values.z});
+        table.mostCame = std::max(table.mostCame, next + 1);
         table.enters(Phase::Items, _now());
         if (next + 1 == table.count) {
             _complete(message.sysid, table);
@@ -571,6 +582,7 @@ void Missions::_received(const mavlink_message_t &message)
         if (table.phase == Phase::List) {
             table.refusal = values.type;
         } else if (table.phase == Phase::Items && values.type == MAV_MISSION_DENIED && values.mission_type == part) {
+            table.isAnotherPlan();
             table.beginsAgain(_now(), _config.againAfter);      // ArduPilot: somebody uploads another plan right now
         } else if (table.phase == Phase::Items) {
             table.brokenOff = table.brokenOff.value_or(_now());
@@ -1291,7 +1303,7 @@ void Missions::_tick(uint8_t systemId, Table &table)
     const std::string item = number > 0 ? "item #" + std::to_string(number) : "the home position";
     if (table.brokenOff && now - *table.brokenOff >= _config.againAfter) {
         const int at = int(table.fresh.size());
-        if (std::exchange(table.brokenOffAt, at) == at) {
+        if (std::exchange(table.brokenOffAt, at) == at && at >= table.mostCame) {
             _ends(systemId, table, State::Incomplete, "the vehicle breaks it off at " + item);
         } else {
             table.beginsAgain(now, std::chrono::milliseconds(0));
