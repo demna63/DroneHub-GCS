@@ -1514,3 +1514,55 @@ TEST_CASE("the first hash of PX4 is lost, and somebody asks for it in the middle
     checkWhole(world, world.loadFrom(From::Vehicle), 2);
     CHECK(asked);
 }
+
+TEST_CASE("only from the store: complete when the hash is the same, and the whole list is never asked for")
+{
+    Files files = known();
+    for (const int what : {0, 1, 2, 3, 4, 5, 6}) {
+        CAPTURE(what);
+        Files own = what == 2 ? Files() : files;
+        CacheWorld world(px4(), own);
+        world.vehicle.armed = true;
+        if (what == 1) {                        // it has changed since
+            world.entry("P0010").bits = bitsOf(77.f);
+        } else if (what == 3) {                 // no answer to the question for the hash
+            world.toApp = [](const auto &message) { return isHash(message) ? 0 : 1; };
+        } else if (what == 4) {                 // it changes while the others are read
+            world.meanwhile = [&]() {
+                if (!world.vehicle.names.empty() && world.vehicle.names.back() != "_HASH_CHECK") {
+                    world.entry("P0010").bits = bitsOf(77.f);
+                }
+            };
+        } else if (what == 5) {                 // the vehicle does not know one of them any more
+            std::erase_if(world.vehicle.table, [](const auto &one) { return one.name == "CAL_BARO0_OFF"; });
+        } else if (what == 6) {                 // no answer to the question for the last hash
+            world.toApp = [hashes = 0](const auto &message) mutable { return isHash(message) && ++hashes > 1 ? 0 : 1; };
+        }
+        const auto status = world.loadFrom(From::CacheOnly);
+        CHECK(world.vehicle.lists == 0);
+        CHECK(world.vehicle.reads.empty());
+        if (what == 0) {
+            CHECK(status.state == State::Complete);
+            CHECK(status.fromCache);
+            CHECK(world.right());
+            continue;
+        }
+        CHECK(status.state == State::Incomplete);
+        CHECK_FALSE(status.why.empty());
+        CHECK_FALSE(status.whole);
+        CHECK(world.params.list(1).empty());    // nobody knows whether they are right
+        world.run(30s);
+        CHECK(world.vehicle.lists == 0);
+        world.toApp = [](const auto &) { return 1; };
+        CHECK(world.loadFrom(From::Vehicle).state == State::Complete);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("only from the store, and an ArduPilot, which has none: said at once, and nothing is asked for")
+{
+    Files files;
+    CacheWorld world(ParamVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, 50), files);
+    CHECK(world.loadFrom(From::CacheOnly).state == State::Incomplete);
+    CHECK(world.vehicle.lists == 0);
+}

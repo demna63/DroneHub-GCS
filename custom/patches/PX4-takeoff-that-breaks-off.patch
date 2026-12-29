@@ -1,0 +1,355 @@
+--- a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
++++ b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
+@@ -9,7 +9,9 @@
+ #include "ParameterManager.h"
+ #include "Vehicle.h"
+ 
++#include <QtCore/QDeadlineTimer>
+ #include <QtCore/QString>
++#include <QtCore/QTimer>
+ 
+ #include "px4_custom_mode.h"
+ 
+@@ -292,26 +294,250 @@ void PX4FirmwarePlugin::guidedModeLand(Vehicle* vehicle) const
+     _setFlightModeAndValidate(vehicle, landFlightMode());
+ }
+ 
+-void PX4FirmwarePlugin::_mavCommandResult(int vehicleId, int component, int command, int result, int failureCode)
++namespace {
++
++/// DroneHub: one takeoff, from the command until the vehicle is armed or can not take off by surprise any more.
++/// PX4 goes into the mode Takeoff first and takes off with the next arming, whoever arms. Upstream armed only after the
++/// answer to the command: when that was lost, the vehicle stayed in this mode, and so it did when the arming was lost or
++/// refused. Now the mode says as well that the command has come, and a takeoff that breaks off ends in Hold.
++/// Neither the takeoff nor the arming is sent again. A child of the vehicle, it goes with it.
++/// After an answer or a silence it decides only when the vehicle has just said its state, so that nothing is sent on an old one.
++class PX4Takeoff : public QObject
+ {
+-    Q_UNUSED(vehicleId); Q_UNUSED(component); Q_UNUSED(failureCode);
++public:
++    PX4Takeoff(Vehicle *vehicle, const QString &takeoffMode, const QString &holdMode)
++        : QObject(vehicle)
++        , _vehicle(vehicle)
++        , _takeoffMode(takeoffMode)
++        , _holdMode(holdMode)
++        , _wasInTakeoff(vehicle->flightMode() == takeoffMode)
++    {
++        setObjectName(name());
++        _timer.setSingleShot(true);
++        _timer.setTimerType(Qt::PreciseTimer);      // the default one may end 5 % too early
++        (void) connect(&_timer, &QTimer::timeout, this, [this]() { _late = true; });
++        (void) connect(vehicle, &Vehicle::mavCommandResult, this, &PX4Takeoff::_result);
++        (void) connect(vehicle, &Vehicle::modeIsRequested, this, &PX4Takeoff::_anotherModeIsRequested);
++        (void) connect(vehicle, &Vehicle::mavlinkMessageReceived, this, [this](const mavlink_message_t &message) {
++            // Both have the mode and whether it is armed, and the vehicle has already taken them over
++            if ((message.compid == _vehicle->defaultComponentId()) &&
++                ((message.msgid == MAVLINK_MSG_ID_HEARTBEAT) || (message.msgid == MAVLINK_MSG_ID_HIGH_LATENCY2))) {
++                _stateIsNew();
++            }
++        });
++    }
+ 
+-    auto* vehicle = qobject_cast<Vehicle*>(sender());
+-    if (!vehicle) {
+-        qCWarning(PX4FirmwarePluginLog) << "Dynamic cast failed!";
+-        return;
++    static QString name() { return QStringLiteral("PX4Takeoff"); }
++
++    bool waitsForAnswer() const { return !_answered && (_stage != Stage::Done); }
++
++    void commandIsSent() { _sent = true; }
++
++private:
++    enum class Stage {
++        Answer,         ///< to the takeoff
++        Mode,           ///< no answer: does the vehicle go into the mode Takeoff?
++        ArmAnswer,
++        Armed,          ///< no answer to the arming, or a refusal: is it armed? If not, it must leave the mode Takeoff
++        Hold,           ///< Hold is sent
++        Watch,          ///< it is not armed any more, but the mode Takeoff may still come: then Hold
++        Done
++    };
++
++    static constexpr int _waitMSecs = 2000;     ///< for the mode Takeoff, and for the vehicle to be armed
++    static constexpr int _tryMSecs = 1300;      ///< as FirmwarePlugin::_setFlightModeAndValidate, which also tries 3 times
++    static constexpr int _maxTries = 3;
++    /// So long after a silence the command to take off may still come. PX4 calls a link lost after 10 s without a word from us
++    /// (COM_DL_LOSS_T); this is three times as long. Not for ever: a later takeoff of another ground station is not ours
++    static constexpr int _watchMSecs = 30000;
++
++    void _result(int, int, int command, int result, int failureCode)
++    {
++        const bool silence = failureCode != Vehicle::MavCmdResultCommandResultOnly;
++        if (!_answered && (command == MAV_CMD_NAV_TAKEOFF)) {
++            if (failureCode == Vehicle::MavCmdResultFailureDuplicateCommand) {
++                if (!_sent) {
++                    _end();     // another one is on its way, and this one was not sent
++                }
++                return;
++            }
++            _answered = true;
++            if (silence) {
++                _mayStillCome = !_hasCome;
++                _watch.setRemainingTime(_watchMSecs, Qt::PreciseTimer);
++                if (_stage != Stage::Answer) {
++                    return;     // the user has chosen another mode
++                }
++                if (_wasInTakeoff) {
++                    // The mode says nothing about this command, so it does not arm
++                    _next(Stage::Armed, _waitMSecs);
++                    _refused = true;
++                } else {
++                    _next(Stage::Mode, _waitMSecs);
++                }
++            } else if (result != MAV_RESULT_ACCEPTED) {
++                if (_stage != Stage::Hold) {
++                    _end();
++                }
++            } else if (_stage == Stage::Answer) {
++                _armOnce();
++            } else {
++                _hasCome = true;
++                _watch.setRemainingTime(_waitMSecs, Qt::PreciseTimer);
++            }
++        } else if ((_stage == Stage::ArmAnswer) && (command == MAV_CMD_COMPONENT_ARM_DISARM)) {
++            if (!silence && (result == MAV_RESULT_ACCEPTED)) {
++                _end();
++            } else {
++                _next(Stage::Armed, _waitMSecs);
++                _refused = !silence;
++            }
++        }
+     }
+ 
+-    if (command == MAV_CMD_NAV_TAKEOFF && result == MAV_RESULT_ACCEPTED) {
+-        // Now that we are in takeoff mode we can arm the vehicle which will cause it to takeoff.
+-        // We specifically don't retry arming if it fails. This way we don't fight with the user if
+-        // They are trying to disarm.
+-        disconnect(vehicle, &Vehicle::mavCommandResult, this, &PX4FirmwarePlugin::_mavCommandResult);
+-        if (!vehicle->armed()) {
+-            vehicle->setArmedShowError(true);
++    /// The user wants another mode, or somebody else in the app: then this takeoff is not armed any more. Whether the mode comes
++    /// through is not known, so the vehicle gets time for it before Hold
++    void _anotherModeIsRequested()
++    {
++        if (_sendsHold || (_stage == Stage::Done)) {
++            return;
++        }
++        _chosen.setRemainingTime(_waitMSecs, Qt::PreciseTimer);
++        if ((_stage == Stage::Answer) || (_stage == Stage::Mode)) {
++            _next(Stage::Watch, 0);
+         }
+     }
+-}
++
++    void _stateIsNew()
++    {
++        if ((_stage == Stage::Answer) || (_stage == Stage::ArmAnswer) || (_stage == Stage::Done)) {
++            return;
++        }
++        if (_vehicle->armed()) {
++            _end();
++            return;
++        }
++        if (_vehicle->isMavCommandPending(_vehicle->defaultComponentId(), MAV_CMD_COMPONENT_ARM_DISARM)) {
++            return;     // the user arms it at this moment
++        }
++        const bool inTakeoff = _vehicle->flightMode() == _takeoffMode;
++        if (inTakeoff && !_wasInTakeoff) {
++            _hasCome = true;
++            _mayStillCome = false;
++        }
++        switch (_stage) {
++        case Stage::Mode:
++            if (inTakeoff && !_late) {
++                QGC::showAppMessage(PX4FirmwarePlugin::tr("The vehicle has received the command to take off, only its answer was lost: the takeoff goes on."));
++                _armOnce();
++            } else if (inTakeoff) {
++                _hold();
++            } else if (_late) {
++                _next(Stage::Watch, 0);
++            }
++            break;
++        case Stage::Armed:
++            if (inTakeoff && (_refused || _late)) {
++                _hold();
++            } else if (!inTakeoff && _late) {
++                _leftTakeoff();
++            }
++            break;
++        case Stage::Hold:
++            if (!inTakeoff) {
++                _leftTakeoff();
++            } else if (_late) {
++                _hold();
++            }
++            break;
++        case Stage::Watch:
++            if (inTakeoff) {
++                _hold();
++            } else if (_watch.hasExpired()) {
++                _end();
++            }
++            break;
++        default:
++            break;
++        }
++    }
++
++    void _armOnce()
++    {
++        if (_vehicle->armed()) {
++            _end();
++            return;
++        }
++        // We specifically don't retry arming if it fails. This way we don't fight with the user if they are trying to disarm.
++        _next(Stage::ArmAnswer, 0);
++        _vehicle->setArmedShowError(true);
++    }
++
++    /// Each time only when the vehicle has just said that it is disarmed and in the mode Takeoff: Hold would stop one that takes
++    /// off, and undo a mode that somebody else has chosen
++    void _hold()
++    {
++        if (!_chosen.hasExpired()) {
++            return;
++        }
++        if (_tries++ == _maxTries) {
++            _end();
++            QGC::showAppMessage(PX4FirmwarePlugin::tr("The vehicle is still in the mode %1, the next arming makes it take off.").arg(_takeoffMode));
++            return;
++        }
++        _next(Stage::Hold, _tryMSecs);
++        _sendsHold = true;
++        _vehicle->setFlightMode(_holdMode);
++        _sendsHold = false;
++    }
++
++    /// The command may still come and bring it back
++    void _leftTakeoff()
++    {
++        if (_mayStillCome) {
++            _tries = 0;
++            _next(Stage::Watch, 0);
++        } else {
++            _end();
++        }
++    }
++
++    void _next(Stage stage, int msecs)
++    {
++        _stage = stage;
++        _late = false;
++        _timer.stop();
++        if (msecs > 0) {
++            _timer.start(msecs);
++        }
++    }
++
++    void _end()
++    {
++        _next(Stage::Done, 0);
++        setObjectName(QString());
++        deleteLater();
++    }
++
++    Vehicle *const _vehicle;
++    const QString _takeoffMode;
++    const QString _holdMode;
++    const bool _wasInTakeoff;
++    QTimer _timer;
++    Stage _stage = Stage::Answer;
++    QDeadlineTimer _watch{QDeadlineTimer::Forever};     ///< the end of Watch, known when the command has its answer or silence
++    QDeadlineTimer _chosen;                             ///< until then no Hold: the user has chosen another mode
++    bool _sent = false;
++    bool _answered = false;     ///< the takeoff, also by silence
++    bool _hasCome = false;      ///< the takeoff, to the vehicle
++    bool _mayStillCome = false;
++    bool _sendsHold = false;
++    bool _late = false;         ///< the time of this stage is over
++    bool _refused = false;
++    int _tries = 0;
++};
++
++} // namespace
+ 
+ void PX4FirmwarePlugin::guidedModeTakeoff(Vehicle* vehicle, double takeoffAltRel) const
+ {
+@@ -323,7 +549,12 @@ void PX4FirmwarePlugin::guidedModeTakeoff(Vehicle* vehicle, double takeoffAltRel
+ 
+     double takeoffAltAMSL = takeoffAltRel + vehicleAltitudeAMSL;
+ 
+-    connect(vehicle, &Vehicle::mavCommandResult, this, &PX4FirmwarePlugin::_mavCommandResult);
++    // DroneHub: PX4Takeoff arms the vehicle. A second press while the first command has no answer is refused by the queue
++    PX4Takeoff *takeoff = static_cast<PX4Takeoff*>(vehicle->findChild<QObject*>(PX4Takeoff::name(), Qt::FindDirectChildrenOnly));
++    if (!takeoff || !takeoff->waitsForAnswer()) {
++        delete takeoff;
++        takeoff = new PX4Takeoff(vehicle, takeOffFlightMode(), pauseFlightMode());
++    }
+     vehicle->sendMavCommand(
+         vehicle->defaultComponentId(),
+         MAV_CMD_NAV_TAKEOFF,
+@@ -333,6 +564,7 @@ void PX4FirmwarePlugin::guidedModeTakeoff(Vehicle* vehicle, double takeoffAltRel
+         0,                                      // param 3 takeoff flags
+         NAN, NAN, NAN,                          // No yaw, lat, lon
+         static_cast<float>(takeoffAltAMSL));    // AMSL altitude
++    takeoff->commandIsSent();
+ }
+ 
+ double PX4FirmwarePlugin::maximumHorizontalSpeedMultirotorMetersSecond(Vehicle* vehicle) const
+--- a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.h
++++ b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.h
+@@ -67,9 +67,6 @@ class PX4FirmwarePlugin : public FirmwarePlugin
+ 
+     void                updateAvailableFlightModes      (FlightModeList &modeList) override;
+ 
+-private slots:
+-    void _mavCommandResult(int vehicleId, int component, int command, int result, int failureCode);
+-
+ private:
+     void    _handleAutopilotVersion         (Vehicle* vehicle, mavlink_message_t* message);
+ 
+--- a/src/Vehicle/MavCommandQueue.cc
++++ b/src/Vehicle/MavCommandQueue.cc
+@@ -269,6 +269,21 @@ void MavCommandQueue::sendWorker(bool commandInt, bool showError,
+         return;
+     }
+ 
++    // DroneHub: every command that changes the mode comes through here
++    switch (command) {
++    case MAV_CMD_DO_SET_MODE:
++    case MAV_CMD_DO_REPOSITION:
++    case MAV_CMD_DO_ORBIT:
++    case MAV_CMD_DO_FIGURE_EIGHT:
++    case MAV_CMD_MISSION_START:
++    case MAV_CMD_NAV_LAND:
++    case MAV_CMD_NAV_RETURN_TO_LAUNCH:
++        emit _vehicle->modeIsRequested();
++        break;
++    default:
++        break;
++    }
++
+     // We can't send commands to compIdAll using this method. The reason being that we would get responses back possibly from multiple components
+     // which this code can't handle.
+     // We also can't send the majority of commands again if we are already waiting for a response from that same command. If we did that we would not be able to discern
+--- a/src/Vehicle/Vehicle.cc
++++ b/src/Vehicle/Vehicle.cc
+@@ -1481,6 +1481,7 @@ void Vehicle::setFlightMode(const QString& flightMode)
+     uint32_t    custom_mode;
+ 
+     if (setFlightModeCustom(flightMode, &base_mode, &custom_mode)) {
++        emit modeIsRequested();
+         SharedLinkInterfacePtr sharedLink = vehicleLinkManager()->primaryLink().lock();
+         if (!sharedLink) {
+             qCDebug(VehicleLog) << "setFlightMode: primary link gone!";
+--- a/src/Vehicle/Vehicle.h
++++ b/src/Vehicle/Vehicle.h
+@@ -752,6 +752,7 @@ public slots:
+     void armedPositionChanged();
+     void armedChanged                   (bool armed);
+     void flightModeChanged              (const QString& flightMode);
++    void modeIsRequested                ();     ///< DroneHub: the app is about to send something that changes the flight mode
+     void flyingChanged                  (bool flying);
+     void landingChanged                 (bool landing);
+     void guidedModeChanged              (bool guidedMode);
