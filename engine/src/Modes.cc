@@ -39,7 +39,7 @@ const std::vector<Mode> kCopter{
     {"system_id", "SystemID", 25},
     {"autorotate", "Autorotate", 26, false},
     {"auto_rtl", "Auto RTL", 27, false},        // Auto calls itself so while it lands
-    {"turtle", "Turtle", 28},
+    {"turtle", "Turtle", 28, false},            // raising the throttle arms, without checks and with the failsafes off (mode_turtle.cpp)
 };
 
 const std::vector<Mode> kPx4{
