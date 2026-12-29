@@ -20,7 +20,8 @@ namespace dh {
 /// not know what a mode or a takeoff is: who asks says how the vehicle looks when it has done it. Like the engine it knows no
 /// clock and no thread: tick() some times a second, after the ones of the engine and of the round trip.
 ///
-/// COMMAND_ACK names only the number of the command: not which sending it answers, nor whether to arm or to disarm. So "done" is
+/// COMMAND_ACK names only the number of the command: not which sending it answers, nor whether to arm or to disarm. While
+/// an earlier command with the same number has no answer, the next one is taken for its answer. And "done" is
 /// said when a HEARTBEAT shows it that has left the vehicle after the command came, and never because of an ACCEPTED alone.
 ///
 /// To arm, to take off and to start the mission are sent once, whatever the order says: a copy that comes late arms a vehicle
@@ -119,6 +120,7 @@ private:
     std::map<uint8_t, Known> _known;
     std::deque<std::pair<Done, Result>> _ended;         ///< nobody knows it yet
     bool _telling = false;
+    int _orders = 0;
 };
 
 } // namespace dh

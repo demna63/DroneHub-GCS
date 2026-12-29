@@ -836,7 +836,7 @@ TEST_CASE("the answer before is lost: only a second answer is surely to the new 
     world.order(mode(3));
     world.run(100ms);
     world.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_FAILED};
-    world.after(250ms, [&world]() { world.vehicle.losesAcks = false; });
+    world.after(150ms, [&world]() { world.vehicle.losesAcks = false; });
     world.order(mode(6, 5));
     world.run(20s);
     REQUIRE(world.results.size() == 2);
@@ -885,7 +885,7 @@ TEST_CASE("to disarm and what is urgent does not wait for its turn")
     rtl.urgent = true;
     world.order(rtl);
     CHECK(world.count(kMode) == 1);
-    world.run(300ms);
+    world.run(600ms);
     REQUIRE(world.results.size() == 2);
     CHECK(world.results[0].how == How::Done);
     CHECK(world.results[1].how == How::Done);

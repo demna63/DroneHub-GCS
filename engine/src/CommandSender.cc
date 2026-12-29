@@ -33,7 +33,9 @@ struct CommandSender::Open
     Time tried{};                   ///< also when the link has not taken it
     Time asked{};                   ///< for the state
     bool wasThere = false;          ///< the vehicle, since it began
-    bool mixed = false;             ///< One with the same number was sent shortly before: its answers may still come
+    int number = 0;                 ///< of the order
+    bool mixed = false;             ///< One with the same number was sent shortly before
+    bool doubtful = false;          ///< An answer has come, but perhaps to that one
 
     // What the vehicle has said
     std::optional<uint8_t> result{};
@@ -48,7 +50,22 @@ struct CommandSender::Open
 
 struct CommandSender::Known
 {
+    /// A command that was sent. The answers come in the same order, so the next one belongs to the oldest
+    struct Sending
+    {
+        int order = 0;
+        Time last;                  ///< sent, or said to be in progress
+    };
+    struct Answer
+    {
+        Time time;
+        uint8_t sequence = 0;
+        uint16_t checksum = 0;
+    };
+
     std::optional<Time> heard;      ///< its HEARTBEAT
+    std::map<uint16_t, std::deque<Sending>> unanswered;
+    std::deque<Answer> answers;     ///< of the last seconds, to know the copies that the link makes
     std::list<Open> open;
     std::list<Open> waiting;
     std::map<uint16_t, Time> lastSent;
@@ -172,6 +189,7 @@ void CommandSender::_begin(Known &known, Open one)
     _roundTrip.begin(systemId);
     const auto before = known.lastSent.find(one.order.command);
     one.mixed = before != known.lastSent.end() && now - before->second <= 2 * _roundTrip.wait(systemId);
+    one.number = ++_orders;
     known.open.push_back(std::move(one));
     _transmit(known, known.open.back());
     if (const auto result = _judge(known, known.open.back())) {
@@ -208,6 +226,7 @@ void CommandSender::_transmit(Known &known, Open &one)
     one.last = now;
     one.showsNot = false;
     known.lastSent[one.order.command] = now;
+    known.unanswered[one.order.command].push_back({one.number, now});
     if (one.order.isSo) {
         _askState(one);
     }
@@ -272,14 +291,39 @@ void CommandSender::_ack(const mavlink_message_t &message)
     if (values.command == MAV_CMD_REQUEST_MESSAGE) {
         return;
     }
+    const Time now = _now();
+    const Duration late = 2 * _roundTrip.wait(message.sysid);
+    std::deque<Known::Answer> &answers = known->second.answers;
+    std::erase_if(answers, [&](const Known::Answer &answer) { return now - answer.time >= late; });
+    if (std::ranges::any_of(answers, [&](const Known::Answer &answer) { return answer.sequence == message.seq && answer.checksum == message.checksum; })) {
+        return;
+    }
+    answers.push_back({now, message.seq, message.checksum});
+    std::deque<Known::Sending> &unanswered = known->second.unanswered[values.command];
+    std::erase_if(unanswered, [&](const Known::Sending &sending) { return now - sending.last >= late; });
+
     const auto found = std::ranges::find_if(known->second.open, [&](const Open &one) { return one.tries > 0 && one.order.command == values.command; });
-    if (found == known->second.open.end()) {
+    const bool isOpen = found != known->second.open.end();
+    // Too soon: the link has made two of the command before, and this is the second answer to it
+    if (isOpen && found->mixed && now - found->first < _roundTrip.measured(message.sysid).value_or(Duration(0)) / 2) {
+        found->doubtful = true;
+        return;
+    }
+    const std::optional<int> to = unanswered.empty() ? std::nullopt : std::optional(unanswered.front().order);
+    if (to && values.result == MAV_RESULT_IN_PROGRESS) {
+        unanswered.front().last = now;
+    } else if (to) {
+        unanswered.pop_front();
+    }
+    if (!isOpen) {
         return;
     }
     Open &one = *found;
-    const Time now = _now();
-    if (one.mixed && now - one.first < _arrivesWithin(message.sysid) / 2) {
-        return;         // too soon: it answers the one before
+    // One before has no answer yet, and may never get one. If this is its answer, it says nothing about the new one; the
+    // HEARTBEAT decides, or the next answer
+    if (to && *to != one.number) {
+        one.doubtful = true;
+        return;
     }
     switch (values.result) {
     case MAV_RESULT_ACCEPTED:
@@ -370,7 +414,8 @@ std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &o
         return ends(How::Unknown, "the vehicle does not show it");
     }
     if (one.once && !one.accepted) {
-        return ends(How::Unknown, "the vehicle does not answer: it may still arrive");
+        return ends(How::Unknown, one.doubtful ? "the answer is perhaps to the command before: it may still arrive"
+                                               : "the vehicle does not answer: it may still arrive");
     }
     return ends(How::NotDone, one.accepted ? "the vehicle has accepted it, but does not do it" : "the vehicle does not answer");
 }
