@@ -66,9 +66,14 @@ _dronehub_sees_engine(${_dh_engine_cc})
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/CustomPlugin.cc" "${CMAKE_CURRENT_SOURCE_DIR}/test/driver/TestDriver.cc"
     DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTIES COMPILE_DEFINITIONS DRONEHUB_ENGINE)
 
-# The target exists only after the root file has created it. LINK_ONLY: nothing of the flags and folders above comes with it
+# Only the libraries, none of their flags and folders: with MAVLINK_ALIGNED_FIELDS=0 in all of the app QGC reads a message that
+# it has made itself wrongly (the checksum in place of the zeros at the end). LINK_ONLY stands in an interface library: directly
+# at the app it depends on the policy CMP0131 of the place that creates the app, and with CMake 3.31 on Linux all came in
+add_library(dronehub_engine_link INTERFACE)
+target_link_libraries(dronehub_engine_link INTERFACE
+    $<LINK_ONLY:dh_transports> $<LINK_ONLY:dh_params> $<LINK_ONLY:dh_missions> $<LINK_ONLY:dh_link>)
+# The app exists only after the root file has created it
 function(_dronehub_link_engine)
-    target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
-        $<LINK_ONLY:dh_transports> $<LINK_ONLY:dh_params> $<LINK_ONLY:dh_missions> $<LINK_ONLY:dh_link>)
+    target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE dronehub_engine_link)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _dronehub_link_engine)

@@ -20,6 +20,9 @@
 #include "SpeechEnglishFallback.h"
 #include "geo/geo_mag_declination.h"
 #ifdef DRONEHUB_ENGINE
+#if defined(ASIO_STANDALONE) || (defined(MAVLINK_ALIGNED_FIELDS) && !MAVLINK_ALIGNED_FIELDS)
+#error "The flags of the engine have come into the app: QGC would read MAVLink messages wrongly (custom/src/engine/engine.cmake)"
+#endif
 #include "EngineHost.h"
 #endif
 
