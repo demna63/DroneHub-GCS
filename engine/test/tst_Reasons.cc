@@ -35,6 +35,7 @@ struct ReasonsWorld : World
     std::optional<Said> said;
     int times = 0;
     int watch = 0;
+    dh::Transport::Peer textsFrom = dh::Transport::kOnly;
 
     explicit ReasonsWorld(uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA)
     {
@@ -62,7 +63,7 @@ struct ReasonsWorld : World
         values.chunk_seq = piece;
         mavlink_message_t message{};
         (void) mavlink_msg_statustext_encode_status(vehicle.systemId, vehicle.componentId, &vehicle.status, &message, &values);
-        wire->handler->received(Vehicle::bytes(message));
+        wire->handler->received(Vehicle::bytes(message), textsFrom);
     }
     void sends() { watch = reasons->watch(1); }
     void refuses()
@@ -401,4 +402,153 @@ TEST_CASE("reasons: who is told may send the next command at once")
     world.text("Arm: RTL mode not armable");
     world.run(1500ms);
     CHECK(told == 2);
+}
+
+TEST_CASE("reasons: two are ready at the same time, and who is told of the first one drops the second one")
+{
+    ReasonsWorld world;
+    int first = 0, second = 0;
+    const int one = world.reasons->watch(1), other = world.reasons->watch(1);
+    world.text(kBattery);
+    SUBCASE("drops it") {
+        world.reasons->refused(one, [&](const Said &) { ++first; world.reasons->drop(other); });
+    }
+    SUBCASE("ends the whole object") {
+        world.reasons->refused(one, [&](const Said &) { ++first; world.reasons.reset(); });
+    }
+    world.reasons->refused(other, [&](const Said &) { ++second; });
+    world.now += 1500ms;
+    world.reasons->tick();
+    CHECK(first == 1);
+    CHECK(second == 0);
+}
+
+TEST_CASE("reasons: two that nothing was said about, and the question for the first one drops the second one or ends the object")
+{
+    ReasonsWorld world;
+    int asked = 0, told = 0, other = 0;
+    bool all = false;
+    world.reasons = std::make_unique<dh::Reasons>(world.engine, [&](uint8_t, dh::Reasons::Ended) {
+        ++asked;
+        all ? world.reasons.reset() : world.reasons->drop(other);
+    }, [&]() { return world.now; });
+    SUBCASE("drops it") {}
+    SUBCASE("ends the whole object") { all = true; }
+    const int one = world.reasons->watch(1);
+    other = world.reasons->watch(1);
+    world.reasons->refused(one, [&](const Said &) { ++told; });
+    world.reasons->refused(other, [&](const Said &) { ++told; });
+    world.now += 1500ms;
+    world.reasons->tick();
+    CHECK(asked == 1);
+    CHECK(told == 0);
+}
+
+TEST_CASE("reasons: a vehicle that never stops talking: only so many texts are kept, and the reason is among them")
+{
+    ReasonsWorld world;
+    for (int i = 0; i < 1000; ++i) {
+        world.text("before " + std::to_string(i));
+    }
+    world.run(100ms);
+    world.sends();
+    world.text(kBattery);
+    world.refuses();
+    for (int i = 0; i < 1000; ++i) {
+        world.text("after " + std::to_string(i));
+        world.text(std::string(50, 'a'), uint16_t(i + 1), 0);
+    }
+    world.run(2000ms);
+    REQUIRE(world.said);
+    CHECK(world.said->front().text == kBattery);
+    CHECK(world.said->size() <= 200);
+
+    // The other vehicle has a place of its own
+    world.vehicle.systemId = 2;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    Said other;
+    world.reasons->refused(world.reasons->watch(2), [&](const Said &found) { other = found; });
+    world.text(kBattery);
+    world.now += 1500ms;
+    world.reasons->tick();
+    REQUIRE(other.size() == 1);
+    CHECK(other.front().text == kBattery);
+}
+
+TEST_CASE("reasons: a text from another address than the one of the vehicle does not count")
+{
+    ReasonsWorld world;
+    world.sends();
+    world.textsFrom = 2;
+    world.text("of somebody with the same id");
+    world.textsFrom = dh::Transport::kOnly;
+    world.text(kBattery);
+    world.refuses();
+    world.run(2000ms);
+    CHECK(world.only() == kBattery);
+}
+
+TEST_CASE("reasons: an old text is forgotten: the same one with the same number is a new one then, and no copy")
+{
+    ReasonsWorld world;
+    world.text(std::string(50, 'a'), 1, 0);
+    world.text("the end", 1, 1);
+    world.run(11s);
+    world.sends();
+    world.text(std::string(50, 'a'), 1, 0);
+    world.text("the end", 1, 1);
+    world.refuses();
+    world.run(2000ms);
+    CHECK(world.only() == std::string(50, 'a') + "the end");
+}
+
+TEST_CASE("reasons: a second refusal of the same command, and a second end of the same question, change nothing")
+{
+    ReasonsWorld world(MAV_AUTOPILOT_PX4);
+    world.sends();
+    world.text(kGps, 3);
+    world.refuses();
+    world.run(1000ms);
+    int second = 0;
+    world.reasons->refused(world.watch, [&](const Said &) { ++second; });
+    CHECK(world.checks.size() == 1);
+    world.checks[0](true);
+    world.run(1000ms);
+    world.reasons->refused(world.watch, [&](const Said &) { ++second; });
+    world.checks[0](true);
+    world.run(400ms);
+    CHECK(!world.said);
+    world.run(100ms);                               // 1.5 s after the first end
+    CHECK(world.only() == kGps);
+    world.checks[0](true);
+    world.run(5000ms);
+    CHECK(world.times == 1);
+    CHECK(second == 0);
+    CHECK(world.checks.size() == 1);
+}
+
+TEST_CASE("reasons: the first text of PX4 after its start has the number 0, and comes in pieces like any other")
+{
+    for (const bool lost : {false, true}) {
+        for (const bool turned : {false, true}) {
+            CAPTURE(lost);
+            CAPTURE(turned);
+            ReasonsWorld world(MAV_AUTOPILOT_PX4);
+            world.sends();
+            if (turned && !lost) {
+                world.text(kPx4Rest, 0, 1);
+            }
+            world.text(kPx4First, 0, 0);
+            if (!turned && !lost) {
+                world.text(kPx4Rest, 0, 1);
+            }
+            world.refuses();
+            world.checks.back()(false);
+            world.run(2000ms);
+            REQUIRE(world.said);
+            REQUIRE(world.said->size() == 1);
+            CHECK(world.said->front().text == (lost ? kPx4First + "[...]" : kPx4Text));
+            CHECK(world.said->front().whole == !lost);
+        }
+    }
 }
