@@ -26,7 +26,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / 'tools' / '
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink  # noqa: E402
 
-from proxy import TO_APP, TO_VEHICLE, Disorder, Proxy  # noqa: E402
+from proxy import TO_APP, TO_VEHICLE, VEHICLE, Disorder, Loss, Proxy  # noqa: E402
 from run import App  # noqa: E402
 from vehicles import PX4, VEHICLES, Failed, Ports  # noqa: E402
 
@@ -535,6 +535,46 @@ def link_forwarded_one_port(run):
 link_forwarded_one_port.only = 'px4'
 
 
+class LosesThreeOfTen(Loss):
+    """Of what the autopilot sends, by its number. Not the heartbeat: the way itself stays"""
+    count = 0
+
+    def loses(self, message):
+        lost = sender_of(message) == (VEHICLE, 1) and message.get_type() not in ('HEARTBEAT', 'BAD_DATA') and message.get_seq() % 10 in (3, 5, 8)
+        self.count += lost
+        return lost
+
+
+def link_loss_per_way(run):
+    """PX4 on two channels, each with numbers of its own, on one port: what each way loses is counted for itself (#155)"""
+    def ways(state):
+        return sorted(state['vehicles'][0]['ways'], key=lambda way: way['messages_lost'])
+
+    with second_channel(run, run.ports.app) as second:
+        run.connect()
+        run.wait('both ways are known', lambda state: len(ways(state)) == 2, 5)
+        time.sleep(8)
+        state = run.state()
+        for way in ways(state):
+            run.check(way['messages_received'] > 100 and way['messages_lost'] == 0 and way['loss_percent'] == 0, f'nothing is lost: {way}')
+        vehicle = state['vehicles'][0]
+        run.check(vehicle['messages_lost'] == 0 and vehicle['loss_percent'] == 0, f'nothing is lost: {vehicle}')
+
+        rule = LosesThreeOfTen()
+        second.use(rule)
+        time.sleep(8)
+        whole, bad = ways(run.state())
+        run.check(whole['messages_lost'] == 0 and whole['loss_percent'] == 0, f'nothing is lost on this way: {whole}')
+        run.check(25 < bad['loss_percent'] < 35, f'3 of 10 are lost on this way: {bad}')
+        second.use(Loss())
+        run.check(rule.count > 100, f'only {rule.count} messages were lost, so this proves too little')
+        # What is lost shows only with the next one
+        run.wait(f'{rule.count} lost messages are counted', lambda state: [way['messages_lost'] for way in ways(state)] == [0, rule.count], 5)
+
+
+link_loss_per_way.only = 'px4'
+
+
 class TcpToUdp:
     """The first link of ArduPilot, which speaks TCP, for a proxy, which speaks UDP"""
 
@@ -660,7 +700,7 @@ def link_two_vehicles(run):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut,
                                                         link_one_way, link_tcp, link_serial, link_forwarded, link_forwarded_one_port,
-                                                        link_two_ports, link_two_vehicles)}
+                                                        link_loss_per_way, link_two_ports, link_two_vehicles)}
 
 
 def write_log(proxy, path):
