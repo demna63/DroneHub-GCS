@@ -143,6 +143,7 @@ struct Params::Table
         bool sent = false;                      ///< once at least
         bool reading = false;
         bool ended = false;
+        When when = When::Always;
 
         /// To an Outdated list in flight: has the vehicle still the value that was shown, and has it not started since?
         struct First
@@ -189,6 +190,8 @@ struct Params::Table
     };
 
     Status status;
+    State saidState = State::None;              ///< by onState()
+    std::string saidWhy;
     List list;
     Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
     bool whole = false;                         ///< all have come for `list` once. A part that comes later is put into it
@@ -383,6 +386,14 @@ struct Params::Table
         stored = false;
         begins(now);
     }
+    /// From::CacheOnly. Nobody knows whether what is in the store is right
+    void endsWithoutStore()
+    {
+        fresh.clear();
+        have.clear();
+        hash.reset();
+        ends(State::Incomplete, "the store has no list that is surely the one of the vehicle, and the whole one was not to be read");
+    }
     void beginStored(Time now)
     {
         ++storeTries;
@@ -502,9 +513,14 @@ Params::List Params::list(uint8_t systemId) const
     return found == _tables.end() ? List() : found->second->list;
 }
 
-std::optional<Params::Param> Params::param(uint8_t, const std::string &) const
+std::optional<Params::Param> Params::param(uint8_t systemId, const std::string &name) const
 {
-    return {};
+    const auto table = _tables.find(systemId);
+    if (table == _tables.end()) {
+        return {};
+    }
+    const auto found = table->second->list.find(name);
+    return found == table->second->list.end() ? std::nullopt : std::optional(found->second);
 }
 
 void Params::read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done)
@@ -524,7 +540,7 @@ bool Params::_mayReadFirst(uint8_t systemId, const Table &table, const std::vect
         && vehicle && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
 }
 
-void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When)
+void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When when)
 {
     Table &table = _table(systemId);
     Table::Write write;
@@ -533,6 +549,7 @@ void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<
     }
     write.changes = std::move(changes);
     write.done = std::move(done);
+    write.when = when;
     if (write.changes.empty()) {
         write.ended = true;
     } else if (_mayReadFirst(systemId, table, write.changes)) {
@@ -822,7 +839,20 @@ ParamEncoding Params::_encoding(uint8_t systemId) const
 void Params::tick()
 {
     std::vector<std::function<void()>> done;
+    const auto saysState = [&](uint8_t systemId, Table &table) {
+        if (table.status.state == table.saidState && table.status.why == table.saidWhy) {
+            return;
+        }
+        table.saidState = table.status.state;
+        table.saidWhy = table.status.why;
+        done.push_back([this, change = StateChange{systemId, table.saidState, table.saidWhy}]() {
+            if (_onState) {
+                _onState(change);
+            }
+        });
+    };
     for (const auto &[systemId, table] : _tables) {
+        saysState(systemId, *table);            // of a message or of load(): it may be another one at the end of this tick()
         _tickIdentity(systemId, *table);
         _tickWrites(systemId, *table);
         _tickSettled(systemId, *table);
@@ -830,6 +860,7 @@ void Params::tick()
         _tickReads(systemId, *table);           // before the many of the list: somebody waits for it
         _tickLoad(systemId, *table);
         _tickStore(*table);
+        saysState(systemId, *table);
         for (Changed &change : std::exchange(table->changes, {})) {
             done.push_back([this, change = std::move(change)]() {
                 if (_onChanged) {
@@ -987,6 +1018,15 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
         return write.ends(How::Unknown, write.request.reason() + std::string(": it may have the old value or the new one"));
     }
     if (write.reading) {
+        (void) _send(write.request, requestRead(systemId, -1, name));
+        return;
+    }
+    if (write.when == When::OnlyDisarmed && !write.reading && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED) {
+        if (!write.sent) {
+            return write.ends(How::NotSent, "the vehicle is armed");
+        }
+        write.reading = true;                   // it may have come: that is asked, and not sent again
+        write.request = {};
         (void) _send(write.request, requestRead(systemId, -1, name));
         return;
     }
@@ -1378,14 +1418,20 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         table.ours = table.ours && !table.identity.doubt;
         table.forgets();
-        if (table.px4 && (table.own || (_store.read && table.from == From::Cache)) && table.storeTries < _config.mostRounds) {
+        if (table.px4 && (table.own || (_store.read && table.from != From::Vehicle)) && table.storeTries < _config.mostRounds) {
             table.beginStored(now);
             return;                             // the vehicle is asked for its number first
+        }
+        if (table.from == From::CacheOnly) {
+            return table.endsWithoutStore();
         }
         table.beginRound(now);
     }
     if (table.stored) {
         if (!_tickStored(systemId, table)) {
+            if (table.from == From::CacheOnly) {
+                return table.endsWithoutStore();
+            }
             table.beginRound(now);
         } else if (table.phase != Phase::Check) {
             return;
@@ -1500,6 +1546,9 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (table.fresh.size() > count || !counted || table.hashChanged || (table.fresh.size() == count && unproven) || table.missing().empty()) {
         if (table.round >= _config.mostRounds) {
             return table.ends(State::Incomplete, "the parameters kept changing while they were read");
+        }
+        if (table.from == From::CacheOnly) {
+            return table.endsWithoutStore();
         }
         const auto last = table.hash;
         table.beginRound(now);
