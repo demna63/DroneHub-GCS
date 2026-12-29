@@ -3427,3 +3427,24 @@ TEST_CASE("every state is said once, also one that lasts for a single tick")
         CHECK(states == std::vector<State>{State::Outdated, State::Loading, State::Complete});
     }
 }
+
+TEST_CASE("only while it is disarmed: the last heartbeat is old, and it may be armed: nothing is sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        CHECK(world.load().state == State::Complete);
+        world.beat = 0;
+        world.step();
+        world.beats = false;
+        world.run(3100ms);                      // not lost yet
+        REQUIRE_FALSE(world.engine.vehicle(1)->lost);
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f}}, [&](const auto &all) { result = all; }, dh::Params::When::OnlyDisarmed);
+        world.run(200ms);
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].how == How::NotSent);
+        CHECK(result[0].why.find("heartbeat") != std::string::npos);
+        CHECK(world.vehicle.sets.empty());
+    }
+}
