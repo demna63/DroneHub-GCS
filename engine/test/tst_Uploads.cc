@@ -1714,7 +1714,8 @@ TEST_CASE("uploads: some parts: what is asked for and empty is erased. What the 
         MissionWorld world(with(autopilot));
         const auto mission = world.vehicle.has[Part::Mission];
         MissionPlan plan;
-        plan.mission = {{MAV_CMD_NAV_RALLY_POINT, MAV_FRAME_GLOBAL, 1, {}, 0, 0, 0}};       // would be refused
+        plan.mission.clear();       // `= {{...}}`: GCC 13 with ASan is wrong about its bounds
+        plan.mission.push_back({MAV_CMD_NAV_RALLY_POINT, MAV_FRAME_GLOBAL, 1, {}, 0, 0, 0});        // would be refused
         plan.rally = another().rally;
         const auto answer = world.upload(plan, {Part::Rally, Part::Fence, Part::Rally});
         REQUIRE(answer.size() == 2);
