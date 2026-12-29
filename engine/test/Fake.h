@@ -74,6 +74,7 @@ struct Vehicle
     uint8_t type = MAV_TYPE_QUADROTOR;
     uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA;
     uint32_t mode = 4;
+    uint8_t state = MAV_STATE_STANDBY;
     mavlink_status_t status{};
 
     Bytes heartbeat()
@@ -84,7 +85,7 @@ struct Vehicle
         values.autopilot = autopilot;
         values.base_mode = MAV_MODE_FLAG_CUSTOM_MODE_ENABLED;
         values.custom_mode = mode;
-        values.system_status = MAV_STATE_STANDBY;
+        values.system_status = state;
         (void) mavlink_msg_heartbeat_encode_status(systemId, componentId, &status, &message, &values);
         return bytes(message);
     }

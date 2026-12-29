@@ -1796,3 +1796,79 @@ TEST_CASE("the list is cut, and two vehicles with the id come back: it is still 
     CHECK(world.params.list(1).size() == 1500);
     CHECK(world.onlyOne());
 }
+
+TEST_CASE("the vehicle is still starting: its list is read when it has started, because it does not say all changes before")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        world.vehicle.state = MAV_STATE_BOOT;
+        world.wire->handler->received(world.vehicle.heartbeat());
+        world.params.load(1);
+        world.run(3s);
+        CHECK(world.status().state == State::Loading);
+        CHECK_FALSE(world.status().why.empty());
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);        // calibrated. The message about it gets lost
+        world.vehicle.state = MAV_STATE_STANDBY;
+        world.run(5s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == 1);
+    }
+}
+
+TEST_CASE("the vehicle does not finish starting: its list is read all the same, and again when it has started")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    CHECK(world.load(15s).state == State::Complete);    // it may need another parameter to start
+    CHECK(world.right());
+    std::vector<State> states{State::Complete};
+    world.meanwhile = [&]() {
+        if (states.back() != world.status().state) {
+            states.push_back(world.status().state);
+        }
+    };
+    world.run(20s);
+    CHECK(states.size() == 1);
+    world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+    world.vehicle.state = MAV_STATE_STANDBY;
+    world.run(5s);
+    CHECK(states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
+    CHECK(world.right());
+}
+
+TEST_CASE("the vehicle has started while something is written: that is finished before the list is read again")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    REQUIRE(world.load(15s).state == State::Complete);
+    const int lists = world.vehicle.lists;
+    dh::Params::WriteResult result;
+    int sent = 0;
+    world.toVehicle = [&](const auto &message) { return isSet(message) && ++sent < 3 ? 0 : 1; };
+    world.params.write(1, {{"P0001", 9.f}, {"P0002", 9.f}}, [&](const auto &one) { result = one; CHECK(world.vehicle.lists == lists); });
+    world.vehicle.state = MAV_STATE_STANDBY;
+    world.run(20s);
+    REQUIRE(result.size() == 2);
+    CHECK(result[0].how == How::Written);
+    CHECK(result[1].how == How::Written);
+    CHECK(world.vehicle.lists == lists + 1);
+    CHECK(world.right());
+}
+
+TEST_CASE("the vehicle starts again so fast that it is never lost: its list is read again")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    CHECK(world.load().state == State::Complete);
+    world.vehicle.reboot();
+    world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.run(2s);
+    world.vehicle.state = MAV_STATE_STANDBY;
+    world.run(5s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
