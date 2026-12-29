@@ -63,6 +63,8 @@ CommandSender::CommandSender(Engine &engine, RoundTrip &roundTrip, std::function
 CommandSender::CommandSender(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now)
     : _engine(engine), _roundTrip(roundTrip), _config(config), _now(std::move(now))
 {
+    _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .certain = true},
+                                        [this](const mavlink_message_t &message, Engine::LinkId) { _any(message); }));
     // Here it is only written down; tick() decides
     _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = MAVLINK_MSG_ID_HEARTBEAT, .certain = true},
                                         [this](const mavlink_message_t &message, Engine::LinkId) { _heartbeat(message); }));
@@ -243,6 +245,18 @@ void CommandSender::_heartbeat(const mavlink_message_t &message)
     }
 }
 
+/// The answer to REQUEST_MESSAGE is the message
+void CommandSender::_any(const mavlink_message_t &message)
+{
+    const auto known = _known.find(message.sysid);
+    if (known == _known.end()) {
+        return;
+    }
+    for (Open &one : known->second.open) {
+        one.shows |= one.tries > 0 && one.order.command == MAV_CMD_REQUEST_MESSAGE && one.order.params[0] == float(message.msgid);
+    }
+}
+
 void CommandSender::_ack(const mavlink_message_t &message)
 {
     mavlink_command_ack_t values;
@@ -251,6 +265,10 @@ void CommandSender::_ack(const mavlink_message_t &message)
     const auto known = _known.find(message.sysid);
     // Both autopilots name whom they answer. PX4 answers its own commands to 0/0
     if (known == _known.end() || values.target_system != us.systemId || values.target_component != us.componentId) {
+        return;
+    }
+    // Many here ask for messages, this class for the HEARTBEAT, and the answer does not say for which one
+    if (values.command == MAV_CMD_REQUEST_MESSAGE) {
         return;
     }
     const auto found = std::ranges::find_if(known->second.open, [&](const Open &one) { return one.tries > 0 && one.order.command == values.command; });

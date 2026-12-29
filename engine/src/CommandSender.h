@@ -53,7 +53,8 @@ public:
         uint16_t command = 0;           ///< MAV_CMD
         std::array<float, 7> params{};
         int most = 1;                   ///< how often it is sent in all. No more than once where a copy is dangerous: see onlyOnce()
-        std::function<bool(const State &)> isSo{};      ///< the vehicle has done it. Without it the last COMMAND_ACK decides
+        std::function<bool(const State &)> isSo{};      ///< the vehicle has done it. Without it the last COMMAND_ACK decides, and
+                                                        ///< for REQUEST_MESSAGE the message itself
         bool newest = false;            ///< an open one with the same number ends now (Replaced). Otherwise this one is not sent.
                                         ///< Never for what is sent only once
         bool urgent = false;            ///< also when `mostOpen` are open. To disarm always is
@@ -100,6 +101,7 @@ private:
 
     void _heartbeat(const mavlink_message_t &message);
     void _ack(const mavlink_message_t &message);
+    void _any(const mavlink_message_t &message);
     void _begin(Known &known, Open one);
     void _transmit(Known &known, Open &one);
     void _askState(Open &one);
