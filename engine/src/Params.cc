@@ -196,6 +196,7 @@ struct Params::Table
 
     Identity identity;                          ///< whose they are
     std::string firmware;                       ///< of that vehicle
+    bool otherFirmware = false;                 ///< it has come back with another one: what was read before is not of this one
     bool wasComplete = false;                   ///< until it was lost: read again when it is the same
     std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
     std::string again;                          ///< why an Outdated list has to be read again, or empty
@@ -306,6 +307,7 @@ struct Params::Table
     {
         identity = {};
         firmware.clear();
+        otherFirmware = false;
         wasComplete = false;
     }
     void beginRound(Time now)
@@ -611,10 +613,12 @@ void Params::_receivedVersion(const mavlink_message_t &message)
     Table &table = *found->second;
     const bool trusted = !table.identity.doubt;
     const bool same = table.identity.received(message);
+    mavlink_autopilot_version_t values;
+    mavlink_msg_autopilot_version_decode(&message, &values);
     if (trusted && !table.identity.doubt) {     // the firmware of the vehicle whose parameters these are, and of no other
-        mavlink_autopilot_version_t values;
-        mavlink_msg_autopilot_version_decode(&message, &values);
         table.firmware = firmwareOf(values);
+    } else if (same && firmwareOf(values) != table.firmware) {
+        table.otherFirmware = true;             // its list begins again, and then it is asked for its firmware again
     }
     if (same && std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
         table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
@@ -1158,7 +1162,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (table.fresh.empty()) {
             table.phase = Phase::Paused;        // from the beginning, and what nobody could answer was no try
             table.round = std::max(0, table.round - 1);
-        } else if (table.identity.doubt || !table.booted || *table.booted > table.began) {   // a late answer makes it later, never earlier
+        } else if (table.identity.doubt || table.otherFirmware || !table.booted || *table.booted > table.began) {   // a late answer makes it later, never earlier
             table.phase = Phase::Paused;        // from the beginning
         } else {
             table.phase = Phase::List;          // then the missing ones, each with all its tries
