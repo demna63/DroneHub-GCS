@@ -16,4 +16,9 @@ private slots:
     void _connectedWithoutTheMissingOne();
     void _noAnswerToTheList();
     void _readyOnceOnHighLatencyLink();
+    void _noQuestionsOnHighLatencyLink();
+    void _listAgainAfterHighLatencyLink_data();
+    void _listAgainAfterHighLatencyLink();
+    void _lostLinkIsNotSilence();
+    void _stalledOnlyOnce();
 };

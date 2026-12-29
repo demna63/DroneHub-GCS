@@ -198,3 +198,116 @@ void ParametersStallTest::_readyOnceOnHighLatencyLink()
     QTest::qWait(10000);    // more than two periods of the tests
     QCOMPARE(ready.count(), 1);
 }
+
+namespace {
+
+MockLink *simulated(Vehicle *vehicle)
+{
+    const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
+    return qobject_cast<MockLink *>(link.get());
+}
+
+/// The link that the vehicle has becomes one of high latency, or is no longer one
+void setHighLatency(Vehicle *vehicle, bool highLatency)
+{
+    simulated(vehicle)->linkConfiguration()->setHighLatency(highLatency);
+    emit vehicle->vehicleLinkManager()->primaryLinkChanged();
+}
+
+int questions(Vehicle *vehicle)
+{
+    return simulated(vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_READ)
+           + simulated(vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST);
+}
+
+}  // namespace
+
+/// Each byte of a high latency link costs money and time: the missing ones have to wait until there is another link
+void ParametersStallTest::_noQuestionsOnHighLatencyLink()
+{
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, this, [](Vehicle *vehicle) {
+        answerNoQuestion(vehicle, true);
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailMissingParamOnInitialRequest);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_vehicle->parameterManager()->missingParameters());
+
+    setHighLatency(_vehicle, true);
+    simulated(_vehicle)->clearReceivedMavlinkMessageCounts();
+    QTest::qWait(10000);    // more than two periods of the tests
+    QCOMPARE(questions(_vehicle), 0);
+    QVERIFY(!warning(_vehicle).isEmpty());
+}
+
+void ParametersStallTest::_listAgainAfterHighLatencyLink_data()
+{
+    QTest::addColumn<bool>("listCame");
+    QTest::newRow("one is missing") << true;
+    QTest::newRow("the list has never come") << false;
+}
+
+/// Much can have changed until the vehicle has a usual link again, so the app asks for the whole list
+void ParametersStallTest::_listAgainAfterHighLatencyLink()
+{
+    QFETCH(bool, listCame);
+
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, this, [](Vehicle *vehicle) {
+        answerNoQuestion(vehicle, true);
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, listCame ? MockConfiguration::FailMissingParamOnInitialRequest : MockConfiguration::FailParamNoResponseToRequestList);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const ParameterManager *const parameters = _vehicle->parameterManager();
+    setHighLatency(_vehicle, true);
+    QTRY_VERIFY_WITH_TIMEOUT(parameters->parametersReady(), TestTimeout::longMs());
+
+    simulated(_vehicle)->clearReceivedMavlinkMessageCounts();
+    setHighLatency(_vehicle, false);
+    QTRY_VERIFY_WITH_TIMEOUT(simulated(_vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST) > 0, TestTimeout::longMs());
+    if (listCame) {
+        answerNoQuestion(_vehicle, false);
+        QTRY_VERIFY_WITH_TIMEOUT(warning(_vehicle).isEmpty(), TestTimeout::longMs());
+        QVERIFY(!parameters->missingParameters());
+    } else {
+        QVERIFY(!warning(_vehicle).isEmpty());
+    }
+}
+
+/// While the link is lost nothing can come. That says nothing about the parameters
+void ParametersStallTest::_lostLinkIsNotSilence()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailParamNoResponseToRequestList);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    ParameterManager *const parameters = _vehicle->parameterManager();
+    QSignalSpy stalled(parameters, &ParameterManager::loadStalled);
+    MockLink *const mock = simulated(_vehicle);
+    parameters->refreshAllParameters();     // the periods begin anew
+    mock->setCommLost(true);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->vehicleLinkManager()->communicationLost(), 7000);
+    QTest::qWait(10000);    // more than two periods of the tests
+    QCOMPARE(stalled.count(), 0);
+
+    mock->setCommLost(false);
+    QTRY_COMPARE_WITH_TIMEOUT(stalled.count(), 1, TestTimeout::longMs());
+}
+
+/// The app has gone on already, there is nothing more to end
+void ParametersStallTest::_stalledOnlyOnce()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailParamNoResponseToRequestList);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QSignalSpy stalled(_vehicle->parameterManager(), &ParameterManager::loadStalled);
+    _vehicle->parameterManager()->refreshAllParameters();
+    QTRY_COMPARE_WITH_TIMEOUT(stalled.count(), 1, TestTimeout::longMs());
+    QTest::qWait(6000);     // longer than one period of the tests
+    QCOMPARE(stalled.count(), 1);
+}
