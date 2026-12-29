@@ -82,8 +82,9 @@ def wait_for_home(vehicle, timeout=90):
 
 class App:
     """The engine under test, behind the commands of README.md."""
-    # Where the app keeps its settings, in a home of its own. A daily build, as the ones with the test driver are
-    SETTINGS = pathlib.Path('.config', 'DroneHub Georgia', 'DroneHubGCS Daily.ini')
+    # Where the app keeps its settings, in a home of its own: Qt takes the domain for the folder on macOS, else the name. A daily
+    # build, as the ones with the test driver are
+    SETTINGS = pathlib.Path('.config', 'dronehub.ge' if sys.platform == 'darwin' else 'DroneHub Georgia', 'DroneHubGCS Daily.ini')
 
     def __init__(self, path, work, engine=False):
         """engine: the app starts with the engine of DroneHub switched on (EngineHost)"""
