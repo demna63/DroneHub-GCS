@@ -8,7 +8,7 @@
  
  #include "px4_custom_mode.h"
  
-@@ -292,27 +293,185 @@
+@@ -292,27 +293,186 @@
      _setFlightModeAndValidate(vehicle, landFlightMode());
  }
  
@@ -34,6 +34,7 @@
 +    {
 +        setObjectName(name());
 +        _timer.setSingleShot(true);
++        _timer.setTimerType(Qt::PreciseTimer);      // the default one may end 5 % too early
 +        (void) connect(&_timer, &QTimer::timeout, this, [this]() { _late = true; });
 +        (void) connect(vehicle, &Vehicle::mavCommandResult, this, &PX4Takeoff::_result);
 +        (void) connect(vehicle, &Vehicle::mavlinkMessageReceived, this, [this](const mavlink_message_t &message) {
@@ -208,7 +209,7 @@
  void PX4FirmwarePlugin::guidedModeTakeoff(Vehicle* vehicle, double takeoffAltRel) const
  {
      double vehicleAltitudeAMSL = vehicle->altitudeAMSL()->rawValue().toDouble();
-@@ -323,7 +482,12 @@
+@@ -323,7 +483,12 @@
  
      double takeoffAltAMSL = takeoffAltRel + vehicleAltitudeAMSL;
  
@@ -222,7 +223,7 @@
      vehicle->sendMavCommand(
          vehicle->defaultComponentId(),
          MAV_CMD_NAV_TAKEOFF,
-@@ -333,6 +497,7 @@
+@@ -333,6 +498,7 @@
          0,                                      // param 3 takeoff flags
          NAN, NAN, NAN,                          // No yaw, lat, lon
          static_cast<float>(takeoffAltAMSL));    // AMSL altitude
