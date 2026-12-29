@@ -960,7 +960,7 @@ TEST_CASE("takeoff of a PX4 that breaks off: it does not stay in the mode Takeof
     SUBCASE("the arming is lost") { world.vehicle.loses = isArming; }
     SUBCASE("the takeoff comes when nobody waits for it any more") {
         world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
-        world.after(5s, [&world]() { world.vehicle.mode = kPx4Takeoff; });
+        world.after(4s, [&world]() { world.vehicle.mode = kPx4Takeoff; });
     }
     world.takeoff();
     world.run(20s);
