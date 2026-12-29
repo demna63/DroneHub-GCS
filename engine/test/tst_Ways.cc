@@ -491,6 +491,28 @@ TEST_CASE("ways: a vehicle that does not say its number is not asked all the tim
     CHECK(a.numberAsked <= 10);
 }
 
+TEST_CASE("ways: a silence of 3 s does not make the engine forget the number: the vehicle may not be able to say it again")
+{
+    for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {        // of the silence, to the heartbeats
+        CAPTURE(phase.count());
+        WaysWorld world;
+        Way &a = world.way(world.craft({.number = 1}));
+        Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+        Way &b = world.way(two);
+        world.run(5s + phase);
+        a.up = a.down = b.up = b.down = false;
+        world.run(3s);                                  // the heartbeat is lost, 3.5 s, but the way is not taken for a silent one
+        a.down = b.up = b.down = true;                  // the first one does not hear us any more
+        two.saysNumber = true;
+        world.run(12s);
+        CHECK(world.count(Kind::SameIdOnLink) == 1);
+        const int before = b.commands;
+        CHECK(world.command() == Why::SameId);
+        world.run(1s);
+        CHECK(b.commands == before);
+    }
+}
+
 // The way to the vehicle may be dead while its heartbeat still comes (#200)
 
 namespace {
