@@ -187,7 +187,28 @@ void Commands::explain()
     _reasons = _texts.get();
 }
 
-void Commands::_check(uint8_t, Reasons::Ended ended) { ended(false); }
+/// One question for all who wait: what the vehicle says then is for each of them. Not in the air: there it checks nothing
+void Commands::_check(uint8_t systemId, Reasons::Ended ended)
+{
+    if (_known[systemId].flies) {
+        return ended(false);
+    }
+    std::vector<Reasons::Ended> &waiting = _checks[systemId];
+    waiting.push_back(std::move(ended));
+    if (waiting.size() > 1) {
+        return;
+    }
+    _sender.send({.systemId = systemId, .command = MAV_CMD_RUN_PREARM_CHECKS, .most = 3},
+                 [this, systemId, alive = _alive](const CommandSender::Result &result) {
+                     const bool accepted = result.how == How::Done;
+                     for (const Reasons::Ended &one : std::exchange(_checks[systemId], {})) {
+                         one(accepted);
+                         if (!*alive) {
+                             return;
+                         }
+                     }
+                 });
+}
 
 /// Until then what we have sent may still come
 Commands::Time Commands::_late(uint8_t systemId) const { return _now() + 2 * _roundTrip.wait(systemId); }
