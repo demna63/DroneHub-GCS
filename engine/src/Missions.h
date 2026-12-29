@@ -53,12 +53,14 @@ public:
         Loading,
         Complete,
         Incomplete,     ///< it has ended without all items: Status::why. plan() still has the one from before
+        Outdated,       ///< It was complete, and the vehicle was lost since, or heard at two addresses: Status::why. plan() has the old one, and
+                        ///< nothing when it is another vehicle. It is read again by itself, but not while it is armed
     };
 
     struct Status
     {
         State state = State::None;
-        std::string why;                    ///< Incomplete
+        std::string why;                    ///< Incomplete, Outdated
         int count = 0;                      ///< how many the vehicle says it has, without the home position
         std::optional<uint32_t> id;         ///< PX4: opaque_id
         int lists = 0;                      ///< requests sent since load()

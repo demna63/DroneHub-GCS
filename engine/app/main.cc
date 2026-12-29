@@ -249,7 +249,7 @@ private:
             for (const dh::MissionPart part : dh::kMissionParts) {
                 json items = json::array();
                 const auto add = [&items](const dh::MissionItem &item) {
-                    const double scale = item.frame == MAV_FRAME_MISSION ? 1 : 1e7;
+                    const double scale = dh::missionPositionScale(item.frame);
                     json params = json::array();
                     for (const float param : item.params) {
                         params.push_back(param);        // NaN becomes null
@@ -563,6 +563,7 @@ private:
         case dh::Missions::State::Loading: return "loading";
         case dh::Missions::State::Complete: return "complete";
         case dh::Missions::State::Incomplete: return "incomplete";
+        case dh::Missions::State::Outdated: return "outdated";
         }
         return "";
     }

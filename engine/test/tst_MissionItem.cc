@@ -91,6 +91,19 @@ TEST_CASE("mission: the opaque_id of PX4, of plans that were uploaded to PX4 1.1
     CHECK(dh::missionId({}) == 0);
 }
 
+TEST_CASE("mission: the scale of a position: degrees, metres of a local frame, or none")
+{
+    for (const int frame : {MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_INT, MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                            MAV_FRAME_GLOBAL_TERRAIN_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT_INT}) {
+        CHECK(dh::missionPositionScale(uint8_t(frame)) == 1e7);
+    }
+    for (const int frame : {MAV_FRAME_LOCAL_NED, MAV_FRAME_LOCAL_ENU, MAV_FRAME_LOCAL_OFFSET_NED, MAV_FRAME_BODY_NED, MAV_FRAME_BODY_OFFSET_NED,
+                            MAV_FRAME_BODY_FRD, MAV_FRAME_LOCAL_FRD, MAV_FRAME_LOCAL_FLU}) {
+        CHECK(dh::missionPositionScale(uint8_t(frame)) == 1e4);
+    }
+    CHECK(dh::missionPositionScale(MAV_FRAME_MISSION) == 1);
+}
+
 TEST_CASE("mission: is it the plan that was sent?")
 {
     const MissionItems sent{waypoint(1), command(MAV_CMD_DO_CHANGE_SPEED, {1, 7.5f, -1}), waypoint(3)};

@@ -519,6 +519,9 @@ struct MissionWorld : World
     std::multimap<Time, mavlink_message_t> there, back;
     int beat = 0;
     bool beats = true;
+    bool secondSpeaks = false;                  ///< `second`, with the same id, is heard too: at another address of the link
+    bool firstSpeaks = true;
+    MissionVehicle second{MAV_AUTOPILOT_ARDUPILOTMEGA, 5, 0, 0};
 
     using Uploaded = dh::Missions::Uploaded;
     using Warning = dh::Missions::Warning;
@@ -527,11 +530,12 @@ struct MissionWorld : World
         : vehicle(std::move(made)), missions(engine, roundTrip, [this]() { return now; }, store)
     {
         std::tie(wire, id) = link();
-        wire->handler->received(vehicle.heartbeat());
+        wire->many = true;
+        wire->handler->received(vehicle.heartbeat(), 1);
     }
     void step()
     {
-        for (const mavlink_message_t &message : wire->takeSent()) {
+        for (const mavlink_message_t &message : wire->takeSent(1)) {
             if (message.msgid != MAVLINK_MSG_ID_HEARTBEAT) {
                 asked.emplace_back(now, message);
             }
@@ -546,10 +550,25 @@ struct MissionWorld : World
         if (meanwhile) {
             meanwhile();
         }
-        if (beats && beat++ % 10 == 0) {
-            wire->handler->received(vehicle.heartbeat());
+        const bool full = (beats || secondSpeaks) && beat++ % 10 == 0;
+        if (beats && firstSpeaks && full) {
+            wire->handler->received(vehicle.heartbeat(), 1);
         }
-        for (const mavlink_message_t &message : vehicle.step()) {
+        for (const mavlink_message_t &message : wire->takeSent(2)) {
+            if (message.msgid != MAVLINK_MSG_ID_HEARTBEAT) {
+                asked.emplace_back(now, message);
+            }
+            second.handle(message);
+        }
+        for (const mavlink_message_t &message : second.step()) {
+            if (secondSpeaks) {
+                wire->handler->received(Vehicle::bytes(message), 2);
+            }
+        }
+        if (secondSpeaks && full) {
+            wire->handler->received(second.heartbeat(), 2);
+        }
+        for (const mavlink_message_t &message : firstSpeaks ? vehicle.step() : std::vector<mavlink_message_t>()) {
             for (int i = toApp(message); i > 0; --i) {
                 back.emplace(now + each, message);
             }
@@ -562,7 +581,7 @@ struct MissionWorld : World
             order(coming);
         }
         for (const mavlink_message_t &message : coming) {
-            wire->handler->received(Vehicle::bytes(message));
+            wire->handler->received(Vehicle::bytes(message), 1);
         }
         engine.tick();
         roundTrip.tick();

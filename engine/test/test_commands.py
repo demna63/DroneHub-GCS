@@ -183,6 +183,11 @@ class Plan(Program):
         self.assertEqual(waypoint['params'], [0, 0, 0, None, 42.6611234, 44.6400987, 30.5])        # JSON has no NaN
         self.assertEqual((answer['fence'], len(answer['rally'])), ([], 1))
 
+    def test_download_of_a_local_frame(self):
+        self.vehicle.plan[0].append((16, 1, 125000, -30000, -20.0))         # MAV_FRAME_LOCAL_NED: metres * 1e4
+        self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
+        self.assertEqual(self.ask('download_mission')['mission'][3]['params'][4:], [12.5, -3, -20])
+
     def test_connect_promises_the_plan(self):
         self.vehicle.silent = {1}
         answer = self.ask('connect', udp_port=self.port, units='metric')

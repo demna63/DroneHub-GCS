@@ -1139,3 +1139,202 @@ TEST_CASE("uploads: after one that has failed late questions get no answer")
     world.run(3s);
     CHECK(world.vehicle.items.size() == before);
 }
+
+// Whose plan is it: #203, and what the review of #196 has found
+
+TEST_CASE("missions: another vehicle comes back with the id: the plan of the first one is not shown as its own")
+{
+    for (const bool numbers : {true, false}) {              // without them: nobody can say that it is another one
+        CAPTURE(numbers);
+        Store store;
+        MissionWorld world(with(kArduPilot), numbers ? &store : nullptr);
+        world.load();
+        REQUIRE(world.status().state == State::Complete);
+        const uint8_t one = kArduPilot;
+        world.beats = world.vehicle.answers = false;
+        world.run(5s);
+        for (const Part part : kParts) {
+            CHECK(world.status(part).state == State::Outdated);
+            CHECK(contains(world.status(part).why, "lost"));
+        }
+        world.vehicle = MissionVehicle(one, 5, 0, 1);
+        world.vehicle.uid = "the other";
+        world.beats = true;
+        for (int i = 0; i < 300; ++i) {
+            world.step();
+            for (const Part part : kParts) {
+                CHECK((world.status(part).state != State::Complete || world.missions.plan(1)[part].size() == (part == Part::Mission ? 5 : part == Part::Fence ? 0 : 1)));
+            }
+        }
+        for (const Part part : kParts) {                    // it was read by itself
+            CHECK(world.status(part).state == State::Complete);
+        }
+    }
+}
+
+TEST_CASE("missions: another vehicle comes back armed: the plan of the first one is gone, and nothing is asked for until it is disarmed")
+{
+    Store store;
+    MissionWorld world(with(kArduPilot), &store);
+    world.load();
+    world.beats = world.vehicle.answers = false;
+    world.run(5s);
+    world.vehicle = MissionVehicle(kArduPilot, 5, 0, 1);
+    world.vehicle.uid = "the other";
+    world.vehicle.armed = true;
+    world.beats = true;
+    world.run(20s);
+    CHECK(world.vehicle.lists.empty());
+    CHECK(world.status().state == State::Outdated);
+    CHECK(contains(world.status().why, "another vehicle"));
+    CHECK(world.missions.plan(1).mission.empty());
+    CHECK_FALSE(world.missions.home(1));
+    world.vehicle.armed = false;
+    world.run(20s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.missions.plan(1).mission.size() == 5);
+}
+
+TEST_CASE("missions: the same vehicle comes back: outdated, and read again. Armed: only outdated until it is disarmed, unless somebody asks")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool armed : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(armed);
+            Store store;
+            MissionWorld world(with(autopilot), &store);
+            world.load();
+            world.beats = world.vehicle.answers = false;
+            world.run(5s);
+            CHECK(world.status().state == State::Outdated);
+            CHECK(world.missions.plan(1).mission.size() == 8);          // the last one that is known
+            world.vehicle.answers = world.beats = true;
+            world.vehicle.lists.clear();
+            if (armed) {
+                world.vehicle.armed = true;
+                world.run(20s);
+                CHECK(world.vehicle.lists.empty());
+                CHECK(world.status().state == State::Outdated);
+                if (autopilot == kPx4) {                    // one way for each
+                    world.missions.load(1);
+                } else {
+                    world.vehicle.armed = false;
+                }
+            }
+            world.run(20s);
+            CHECK(world.status().state == State::Complete);
+            CHECK(world.vehicle.lists.size() == 3);
+        }
+    }
+}
+
+TEST_CASE("missions: lost while it is read: read again from the beginning when it is back, and not while it is armed")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool armed : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(armed);
+            MissionWorld world(with(autopilot));
+            world.missions.load(1);
+            for (int i = 0; i < 100 && world.vehicle.reads.size() < 3; ++i) {
+                world.step();
+            }
+            world.beats = world.vehicle.answers = false;
+            world.run(5s);
+            CHECK(world.status().state == State::Incomplete);
+            world.vehicle.answers = world.beats = true;
+            world.vehicle.lists.clear();
+            if (armed) {
+                world.vehicle.armed = true;
+                world.run(20s);
+                CHECK(world.vehicle.lists.empty());
+                CHECK(world.status().state == State::Incomplete);
+                world.vehicle.armed = false;
+            }
+            world.run(20s);
+            CHECK(world.status().state == State::Complete);
+        }
+    }
+}
+
+TEST_CASE("uploads: another vehicle has come back: what is there is not judged by the plan of the first one")
+{
+    MissionWorld world(with(kArduPilot));                   // without numbers
+    world.load();
+    world.beats = world.vehicle.answers = false;
+    world.run(5s);
+    world.vehicle = MissionVehicle(kArduPilot, 5, 0, 1);
+    world.vehicle.refuses[{Part::Mission, 0}] = MAV_MISSION_DENIED;
+    world.vehicle.lists.clear();
+    world.beats = true;
+    world.step();
+    const auto answer = world.upload(another());            // before it was read again
+    REQUIRE(answer.size() == 3);
+    CHECK(answer[0].has != Has::Old);
+    CHECK(answer[0].has != Has::New);
+}
+
+TEST_CASE("missions: heard at two addresses: a transfer ends at once, and does not go on with the other vehicle")
+{
+    enum What { Loads, Uploads, Checks };
+    for (const uint8_t autopilot : kBoth) {
+        for (const What what : {Loads, Uploads, Checks}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(int(what));
+            MissionWorld world(MissionVehicle(autopilot, 30, 4, 3));
+            world.second = MissionVehicle(autopilot, 30, 0, 0);
+            std::optional<std::vector<Uploaded>> uploaded;
+            std::optional<dh::Missions::Checked> checked;
+            if (what == Loads) {
+                world.missions.load(1);
+            } else if (what == Uploads) {
+                world.missions.upload(1, another(40), MissionWorld::home(), [&](const auto &all) { uploaded = all; });
+            } else {
+                world.missions.checkBeforeArm(1, [&](const auto &one) { checked = one; });
+            }
+            const auto &moves = what == Uploads ? world.vehicle.items : world.vehicle.reads;
+            for (int i = 0; i < 300 && moves.size() < 5; ++i) {
+                world.step();
+            }
+            REQUIRE(moves.size() >= 5);
+            world.secondSpeaks = true;
+            for (int i = 0; i < 20 && !world.engine.vehicle(1)->twoAddresses; ++i) {
+                world.step();
+            }
+            REQUIRE(world.engine.vehicle(1)->twoAddresses);
+            world.step();
+            CHECK_FALSE(world.loading());
+            CHECK(world.status().state == State::Incomplete);
+            CHECK(contains(world.status().why, "two addresses"));
+            if (what == Uploads) {
+                REQUIRE(uploaded);
+                CHECK(uploaded->at(0).how == How::Unknown);
+                CHECK(uploaded->at(0).has == Has::Unknown);
+                CHECK(contains(uploaded->at(0).why, "two addresses"));
+                CHECK(uploaded->at(1).how == How::NotSent);
+            } else if (what == Checks) {
+                REQUIRE(checked);
+                CHECK_FALSE(checked->ok);
+            }
+            const size_t before = world.asked.size();
+            world.run(6s);
+            CHECK(world.asked.size() == before);            // SameIdOnLink by now
+            // Only the other one is left: an item of ours is for nobody any more
+            world.firstSpeaks = false;
+            world.run(60s);
+            CHECK(world.second.items.empty());
+            CHECK(world.second.counts.empty());
+        }
+    }
+}
+
+TEST_CASE("missions: a complete plan is outdated while the vehicle is heard at two addresses")
+{
+    MissionWorld world(with(kArduPilot));
+    world.load();
+    world.secondSpeaks = true;
+    world.run(3s);
+    REQUIRE(world.engine.vehicle(1)->twoAddresses);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(contains(world.status().why, "two addresses"));
+}

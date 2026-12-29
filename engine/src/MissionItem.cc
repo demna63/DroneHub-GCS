@@ -128,6 +128,11 @@ bool near(double a, double b, double tolerance) { return std::abs(a - b) <= tole
 
 } // namespace
 
+double missionPositionScale(uint8_t frame)
+{
+    return frame == MAV_FRAME_MISSION ? 1 : 1e7;
+}
+
 const char *missionPartName(MissionPart part)
 {
     switch (part) {

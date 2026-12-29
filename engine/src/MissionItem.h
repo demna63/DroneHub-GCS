@@ -13,6 +13,8 @@ namespace dh {
 enum class MissionPart : uint8_t { Mission = MAV_MISSION_TYPE_MISSION, Fence = MAV_MISSION_TYPE_FENCE, Rally = MAV_MISSION_TYPE_RALLY };
 constexpr std::array kMissionParts{MissionPart::Mission, MissionPart::Fence, MissionPart::Rally};
 const char *missionPartName(MissionPart part);
+/// x and y are so many times the degrees, or the metres of a local frame
+double missionPositionScale(uint8_t frame);
 
 struct MissionItem
 {
