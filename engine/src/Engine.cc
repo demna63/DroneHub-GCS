@@ -1,6 +1,7 @@
 #include "Engine.h"
 
 #include <algorithm>
+#include <tuple>
 
 #include "Identity.h"
 #include "Ways.h"
@@ -584,16 +585,33 @@ void Engine::_breakPaths(LinkId link)
 void Engine::_judge(Known &known)
 {
     Vehicle &vehicle = known.vehicle;
-    const auto current = known.paths.find(vehicle.link);
-    if (vehicle.lost || (current != known.paths.end() && current->second.alive)) {
+    if (vehicle.lost) {
         return;
     }
-    const auto best = std::max_element(known.paths.begin(), known.paths.end(), [](const auto &a, const auto &b) {
-        return std::pair(a.second.alive, a.second.lastHeartbeat) < std::pair(b.second.alive, b.second.lastHeartbeat);
+    const Time now = _now();
+    const auto current = known.paths.find(vehicle.link);
+    if (current != known.paths.end() && current->second.alive) {
+        if (!known.ways.deaf(vehicle.link, now)) {
+            return;
+        }
+        // Its heartbeat still comes, but nothing gets there. Only to a way that is known to lead to the same vehicle: here the
+        // choice is not between that one and none
+        const auto better = std::find_if(known.paths.begin(), known.paths.end(), [&](const auto &entry) {
+            return entry.first != vehicle.link && entry.second.alive && known.ways.works(entry.first, now) && known.ways.sameVehicle(vehicle.link, entry.first);
+        });
+        if (better != known.paths.end()) {
+            vehicle.link = better->first;
+            _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle does not hear us on the other link"});
+        }
+        return;
+    }
+    const auto best = std::max_element(known.paths.begin(), known.paths.end(), [&](const auto &a, const auto &b) {
+        const auto rank = [&](const auto &entry) { return std::tuple(entry.second.alive, known.ways.works(entry.first, now), entry.second.lastHeartbeat); };
+        return rank(a) < rank(b);
     });
     if (best != known.paths.end() && best->second.alive && !known.ways.two()) {
         vehicle.link = best->first;
-        _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, {}});
+        _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle is not heard on the other link"});
     } else {
         vehicle.lost = true;
         _events.push_back({Event::Kind::VehicleLost, vehicle.link, vehicle.systemId, {}});
