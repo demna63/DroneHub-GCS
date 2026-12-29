@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include <random>
+#include <set>
 
 #include "FakeMission.h"
 
@@ -1197,6 +1198,92 @@ TEST_CASE("uploads: a part is gone, and the upload that should bring it back is 
     }
 }
 
+TEST_CASE("uploads: what could not be written down does not count either after another vehicle was there")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool confirms : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(confirms);
+            Store store;
+            MissionWorld world(with(autopilot), &store);
+            world.load();
+            REQUIRE(allUploaded(world.upload(another())));
+            const auto comes = [&world](const MissionVehicle &vehicle) {
+                world.beats = world.vehicle.answers = false;
+                world.run(12s);
+                world.vehicle = vehicle;
+                world.beats = world.vehicle.answers = true;
+                world.run(40s);
+                world.load();
+            };
+            if (confirms) {
+                world.vehicle.has[Part::Mission].resize(world.vehicle.px4() ? 0 : 1);
+                world.vehicle.ids[Part::Mission] = 0;
+                world.load();
+                REQUIRE(world.warns(Kind::Gone, Part::Mission));
+            }
+            store.fails = "no space left on device";
+            if (confirms) {
+                CHECK(contains(world.missions.confirmGone(1, Part::Mission), "no space left on device"));
+            } else {
+                for (const Uploaded &one : world.upload(another())) {
+                    CHECK(one.how == How::NotSent);
+                }
+            }
+            CHECK(world.warns(Kind::Gone, Part::Mission) == confirms);
+            const MissionVehicle first = world.vehicle;
+            MissionVehicle other = with(autopilot);
+            other.uid = "the other";
+            comes(other);
+            REQUIRE(world.warns(Kind::Unverified, Part::Mission));      // it is known that this is another one
+            comes(first);
+            CHECK(world.warns(Kind::Gone, Part::Mission) == confirms);
+            CHECK(world.check().ok == !confirms);
+            for (const Part part : kParts) {
+                CHECK(!world.warns(Kind::Untrusted, part));
+            }
+            if (confirms) {                                             // there is room again
+                store.fails.clear();
+                CHECK(world.missions.confirmGone(1, Part::Mission) == "");
+                comes(other);
+                comes(first);
+                CHECK(world.check().ok);
+            }
+        }
+    }
+}
+
+TEST_CASE("uploads: a part was uploaded and could not be read afterwards, and then it is gone")
+{
+    for (const Part part : kParts) {
+        for (const bool restarts : {false, true}) {
+            CAPTURE(int(part));
+            CAPTURE(restarts);
+            Store store;
+            MissionWorld world(with(kPx4), &store);                     // only PX4 proves an upload without a reading
+            world.load();
+            world.toApp = [part](const auto &message) { return isItem(message, part) ? 0 : 1; };
+            REQUIRE(allUploaded(world.upload(another())));
+            REQUIRE(world.warns(Kind::ChangesUnknown, part));
+            CHECK(!world.warns(Kind::Gone, part));                      // it was not read: nobody knows
+            world.vehicle.has[part].clear();
+            world.vehicle.ids[part] = 0;
+            world.toApp = [](const auto &) { return 1; };
+            MissionWorld next(world.vehicle, &store);
+            next.run(3s);
+            MissionWorld &now = restarts ? next : world;
+            now.load();
+            CHECK(now.warns(Kind::Gone, part));
+            const auto checked = now.check();
+            CHECK(!checked.ok);
+            CHECK(contains(checked.why, dh::missionPartName(part)));
+            CHECK(now.missions.confirmGone(1, part) == "");
+            CHECK(!now.warns(Kind::Gone, part));
+            CHECK(now.check().ok);
+        }
+    }
+}
+
 TEST_CASE("uploads: what was erased from here is not gone")
 {
     for (const uint8_t autopilot : kBoth) {
@@ -1585,4 +1672,148 @@ TEST_CASE("missions: a complete plan is outdated while the vehicle is heard at t
     REQUIRE(world.engine.vehicle(1)->twoAddresses);
     CHECK(world.status().state == State::Outdated);
     CHECK(contains(world.status().why, "two addresses"));
+}
+
+TEST_CASE("uploads: the mission alone: the geofence and the rally points in the vehicle stay, and nothing is sent about them")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(with(autopilot));
+        world.load();
+        REQUIRE(allUploaded(world.upload(another())));
+        const auto fence = world.vehicle.has[Part::Fence], rally = world.vehicle.has[Part::Rally];
+        REQUIRE(fence.size() == 6);
+        REQUIRE(rally.size() == 2);
+        world.vehicle.counts.clear();
+        world.vehicle.items.clear();
+        world.vehicle.lists.clear();
+
+        MissionPlan plan{waypoints(9, 70), {}, {}};
+        const auto answer = world.upload(plan, {Part::Mission});
+        CHECK(same(world.vehicle.has[Part::Fence], fence));
+        CHECK(same(world.vehicle.has[Part::Rally], rally));
+        REQUIRE(answer.size() == 1);
+        CHECK(answer[0].part == Part::Mission);
+        CHECK(answer[0].how == How::Uploaded);
+        CHECK(answer[0].has == Has::New);
+        CHECK(world.vehicle.counts == std::vector<std::pair<Part, int>>{{Part::Mission, autopilot == kPx4 ? 9 : 10}});
+        CHECK(world.vehicle.lists == std::vector<Part>{Part::Mission});
+        CHECK(std::all_of(world.vehicle.items.begin(), world.vehicle.items.end(), [](const auto &one) { return one.first == Part::Mission; }));
+        CHECK(world.allRight());
+        CHECK(world.missions.plan(1).mission.size() == 9);
+        CHECK(world.missions.plan(1).fence.size() == 6);
+        CHECK(world.missions.warnings(1).empty());      // what was confirmed of the others still is
+        CHECK(world.check().ok);
+    }
+}
+
+TEST_CASE("uploads: some parts: what is asked for and empty is erased. What the plan has of another part does not count")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(with(autopilot));
+        const auto mission = world.vehicle.has[Part::Mission];
+        MissionPlan plan;
+        plan.mission.clear();       // `= {{...}}`: GCC 13 with ASan is wrong about its bounds
+        plan.mission.push_back({MAV_CMD_NAV_RALLY_POINT, MAV_FRAME_GLOBAL, 1, {}, 0, 0, 0});        // would be refused
+        plan.rally = another().rally;
+        const auto answer = world.upload(plan, {Part::Rally, Part::Fence, Part::Rally});
+        REQUIRE(answer.size() == 2);
+        CHECK(answer[0].part == Part::Rally);
+        CHECK(answer[0].uploaded());
+        CHECK(answer[1].part == Part::Fence);
+        CHECK(answer[1].uploaded());
+        CHECK(world.vehicle.has[Part::Fence].empty());
+        CHECK(world.vehicle.has[Part::Rally].size() == 2);
+        CHECK(same(world.vehicle.has[Part::Mission], mission));
+        CHECK(world.vehicle.counts == std::vector<std::pair<Part, int>>{{Part::Rally, 2}, {Part::Fence, 0}});
+        CHECK(world.status(Part::Mission).state == State::None);
+
+        const int before = written(world);
+        std::optional<std::vector<Uploaded>> none;
+        world.missions.upload(1, another(), MissionWorld::home(), {}, [&none](const auto &all) { none = all; });
+        world.run(5s);
+        REQUIRE(none);
+        CHECK(none->empty());
+        CHECK(written(world) == before);
+    }
+}
+
+TEST_CASE("uploads: the mission alone is broken off: the others are not in doubt, and the answer is about the mission")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(with(autopilot));
+        world.load();
+        REQUIRE(allUploaded(world.upload(another())));
+        const auto fence = world.vehicle.has[Part::Fence];
+        world.vehicle.items.clear();
+        std::vector<Uploaded> answer;
+        world.missions.upload(1, {waypoints(30, 70), {}, {}}, MissionWorld::home(), {Part::Mission}, [&answer](const auto &all) { answer = all; });
+        for (int i = 0; i < 600 && world.vehicle.items.size() < 5; ++i) {
+            world.step();
+        }
+        REQUIRE(world.vehicle.items.size() == 5);
+        world.vehicle.reboots();
+        world.off(60s);
+        REQUIRE(answer.size() == 1);
+        CHECK(answer[0].part == Part::Mission);
+        CHECK(answer[0].how == How::Unknown);
+        CHECK(world.warns(Kind::Untrusted, Part::Mission));
+        CHECK(!world.warns(Kind::Untrusted, Part::Fence));
+        CHECK(!world.warns(Kind::Untrusted, Part::Rally));
+        world.run(60s);
+        CHECK(same(world.vehicle.has[Part::Fence], fence));
+        CHECK(world.allRight());
+
+        world.vehicle.armed = true;
+        world.run(2s);
+        const auto armed = world.upload(another(), {Part::Mission});
+        REQUIRE(armed.size() == 1);
+        CHECK(armed[0].how == How::NotSent);
+        CHECK(contains(armed[0].why, "armed"));
+    }
+}
+
+TEST_CASE("uploads: the progress goes up to 1 and never back. The reading afterwards is its second half")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(with(autopilot));
+        world.load();
+        world.toVehicle = loses(3, [](const auto &message) { return isItem(message, Part::Mission, 7); });
+        std::map<Part, std::vector<double>> seen;
+        std::map<Part, double> atReading;
+        bool done = false;
+        world.vehicle.lists.clear();
+        world.missions.upload(1, another(20, 6, 0), MissionWorld::home(), {Part::Mission, Part::Fence, Part::Rally}, [&done](const auto &all) {
+            done = true;
+            CHECK(allUploaded(all));
+        });
+        for (int i = 0; i < 3000 && !done; ++i) {
+            const auto before = world.vehicle.lists.size();
+            world.step();
+            for (const Part part : kParts) {
+                const auto status = world.status(part);
+                if (countsOf(world, part) == 0) {
+                    continue;                       // the reading before
+                }
+                seen[part].push_back(status.progress);
+                CHECK((status.progress == 1) == (status.state == State::Complete));
+            }
+            if (world.vehicle.lists.size() > before) {
+                const Part part = world.vehicle.lists.back();
+                atReading.emplace(part, world.status(part).progress);
+            }
+        }
+        REQUIRE(done);
+        for (const Part part : kParts) {
+            CAPTURE(int(part));
+            REQUIRE(!seen[part].empty());
+            CHECK(std::is_sorted(seen[part].begin(), seen[part].end()));
+            CHECK(seen[part].back() == 1);
+        }
+        CHECK(atReading[Part::Mission] == doctest::Approx(0.5).epsilon(0.1));
+        CHECK(std::set<double>(seen[Part::Mission].begin(), seen[Part::Mission].end()).size() > 20);
+    }
 }

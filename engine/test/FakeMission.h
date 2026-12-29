@@ -608,6 +608,19 @@ struct MissionWorld : World
         }
         run(100ms + each);
     }
+    using Loaded = dh::Missions::Loaded;
+    /// Only these, until it has an answer. Empty: it never had one
+    std::vector<Loaded> load(const std::vector<Part> &parts, std::chrono::seconds most = 300s)
+    {
+        const auto answer = std::make_shared<std::optional<std::vector<Loaded>>>();
+        missions.load(1, parts, [answer](const auto &all) { *answer = all; });
+        for (auto passed = 0ms; passed < most && !*answer; passed += 100ms) {
+            step();
+        }
+        const auto result = answer->value_or(std::vector<Loaded>{});
+        run(100ms + each);
+        return result;
+    }
     dh::Missions::Status status(Part part = Part::Mission) const { return missions.status(1, part); }
 
     static dh::MissionItem home() { return {MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, 1, {}, 426600000, 446400000, 1750}; }
@@ -616,6 +629,18 @@ struct MissionWorld : World
     {
         std::optional<std::vector<Uploaded>> answer;
         missions.upload(1, plan, home(), [&answer](const auto &all) { answer = all; });
+        for (auto passed = 0ms; passed < most && !answer; passed += 100ms) {
+            step();
+        }
+        const auto result = answer.value_or(std::vector<Uploaded>{});
+        run(100ms + each);
+        return result;
+    }
+    /// Only these
+    std::vector<Uploaded> upload(const dh::MissionPlan &plan, const std::vector<Part> &parts, std::chrono::seconds most = 600s)
+    {
+        std::optional<std::vector<Uploaded>> answer;
+        missions.upload(1, plan, home(), parts, [&answer](const auto &all) { answer = all; });
         for (auto passed = 0ms; passed < most && !answer; passed += 100ms) {
             step();
         }

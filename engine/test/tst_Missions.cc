@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include <random>
+#include <set>
 
 #include "FakeMission.h"
 
@@ -647,4 +648,178 @@ TEST_CASE("missions: a vehicle that was never heard: incomplete, and it says so"
     world.run(60s);
     CHECK(world.missions.status(9, Part::Mission).state == State::Incomplete);
     CHECK(!world.missions.status(9, Part::Mission).why.empty());
+}
+
+TEST_CASE("missions: one part alone: nothing is asked about the others, and what was known of them stays")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(MissionVehicle(autopilot, 6, 5, 3));
+        const auto first = world.load({Part::Fence});
+        REQUIRE(first.size() == 1);
+        CHECK(first[0].part == Part::Fence);
+        CHECK(first[0].status.state == State::Complete);
+        CHECK(first[0].status.count == 5);
+        CHECK(world.right(Part::Fence));
+        CHECK(world.vehicle.lists == std::vector<Part>{Part::Fence});
+        CHECK(world.vehicle.reads.size() == 5);
+        CHECK(world.status(Part::Mission).state == State::None);
+        CHECK(world.status(Part::Rally).state == State::None);
+
+        world.load();
+        REQUIRE(world.allRight());
+        world.vehicle.lists.clear();
+        const dh::MissionItems mission = world.missions.plan(1).mission;
+        world.vehicle.has[Part::Mission].pop_back();
+        world.vehicle.has[Part::Rally] = rallyPoints(1);
+        REQUIRE(world.load({Part::Rally}).size() == 1);
+        CHECK(world.right(Part::Rally));
+        CHECK(world.vehicle.lists == std::vector<Part>{Part::Rally});
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.status().lists == 1);
+        CHECK(same(world.missions.plan(1).mission, mission));
+    }
+}
+
+TEST_CASE("missions: several readings at the same time: one after the other, and each has its own answer, once")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(MissionVehicle(autopilot, 6, 5, 3));
+        std::vector<std::string> answers;
+        const auto notes = [&](const std::string &name) {
+            return [&, name](const std::vector<dh::Missions::Loaded> &all) {
+                std::string text = name + ":";
+                for (const auto &one : all) {
+                    text += std::string(" ") + dh::missionPartName(one.part) + (one.status.state == State::Complete ? "" : "?");
+                }
+                answers.push_back(text);
+            };
+        };
+        world.missions.load(1, {Part::Mission}, notes("a"));
+        world.step();
+        world.missions.load(1, {Part::Rally, Part::Fence}, notes("b"));
+        world.missions.load(1, {Part::Mission, Part::Mission}, notes("c"));
+        world.missions.load(1);                     // all three: takes no answer away
+        world.missions.load(1, {}, notes("d"));
+        world.run(60s);
+        CHECK(answers == std::vector<std::string>{"d:", "a: mission", "b: rally fence", "c: mission"});
+        CHECK(world.allRight());
+        CHECK(world.vehicle.lists == std::vector<Part>{Part::Mission, Part::Rally, Part::Fence, Part::Mission, Part::Mission, Part::Fence, Part::Rally});
+        CHECK(world.vehicle.brokenOff == 0);
+    }
+}
+
+TEST_CASE("missions: load() while one part is read: that one has its answer, and all three are read")
+{
+    MissionWorld world(MissionVehicle(kPx4, 20, 5, 3));
+    int answers = 0;
+    world.missions.load(1, {Part::Mission}, [&answers](const auto &all) { answers += int(all.size()); });
+    world.run(1s);
+    REQUIRE(!world.vehicle.reads.empty());
+    world.load();
+    world.run(10s);
+    CHECK(answers == 1);
+    CHECK(world.allRight());
+    CHECK(world.vehicle.brokenOff == 0);
+}
+
+TEST_CASE("missions: some parts, and one of them cannot be read: said, and the others are read")
+{
+    MissionWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.toApp = [](const auto &message) { return isItem(message, Part::Fence, 2) ? 0 : 1; };
+    const auto all = world.load({Part::Fence, Part::Rally});
+    REQUIRE(all.size() == 2);
+    CHECK(all[0].status.state == State::Incomplete);
+    CHECK(contains(all[0].status.why, "#3"));
+    CHECK(all[1].status.state == State::Complete);
+    CHECK(world.status(Part::Mission).state == State::None);
+}
+
+TEST_CASE("missions: the vehicle is lost while one part is read: it is answered, and only this one is read when it is back")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(MissionVehicle(autopilot, 40, 5, 3));
+        std::vector<dh::Missions::Loaded> answer;
+        int answers = 0;
+        world.missions.load(1, {Part::Mission}, [&](const auto &all) { answer = all; ++answers; });
+        world.run(1s);
+        REQUIRE(!world.vehicle.reads.empty());
+        world.off(60s);
+        REQUIRE(answers == 1);
+        REQUIRE(answer.size() == 1);
+        CHECK(answer[0].status.state == State::Incomplete);
+        CHECK(!answer[0].status.why.empty());
+        world.vehicle.lists.clear();
+        world.run(60s);
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == std::vector<Part>{Part::Mission});
+        CHECK(answers == 1);
+    }
+}
+
+TEST_CASE("missions: one part of a vehicle that was never heard, and no part at all: answered")
+{
+    MissionWorld world(MissionVehicle(kPx4, 6, 5, 3));
+    std::vector<std::vector<dh::Missions::Loaded>> answers;
+    world.missions.load(7, {Part::Rally}, [&answers](const auto &all) { answers.push_back(all); });
+    world.run(1s);
+    REQUIRE(answers.size() == 1);
+    REQUIRE(answers[0].size() == 1);
+    CHECK(answers[0][0].status.state == State::Incomplete);
+    CHECK(!answers[0][0].status.why.empty());
+    world.missions.load(1, {}, [&answers](const auto &all) { answers.push_back(all); });
+    CHECK(answers.size() == 1);                     // from tick()
+    world.run(1s);
+    REQUIRE(answers.size() == 2);
+    CHECK(answers[1].empty());
+    CHECK(world.asked.empty());
+}
+
+TEST_CASE("missions: the progress of a reading goes up to 1 and never back, also when it begins again")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(MissionVehicle(autopilot, 20, 5, 0));
+        CHECK(world.status().progress == 0);
+        // Somebody breaks PX4 off in the middle; ArduPilot denies it for a while
+        bool once = false;
+        world.meanwhile = [&]() {
+            if (!once && world.vehicle.reads.size() == 12) {
+                once = true;
+                if (autopilot == kPx4) {
+                    world.wire->handler->received(Vehicle::bytes(world.vehicle.ack(Part::Mission, MAV_MISSION_OPERATION_CANCELLED)), 1);
+                    world.vehicle.reboots();
+                } else {
+                    world.vehicle.busy = 2000;
+                }
+            }
+        };
+        world.missions.load(1, {Part::Mission, Part::Fence, Part::Rally}, {});
+        std::map<Part, std::vector<double>> seen;
+        for (int i = 0; i < 1200; ++i) {
+            world.step();
+            for (const Part part : kParts) {
+                const auto status = world.status(part);
+                seen[part].push_back(status.progress);
+                CHECK((status.progress == 1) == (status.state == State::Complete));
+            }
+        }
+        REQUIRE(once);
+        REQUIRE(world.allRight());
+        CHECK(std::count(world.vehicle.lists.begin(), world.vehicle.lists.end(), Part::Mission) > 1);
+        for (const Part part : kParts) {
+            CAPTURE(int(part));
+            CHECK(std::is_sorted(seen[part].begin(), seen[part].end()));
+            CHECK(seen[part].back() == 1);
+        }
+        const auto &mission = seen[Part::Mission];
+        CHECK(std::set<double>(mission.begin(), mission.end()).size() > 10);
+        const auto status = world.status();
+        world.toApp = [](const auto &message) { return isItem(message, Part::Mission, 10) ? 0 : 1; };
+        world.load({Part::Mission});
+        CHECK(status.progress == 1);
+        CHECK(world.status().progress == doctest::Approx(autopilot == kPx4 ? 10 / 20. : 10 / 21.));
+    }
 }

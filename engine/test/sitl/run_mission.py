@@ -293,6 +293,35 @@ def values_of(one):
     return one.seq, one.command, plan.FRAMES.get(one.frame, one.frame), one.param1, one.param2, one.param3, one.param4, one.x, one.y, one.z
 
 
+def mission_parts(run):
+    """One part alone: the others stay in the vehicle, also when the new plan has none of them. What is asked for and empty is erased"""
+    wait_for_home(run.simulator)
+    connect(run)
+    old, new = new_plan(8), new_plan(5, alt=35.0)
+    uploads(run, old)
+    empty = {'fence': {'polygons': [], 'circles': []}, 'rally': []}
+    answer = run.app.ask('upload_mission', 120, **{**new, **empty}, parts=['mission'])
+    run.check(answer.get('ok') and answer['has'] == {'mission': 'new'} and not answer['warning'], f'the mission alone: {answer}')
+    time.sleep(1.5)                         # ArduPilot erases a fence later
+    run.problems += [f'the mission alone: {text}' for text in wrong_with(run, new, ['mission']) + wrong_with(run, old, ['fence', 'rally'])]
+    run.check(warnings(run) == set(), f'warnings: {warnings(run)}')
+
+    before = {part: state['requests']['list'] for part, state in run.app.ask('mission_state', 5, system=1).items() if part in SENT}
+    answer = run.app.ask('download_mission', 60, parts=['rally'])
+    run.check(answer['ok'] and set(SENT) & set(answer) == {'rally'}, f'download_mission: {answer}')
+    run.problems += compare('rally', plan.read(run.simulator)['rally'], answer['rally'])
+    states = run.app.ask('mission_state', 5, system=1)
+    run.check(all(states[part]['requests']['list'] == before[part] for part in ('mission', 'fence')), f'asked again: {before}, {states}')
+    run.check(all(states[part]['progress'] == 1 for part in SENT), f'progress: {states}')
+
+    answer = run.app.ask('upload_mission', 120, **{**new, **empty}, parts=['fence'])
+    run.check(answer.get('ok') and answer['uploaded'] == ['fence'], f'no geofence: {answer}')
+    time.sleep(1.5)
+    has = plan.read(run.simulator)
+    run.check(has['fence'] == [], f'the vehicle still has a geofence: {has["fence"]}')
+    run.problems += [f'no geofence: {text}' for text in wrong_with(run, new, ['mission']) + wrong_with(run, old, ['rally'])]
+
+
 def mission_values(run):
     """The vehicle changes values without a word: uploaded, each change is said, and the engine shows what the vehicle has"""
     wait_for_home(run.simulator)
@@ -511,7 +540,7 @@ def mission_before_arm(run):
     run.check(answer['params']['ok'] and 'mission' in answer['message'] and ('unverified', 'mission') in warnings(run), f'the plan is another one: {answer}')
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (mission_read, mission_again, mission_values, mission_wrong_part, mission_while_flying,
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (mission_read, mission_again, mission_parts, mission_values, mission_wrong_part, mission_while_flying,
                                                        mission_cut, mission_mark_kept, mission_late_count, mission_before_arm)}
 
 if __name__ == '__main__':
