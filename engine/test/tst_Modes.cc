@@ -184,7 +184,8 @@ TEST_CASE("MAV_CMD_DO_SET_MODE: the number is param2 for ArduCopter, and param2 
     }
 }
 
-TEST_CASE("a mode that must not be set has no params: after Takeoff of PX4 the next arming would be a takeoff")
+TEST_CASE("a mode that must not be set has no params: after Takeoff of PX4 the next arming would be a takeoff, and in Turtle "
+          "of ArduCopter the throttle arms")
 {
     const auto forbidden = [](uint8_t autopilot) {
         std::set<std::string> names;
@@ -196,13 +197,18 @@ TEST_CASE("a mode that must not be set has no params: after Takeoff of PX4 the n
         }
         return names;
     };
-    CHECK(forbidden(kCopter) == std::set<std::string>{"auto_rtl", "autorotate", "avoid_adsb"});
+    CHECK(forbidden(kCopter) == std::set<std::string>{"auto_rtl", "autorotate", "avoid_adsb", "turtle"});
     CHECK(forbidden(kPx4) == std::set<std::string>{"termination", "orbit", "ready", "takeoff", "vtol_takeoff", "external1", "external2", "external3",
               "external4", "external5", "external6", "external7", "external8", "guided_course"});
     for (const uint8_t autopilot : {kCopter, kPx4}) {           // what an operator needs when something is wrong
         CHECK(modeParams(autopilot, kQuad, *modeNamed(autopilot, kQuad, "rtl")));
         CHECK(modeParams(autopilot, kQuad, *modeNamed(autopilot, kQuad, "land")));
     }
+    const auto turtle = modeOf(kCopter, kQuad, kCustom, 28);         // set with the transmitter: it is shown as what it is
+    REQUIRE(turtle);
+    CHECK(turtle->name == "turtle");
+    CHECK(turtle->label == "Turtle");
+    CHECK_FALSE(modeParams(kCopter, kQuad, *turtle));
     // Of the other autopilot, made by hand, or of a plane
     CHECK_FALSE(modeParams(kPx4, kQuad, *modeNamed(kCopter, kQuad, "rtl")));
     CHECK_FALSE(modeParams(kPx4, kQuad, Mode{"takeoff", "Takeoff", 0x02040000, true}));
