@@ -295,6 +295,11 @@ struct Params::Table
     void ends(State state, std::string why = {})
     {
         phase = Phase::Idle;
+        if (from == From::CacheOnly && state == State::Incomplete) {
+            fresh.clear();                      // nobody knows whether what is in the store is right
+            have.clear();
+            hash.reset();
+        }
         if (state != State::Outdated) {         // else it is read again
             cuts = 0;
         }
@@ -386,12 +391,9 @@ struct Params::Table
         stored = false;
         begins(now);
     }
-    /// From::CacheOnly. Nobody knows whether what is in the store is right
+    /// From::CacheOnly
     void endsWithoutStore()
     {
-        fresh.clear();
-        have.clear();
-        hash.reset();
         ends(State::Incomplete, "the store has no list that is surely the one of the vehicle, and the whole one was not to be read");
     }
     void beginStored(Time now)
@@ -1511,7 +1513,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return;
         }
         if (table.stored) {
-            return table.beginRound(now);
+            return table.from == From::CacheOnly ? table.endsWithoutStore() : table.beginRound(now);
         }
         if (!table.px4 || table.request.refused > 0) {
             return table.ends(State::Incomplete, table.request.reason() + std::string(": it is not known whether these are all"));
@@ -1544,11 +1546,11 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         return table.ends(State::Outdated, table.again);
     }
     if (table.fresh.size() > count || !counted || table.hashChanged || (table.fresh.size() == count && unproven) || table.missing().empty()) {
-        if (table.round >= _config.mostRounds) {
-            return table.ends(State::Incomplete, "the parameters kept changing while they were read");
-        }
         if (table.from == From::CacheOnly) {
             return table.endsWithoutStore();
+        }
+        if (table.round >= _config.mostRounds) {
+            return table.ends(State::Incomplete, "the parameters kept changing while they were read");
         }
         const auto last = table.hash;
         table.beginRound(now);
