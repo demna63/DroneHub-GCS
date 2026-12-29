@@ -1058,6 +1058,67 @@ TEST_CASE("a message that was asked for: done when it comes. The answers to our 
     }
 }
 
+TEST_CASE("one of many messages with the same number was asked for: another one of them is not the answer")
+{
+    CommandWorld world;
+    Order order{.systemId = 1, .command = MAV_CMD_REQUEST_MESSAGE, .params = {float(MAVLINK_MSG_ID_AVAILABLE_MODES), 3}, .most = 3};
+    const auto comes = [&world](uint8_t index) {
+        world.speak([&](mavlink_message_t &message) {
+            mavlink_available_modes_t values{};
+            values.mode_index = index;
+            (void) mavlink_msg_available_modes_encode_status(1, 1, &world.vehicle.status, &message, &values);
+        });
+        world.run(50ms);
+    };
+    SUBCASE("who asks says which one it is") {
+        order.isAnswer = [](const mavlink_message_t &message) { return mavlink_msg_available_modes_get_mode_index(&message) == 3; };
+        world.order(order);
+        comes(2);
+        CHECK(world.results.empty());
+        comes(3);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == How::Done);
+    }
+    SUBCASE("who does not say it is not served") {
+        world.order(order);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == How::NotSent);
+    }
+}
+
+TEST_CASE("something long is ordered again after a lost one: when it is in progress it is not sent again")
+{
+    CommandWorld world;
+    const Order order{.systemId = 1, .command = MAV_CMD_PREFLIGHT_CALIBRATION, .params = {1}, .most = 3, .newest = true};
+    world.vehicle.loses = [](const auto &command) { return command.command == MAV_CMD_PREFLIGHT_CALIBRATION; };
+    world.order(order);
+    world.run(500ms);
+    world.vehicle.loses = {};
+    world.vehicle.answers = {MAV_RESULT_IN_PROGRESS};
+    world.order(order);
+    world.run(4s);
+    CHECK(world.count(MAV_CMD_PREFLIGHT_CALIBRATION) == 2);         // the lost one, and this one once
+    CHECK(world.results.size() == 1);
+    world.run(20s);
+    CHECK(world.count(MAV_CMD_PREFLIGHT_CALIBRATION) == 2);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+}
+
+TEST_CASE("to disarm while an arm is open goes out only when who orders it says that it is the newest")
+{
+    CommandWorld world;
+    world.vehicle.loses = isArmOrDisarm;
+    world.order(arm());
+    Order order = disarm();
+    SUBCASE("not said") { order.newest = false; }
+    SUBCASE("said") {}
+    world.order(order);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0].how == (order.newest ? How::Replaced : How::NotSent));
+    CHECK(world.count(kArm) == (order.newest ? 2 : 1));
+}
+
 TEST_CASE("the link closes while a command is sent, and who hears of it orders the next one at once")
 {
     for (int in = 1; in <= 6; ++in) {               // the command, a question for the heartbeat, a repetition...

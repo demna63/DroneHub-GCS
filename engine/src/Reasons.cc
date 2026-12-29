@@ -161,7 +161,7 @@ void Reasons::_received(const mavlink_message_t &message)
     }
     if (!_hasRoom(message.sysid)) {
         for (auto &[id, watch] : _watches) {
-            watch.missed = watch.missed || (watch.systemId == message.sysid && (!watch.found || _now() <= watch.until));
+            watch.missed = watch.missed || (watch.systemId == message.sysid && (!watch.found || watch.checking || _now() <= watch.until));
         }
         return;
     }
