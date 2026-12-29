@@ -268,6 +268,33 @@ TEST_CASE("missions: PX4 breaks the reading off: it begins again after 0.3 s")
     CHECK(world.status().lists == 2);
 }
 
+TEST_CASE("missions: PX4 breaks the reading off, and the item that it had sent before comes after that: it begins again all the same")
+{
+    MissionWorld world(MissionVehicle(kPx4, 8));            // seen on PX4 1.18 with mission-reorder
+    bool once = true, swapped = false;
+    world.meanwhile = [&]() {
+        if (once && readsOf(world, Part::Mission, 4)) {
+            once = false;
+            mavlink_message_t late{};
+            (void) mavlink_msg_mission_request_int_pack(255, MAV_COMP_ID_MISSIONPLANNER, &late, 1, 1, 0, 0);
+            world.vehicle.handle(whole(late));
+        }
+    };
+    world.order = [&](std::vector<mavlink_message_t> &coming) {
+        const auto error = std::find_if(coming.begin(), coming.end(), [](const auto &one) { return one.msgid == MAVLINK_MSG_ID_MISSION_ACK; });
+        const auto item = std::find_if(coming.begin(), coming.end(), [](const auto &one) { return isItem(one, Part::Mission, 4); });
+        if (error != coming.end() && item < error) {
+            std::rotate(item, error, error + 1);
+            swapped = true;
+        }
+    };
+    world.load();
+    CHECK(swapped);
+    CHECK(world.vehicle.brokenOff >= 1);
+    CHECK(world.allRight());
+    CHECK(world.status().lists == 2);
+}
+
 TEST_CASE("missions: PX4 breaks it off twice at the same item: an error, and not a third time")
 {
     MissionWorld world(MissionVehicle(kPx4, 8, 4));

@@ -164,6 +164,7 @@ struct Missions::Table
     MissionItems fresh;                     ///< as the vehicle counts
     std::optional<Time> brokenOff;          ///< it has said so, but the item may come all the same: then that was about something older
     int brokenOffAt = -1;                   ///< the item at which it was broken off the last time
+    bool maybeOff = false;                  ///< It has said so since the list was asked for, and then the item came: sent before that, or after it
     int restarts = 0;
     bool oldForm = false;                   ///< the item has come as a MISSION_ITEM
 
@@ -187,6 +188,7 @@ struct Missions::Table
     void beginsAgain(Time now, std::chrono::milliseconds after)
     {
         ++restarts;
+        maybeOff = false;
         enters(Phase::Again, now);
         pause = after;
     }
@@ -194,6 +196,7 @@ struct Missions::Table
     {
         restarts = 0;
         brokenOffAt = -1;
+        maybeOff = false;
         enters(Phase::List, now);
     }
 };
@@ -571,6 +574,7 @@ void Missions::_received(const mavlink_message_t &message)
             table.beginsAgain(_now(), _config.againAfter);      // ArduPilot: somebody uploads another plan right now
         } else if (table.phase == Phase::Items) {
             table.brokenOff = table.brokenOff.value_or(_now());
+            table.maybeOff = true;
         }
     }
 }
@@ -1304,6 +1308,8 @@ void Missions::_tick(uint8_t systemId, Table &table)
         } else {
             _askList(systemId, table);
         }
+    } else if (table.maybeOff && table.request.tries >= 2) {
+        table.beginsAgain(now, std::chrono::milliseconds(0));       // it was broken off: PX4 does not answer any more
     } else if (table.request.over(_config.mostReads)) {
         _ends(systemId, table, State::Incomplete, table.oldForm ? "the vehicle sends " + item + " only as a MISSION_ITEM, whose position is rounded"
               : item + " is missing: " + table.request.reason());
