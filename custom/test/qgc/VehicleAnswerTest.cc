@@ -149,10 +149,10 @@ void VehicleAnswerTest::_answer(MAV_MISSION_RESULT result)
     emit _vehicle->mavlinkMessageReceived(message);
 }
 
-QList<MissionItem*> VehicleAnswerTest::_threeItems()
+QList<MissionItem*> VehicleAnswerTest::_items(int count)
 {
     QList<MissionItem*> items;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < count; ++i) {
         items.append(new MissionItem(i, MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL_RELATIVE_ALT, 0, 0, 0, 0,
                                      42.66 + i * 0.001, 44.64, 30, true, false, this));
     }
@@ -320,12 +320,12 @@ void VehicleAnswerTest::_breakOffBeforeTheFirstItem()
     QCOMPARE(manager->missionItems().count(), 2); // PX4 does not get the home position
 }
 
-/// PX4 with the two items of _threeItems()
-void VehicleAnswerTest::_connectAndUpload()
+/// PX4 with the items of _items(count) without the first one, the home position
+void VehicleAnswerTest::_connectAndUpload(int count)
 {
     _connectAndWait(MAV_AUTOPILOT_PX4);
     QSignalSpy sent(_vehicle->missionManager(), &MissionManager::sendComplete);
-    _vehicle->missionManager()->writeMissionItems(_threeItems());
+    _vehicle->missionManager()->writeMissionItems(_items(count));
     QTRY_COMPARE_WITH_TIMEOUT(sent.count(), 1, 20000);
     QCOMPARE(sent.first().at(0).toBool(), false);
     mockLink()->clearReceivedMavlinkMessageCounts();
@@ -399,6 +399,63 @@ void VehicleAnswerTest::_downloadThatIsRefusedAtOneItem()
     QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
     QCOMPARE(manager->missionItems().count(), 0);
     QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
+}
+
+/// Reads the mission from the vehicle, which breaks off each time after an item of `after`: the first attempt after the first
+/// one, and so on. The app waits for the next item then
+void VehicleAnswerTest::_loadBrokenOff(QList<int> &after)
+{
+    MissionManager *const manager = _vehicle->missionManager();
+    const int count = manager->missionItems().count();
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    QObject context;
+    (void) connect(manager, &MissionManager::progressPctChanged, &context, [this, manager, count, &after](double progress) {
+        if (!after.isEmpty() && manager->inProgress() && qRound(progress * count) == after.first()) {
+            after.removeFirst();
+            _answer(MAV_MISSION_ERROR);
+        }
+    }, Qt::QueuedConnection);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+}
+
+/// Two accidents in a row at the same item. The vehicle has sent this item in an attempt before, so it does not refuse it
+void VehicleAnswerTest::_downloadThatIsBrokenOffTwiceAtAnItemThatCameBefore()
+{
+    _connectAndUpload(6);
+    MissionManager *const manager = _vehicle->missionManager();
+    QCOMPARE(manager->missionItems().count(), 5);   // PX4 does not get the home position
+    QSignalSpy errors(manager, &MissionManager::error);
+    QList<int> after{3, 1, 1};
+    _loadBrokenOff(after);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(after.isEmpty());
+    QCOMPARE(errors.count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 4);
+    QCOMPARE(manager->missionItems().count(), 5);
+    for (int i = 0; i < 5; ++i) {
+        QCOMPARE(manager->missionItems().at(i)->sequenceNumber(), i);
+    }
+}
+
+/// The same without an end: the app does not go on for ever
+void VehicleAnswerTest::_downloadThatIsAlwaysBrokenOff()
+{
+    _connectAndUpload(6);
+    MissionManager *const manager = _vehicle->missionManager();
+    QSignalSpy errors(manager, &MissionManager::error);
+    QList<int> after(PlanManager::_maxReadRestartCount + 5, 1);
+    after.first() = 3;
+    _loadBrokenOff(after);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QCOMPARE(errors.count(), 1);
+    QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
+    QCOMPARE(manager->missionItems().count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1 + PlanManager::_maxReadRestartCount);
 }
 
 /// The vehicle answers each MISSION_REQUEST_LIST with an error. The app says so after two of them: 3 s, not 10 s.

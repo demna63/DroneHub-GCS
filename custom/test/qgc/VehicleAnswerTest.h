@@ -30,6 +30,8 @@ private slots:
     void _repeatedCountBeforeTheListIsReadAgain();
     void _oldErrorBeforeTheFirstItem();
     void _downloadThatIsRefusedAtOneItem();
+    void _downloadThatIsBrokenOffTwiceAtAnItemThatCameBefore();
+    void _downloadThatIsAlwaysBrokenOff();
     void _downloadThatIsRefusedAtTheList();
     void _uploadThatIsRefusedAtTheCount();
     void _uploadThatIsRefusedInTheMiddle();
@@ -48,12 +50,14 @@ private slots:
     void _secondUploadAsksOnlyForTheNumber();
 
 private:
-    void _connectAndUpload();
+    void _connectAndUpload(int count = 3);
+    void _loadBrokenOff(QList<int> &after);
     void _connectAndWait(MAV_AUTOPILOT autopilot);
     void _answer(MAV_MISSION_RESULT result);
     void _count(int count);
     void _request(int seq);
     void _whenAllHasArrived(int items, const std::function<void()> &then);
     void _replaceInVehicle(int seq, int command, int frame, float param1, double lat, float alt);
-    QList<MissionItem*> _threeItems();
+    QList<MissionItem*> _items(int count);
+    QList<MissionItem*> _threeItems() { return _items(3); }
 };
