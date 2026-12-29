@@ -167,7 +167,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    }
 +    _noNewParameterTimer.start();
 +
-+    if ((_periodsWithoutNew >= 2) && !_initialLoadComplete) {
++    if ((_periodsWithoutNew == 2) && !_initialLoadComplete) {
 +        emit loadStalled();
 +    }
 +}
