@@ -569,3 +569,115 @@ TEST_CASE("one is read by its name while the store is used: it gets its answer")
     CHECK(result->param);
     CHECK(world.right());
 }
+
+TEST_CASE("there is a list already, and the link is cut while the store is used: the status is the one of that list")
+{
+    Files files = known();
+    const auto old = files.all;
+    auto vehicle = px4();
+    for (auto &one : vehicle.table) {
+        if (vehicle.notInHash.contains(one.name)) {
+            one.bits = bitsOf(1.f);                             // the store will have 0.25, and the hash is the same
+        }
+    }
+    CacheWorld world(vehicle, files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    files.all = old;
+    const auto before = world.status();
+    const auto list = [&]() {
+        const auto has = world.params.list(1);
+        return has.size() == 300 && std::all_of(vehicle.notInHash.begin(), vehicle.notInHash.end(), [&](const auto &name) {
+            return has.at(name).value.value == dh::Params::List::mapped_type{kFloat, {1.f, true}}.value.value;
+        });
+    };
+    world.meanwhile = [&]() { CHECK(list()); };
+    world.vehicle.names.clear();
+    world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !isHash(message) ? 0 : 1; };
+    world.params.load(1, From::Cache);
+    world.run(1s);
+    REQUIRE(world.status().state == State::Loading);
+    REQUIRE(world.namesAsked().contains("CAL_ACC0_XOFF"));      // the hash was the same
+    world.beats = false;
+    world.run(6s);
+    const auto status = world.status();
+    CHECK(status.state == State::Incomplete);
+    CHECK(status.why.find("lost") != std::string::npos);
+    CHECK(status.known == world.params.list(1).size());
+    CHECK(status.count == before.count);
+    CHECK(status.hash == before.hash);
+    CHECK(status.missing.empty());
+    CHECK_FALSE(status.fromCache);
+    world.toApp = [](const auto &) { return 1; };
+    world.beats = true;
+    world.beat = 0;
+    const auto after = world.ends();
+    CHECK(after.state == State::Complete);
+    CHECK(after.fromCache);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 1);                            // only the one of From::Vehicle
+}
+
+TEST_CASE("another vehicle comes while the store is used, or before: its whole list is read, though it has a file too")
+{
+    enum class When { Stored, WriteSent, WriteWaits };
+    for (const When when : {When::Stored, When::WriteSent, When::WriteWaits}) {
+        for (const bool armed : {false, true}) {
+            CAPTURE(int(when));
+            CAPTURE(armed);
+            auto next = px4();
+            next.uid2 = 8;
+            Files files = known(next);
+            CacheWorld world(px4(), files);
+            REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+            REQUIRE(files.all.size() == 2);
+            std::vector<dh::Params::WriteResult> results;
+            const auto write = [&](const char *name) {
+                world.params.write(1, {{name, 9.f}}, [&](const auto &result) { results.push_back(result); });
+            };
+            int sets = 0;
+            world.toVehicle = [&](const auto &message) {
+                sets += message.msgid == MAVLINK_MSG_ID_PARAM_SET;
+                return message.msgid == MAVLINK_MSG_ID_PARAM_SET ? 0 : 1;
+            };
+            world.toApp = [](const auto &message) { return isHash(message) ? 0 : 1; };
+            if (when == When::WriteSent) {
+                write("P0001");
+                world.run(300ms);
+                REQUIRE(sets == 1);
+            } else if (when == When::WriteWaits) {
+                world.wire->takes = false;
+                write("P0001");
+                world.run(300ms);
+            }
+            world.params.load(1, From::Cache);
+            world.run(500ms);
+            if (when == When::Stored) {
+                write("P0001");
+                world.run(100ms);
+            }
+            REQUIRE(world.status().state == State::Loading);
+            REQUIRE(files.reads == int(when == When::Stored));
+            REQUIRE(results.size() == size_t(when == When::Stored));
+            const int before = sets, lists = world.vehicle.lists;
+            world.wire->takes = true;
+            world.toApp = [](const auto &) { return 1; };
+            world.vehicle.uid2 = 8;
+            world.vehicle.armed = armed;
+            world.wire->handler->received(world.vehicle.heartbeat());
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.version()));
+            world.run(20s);
+            REQUIRE(results.size() == 1);
+            CHECK(results[0][0].how == (when == When::WriteSent ? dh::Params::Written::How::Unknown : dh::Params::Written::How::NotSent));
+            CHECK(sets == before);
+            if (armed) {
+                CHECK(world.status().state == State::Outdated);
+                CHECK(world.vehicle.lists == lists);
+                CHECK(world.params.list(1).empty());
+                world.vehicle.armed = false;
+                world.run(20s);
+            }
+            checkWhole(world, world.status(), lists + 1);
+            CHECK(files.reads == int(when == When::Stored));    // never the one of the new vehicle
+        }
+    }
+}
