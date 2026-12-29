@@ -200,8 +200,8 @@ struct Params::Table
     std::optional<uint16_t> checked;            ///< how many there are, said after the list
     bool gapsDone = false;
     std::map<uint16_t, Request> gaps;
-    std::optional<Time> booted;                 ///< by our clock
-    std::optional<Time> bootedNow;              ///< the same, after the cut
+    Time began;                                 ///< the list
+    std::optional<Time> booted;                 ///< by our clock, said after a cut
     Request time;                               ///< to say it
 
     /// Requests for single ones that the vehicle may still have before it
@@ -253,8 +253,7 @@ struct Params::Table
         status.count = 0;
         request = {now, 0};
         lastNew = now;
-        booted.reset();
-        time = {};
+        began = now;
     }
     void beginCheck()
     {
@@ -379,8 +378,7 @@ void Params::_received(const mavlink_message_t &message)
     }
     Table &table = *found->second;
     if (message.msgid == MAVLINK_MSG_ID_SYSTEM_TIME) {
-        const Time booted = _now() - std::chrono::milliseconds(mavlink_msg_system_time_get_time_boot_ms(&message));
-        (table.phase == Table::Phase::Cut ? table.bootedNow : table.booted) = booted;
+        table.booted = _now() - std::chrono::milliseconds(mavlink_msg_system_time_get_time_boot_ms(&message));
         return;
     }
     if (message.msgid == MAVLINK_MSG_ID_PARAM_ERROR) {
@@ -766,7 +764,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.fresh = std::move(come);
             table.phase = Phase::Cut;
         }
-        table.bootedNow.reset();
+        table.booted.reset();
         table.time = {};
         return;
     }
@@ -789,19 +787,17 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.status.why = "the vehicle is heard at two addresses: waiting until there is one";
         return;
     }
-    // For a list that is cut: whether it is still the same start of the vehicle
-    const auto &said = table.phase == Phase::Cut ? table.bootedNow : table.booted;
-    if (!said && table.phase != Phase::Paused && table.time.tries < _config.mostReads && !table.time.waits(now, _config.readAgainAfter)) {
-        (void) _send(table.time, requestMessage(systemId, MAVLINK_MSG_ID_SYSTEM_TIME));
-    }
-    if (table.phase == Phase::Cut) {
+    if (table.phase == Phase::Cut) {            // is it still the same start of the vehicle?
+        if (!table.booted && table.time.tries < _config.mostReads && !table.time.waits(now, _config.readAgainAfter)) {
+            (void) _send(table.time, requestMessage(systemId, MAVLINK_MSG_ID_SYSTEM_TIME));
+        }
         const auto open = [&](const Request &one) { return one.tries < _config.mostReads || one.waits(now, _config.readAgainAfter); };
-        if ((table.doubt && !table.versionCame && open(table.version)) || (!table.doubt && table.booted && !table.bootedNow && open(table.time))) {
+        if ((table.doubt && !table.versionCame && open(table.version)) || (!table.doubt && !table.booted && open(table.time))) {
             return;
         }
         table.status.state = State::Loading;
         table.status.why.clear();
-        if (table.doubt || !table.booted || !table.bootedNow || *table.bootedNow - *table.booted > _config.bootedAgain) {
+        if (table.doubt || !table.booted || *table.booted > table.began) {     // a late answer makes it later, never earlier
             table.phase = Phase::Paused;        // from the beginning
         } else {
             table.phase = Phase::List;          // then the missing ones, each with all its tries
