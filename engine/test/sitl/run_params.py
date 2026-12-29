@@ -415,6 +415,8 @@ def params_armed(run):
         run.check(not asked, f'{len(asked)} requests while it is armed: {asked[:5]}')
         state = run.app.ask('params_state', 5, system=1)
         run.check(state['state'] == 'outdated' and 'lost' in state['why'] and 'armed' in state['why'], f'while it is armed: {state}')
+        run.check(state['known'] == state['count'] == len(before) and (state['hash'] is not None) == (run.vehicle.name == 'px4'),
+                  f'while it is armed the old list of {len(before)} is there: {state}')
         has = run.app.ask('params', 10)['values']
         run.check(set(has) == set(before), f'while it is armed the engine has {len(has)} parameters, and not {len(before)}')
         run.check(has[name] == before[name] != value, f'{name} is {has[name]} in the engine already: the step proves nothing')

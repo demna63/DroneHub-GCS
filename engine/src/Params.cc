@@ -172,6 +172,7 @@ struct Params::Table
 
     Status status;
     List list;
+    Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
     std::deque<Read> reads;
     std::deque<Write> writes;                   ///< the first one is being made
     std::map<std::string, Settled> settled;
@@ -252,7 +253,34 @@ struct Params::Table
         status.hash = hash;
         if (!fresh.empty()) {
             list = std::exchange(fresh, {});
+            ofList = status;
         }
+    }
+    /// What has not ended yet: nothing more of it is sent
+    void endsWrites(const char *why)
+    {
+        for (Write &write : writes) {
+            if (!write.ended) {
+                if (write.sent) {
+                    unsure.insert(write.changes[write.at].name);
+                }
+                write.ends(write.sent ? Written::How::Unknown : Written::How::NotSent, why);
+            }
+        }
+    }
+    /// `status` is the one of `list` again
+    void showsList()
+    {
+        status.known = ofList.known;
+        status.count = ofList.count;
+        status.missing = ofList.missing;
+        status.hash = ofList.hash;
+    }
+    void forgets()                              ///< whose they are. It is asked again
+    {
+        uid.clear();
+        doubt = another = versionCame = wasComplete = false;
+        version = {};
     }
     void beginRound(Time now)
     {
@@ -386,7 +414,11 @@ void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<
         write.ended = true;
     } else if (table.status.state != State::Complete) {
         const State state = table.status.state;
+        const auto vehicle = _engine.vehicle(systemId);
+        const bool stops = state == State::Loading && !table.byItself.empty() && vehicle
+            && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;      // the next tick() will say so
         write.ends(Written::How::NotSent, state == State::None ? "the parameters of the vehicle have not been read"
+                   : stops ? kNotRight + table.byItself + kReadWhenDisarmed
                    : state == State::Loading ? "the parameters are being read" : state == State::Outdated ? kNotRight + table.status.why
                    : "the parameters are not all known: " + table.status.why);
     }
@@ -566,8 +598,12 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
             table.phase = Table::Phase::Idle;
             return;
         }
+        table.endsWrites("another vehicle with this id has come");      // before the doubt ends: they were for the other one
+        table.settled.clear();
         table.list.clear();
-        return load(systemId);
+        table.ofList = {};
+        table.forgets();                        // this one is the vehicle from now on
+        return _load(systemId, "another vehicle with this id has come");
     }
     // Not every PARAM_VALUE arrives while ArduPilot starts: what its calibration changes may be missing
     if (vehicle->status == MAV_STATE_BOOT) {
@@ -696,17 +732,8 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.doubt) {
-        for (Table::Write &write : table.writes) {
-            if (!write.ended) {
-                if (write.sent) {
-                    table.unsure.insert(write.changes[write.at].name);
-                }
-                write.ends(write.sent ? How::Unknown : How::NotSent, !vehicle ? "there is no such vehicle" : vehicle->lost
-                           ? "the vehicle is lost" : vehicle->twoAddresses ? "the vehicle is heard at two addresses"
-                           : "it may be another vehicle now");
-            }
-        }
-        return;
+        return table.endsWrites(!vehicle ? "there is no such vehicle" : vehicle->lost ? "the vehicle is lost"
+                                : vehicle->twoAddresses ? "the vehicle is heard at two addresses" : "it may be another vehicle now");
     }
     const auto next = std::find_if(table.writes.begin(), table.writes.end(), [](const auto &write) { return !write.ended; });
     if (next != table.writes.begin()) {
@@ -832,7 +859,12 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         return;
     }
     if (vehicle && vehicle->lost && (table.phase != Phase::Paused || !table.byItself.empty())) {
-        if (table.phase != Phase::Cut) {
+        if (table.phase == Phase::Paused) {     // nothing has come, list() is the one from before and the status too
+            table.showsList();
+            table.status.state = State::Incomplete;
+            table.status.why = "the vehicle is lost";
+            table.phase = Phase::Cut;
+        } else if (table.phase != Phase::Cut) {
             List come = table.fresh;
             table.ends(State::Incomplete, "the vehicle is lost");
             table.fresh = std::move(come);
@@ -871,14 +903,17 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         table.status.state = State::Loading;
         table.status.why.clear();
-        if (table.doubt || !table.booted || *table.booted > table.began) {     // a late answer makes it later, never earlier
+        if (table.fresh.empty()) {
+            table.phase = Phase::Paused;        // from the beginning, and what nobody could answer was no try
+            table.round = std::max(0, table.round - 1);
+        } else if (table.doubt || !table.booted || *table.booted > table.began) {   // a late answer makes it later, never earlier
             table.phase = Phase::Paused;        // from the beginning
         } else {
             table.phase = Phase::List;          // then the missing ones, each with all its tries
             table.request = {};
             table.gaps.clear();
             table.gapsDone = false;
-            table.resumed = !table.fresh.empty();
+            table.resumed = true;
             table.lastNew = now;
         }
     }
@@ -890,12 +925,14 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.gaps.clear();
         table.round = 0;
         table.status.state = State::Outdated;
-        table.status.known = table.list.size();
+        table.showsList();
         table.status.why = table.byItself + kReadWhenDisarmed;
         return;
     }
     if (table.phase == Phase::Paused) {
         table.status.state = State::Loading;
+        table.status.missing.clear();
+        table.status.hash.reset();
         if (!table.writes.empty()) {
             return;                             // they were asked for first
         }
@@ -912,9 +949,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (table.round >= _config.mostRounds) {
             return table.ends(State::Incomplete, "the list was interrupted too often");
         }
-        table.uid.clear();
-        table.doubt = table.another = table.versionCame = table.wasComplete = false;
-        table.version = {};
+        table.forgets();
         table.beginRound(now);
     }
 
