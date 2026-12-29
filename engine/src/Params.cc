@@ -1174,6 +1174,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.fresh.clear();
         table.have.clear();
         table.gaps.clear();
+        table.uncovered.clear();                // else they keep the places of read() until it is disarmed
         table.round = 0;
         table.status.state = State::Outdated;
         table.showsList();
