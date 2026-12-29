@@ -1,0 +1,20 @@
+--- a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
++++ b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
+@@ -287,10 +287,15 @@ void PX4FirmwarePlugin::guidedModeRTL(Vehicle* vehicle, bool smartRTL) const
+ {
+     Q_UNUSED(smartRTL);
+-    _setFlightModeAndValidate(vehicle, rtlFlightMode());
++    // DroneHub: nothing answers SET_MODE, so without this the user thinks that the vehicle returns or lands
++    if (!_setFlightModeAndValidate(vehicle, rtlFlightMode())) {
++        QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1.").arg(rtlFlightMode()));
++    }
+ }
+ 
+ void PX4FirmwarePlugin::guidedModeLand(Vehicle* vehicle) const
+ {
+-    _setFlightModeAndValidate(vehicle, landFlightMode());
++    if (!_setFlightModeAndValidate(vehicle, landFlightMode())) {
++        QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1.").arg(landFlightMode()));
++    }
+ }
+ 

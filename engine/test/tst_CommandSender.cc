@@ -905,6 +905,52 @@ TEST_CASE("the link has made two of a mode that was refused: its second refusal 
     CHECK(world.results[1].how == How::Done);
 }
 
+TEST_CASE("the link has made two of an arm that was refused: its second refusal does not let a third arm go while the second is on its way")
+{
+    SlowWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(arm());
+    world.run(500ms);
+    REQUIRE(world.results.size() == 1);
+    REQUIRE(world.results[0].how == How::Refused);
+    world.vehicle.there = 350ms;                    // within what is measured
+    world.vehicle.back = 50ms;
+    world.order(arm());
+    world.vehicle.there = 50ms;                     // the questions for the heartbeat are quicker
+    world.run(250ms);
+    world.ack(kArm, MAV_RESULT_FAILED);             // when the one to the second arm could come, too
+    world.beat(world.vehicle);                      // and it is not armed yet
+    world.run(20ms);
+    world.order(arm());
+    world.run(3s);
+    CHECK(world.arms() == 2);
+    REQUIRE(world.results.size() == 3);
+    CHECK(world.results[1].how == How::NotSent);    // the third
+    CHECK(world.results[2].how == How::Done);       // the second: the vehicle shows it
+    CHECK(world.vehicle.armed);
+}
+
+TEST_CASE("the same, and then no heartbeat comes: unknown, and no third arm")
+{
+    SlowWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(arm());
+    world.run(500ms);
+    REQUIRE(world.results.size() == 1);
+    world.vehicle.beats = false;
+    world.vehicle.loses = isArmOrDisarm;
+    world.order(arm());
+    world.run(250ms);
+    world.ack(kArm, MAV_RESULT_FAILED);
+    world.run(1600ms);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+    world.order(arm());
+    REQUIRE(world.results.size() == 3);
+    CHECK(world.results[2].how == How::NotSent);
+    CHECK(world.arms() == 2);
+}
+
 TEST_CASE("an answer that has not come for long is not waited for any more")
 {
     SlowWorld world;
