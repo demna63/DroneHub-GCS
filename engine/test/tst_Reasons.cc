@@ -552,3 +552,80 @@ TEST_CASE("reasons: the first text of PX4 after its start has the number 0, and 
         }
     }
 }
+
+TEST_CASE("reasons: what found no room is not lost in silence: the vehicle has said something")
+{
+    for (const bool copies : {false, true}) {
+        for (const bool late : {false, true}) {
+            CAPTURE(copies);
+            CAPTURE(late);
+            ReasonsWorld world;
+            world.sends();                              // nobody answers this one
+            for (int i = 0; i < 200; ++i) {
+                world.text(copies ? "Preflight: again" : "Preflight: " + std::to_string(i));
+            }
+            world.run(500ms);
+            world.sends();
+            if (!late) {
+                world.text(kBattery);
+            }
+            world.refuses();
+            if (late) {
+                world.run(1000ms);
+                world.text(kBattery);
+            }
+            world.run(2000ms);
+            if (!world.checks.empty()) {                // nothing that can be read: its checks may say it again
+                world.checks.front()(true);
+                world.run(2000ms);
+            }
+            REQUIRE(world.said);
+            REQUIRE(world.said->size() == 1);
+            CHECK(world.said->front().text == "[...]");
+            CHECK_FALSE(world.said->front().whole);
+            CHECK(world.times == 1);
+        }
+    }
+}
+
+TEST_CASE("reasons: only a refusal whose own text was lost says that something is missing")
+{
+    ReasonsWorld world;
+    world.sends();
+    const int first = world.watch;
+    world.text(kGps);
+    for (int i = 0; i < 199; ++i) {
+        world.text("Preflight: " + std::to_string(i));
+    }
+    world.run(100ms);
+    world.sends();
+    const int second = world.watch;
+    world.refuses();
+    world.run(1600ms);                                  // it is over, and nothing was said in its time
+    REQUIRE(world.checks.size() == 1);
+    world.checks.front()(false);
+    world.now += 100ms;
+    world.text(kBattery);                               // too late for it, but not for the first one
+    world.run(100ms);
+    REQUIRE(world.said);
+    CHECK(world.said->empty());
+    CHECK(first != second);
+
+    world.said.reset();
+    world.watch = first;
+    world.refuses();
+    world.run(1600ms);
+    REQUIRE(world.said);
+    REQUIRE(world.said->size() == 200);                 // no more than otherwise, with what says that there were more
+    CHECK(world.said->front().text == kGps);
+    CHECK(world.said->front().whole);
+    CHECK(world.said->back().text == "[...]");
+    CHECK_FALSE(world.said->back().whole);
+
+    world.said.reset();                                 // and the next one begins anew
+    world.sends();
+    world.text(kBattery);
+    world.refuses();
+    world.run(1600ms);
+    CHECK(world.only() == kBattery);
+}
