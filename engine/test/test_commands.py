@@ -27,6 +27,7 @@ class Vehicle(threading.Thread):
         self.refuses = set()
         self.plan = {0: [(16, 0, 0, 0, 1750.0), (16, 3, 426611234, 446400987, 30.5), (177, 2, 0, 0, 0.0)], 1: [], 2: [(5100, 3, 426600000, 446400000, 40.0)]}
         self.silent = set()             # parts for which it does not answer
+        self.state = mavlink.MAV_STATE_STANDBY
         self.going = True
         self.link = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.link.connect(('127.0.0.1', port))
@@ -45,7 +46,7 @@ class Vehicle(threading.Thread):
 
     def run(self):
         while self.going:
-            self.mav.heartbeat_send(mavlink.MAV_TYPE_QUADROTOR, mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 1, 0, mavlink.MAV_STATE_STANDBY)
+            self.mav.heartbeat_send(mavlink.MAV_TYPE_QUADROTOR, mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA, 1, 0, self.state)
             try:
                 data = self.link.recv(65535)
             except (TimeoutError, ConnectionError):
@@ -130,6 +131,20 @@ class Params(Program):
         self.assertFalse(answer['ok'], answer)
         self.assertIn('system', answer.get('error', ''))
         self.assertEqual(self.vehicle.sets, [])
+
+
+class Starting(Program):
+    def test_params_warns_as_connect_params_does(self):
+        self.vehicle.state = mavlink.MAV_STATE_BOOT
+        connected = self.ask('connect_params', udp_port=self.port)     # after 10 s: it waits for the vehicle to start
+        self.assertTrue(connected['ok'], connected)
+        self.assertIn('starting', connected['warning'])
+        answer = self.ask('params')
+        self.assertEqual(answer, {'ok': True, 'values': {'A': 1.0, 'B': 2.0, 'C': 3.0}, 'warning': connected['warning']})
+
+    def test_params_has_no_warning_when_it_has_started(self):
+        self.assertEqual(self.ask('connect_params', udp_port=self.port), {'ok': True, 'params': 3})
+        self.assertEqual(self.ask('params'), {'ok': True, 'values': {'A': 1.0, 'B': 2.0, 'C': 3.0}})
 
 
 class Plan(Program):
