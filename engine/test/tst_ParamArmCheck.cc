@@ -622,3 +622,65 @@ TEST_CASE("before arming: two checks at once, and one that is asked for in the a
     world.run(3s);
     CHECK(inside == 1);
 }
+
+namespace {
+/// Its list is read again, and only a part of it has come when the link is cut. The one from before stays, with what has come:
+/// the values are of two times
+void cutWhileReadAgain(CheckWorld &world, const std::function<void()> &meanwhile)
+{
+    world.params.load(1);
+    for (int i = 0; i < 50 && world.params.status(1).known < world.vehicle.table.size() / 3; ++i) {
+        world.step();
+    }
+    REQUIRE(world.status().state == State::Loading);
+    REQUIRE(world.status().known < world.vehicle.table.size());
+    world.beats = false;
+    world.toApp = world.toVehicle = [](const auto &) { return 0; };
+    meanwhile();
+    world.run(6s);
+    REQUIRE(world.status().state == State::Incomplete);
+}
+} // namespace
+
+TEST_CASE("before arming: the list was cut while it was read again. Its old values are not trusted (#194)")
+{
+    for (const bool isPx4 : {false, true}) {
+        CAPTURE(isPx4);
+        auto made = isPx4 ? px4() : copter();
+        while (made.table.size() < 1000) {              // so that it takes some time to read them
+            made.table.insert(made.table.begin(), {"A" + std::to_string(made.table.size()), kFloat, bitsOf(1.f)});
+        }
+        CheckWorld world(std::move(made));
+        const std::string name = isPx4 ? "P0299" : "FENCE_ALT_MAX";        // among the last: it has not come again
+        const float old = world.has(name);
+        cutWhileReadAgain(world, [&]() { world.entry(name).bits = bitsOf(77.f); });     // and nobody has heard of it
+        CHECK(world.params.list(1).size() == 1000);
+        REQUIRE(world.has(name) == old);
+        world.forget();
+        checkRefused(world, world.check(), "lost");
+        // The link is back: not before the whole list has been read, and then with the value of the vehicle
+        world.beats = true;
+        world.beat = 0;
+        world.toApp = world.toVehicle = [](const auto &) { return 1; };
+        int refused = 0;
+        for (int i = 0; i < 600 && world.status().state != State::Complete; ++i) {
+            world.step();
+            if (world.status().state != State::Complete) {
+                const size_t before = world.results.size();
+                world.begin();
+                world.step();
+                if (world.results.size() > before) {
+                    CHECK((!world.results.back().ok || world.has(name) == 77.f));
+                    refused += !world.results.back().ok;
+                }
+            }
+        }
+        CHECK(refused > 0);
+        REQUIRE(world.status().state == State::Complete);
+        world.run(5s);
+        CHECK(world.has(name) == 77.f);
+        const ArmCheck result = world.check();
+        CHECK(result.ok);
+        CHECK_FALSE(result.confirm);
+    }
+}

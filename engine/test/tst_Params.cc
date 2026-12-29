@@ -2930,3 +2930,124 @@ TEST_CASE("one long cut is one, and load() counts from the beginning (#192)")
     CHECK(world.status().state == State::Incomplete);
     CHECK_FALSE(says());
 }
+
+namespace {
+/// load() of a list that was complete, until some of it has come
+void loadsAPart(ParamWorld &world)
+{
+    REQUIRE(world.load().state == State::Complete);
+    world.params.load(1);
+    for (int i = 0; i < 100 && world.status().known < 300; ++i) {
+        world.step();
+    }
+    REQUIRE(world.status().state == State::Loading);
+    REQUIRE(world.status().known < 900);
+}
+} // namespace
+
+TEST_CASE("cut while a whole list is read again: it stays, with the values that have come (#194)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        REQUIRE(world.load().state == State::Complete);
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);        // of these two nobody has heard
+        world.vehicle.table[990].bits = std::bit_cast<uint32_t>(88.f);
+        const auto old = world.params.list(1).at("P0990").value.value;
+        loadsAPart(world);
+        CHECK(world.params.list(1).size() == 1000);
+        cut(world, 6s);
+        const auto status = world.status();
+        CHECK(status.state == State::Incomplete);
+        CHECK(status.why.find("lost") != std::string::npos);
+        CHECK(status.known == 1000);
+        CHECK(status.count == 1000);
+        CHECK(status.missing.empty());
+        const auto list = world.params.list(1);
+        CHECK(list.size() == 1000);
+        CHECK(list.at("P0003").value.value == std::variant<int64_t, float>(77.f));
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f}}, [&](const auto &one) { result = one; });
+        world.step();
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].how == How::NotSent);
+        world.run(60s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+        CHECK_FALSE(world.params.list(1).at("P0990").value.value == old);
+        CHECK(world.vehicle.sets.empty());
+    }
+}
+
+TEST_CASE("the first list is cut: what has come can be seen then, and the status says that it is a part (#194)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        world.params.load(1);
+        world.run(500ms);
+        CHECK(world.status().known > 0);
+        CHECK(world.params.list(1).empty());                    // not before it has ended
+        cut(world, 6s);
+        CHECK(world.status().state == State::Incomplete);
+        CHECK(world.params.list(1).size() == world.status().known);
+        CHECK(world.params.list(1).size() + world.status().missing.size() == 1000);
+        world.run(60s);
+        CHECK(world.status().state == State::Complete);
+    }
+}
+
+TEST_CASE("cut while a whole list is read again, and it is back with another firmware: the old list is gone (#194)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool armed : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(armed);
+            ParamWorld world(ParamVehicle(autopilot, 1000));
+            loadsAPart(world);
+            cut(world, 6s, [&]() {
+                CHECK(world.params.list(1).size() == 1000);
+                world.vehicle.firmware += 1;
+                world.vehicle.table.erase(world.vehicle.table.begin() + 500);     // a name that the new one does not have
+                world.vehicle.hash += 1;
+                world.vehicle.armed = armed;
+            });
+            bool gone = false;
+            for (int i = 0; i < 600; ++i) {
+                world.step();
+                const auto list = world.params.list(1);
+                gone = gone || list.empty();
+                CHECK_FALSE((gone && list.contains("P0500")));
+            }
+            CHECK(gone);
+            CHECK(world.status().state == State::Complete);
+            CHECK(world.right());
+        }
+    }
+}
+
+TEST_CASE("a whole list, and the vehicle is back with another firmware, armed: the old list is gone at once (#194)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        REQUIRE(world.load().state == State::Complete);
+        cut(world, 6s, [&]() {
+            CHECK(world.params.list(1).size() == 1000);         // nobody knows yet
+            world.vehicle.firmware += 1;
+            world.vehicle.armed = true;
+        });
+        world.run(10s);
+        CHECK(world.status().state == State::Outdated);
+        CHECK(world.status().why.find("armed") != std::string::npos);
+        CHECK(world.params.list(1).empty());
+        CHECK(world.status().known == 0);
+        CHECK(world.status().count == 0);
+        CHECK(world.status().missing.empty());
+        CHECK_FALSE(world.status().hash);
+        arms(world, false);
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+    }
+}
