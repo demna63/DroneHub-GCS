@@ -1927,6 +1927,36 @@ TEST_CASE("written while its list is read again and it is not armed: it is being
     CHECK(result[0].why.find("being read") != std::string::npos);
 }
 
+TEST_CASE("a write waits behind another one, and in the same tick the list turns out to be wrong and the vehicle armed: refused with that reason")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        SwitchWorld world(autopilot);
+        int before = 0;
+        world.toApp = [&](const auto &message) {                // the answer to the first one, after the word that it is armed
+            if (isValue(message) && ::idOf(message) == "P0001" && !world.vehicle.armed) {
+                before = int(world.vehicle.sets.size());
+                world.vehicle.armed = true;
+                world.wire->handler->received(world.vehicle.heartbeat());
+            }
+            return 1;
+        };
+        world.write({{"P0001", 9.f}});
+        world.write({{"P0002", 9.f}});
+        for (int i = 0; i < 50 && world.results.size() < 2; ++i) {
+            world.step();
+        }
+        REQUIRE(world.results.size() == 2);
+        CHECK(world.results[0][0].how == How::Written);
+        CHECK(world.results[1][0].how == How::NotSent);
+        CHECK(world.results[1][0].why.find("disarmed") != std::string::npos);
+        CHECK(before == 1);
+        world.run(10s);
+        CHECK(world.vehicle.sets == std::vector<std::string>{"P0001"});
+        CHECK(world.status().state == State::Outdated);
+    }
+}
+
 TEST_CASE("armed while its list is read again, lost, and back disarmed: nothing of the stopped list counts any more")
 {
     ParamWorld world(ParamVehicle(kPx4, 1000));
