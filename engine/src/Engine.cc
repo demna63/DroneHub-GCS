@@ -9,6 +9,7 @@ constexpr std::chrono::seconds kSampleEvery{1};
 constexpr std::chrono::seconds kLossOver{5};
 constexpr uint64_t kEnoughToJudge = 10;         ///< messages
 constexpr int kAgainOfTwo = 2;                  ///< One heartbeat may come late from the old address of a vehicle that has moved
+constexpr std::chrono::seconds kOwnComesBack{5};        ///< The own heartbeat from another way, at the latest. Longer would take more numbers for our own
 constexpr std::chrono::seconds kRemember{30};   ///< an address without a heartbeat, to know how rare the next one is
 } // namespace
 
@@ -386,10 +387,29 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     }
     (void) mavlink_finalize_message_buffer(&message, _config.systemId, _config.componentId, &station->second->sending,
                                            entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
+    if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
+        const Time now = _now();
+        while (!_ownHeartbeats.empty() && now - _ownHeartbeats.front().time > kOwnComesBack) {
+            _ownHeartbeats.pop_front();
+        }
+        _ownHeartbeats.push_back({now, link.id, peer, message});
+    }
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
     return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
                                                      : link.transport->send({data, length}, peer);
+}
+
+bool Engine::_isOwnHeartbeat(LinkId link, const mavlink_message_t &message, Transport::Peer from) const
+{
+    // The number alone also fits another ground station now and then, so everything else must be the same too.
+    // Old ones are thrown away with every heartbeat that is sent
+    return message.msgid == MAVLINK_MSG_ID_HEARTBEAT && message.sysid == _config.systemId
+        && std::any_of(_ownHeartbeats.begin(), _ownHeartbeats.end(), [&](const OwnHeartbeat &own) {
+               return (own.link != link || own.peer != from) && own.message.seq == message.seq
+                   && own.message.compid == message.compid && own.message.len == message.len
+                   && std::equal(_MAV_PAYLOAD(&message), _MAV_PAYLOAD(&message) + message.len, _MAV_PAYLOAD(&own.message));
+           });
 }
 
 bool Engine::_isVehicle(LinkId link, Transport::Peer peer) const
@@ -428,6 +448,9 @@ std::shared_ptr<Engine::Station> Engine::_stationOf(Link &link, Transport::Peer 
 
 void Engine::_received(Link &link, const mavlink_message_t &message, Transport::Peer from)
 {
+    if (_isOwnHeartbeat(link.id, message, from)) {
+        return;
+    }
     if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
         const Scope scope(*this);
         _heartbeatOf(link, message, from);
