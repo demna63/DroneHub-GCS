@@ -56,6 +56,7 @@ public:
         std::function<bool(const State &)> isSo{};      ///< the vehicle has done it. Without it the last COMMAND_ACK decides
         bool newest = false;            ///< an open one with the same number ends now (Replaced). Otherwise this one is not sent.
                                         ///< Never for what is sent only once
+        bool urgent = false;            ///< also when `mostOpen` are open. To disarm always is
         bool evenIfSilent = false;      ///< also without a HEARTBEAT lately: there is no better way than to try.
                                         ///< Never for what is sent only once
     };

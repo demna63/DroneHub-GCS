@@ -28,6 +28,7 @@ struct CommandVehicle : Vehicle
     bool beats = true;
     std::function<bool(const mavlink_command_long_t &)> loses;      ///< on the way there
     bool losesAcks = false;
+    bool answersQuestions = false;                      ///< also REQUEST_MESSAGE with a COMMAND_ACK, as the true ones do
     uint8_t station = 255, stationComponent = MAV_COMP_ID_MISSIONPLANNER;   ///< whom it answers
 
     std::vector<mavlink_command_long_t> sent;           ///< by us, lost or not, without the questions for a message
@@ -63,7 +64,9 @@ struct CommandWorld : World
             }
             engine.tick();
             trip.tick();
-            sender->tick();
+            if (sender) {
+                sender->tick();
+            }
             take();
         }
     }
@@ -122,6 +125,9 @@ struct CommandWorld : World
     void got(const mavlink_command_long_t &command)
     {
         if (command.command == MAV_CMD_REQUEST_MESSAGE) {
+            if (vehicle.answersQuestions) {
+                after(vehicle.back, [this]() { ack(MAV_CMD_REQUEST_MESSAGE, MAV_RESULT_ACCEPTED); });
+            }
             if (command.param1 == float(MAVLINK_MSG_ID_HEARTBEAT) && vehicle.beats) {
                 after(vehicle.back, [this, state = Vehicle(vehicle)]() mutable { beat(state); });
             }
