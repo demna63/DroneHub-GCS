@@ -1,0 +1,14 @@
+2026-12-29 09:53:21 px4 1.18.0, scripts v1.4.3-207-g98bd364
+
+=== px4 progress
+ACTUATOR_GROUP_TEST roll, armed: {"answers": [[10, 309, "IN_PROGRESS", 0], [629, 309, "ACCEPTED", 0]], "texts": [[45, 6, "[logger] ./log/2026-12-29/07_53_28.ulg\t"]], "state": [true, "hold"]}
+  a copy after 0.1 s, and another command: {"answers": [[3, 309, "IN_PROGRESS", 0], [112, 512, "ACCEPTED", 0], [112, 309, "CANCELLED", 0], [113, 309, "IN_PROGRESS", 0], [735, 309, "ACCEPTED", 0]], "texts": []}
+  COMMAND_CANCEL after 0.1 s: {"answers": [[1, 309, "IN_PROGRESS", 0], [624, 309, "ACCEPTED", 0]]}
+ACTUATOR_GROUP_TEST roll, disarmed: {"result": "TEMPORARILY_REJECTED", "ms": 9}
+DO_AUTOTUNE_ENABLE, disarmed: {"answers": [[4, 212, "IN_PROGRESS", 0]], "texts": [], "state": [false, "hold"]}
+  a copy after 0.1 s, and another command: {"answers": [[5, 212, "IN_PROGRESS", 0], [113, 212, "IN_PROGRESS", 0], [113, 512, "ACCEPTED", 0]], "texts": []}
+  COMMAND_CANCEL after 0.1 s: {"answers": [[5, 212, "IN_PROGRESS", 20]]}
+PREFLIGHT_CALIBRATION of the gyroscope: {"result": "ACCEPTED", "ms": 15, "longest_ms_without_heartbeat": 1019, "texts": [[15, 6, "[cal] calibration started: 2 gyro"], [79, 6, "[cal] progress <0>"], [143, 6, "[cal] progress <10>"], [267, 6, "[cal] progress <20>"], [395, 6, "[cal] progress <30>"], [518, 6, "[cal] progress <40>"], [641, 6, "[cal] progress <50>"], [763, 6, "[cal] progress <60>"], [886, 6, "[cal] progress <70>"], [1005, 6, "[cal] progress <80>"], [1133, 6, "[cal] progress <90>"], [1251, 6, "[cal] progress <100>"], [1316, 6, "[cal] calibration done: gyro"]]}
+took: {"seconds": 27.7}
+
+complete: 1 experiments, 0 broke off

@@ -1,0 +1,25 @@
+2026-12-29 10:05:54 arducopter 4.7.3, scripts v1.4.3-207-g98bd364-dirty
+
+=== arducopter burst
+command 176, 4 times, 0 ms apart: {"answers": 4, "last_ms": 3}
+command 176, 8 times, 0 ms apart: {"answers": 8, "last_ms": 5}
+command 176, 12 times, 0 ms apart: {"answers": 12, "last_ms": 13}
+command 176, 12 times, 20 ms apart: {"answers": 12, "last_ms": 265}
+command 176, 50 times, 0 ms apart: {"answers": 50, "last_ms": 32}
+command 176, 50 times, 20 ms apart: {"answers": 50, "last_ms": 1163}
+command 512, 4 times, 0 ms apart: {"answers": 4, "last_ms": 4}
+command 512, 8 times, 0 ms apart: {"answers": 8, "last_ms": 6}
+command 512, 12 times, 0 ms apart: {"answers": 12, "last_ms": 12}
+command 512, 12 times, 20 ms apart: {"answers": 12, "last_ms": 259}
+command 512, 50 times, 0 ms apart: {"answers": 50, "last_ms": 43}
+command 512, 50 times, 20 ms apart: {"answers": 50, "last_ms": 1157}
+command 511, 4 times, 0 ms apart: {"answers": 4, "last_ms": 3}
+command 511, 8 times, 0 ms apart: {"answers": 8, "last_ms": 3}
+command 511, 12 times, 0 ms apart: {"answers": 12, "last_ms": 12}
+command 511, 12 times, 20 ms apart: {"answers": 12, "last_ms": 273}
+command 511, 50 times, 0 ms apart: {"answers": 50, "last_ms": 37}
+command 511, 50 times, 20 ms apart: {"answers": 50, "last_ms": 1160}
+five different ones at once: {"answers": [[400, "ACCEPTED"], [512, "ACCEPTED"], [511, "ACCEPTED"], [401, "TEMPORARILY_REJECTED"], [176, "ACCEPTED"]]}
+took: {"seconds": 46.8}
+
+complete: 1 experiments, 0 broke off

@@ -46,3 +46,9 @@ for one ten times a second.
 Every result begins with the date, the version of the autopilot and the commit of the scripts, and ends with a line `complete`. Without
 that line the run was cut off: do not use it. Next to it are `gcs.log` and `other.log`: every command, answer, text and change of state
 of the two stations, with its time.
+
+`results/` has what the scripts printed for the numbers of the plan (2026-12-29): one file for each autopilot and part of `all.sh`. The first
+line of each names the commit of the scripts.
+
+In the results of `rules.py`, `FALSE` stands where the answer was not the truth: `done` while the vehicle was not in that state, or refused
+although the command is one that this vehicle accepts (`good-link` shows that it does).
