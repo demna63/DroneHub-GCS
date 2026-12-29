@@ -911,6 +911,49 @@ TEST_CASE("the same PX4 is back armed: nothing is read before it is disarmed, an
     checkAfterLoss(world, 0);
 }
 
+TEST_CASE("armed while those are read that the hash does not cover: they do not keep the place of what is asked for in flight (#182)")
+{
+    Files files;
+    ParamVehicle vehicle = px4();
+    for (const std::string &name : dh::px4Volatile()) {        // more than there is room for at once
+        if (vehicle.notInHash.size() < 25 && vehicle.notInHash.insert(name).second) {
+            vehicle.table.push_back({name, kFloat, bitsOf(0.25f)});
+        }
+    }
+    CacheWorld world(vehicle, files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world);
+    world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !isHash(message) ? 0 : 1; };
+    for (int i = 0; i < 100 && world.namesAsked().size() < 11; ++i) {
+        world.step();
+    }
+    REQUIRE(world.namesAsked().size() == 11);                   // the hash, and as many as are asked for at once
+    REQUIRE(world.status().state == State::Loading);
+    world.vehicle.armed = true;
+    world.beat = 0;
+    world.step();
+    REQUIRE(world.status().state == State::Outdated);
+    world.toApp = [](const auto &) { return 1; };
+    world.run(5s);
+    world.vehicle.names.clear();
+    dh::Params::ReadResult result;
+    int answers = 0;
+    world.params.read(1, "P0050", [&](const auto &one) {
+        result = one;
+        ++answers;
+    });
+    world.run(2s);
+    CHECK(answers == 1);
+    REQUIRE(result.param);
+    CHECK(result.param->value.value == dh::ParamValue{50.5f, true}.value);
+    CHECK(world.namesAsked() == std::set<std::string>{"P0050"});       // nothing else in flight
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.vehicle.lists == 0);
+    world.vehicle.armed = false;
+    world.beat = 0;
+    checkAfterLoss(world, 0);
+}
+
 TEST_CASE("the same PX4 is back, and the link is cut while those are read that the hash does not cover: they are read again (#182)")
 {
     Files files;
