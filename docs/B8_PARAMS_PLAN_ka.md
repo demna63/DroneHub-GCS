@@ -279,6 +279,7 @@ ArduPilot შეცვლილ მნიშვნელობას ჩუმ�
 | ArduCopter | 15 პარამეტრი სახელით: `FS_THR_ENABLE`, `FS_THR_VALUE`, `FS_GCS_ENABLE`, `FS_EKF_ACTION`, `BATT_FS_LOW_ACT`, `BATT_FS_CRT_ACT`, `BATT_LOW_VOLT`, `BATT_CRT_VOLT`, `FENCE_ENABLE`, `FENCE_TYPE`, `FENCE_ACTION`, `FENCE_ALT_MAX`, `FENCE_RADIUS`, `RTL_ALT_M`, `ARMING_SKIPCHK`. ბოლო ორი ძველ ვერსიებში `RTL_ALT` და `ARMING_CHECK` იყო (4.7.3-ში აღარ არის): მოწმდება ის, რომელიც სიაშია |
 | PX4 | `_HASH_CHECK` და `px4Hash(list)`. სხვაა: სია ერთხელ თავიდან იკითხება და hash ხელახლა მოწმდება |
 | სხვა მნიშვნელობა | სია სწორდება, `onChanged`, შედეგში `confirm` და `changed` |
+| ახალი სახელი | `changed`-ში ჩანს (`before` ცარიელია), `confirm` არ ირთვება: PX4 პარამეტრს სიაში მაშინ ამატებს, როცა მას პირველად იყენებს, მაგალითად გეგმის პირველი ატვირთვის შემდეგ `FW_LND_ANG`, `MIS_DIST_1WP`, `MIS_TKO_LAND_REQ`. თუ ახალი სახელი კრიტიკულია, `confirm` ირთვება: ArduCopter-ზე ეს ზემოთ ჩამოთვლილი 15-ია, PX4-ზე მათი შესატყვისი 14 (`kImportantInPx4`: `NAV_RCL_ACT`, `COM_LOW_BAT_ACT`, `GF_ACTION`, `RTL_RETURN_ALT` და სხვა) |
 | პასუხი არ მოვიდა | `ok` არ არის, `could not be checked: <სახელი>` და `notChecked`. ცდები და დრო იგივეა, რაც `read()`-ს აქვს (5 ცდა, 1,5 წმ) |
 | სრულ სიაში სახელი არ არის | `absent`: მაგალითად, `BATT_MONITOR` 0-ზე ბატარეის პარამეტრები აპარატს არ აქვს. თუ არც ერთი არ არის, `ok` არ არის |
 | სია სრული არ არის, რაღაც იწერება, აპარატი ირთვება ან დაკარგულია | `ok` არ არის, მიზეზით; არაფერი იკითხება |
