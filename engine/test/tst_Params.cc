@@ -3301,3 +3301,17 @@ TEST_CASE("a list that is right, and the value that was shown is another one: no
         CHECK(result[0].how == How::Written);
     }
 }
+
+TEST_CASE("the value that was shown is a whole number, and the parameter a float: the same value")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot, [](InFlight &one) { one.vehicle.table[1].bits = std::bit_cast<uint32_t>(4.f); });
+        CHECK(world.write(9.f, 1.5f).how == How::NotSent);
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f, int64_t(4)}}, [&](const auto &all) { result = all; });
+        world.run(2s);
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].how == How::Written);
+    }
+}
