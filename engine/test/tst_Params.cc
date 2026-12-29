@@ -3089,3 +3089,215 @@ TEST_CASE("a whole list, and nobody knows whether the vehicle that is back is th
         }
     }
 }
+
+namespace {
+/// Its list was complete, it was lost in flight, and is back armed: the list is Outdated. Then no list may be asked for
+struct InFlight : ParamWorld
+{
+    int lists = 0, sets = 0;
+    std::optional<dh::Params::WriteResult> result;
+
+    explicit InFlight(uint8_t autopilot, const std::function<void(InFlight &)> &midway = {}, std::chrono::seconds back = 5s)
+        : ParamWorld(ParamVehicle(autopilot, 50))
+    {
+        vehicle.armed = true;
+        CHECK(load().state == State::Complete);
+        cut(*this, 6s, [&]() {
+            if (midway) {
+                midway(*this);
+            }
+        });
+        lists = vehicle.lists;
+        toVehicle = [this](const auto &message) { sets += isSet(message); return 1; };
+        run(back);
+        vehicle.names.clear();
+    }
+    dh::Params::Written write(float value, std::optional<float> shown, const std::string &name = "P0001")
+    {
+        dh::Params::Change change{name, value};
+        if (shown) {
+            change.shown = *shown;
+        }
+        result.reset();
+        params.write(1, {change}, [this](const auto &one) { result = one; });
+        for (int i = 0; i < 400 && !result; ++i) {
+            step();
+        }
+        REQUIRE(result);
+        REQUIRE(result->size() == 1);
+        return result->front();
+    }
+    float has(size_t at) const { return std::bit_cast<float>(vehicle.table[at].bits); }
+    float listed(const std::string &name) const { return std::get<float>(params.list(1).at(name).value.value); }
+    void staysOutdated()
+    {
+        CHECK(status().state == State::Outdated);
+        CHECK(status().why.find("disarmed") != std::string::npos);
+        CHECK(vehicle.lists == lists);
+        CHECK(vehicle.reads.empty());
+    }
+};
+} // namespace
+
+TEST_CASE("in flight, after the link was lost: one parameter is read, and written when it is the one that was shown")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot);
+        REQUIRE(world.status().state == State::Outdated);
+        const auto one = world.write(9.f, 1.5f);
+        CHECK(one.how == How::Written);
+        CHECK(world.has(1) == 9.f);
+        CHECK(world.listed("P0001") == 9.f);
+        CHECK(world.sets == 1);
+        CHECK(std::set<std::string>(world.vehicle.names.begin(), world.vehicle.names.end()) == std::set<std::string>{"P0001"});
+        world.staysOutdated();
+        CHECK(world.write(10.f, 9.f).how == How::Written);      // and the next step of the tuning at once
+        CHECK(world.has(1) == 10.f);
+        world.staysOutdated();
+        arms(world, false);
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("in flight, after the link was lost: the vehicle has another value than the one shown: not written, and the new one is in the list")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot, [](InFlight &one) { one.vehicle.table[1].bits = std::bit_cast<uint32_t>(4.f); });
+        std::vector<dh::Params::Changed> changes;
+        world.params.onChanged([&](const auto &change) { changes.push_back(change); });
+        const auto one = world.write(9.f, 1.5f);
+        CHECK(one.how == How::NotSent);
+        CHECK(one.why.find("another value") != std::string::npos);
+        CHECK(world.sets == 0);
+        CHECK(world.has(1) == 4.f);
+        CHECK(world.listed("P0001") == 4.f);
+        REQUIRE(changes.size() == 1);
+        CHECK(changes[0].name == "P0001");
+        world.staysOutdated();
+        CHECK(world.write(9.f, 4.f).how == How::Written);       // now it has been seen
+        CHECK(world.has(1) == 9.f);
+    }
+}
+
+TEST_CASE("in flight, after the link was lost: no answer to the reading, no such parameter any more, or no shown value: nothing is sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot);
+        world.toApp = [](const auto &message) { return isValue(message) ? 0 : 1; };
+        auto one = world.write(9.f, 1.5f);
+        CHECK(one.how == How::NotSent);
+        CHECK(one.why.find("does not answer") != std::string::npos);
+        world.toApp = [](const auto &) { return 1; };
+        CHECK(world.write(9.f, {}).why.find("disarmed") != std::string::npos);
+        one = world.write(9.f, 1.f, "NOT_THERE");
+        CHECK(one.how == How::NotSent);
+        CHECK(one.why.find("no such parameter") != std::string::npos);
+        world.vehicle.table[1].name = "GONE";
+        one = world.write(9.f, 1.5f);
+        CHECK(one.how == How::NotSent);
+        CHECK(one.why.find("no such parameter") != std::string::npos);
+        CHECK(world.sets == 0);
+        world.staysOutdated();
+    }
+}
+
+TEST_CASE("in flight, after the link was lost: the vehicle has started since, or does not say when it did: nothing is sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool says : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(says);
+            InFlight world(autopilot, [&](InFlight &one) {
+                if (says) {
+                    one.vehicle.reboot();
+                }
+                one.vehicle.saysTime = says;
+            });
+            const auto one = world.write(9.f, 1.5f);
+            CHECK(one.how == How::NotSent);
+            CHECK(one.why.find("started") != std::string::npos);
+            CHECK(world.sets == 0);
+            world.staysOutdated();
+        }
+    }
+}
+
+TEST_CASE("in flight, after the link was lost: another vehicle, or one that does not say who it is: nothing is sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const int uid : {0, 8}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(uid);
+            InFlight world(autopilot, [&](InFlight &one) { one.vehicle.uid2 = uint8_t(uid); }, 20s);
+            CHECK(world.write(9.f, 1.5f).how == How::NotSent);
+            CHECK(world.sets == 0);
+            CHECK(world.has(1) == 1.5f);
+        }
+    }
+}
+
+TEST_CASE("in flight, after the link was lost: more than one, or not armed: as before, only a list that is right")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot);
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f, 1.5f}, {"P0002", 9.f, 2.5f}}, [&](const auto &all) { result = all; });
+        world.run(2s);
+        REQUIRE(result.size() == 2);
+        CHECK(result[0].how == How::NotSent);
+        CHECK(result[1].how == How::NotSent);
+        CHECK(world.sets == 0);
+        arms(world, false);
+        world.run(200ms);
+        CHECK(world.write(9.f, 1.5f).how == How::NotSent);      // the list is being read
+        CHECK(world.sets == 0);
+    }
+}
+
+TEST_CASE("in flight, after the link was lost: lost again while it is read or written: never sent again by itself")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool sent : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(sent);
+            InFlight world(autopilot);
+            world.toApp = [&](const auto &message) { return isValue(message) && (!sent || world.sets > 0) ? 0 : 1; };
+            std::optional<dh::Params::WriteResult> result;
+            world.params.write(1, {{"P0001", 9.f, 1.5f}}, [&](const auto &all) { result = all; });
+            world.run(500ms);
+            CHECK(world.sets == int(sent));
+            world.toApp = [](const auto &) { return 1; };
+            const int sets = world.sets;
+            cut(world, 6s);
+            world.run(10s);
+            REQUIRE(result);
+            CHECK(result->front().how == (sent ? How::Unknown : How::NotSent));
+            CHECK(world.sets == sets);
+        }
+    }
+}
+
+TEST_CASE("a list that is right, and the value that was shown is another one: not written")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        CHECK(world.load().state == State::Complete);
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f, 3.f}}, [&](const auto &all) { result = all; });
+        world.run(2s);
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].how == How::NotSent);
+        CHECK(result[0].why.find("another value") != std::string::npos);
+        CHECK(world.vehicle.sets.empty());
+        world.params.write(1, {{"P0001", 9.f, 1.5f}}, [&](const auto &all) { result = all; });
+        world.run(2s);
+        CHECK(result[0].how == How::Written);
+    }
+}

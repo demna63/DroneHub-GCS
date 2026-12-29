@@ -85,6 +85,7 @@ public:
     {
         std::string name;
         std::variant<int64_t, float> value;
+        std::optional<std::variant<int64_t, float>> shown{};    ///< the value that whoever changes it has seen: see write()
     };
 
     struct Written
@@ -133,6 +134,10 @@ public:
     /// Only when all parameters are known (Complete). One after the other, and no further after the first that is not written. When one of them cannot be right (no such
     /// parameter, no number that it can hold) none is sent. Nothing is written without this call, and never again after the
     /// vehicle was lost. `done` is called once, from tick()
+    ///
+    /// With Change::shown it is written only when the vehicle has that value. In flight a single one can then be written also to an
+    /// Outdated list, when the same vehicle is back and has not started since: it is first read by its name, and list() has
+    /// what came. The list stays Outdated
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
 
     /// A value in list() is another one now, and no write() has said so: another ground station or the vehicle itself has
