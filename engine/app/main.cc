@@ -1,5 +1,6 @@
 /// The engine behind the commands of tools/sitl: one JSON object per line on stdin, one answer per line on stdout after
-/// `DRIVER `. For the tests only (test/sitl/README.md); it can send nothing that moves a vehicle.
+/// `DRIVER `. For the tests only (test/sitl/README.md); what moves a vehicle it sends only with
+/// --allow-commands.
 #include <algorithm>
 #include <asio/io_context.hpp>
 #include <asio/post.hpp>
@@ -15,6 +16,7 @@
 #include <nlohmann/json.hpp>
 #include <thread>
 
+#include "Commands.h"
 #include "Engine.h"
 #include "MarkFiles.h"
 #include "Missions.h"
@@ -35,8 +37,11 @@ class Driver
 {
 public:
     /// `marks`: none, then what is known about an upload ends with the program
-    explicit Driver(std::unique_ptr<dh::MarkFiles> marks) : _timer(_loop), _marks(std::move(marks))
+    Driver(std::unique_ptr<dh::MarkFiles> marks, bool allowCommands) : _timer(_loop), _marks(std::move(marks))
     {
+        if (allowCommands) {
+            _allowCommands();
+        }
         _engine.onEvent([this](const dh::Engine::Event &event) {
             _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", event.link},
                                {"system", event.systemId}, {"text", event.text}});
@@ -95,6 +100,10 @@ private:
                 _uploadMission(command);
             } else if (name == "check_before_arm") {
                 _checkBeforeArm(command.at("system").get<uint8_t>());
+            } else if (name == "arm" || name == "disarm" || name == "set_mode" || name == "takeoff") {
+                _order(name, command);
+            } else if (name == "modes") {
+                _modes(command.at("system").get<uint8_t>());
             } else if (name == "confirm_gone") {
                 _confirmGone(command);
             } else if (name == "mission_state") {
@@ -373,20 +382,91 @@ private:
         _wait = [result]() { return *result; };
     }
 
+    /// The parameters, then the plan
+    void _check(uint8_t system, std::function<void(const dh::Params::ArmCheck &params, bool ok, const std::string &message)> done)
+    {
+        _params.checkBeforeArm(system, [this, system, done = std::move(done)](const dh::Params::ArmCheck &params) {
+            _missions.checkBeforeArm(system, [done, params](const dh::Missions::Checked &plan) {
+                std::string message = params.ok ? "" : "parameters: " + params.why;
+                message += (message.empty() || plan.why.empty() ? "" : "; ") + plan.why;
+                done(params, params.ok && plan.ok, message);
+            });
+        });
+    }
+
     /// The plan and the parameters. The plan comes last: its answer counts only for a while (Missions::Config::checkedFor), and a
     /// PX4 may have to give the whole list of its parameters. Both are asked, whatever the first one says. Nothing is armed by it
     void _checkBeforeArm(uint8_t system)
     {
         const auto result = std::make_shared<std::optional<json>>();
-        _params.checkBeforeArm(system, [this, system, result](const dh::Params::ArmCheck &params) {
-            _missions.checkBeforeArm(system, [this, system, result, params](const dh::Missions::Checked &plan) {
-                std::string message = params.ok ? "" : "parameters: " + params.why;
-                message += (message.empty() || plan.why.empty() ? "" : "; ") + plan.why;
-                *result = json{{"ok", params.ok && plan.ok}, {"message", message}, {"confirm", params.confirm},
-                               {"params", _armCheck(params)}, {"warnings", _planWarnings(system)}};
-            });
+        _check(system, [this, system, result](const dh::Params::ArmCheck &params, bool ok, const std::string &message) {
+            *result = json{{"ok", ok}, {"message", message}, {"confirm", params.confirm},
+                           {"params", _armCheck(params)}, {"warnings", _planWarnings(system)}};
         });
         _wait = [result]() { return *result; };
+    }
+
+    void _allowCommands()
+    {
+        _commands = std::make_unique<dh::Commands>(_engine, _roundTrip);
+        _commands->explain();
+        // Who arms has not seen what check_before_arm would show: so what has changed stops it once, and is said
+        _commands->checkBy([this](uint8_t system, const std::function<void(bool, const std::string &)> &answer) {
+            _check(system, [answer](const dh::Params::ArmCheck &params, bool ok, std::string message) {
+                if (ok && params.confirm) {
+                    message = "parameters have changed:";
+                    for (const auto &one : params.changed) {
+                        message += " " + one.name;
+                    }
+                    ok = false;
+                }
+                answer(ok, message);
+            });
+        });
+        _commands->onEvent([this](const dh::Commands::Event &event) {
+            _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", 0}, {"system", event.systemId}, {"text", ""},
+                               {"by", event.byUs ? "us" : "other"}, {"armed", event.armed}, {"from", event.from}, {"to", event.to}});
+        });
+    }
+
+    void _order(const std::string &name, const Command &command)
+    {
+        const auto system = command.at("system").get<uint8_t>();
+        if (!_commands) {
+            return _refuse(name + ": only with --allow-commands");
+        }
+        const auto result = std::make_shared<std::optional<json>>();
+        const auto done = [this, system, result](const dh::Commands::Result &one) {
+            std::string message = one.why;
+            for (const std::string &reason : one.reasons) {
+                message += (message.empty() ? "" : "; ") + reason;
+            }
+            *result = json{{"ok", one.how == dh::Commands::How::Done}, {"how", _name(one.how)}, {"sent", one.sent},
+                           {"result", one.result ? json(_ackName(*one.result)) : json()}, {"reasons", one.reasons}, {"why", one.why},
+                           {"message", message}, {"warnings", _planWarnings(system)}};
+        };
+        if (name == "arm") {
+            _commands->arm(system, done);
+        } else if (name == "disarm") {
+            _commands->disarm(system, done);
+        } else if (name == "takeoff") {
+            _commands->takeoff(system, command.at("height").get<float>(), done);
+        } else {
+            _commands->setMode(system, command.at("mode").get<std::string>(), done);
+        }
+        _wait = [result]() { return *result; };
+    }
+
+    void _modes(uint8_t system)
+    {
+        if (!_commands) {
+            return _refuse("modes: only with --allow-commands");
+        }
+        json names = json::array();
+        for (const dh::Mode &mode : _commands->modes(system)) {
+            names.push_back(mode.name);
+        }
+        _answer({{"ok", !names.empty()}, {"modes", names}});
     }
 
     void _confirmGone(const Command &command)
@@ -576,6 +656,9 @@ private:
         _params.tick();
         _roundTrip.tick();
         _missions.tick();
+        if (_commands) {
+            _commands->tick();
+        }
         for (auto &[system, state] : _planned) {
             const auto now = _planState(system);
             if (std::exchange(state, now) != now && now != dh::Missions::State::Loading) {
@@ -623,6 +706,40 @@ private:
         case Kind::SameIdEnded: return "SameIdEnded";
         }
         return "";
+    }
+
+    static const char *_name(dh::Commands::Event::Kind kind)
+    {
+        using Kind = dh::Commands::Event::Kind;
+        switch (kind) {
+        case Kind::ArmedChanged: return "ArmedChanged";
+        case Kind::ModeChanged: return "ModeChanged";
+        case Kind::ArmedAgain: return "ArmedAgain";
+        case Kind::ModeReverted: return "ModeReverted";
+        case Kind::StaysInTakeoff: return "StaysInTakeoff";
+        }
+        return "";
+    }
+
+    static const char *_name(dh::Commands::How how)
+    {
+        using How = dh::Commands::How;
+        switch (how) {
+        case How::Done: return "done";
+        case How::Refused: return "refused";
+        case How::NotDone: return "not_done";
+        case How::Unknown: return "unknown";
+        case How::Replaced: return "replaced";
+        case How::NotSent: return "not_sent";
+        }
+        return "";
+    }
+
+    /// Of COMMAND_ACK; one that is not known as its number
+    static std::string _ackName(uint8_t result)
+    {
+        constexpr const char *kNames[] = {"ACCEPTED", "TEMPORARILY_REJECTED", "DENIED", "UNSUPPORTED", "FAILED", "IN_PROGRESS", "CANCELLED"};
+        return result < std::size(kNames) ? kNames[result] : std::to_string(result);
     }
 
     static const char *_name(dh::Params::State state)
@@ -723,6 +840,7 @@ private:
     dh::RoundTrip _roundTrip{_engine};
     std::unique_ptr<dh::MarkFiles> _marks;
     dh::Missions _missions{_engine, _roundTrip, &std::chrono::steady_clock::now, _marks.get()};
+    std::unique_ptr<dh::Commands> _commands;            ///< none: not allowed
     std::map<uint8_t, dh::Params::State> _loaded;       ///< what was last said of each in the events
     std::map<uint8_t, dh::Missions::State> _planned;
     json _events = json::array();
@@ -731,19 +849,25 @@ private:
 
 } // namespace
 
-/// --state DIR: what is known about uploads is kept there
+/// --state DIR: what is known about uploads is kept there. --allow-commands: it may arm a vehicle and let it take off
 int main(int argc, char **argv)
 {
     std::unique_ptr<dh::MarkFiles> marks;
-    if (argc == 3 && std::string(argv[1]) == "--state") {
-        marks = std::make_unique<dh::MarkFiles>(argv[2]);
-    } else if (argc != 1) {
-        std::cerr << "usage: dh-engine [--state DIR]\n";
-        return 2;
+    bool allowCommands = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--allow-commands") {
+            allowCommands = true;
+        } else if (option == "--state" && i + 1 < argc) {
+            marks = std::make_unique<dh::MarkFiles>(argv[++i]);
+        } else {
+            std::cerr << "usage: dh-engine [--state DIR] [--allow-commands]\n";
+            return 2;
+        }
     }
 #ifdef SIGPIPE
     (void) std::signal(SIGPIPE, SIG_IGN);
 #endif
-    Driver(std::move(marks)).run();
+    Driver(std::move(marks), allowCommands).run();
     return 0;
 }

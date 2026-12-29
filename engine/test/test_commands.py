@@ -408,6 +408,14 @@ class Commands(Program):
         super().setUp()
         self.vehicle.values['FENCE_ALT_MAX'] = 100.0
         self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])       # one that is not from here is not trusted
+
+    def test_a_plan_that_is_not_from_here(self):
+        self.vehicle.plan[0][1] = (16, 3, 426611234, 446400987, 99.0)
+        answer = self.ask('arm', system=1)
+        self.assertEqual((answer['ok'], answer['how']), (False, 'not_sent'), answer)
+        self.assertIn('mission', answer['message'])
+        self.assertEqual(self.vehicle.orders, [])
 
     def test_arm_mode_disarm(self):
         for command, arguments, order in (('arm', {}, (400, 1, 0, 0)), ('set_mode', {'mode': 'loiter'}, (176, 1, 5, 0)), ('disarm', {}, (400, 0, 0, 0))):
