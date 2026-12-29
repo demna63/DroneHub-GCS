@@ -929,9 +929,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
     if (vehicle && vehicle->lost && (table.phase != Phase::Paused || !table.byItself.empty())) {
         if (table.stored && table.phase != Phase::Cut) {
-            table.begins(_now());               // the vehicle has said nothing of these: they are not shown
-            table.ends(State::Incomplete, "the vehicle is lost");
-            table.stored = true;
+            table.begins(_now());               // the vehicle has said nothing of these: list() is the one from before
+            table.showsList();
+            table.status.state = State::Incomplete;
+            table.status.why = "the vehicle is lost";
             table.phase = Phase::Cut;
         }
         if (table.phase == Phase::Paused) {     // nothing has come, list() is the one from before and the status too
