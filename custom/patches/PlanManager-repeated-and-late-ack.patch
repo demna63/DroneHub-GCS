@@ -10,17 +10,18 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  
      emit progressPctChanged(0);
  
-@@ -134,6 +136,9 @@ void PlanManager::loadFromVehicle(void)
+@@ -134,6 +136,10 @@ void PlanManager::loadFromVehicle(void)
      }
  
      _retryCount = 0;
 +    _readRestartCount = 0;
 +    _refusedInARow = 0;
 +    _brokenOffAt = -1;
++    _itemsSent.clear();
      _setTransactionInProgress(TransactionRead);
      _connectToMavlink();
      _requestList();
-@@ -146,6 +151,8 @@ void PlanManager::_requestList(void)
+@@ -146,6 +152,8 @@ void PlanManager::_requestList(void)
  
      _itemIndicesToRead.clear();
      _clearMissionItems();
@@ -29,7 +30,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  
      SharedLinkInterfacePtr  sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
      if (sharedLink){
-@@ -176,6 +183,9 @@ void PlanManager::_ackTimeout(void)
+@@ -176,6 +184,9 @@ void PlanManager::_ackTimeout(void)
          break;
      case AckMissionCount:
          // MISSION_COUNT message expected
@@ -39,7 +40,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
          if (_retryCount > _maxRetryCount) {
              _sendError(MaxRetryExceeded, tr("Mission request list failed, maximum retries exceeded."));
              _finishTransaction(false);
-@@ -187,7 +197,12 @@ void PlanManager::_ackTimeout(void)
+@@ -187,7 +198,12 @@ void PlanManager::_ackTimeout(void)
          break;
      case AckMissionItem:
          // MISSION_ITEM expected
@@ -53,7 +54,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              _sendError(MaxRetryExceeded, tr("Mission read failed, maximum retries exceeded."));
              _finishTransaction(false);
          } else {
-@@ -198,12 +213,18 @@ void PlanManager::_ackTimeout(void)
+@@ -198,12 +214,18 @@ void PlanManager::_ackTimeout(void)
          break;
      case AckMissionRequest:
          // MISSION_REQUEST is expected, or MISSION_ACK to end sequence
@@ -75,7 +76,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
              if (_retryCount > _maxRetryCount) {
                  _sendError(MaxRetryExceeded, tr("Mission write mission count failed, maximum retries exceeded."));
                  _finishTransaction(false);
-@@ -239,6 +260,97 @@ void PlanManager::_ackTimeout(void)
+@@ -239,6 +261,98 @@ void PlanManager::_ackTimeout(void)
      }
  }
  
@@ -107,6 +108,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +    _readRestartCount = 0;
 +    _refusedInARow = 0;
 +    _brokenOffAt = -1;
++    _itemsSent.clear();
 +    _requestList();
 +}
 +
@@ -173,7 +175,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  void PlanManager::_startAckTimeout(AckType_t ack)
  {
      // Use much shorter timeouts in unit tests since MockLink responds instantly
-@@ -327,12 +439,27 @@ void PlanManager::_handleMissionCount(const mavlink_message_t& message)
+@@ -327,12 +441,27 @@ void PlanManager::_handleMissionCount(const mavlink_message_t& message)
          return;
      }
  
@@ -201,17 +203,18 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      _retryCount = 0;
  
      if (missionCount.count == 0 || !_itemsWanted(missionCount.count)) {
-@@ -460,7 +587,8 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
+@@ -460,7 +589,9 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
              item->setParam1((int)item->param1() + 1);
          }
  
 -        _missionItems.append(item);
 +        (_readBack ? _readBackItems : _missionItems).append(item);
++        _itemsSent.insert(seq);
 +        _unclearError = false; // DroneHub: the vehicle goes on, so the error was for another transfer
      } else {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionItem %1 mission item received item index which was not requested, disregrarding:").arg(_planTypeString()) << seq;
          // We have to put the ack timeout back since it was removed above
-@@ -468,7 +596,9 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
+@@ -468,7 +599,9 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
          return;
      }
  
@@ -222,7 +225,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  
      _retryCount = 0;
      if (_itemIndicesToRead.count() == 0) {
-@@ -481,6 +611,12 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
+@@ -481,6 +614,12 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
  void PlanManager::_clearMissionItems(void)
  {
      _itemIndicesToRead.clear();
@@ -235,7 +238,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      _clearAndDeleteMissionItems();
  }
  
-@@ -501,7 +637,9 @@ void PlanManager::_handleMissionRequest(const mavlink_message_t& message)
+@@ -501,7 +640,9 @@ void PlanManager::_handleMissionRequest(const mavlink_message_t& message)
          return;
      }
  
@@ -246,7 +249,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
          return;
      }
  
-@@ -516,6 +654,7 @@ void PlanManager::_handleMissionRequest(const mavlink_message_t& message)
+@@ -516,6 +657,7 @@ void PlanManager::_handleMissionRequest(const mavlink_message_t& message)
      emit progressPctChanged((double)missionRequestSeq / (double)_writeMissionItems.count());
  
      _lastMissionRequest = missionRequestSeq;
@@ -254,7 +257,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      if (!_itemIndicesToWrite.contains(missionRequestSeq)) {
          qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionRequest %1 sequence number requested which has already been sent, sending again:").arg(_planTypeString()) << missionRequestSeq;
      } else {
-@@ -550,7 +689,7 @@ void PlanManager::_handleMissionRequest(const mavlink_message_t& message)
+@@ -550,7 +692,7 @@ void PlanManager::_handleMissionRequest(const mavlink_message_t& message)
                                                 _planType);
          _vehicle->sendMessageOnLinkThreadSafe(sharedLink.get(), messageOut);
      }
@@ -263,7 +266,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
  }
  
  void PlanManager::_handleMissionAck(const mavlink_message_t& message)
-@@ -573,6 +712,56 @@ void PlanManager::_handleMissionAck(const mavlink_message_t& message)
+@@ -573,6 +715,57 @@ void PlanManager::_handleMissionAck(const mavlink_message_t& message)
          return;
      }
  
@@ -302,9 +305,10 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 +        return;
 +    }
 +    if (missionAck.type == MAV_MISSION_ERROR && _expectedAck == AckMissionItem && _readRestartCount < _maxReadRestartCount
-+            && !_itemIndicesToRead.isEmpty() && _itemIndicesToRead[0] != _brokenOffAt) {
++            && !_itemIndicesToRead.isEmpty() && (_itemIndicesToRead[0] != _brokenOffAt || _itemsSent.contains(_itemIndicesToRead[0]))) {
 +        // PX4 ends the transfer when an old request comes behind two newer ones. The plan is all right: read it again.
-+        // At the same item for the second time in a row it is no accident but the answer of the vehicle, an error as before.
++        // At the same item for the second time in a row it is no accident but the answer of the vehicle, an error as before,
++        // unless the vehicle has sent this item in an attempt before: then it does not refuse it.
 +        // More often than _maxRetryCount: this is no silence of the vehicle, each attempt takes only as long as the items do
 +        _readRestartCount++;
 +        _retryCount = 0;
@@ -320,7 +324,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      // Save the retry ack before calling _checkForExpectedAck since we'll need it to determine what
      // type of a protocol sequence we are in.
      AckType_t savedExpectedAck = _expectedAck;
-@@ -608,6 +797,11 @@ void PlanManager::_handleMissionAck(const mavlink_message_t& message)
+@@ -608,6 +801,11 @@ void PlanManager::_handleMissionAck(const mavlink_message_t& message)
          if (missionAck.type == MAV_MISSION_ACCEPTED) {
              if (_itemIndicesToWrite.count() == 0) {
                  qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionAck write sequence complete %1").arg(_planTypeString());
@@ -332,7 +336,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
                  _finishTransaction(true);
              } else {
                  // FIXME: Protocol error
-@@ -665,6 +859,11 @@ void PlanManager::_mavlinkMessageReceived(const mavlink_message_t& message)
+@@ -665,6 +863,11 @@ void PlanManager::_mavlinkMessageReceived(const mavlink_message_t& message)
  
  void PlanManager::_sendError(ErrorCode_t errorCode, const QString& errorMsg)
  {
@@ -344,7 +348,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      qCDebug(PlanManagerLog) << QStringLiteral("Sending error - _planTypeString(%1) errorCode(%2) errorMsg(%4)").arg(_planTypeString()).arg(errorCode).arg(errorMsg);
  
      emit error(errorCode, errorMsg);
-@@ -806,6 +1005,11 @@ QString PlanManager::_missionResultToString(MAV_MISSION_RESULT result)
+@@ -809,6 +1012,11 @@ QString PlanManager::_missionResultToString(MAV_MISSION_RESULT result)
  
  void PlanManager::_finishTransaction(bool success, bool apmGuidedItemWrite)
  {
@@ -356,7 +360,7 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
      emit progressPctChanged(1);
      _disconnectFromMavlink();
  
-@@ -814,6 +1018,7 @@ void PlanManager::_finishTransaction(bool success, bool apmGuidedItemWrite)
+@@ -817,6 +1025,7 @@ void PlanManager::_finishTransaction(bool success, bool apmGuidedItemWrite)
  
      // First thing we do is clear the transaction. This way inProgesss is off when we signal transaction complete.
      TransactionType_t currentTransactionType = _transactionInProgress;
@@ -367,7 +371,15 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
 diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
 --- a/src/MissionManager/PlanManager.h
 +++ b/src/MissionManager/PlanManager.h
-@@ -60,6 +60,8 @@ class PlanManager : public QObject
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <QtCore/QObject>
++#include <QtCore/QSet>
+ #include <QtCore/QTimer>
+ #include "MissionItem.h"
+ #include "QGCMAVLink.h"
+@@ -60,6 +61,8 @@ public:
      // When actively retrying to request mission items, use a shorter timeout instead.
      static constexpr int _retryTimeoutMilliseconds = 250;
      static constexpr int _maxRetryCount = 5;
@@ -376,7 +388,7 @@ diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
  
      /// Ack timeout used in unit tests (much shorter for faster tests)
      static constexpr int kTestAckTimeoutMs = 50;
-@@ -106,6 +108,10 @@ private slots:
+@@ -106,6 +109,10 @@ protected:
      void _handleMissionItem(const mavlink_message_t& message);
      void _handleMissionRequest(const mavlink_message_t& message);
      void _handleMissionAck(const mavlink_message_t& message);
@@ -387,12 +399,13 @@ diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
      void _requestNextMissionItem(void);
      void _clearMissionItems(void);
      void _sendError(ErrorCode_t errorCode, const QString& errorMsg);
-@@ -130,6 +136,17 @@ private slots:
+@@ -130,6 +137,18 @@ protected:
      QTimer*             _ackTimeoutTimer =      nullptr;
      AckType_t           _expectedAck;
      int                 _retryCount;
 +    int                 _readRestartCount =     0;      ///< DroneHub: how often the vehicle has broken off this download
 +    int                 _brokenOffAt =          -1;     ///< DroneHub: the item at which it was broken off last
++    QSet<int>           _itemsSent;                     ///< DroneHub: what the vehicle has sent in any attempt of this download
 +    int                 _refusedInARow =        0;      ///< DroneHub: attempts to begin this transfer that only an error has answered
 +    bool                _readRestartPending =   false;  ///< DroneHub: broken off, _ackTimeout asks for the list again
 +    bool                _unclearError =         false;  ///< DroneHub: MAV_MISSION_ERROR came in this transfer, perhaps for something else
