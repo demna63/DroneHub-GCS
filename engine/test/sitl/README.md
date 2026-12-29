@@ -29,8 +29,13 @@ its own, before and after; one that is another then changes by itself.
 | `params-list-lost` | the first request for the list is lost: asked for again, and the list is complete |
 | `params-lost` | every tenth value and every tenth request for a single one is lost the first time: only what is missing is read again |
 | `params-one-missing` | one never comes: the engine says that one is missing and has all others; read again without the loss, it is complete |
-| `params-back` | the link is gone for 6 s: the vehicle that comes back says by the number of its hardware that it is the same, and its list is not read again |
+| `params-back` | the link is gone for 6 s and a parameter changes meanwhile: the vehicle that comes back says by the number of its hardware that it is the same, and its list is read once more, and right |
 | `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
+| `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
+| `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read |
+| `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
+| `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
+| `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
 | `params-switched` | the vehicle has more parameters than before (ArduCopter: `BTN_ENABLE`; PX4: after its first mission) and one is written: the list is read again by itself, and is right |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
@@ -58,7 +63,9 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
-The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle, or when it
-has another number of parameters now: that list is read again by itself, but not while the vehicle is armed.
+The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle, when
+nobody knows whether something was written, or when the same one was lost, has started or has another number of parameters now: these
+lists are read again by themselves, but not while the vehicle is armed. `ParamChanged` has the name as `text`, `before` and `value`: another ground station or the vehicle
+itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 
 `connect` promises the parameters and the plan (`tools/sitl/README.md`). The engine cannot read the plan yet and refuses it.
