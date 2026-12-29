@@ -40,6 +40,18 @@ public:
         size_t mostPeers = 16;          ///< on one link
     };
 
+    /// One address of one link where a vehicle is heard
+    struct Way
+    {
+        LinkId link = 0;
+        Transport::Peer peer = Transport::kOnly;
+        bool current = false;           ///< messages go to it here
+        bool silent = false;            ///< no heartbeat of the autopilot for `lostAfter`
+        uint64_t messagesReceived = 0;  ///< of the autopilot. Each way has numbers of its own, or a copy of the same ones
+        uint64_t messagesLost = 0;
+        std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
+    };
+
     struct Vehicle
     {
         uint8_t systemId = 0;
@@ -53,9 +65,10 @@ public:
         bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
         bool twoAddresses = false;      ///< heard at two lately: it has moved, or there are two. Nothing is sent to it
         LinkId link = 0;                ///< on which messages go to it
-        uint64_t messagesReceived = 0;  ///< of the autopilot on this link
+        uint64_t messagesReceived = 0;  ///< these three: of the way that messages go to it, as in `ways`
         uint64_t messagesLost = 0;
-        std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
+        std::optional<double> lossPercent;
+        std::vector<Way> ways;          ///< all where it was heard lately
     };
 
     struct Event
