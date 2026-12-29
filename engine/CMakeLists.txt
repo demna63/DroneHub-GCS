@@ -32,7 +32,7 @@ endfunction()
 
 # The core knows no socket and no serial port, only Transport.h. It must build without Asio: on Android the serial port
 # comes from Java
-add_library(dh_link STATIC src/Decoder.cc src/Sequence.cc src/Engine.cc)
+add_library(dh_link STATIC src/Decoder.cc src/Sequence.cc src/Engine.cc src/Identity.cc src/RoundTrip.cc)
 target_include_directories(dh_link PUBLIC src)
 target_link_libraries(dh_link PUBLIC dh_mavlink)
 dh_warnings(dh_link)
@@ -42,13 +42,18 @@ add_library(dh_params STATIC src/ParamValue.cc src/Params.cc src/ParamCache.cc)
 target_link_libraries(dh_params PUBLIC dh_link)
 dh_warnings(dh_params)
 
+# The plans: mission, geofence and rally points. Like the parameters
+add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
+target_link_libraries(dh_missions PUBLIC dh_link)
+dh_warnings(dh_missions)
+
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
 
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_missions dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()

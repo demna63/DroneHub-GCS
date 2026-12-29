@@ -6,7 +6,7 @@
 Without a name all experiments run, one after the other, with one simulator. Each prints lines of JSON; every mission
 message of both stations goes to gcs.log and other.log in the folder of --work.
 """
-import argparse, json, math, pathlib, shutil, socket, struct, subprocess, sys, threading, time, traceback, zlib
+import argparse, json, math, pathlib, random, shutil, socket, struct, subprocess, sys, threading, time, traceback, zlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from pymavlink.dialects.v20 import ardupilotmega as mav
 from vehicles import VEHICLES, Ports
@@ -126,9 +126,10 @@ class Gcs:
     def request(self, seq, kind=M): self.raw(mav.MAVLink_mission_request_int_message(1, 1, seq, kind))
     def ack(self, result=0, kind=M): self.raw(mav.MAVLink_mission_ack_message(1, 1, result, kind))
     def clear(self, kind=M): self.raw(mav.MAVLink_mission_clear_all_message(1, 1, kind))
+    autocontinue = 1
     def item(self, it, seq, kind=M, current=0):
         cmd, frame, p, x, y, z = it
-        self.raw(mav.MAVLink_mission_item_int_message(1, 1, seq, frame, cmd, current, 1, *p, x, y, z, kind))
+        self.raw(mav.MAVLink_mission_item_int_message(1, 1, seq, frame, cmd, current, self.autocontinue, *p, x, y, z, kind))
 
     def drain(self, seconds=0.5): time.sleep(seconds)
 
@@ -201,11 +202,11 @@ def rally(n, alt=40): return [(5100, 6, (0, 0, 0, 0), 426600000 + 5000 * i, 4464
 MAKE = {M: mission, F: fence, R: rally}
 
 
-def crc(items, frames=None):
+def crc(items, autocontinue=1):
     """opaque_id of PX4: crc32part, start 0, no inversion"""
     c = 0
     for cmd, frame, p, x, y, z in items:
-        for b in struct.pack('<BHB4fiif', frame, cmd, 1, *p, x, y, z):
+        for b in struct.pack('<BHB4fiif', frame, cmd, autocontinue, *p, x, y, z):
             c ^= b
             for _ in range(8): c = (c >> 1) ^ (0xEDB88320 if c & 1 else 0)
     return c
@@ -636,6 +637,65 @@ def e_values(w):
     u = g.upload(r, R)
     d = g.download(R)
     out('rally', ack=u['ack'], items=[(m.command, m.frame, m.param4, m.z) for m in d['items']])
+
+
+def e_autocontinue(w):
+    """autocontinue 0: what comes back, and what PX4 counts"""
+    g = w.gcs
+    for kind in (M, F, R):
+        items = MAKE[kind](4)
+        g.autocontinue = 0
+        try: u = g.upload(items, kind)
+        finally: g.autocontinue = 1
+        time.sleep(1)
+        d = g.download(kind)
+        out(f'autocontinue 0, {NAME[kind]}', ack=u['ack'], back=[m.autocontinue for m in d.get('items', [])], opaque=u.get('opaque'),
+            crc_with_0=crc(items, 0), crc_with_1=crc(items), error=d.get('error'))
+
+
+def e_timesync(w):
+    """TIMESYNC: is it answered, how fast; while a plan goes there and back; when a quarter gets lost and copies come"""
+    g = w.gcs
+    choose = random.Random(1)
+    number = iter(range(10 ** 15 + 7, 10 ** 16, 1000003))        # unique, and larger than a double holds
+    def ping(name, n, gap):
+        sent, mark = {}, g.mark()
+        for _ in range(n):
+            ts = next(number)
+            sent[ts] = time.monotonic()
+            g.raw(mav.MAVLink_timesync_message(0, ts))
+            time.sleep(gap)
+        time.sleep(1.2)
+        answers = [(t, m) for t, m in g.since(mark, 'TIMESYNC') if m.tc1]
+        trips, foreign = {}, 0
+        for t, m in answers:
+            if m.ts1 in sent: trips.setdefault(m.ts1, (t - sent[m.ts1]) * 1000)
+            else: foreign += 1
+        ms = sorted(trips.values())
+        out(name, sent=n, answered=len(ms), copies=len(answers) - len(ms) - foreign, foreign=foreign, asked_of_us=len([1 for _, m in g.since(mark, 'TIMESYNC') if not m.tc1]),
+            ms=[round(x, 1) for x in (ms[0], ms[len(ms) // 2], ms[-1])] if ms else None)
+    ping('alone', 20, 0.1)
+    ping('20 at once', 20, 0)
+    big = mission(500)
+    done = []
+    def there_and_back():
+        for _ in range(3):
+            u = g.upload(big)
+            d = g.download(window=5)
+            done.append((u['ack'], d.get('count'), d.get('error')))
+    t = threading.Thread(target=there_and_back)
+    t.start()
+    while t.is_alive(): ping('while 500 items go there and back', 10, 0.1)
+    t.join()
+    out('  the plans', done=done)
+    send, take = g._out, g._take
+    def twice(way, *a):
+        for _ in range(0 if choose.random() < 0.25 else 2 if choose.random() < 0.4 else 1):
+            threading.Timer(0.05 + choose.random() * 0.1, way, a).start()
+    g._out = lambda data: twice(send, data)
+    g._take = lambda now, m: twice(lambda x: take(time.monotonic(), x), m)
+    try: ping('a quarter is lost each way, 40% twice, 50 to 150 ms', 100, 0.1)
+    finally: g._out, g._take = send, take
 
 
 def e_erase(w):

@@ -291,8 +291,6 @@ def link_found(run):
     """The vehicle is found, described as it is, and answers"""
     is_so = read_heartbeat(run.simulator)
     start = time.monotonic()
-    answer = run.app.ask('connect', 5, udp_port=run.ports.app, units='metric')
-    run.check(not answer['ok'], 'this engine cannot do yet what `connect` promises (parameters, plan), and must say so')
     vehicle = run.connect()['vehicles'][0]
     expected = dict(system=1, component=1, autopilot=AUTOPILOTS[run.vehicle.name], type=is_so.type,
                     base_mode=is_so.base_mode, custom_mode=is_so.custom_mode, lost=False)
@@ -304,6 +302,16 @@ def link_found(run):
     run.check(state['vehicles'][0]['messages_lost'] == 0, f'{state["vehicles"][0]["messages_lost"]} messages lost')
     names = sorted({s.name for s in run.proxy.since(start, TO_VEHICLE)})
     run.check(names == ['COMMAND_LONG', 'HEARTBEAT'], f'sent to the vehicle: {names}')
+
+
+def link_connect(run):
+    """`connect` of the app: when it answers, the vehicle is there and its parameters and its plan are read. Until the engine
+    could read a plan it had to refuse this, in link-found"""
+    answer = run.app.ask('connect', 90, udp_port=run.ports.app, units='metric')
+    run.check(answer['ok'] and answer.get('params', 0) > 500, f'connect: {answer}')
+    params, plan = run.app.ask('params_state', 5, system=1), run.app.ask('mission_state', 5, system=1)
+    states = [params['state'], *(plan[part]['state'] for part in ('mission', 'fence', 'rally'))]
+    run.check(states == ['complete'] * 4, f'parameters, mission, fence, rally: {states}')
 
 
 def link_heartbeat(run):
@@ -527,8 +535,8 @@ def link_forwarded_one_port(run):
 link_forwarded_one_port.only = 'px4'
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp, link_serial, link_forwarded,
-                                                        link_forwarded_one_port)}
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp,
+                                                        link_serial, link_forwarded, link_forwarded_one_port)}
 
 
 def write_log(proxy, path):

@@ -146,8 +146,8 @@ private:
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);
-    /// Sent from here just before on another way, and passed on by the vehicle (PX4 with forwarding)
-    bool _isOwnHeartbeat(LinkId link, const mavlink_message_t &message, Transport::Peer from) const;
+    /// Sent from here just before on another way, and passed on by the vehicle (PX4 with forwarding) from its own address
+    bool _isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const;
     bool _sendToAll(Link &link, const mavlink_message_t &message);
     void _report();                         ///< Hands out the events, when nothing is being changed
 

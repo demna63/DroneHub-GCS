@@ -631,6 +631,9 @@ TEST_CASE("the own heartbeat that comes back on the other way is no other ground
     World world;
     const auto [one, first] = world.link();
     const auto [two, second] = world.link();
+    Vehicle vehicle;
+    one->handler->received(vehicle.heartbeat());
+    two->handler->received(vehicle.heartbeat());
     world.pass(1s);
     const Bytes onOne = last(*one, dh::Transport::kOnly);
     world.pass(3500ms);                                 // a slow way
@@ -649,6 +652,9 @@ TEST_CASE("the own heartbeat that comes back is given to no listener")
     World world;
     const auto [one, first] = world.link();
     const auto [two, second] = world.link();
+    Vehicle vehicle;
+    one->handler->received(vehicle.heartbeat());
+    two->handler->received(vehicle.heartbeat());
     int heard = 0;
     (void) world.engine.listen({}, [&](const mavlink_message_t &, int) { ++heard; });
     world.pass(1s);
@@ -663,6 +669,7 @@ TEST_CASE("a heartbeat with the own ids that was not sent on another way just be
     const auto [two, second] = world.link();
     Vehicle vehicle;
     two->handler->received(vehicle.heartbeat());
+    one->handler->received(vehicle.heartbeat());        // on both ways, or that alone would be the reason
     for (int i = 0; i < 50; ++i) {                      // so that the numbers of the two ways are far apart
         REQUIRE(world.engine.send(commandTo(1)));
     }
@@ -679,7 +686,49 @@ TEST_CASE("a heartbeat with the own ids that was not sent on another way just be
         world.pass(5100ms);
         two->handler->received(own);
     }
+    SUBCASE("too long ago, and nothing was sent since: the engine stood still")
+    {
+        world.now += 5100ms;
+        two->handler->received(own);
+    }
     SUBCASE("another program") { two->handler->received(twin(world.engine, number, 1)); }
     SUBCASE("other values") { two->handler->received(twin(world.engine, number, 0, 7)); }
     CHECK(world.count(Kind::SameIdOnLink) == 1);
+}
+
+// It counts as we do, once a second, so its number stays as far behind ours as it was when it began
+
+TEST_CASE("another DroneHub with the own id is found at an address of its own, however close its number is to ours")
+{
+    for (int behind = 0; behind <= 5; ++behind) {
+        CAPTURE(behind);
+        SUBCASE("on the link of the vehicle")
+        {
+            ManyWorld world;
+            Vehicle vehicle;
+            world.pass(10s, [&]() { world.wire->handler->received(vehicle.heartbeat(), 1); });
+            for (int i = 0; i < 10; ++i) {
+                world.pass(1s, [&]() { world.wire->handler->received(vehicle.heartbeat(), 1); });
+                const uint8_t ours = last(*world.wire, 1)[4];
+                world.wire->handler->received(twin(world.engine, uint8_t(ours - behind)), 2);
+            }
+            CHECK(world.count(Kind::SameIdOnLink) == 1);
+            CHECK(world.events.back().systemId == 255);
+        }
+        SUBCASE("on another link")
+        {
+            World world;
+            const auto [one, first] = world.link();
+            const auto [two, second] = world.link();
+            Vehicle vehicle;
+            world.pass(10s, [&, wire = one]() { wire->handler->received(vehicle.heartbeat()); });
+            for (int i = 0; i < 10; ++i) {
+                world.pass(1s, [&, wire = one]() { wire->handler->received(vehicle.heartbeat()); });
+                const uint8_t ours = last(*one, dh::Transport::kOnly)[4];
+                two->handler->received(twin(world.engine, uint8_t(ours - behind)));
+            }
+            CHECK(world.count(Kind::SameIdOnLink) == 1);
+            CHECK(world.events.back().systemId == 255);
+        }
+    }
 }
