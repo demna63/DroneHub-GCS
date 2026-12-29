@@ -698,6 +698,33 @@ def link_not_heard(run):
             run.answers(f'{number}: request when the way is whole again')
 
 
+def link_not_heard_after_silence(run):
+    """One vehicle on two ports. Both ways are silent for so long that the engine does not know any more who is there; then the one that
+    is used is back, but does not reach the vehicle, which cannot say its number there. The other way is taken all the same (#232)"""
+    port = run.ports.app + 7                    # not taken by Ports
+    with second_way(run, port) as other:
+        run.connect()
+        used = run.state()['vehicles'][0]['link']
+        run.connect(udp_port=port)
+        time.sleep(8)
+        run.check(run.state()['vehicles'][0]['link'] == used, 'the first link should still be used')
+        run.proxy.cut = other.cut = True
+        run.wait('the vehicle is lost', lambda s: s['vehicles'][0]['lost'], 6)
+        time.sleep(4)
+        run.proxy.mute = True
+        run.proxy.cut = False
+        run.wait('the vehicle is heard again, on the link that does not reach it', lambda s: not s['vehicles'][0]['lost'], 5)
+        run.check(run.state()['vehicles'][0]['link'] == used, 'the link that does not reach the vehicle should be the one that is used, or this proves nothing')
+        start = time.monotonic()
+        other.cut = False
+        state = run.wait('the other link is used', lambda s: s['vehicles'][0]['link'] != used, 8)
+        run.check(kinds_of(state)[3:] == ['VehicleLost', 'VehicleBack', 'LinkChanged'], f'events: {kinds_of(state)}')
+        run.check(not state['vehicles'][0]['deaf'], 'the vehicle hears us on this link')
+        beats = [s for s in run.proxy.since(start, TO_APP) if s.name == 'HEARTBEAT' and s.component == 1]
+        run.check(len(beats) >= 2, f'{len(beats)} heartbeats on the way that does not reach the vehicle, so this proves nothing')
+        run.answers('request on the other way')
+
+
 def link_two_vehicles(run):
     """Two vehicles with one id, each on a port of its own. In simulation they have the same number of the hardware too, so only
     their clocks tell. Nothing is sent to them, also when the first one is gone: the other one must not get its commands (#199)"""
@@ -728,7 +755,8 @@ def link_two_vehicles(run):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut,
                                                         link_one_way, link_tcp, link_serial, link_forwarded, link_forwarded_one_port,
-                                                        link_loss_per_way, link_two_ports, link_two_vehicles, link_not_heard)}
+                                                        link_loss_per_way, link_two_ports, link_two_vehicles, link_not_heard,
+                                                        link_not_heard_after_silence)}
 
 
 def write_log(proxy, path):
