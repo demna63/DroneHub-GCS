@@ -372,8 +372,12 @@ private:
     void _setParams(const Command &command)
     {
         std::vector<dh::Params::Change> changes;
+        const json shown = command.value("shown", json::object());
         for (const auto &[name, value] : command.at("values").items()) {
             changes.push_back({name, _value(value)});
+            if (shown.contains(name)) {
+                changes.back().shown = _value(shown.at(name));
+            }
         }
         const auto result = std::make_shared<std::optional<dh::Params::WriteResult>>();
         _params.write(command.at("system").get<uint8_t>(), std::move(changes), [result](const auto &all) { *result = all; });

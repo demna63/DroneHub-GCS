@@ -562,6 +562,105 @@ def params_armed(run):
     check_all(run, now)
 
 
+def fly(run, link, height=5):
+    """It hovers, commanded from a link that the engine has no part in"""
+    said = {}
+
+    def until(what, true, again, timeout=60):
+        end, sent = time.monotonic() + timeout, 0
+        while not true():
+            if time.monotonic() > end:
+                raise Failed(f'{what}: not after {timeout} s, {said}')
+            if time.monotonic() - sent > 2:
+                again()
+                sent = time.monotonic()
+            for message in parser.parse_buffer(link.recv(65536)) or []:
+                if message.get_srcSystem() == 1 and message.get_srcComponent() == 1:
+                    said[message.get_type()] = message
+
+    def command(number, *params):
+        link.sendall(mavlink.MAVLink_command_long_message(1, 1, number, 0, *params, *[0] * (7 - len(params))).pack(
+            mavlink.MAVLink(None, srcSystem=240)))
+
+    def armed():
+        return 'HEARTBEAT' in said and said['HEARTBEAT'].base_mode & mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+
+    def is_in(mode):
+        return 'HEARTBEAT' in said and said['HEARTBEAT'].custom_mode == mode
+
+    def high():
+        return 'GLOBAL_POSITION_INT' in said and said['GLOBAL_POSITION_INT'].relative_alt > height * 700
+    parser = mavlink.MAVLink(None)
+    parser.robust_parsing = True
+    link.settimeout(5)
+    command(mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, 200000)
+    if run.vehicle.name == 'px4':               # in Takeoff arming is enough
+        until('Takeoff', lambda: is_in(4 << 16 | 2 << 24), lambda: command(mavlink.MAV_CMD_DO_SET_MODE, 1, 4, 2))
+        until('armed', armed, lambda: command(mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1))
+        until('in the air', high, lambda: None)
+    else:
+        until('Guided', lambda: is_in(4), lambda: command(mavlink.MAV_CMD_DO_SET_MODE, 1, 4))
+        until('armed', armed, lambda: command(mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1))
+        until('in the air', high, lambda: command(mavlink.MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, height))
+    return lambda: until('landed and disarmed', lambda: not armed(), lambda: command(mavlink.MAV_CMD_NAV_LAND), 90)
+
+
+def params_in_flight(run):
+    """The link is gone for 6 s in flight. When it is back a gain of the rate controller can be tuned: it is read, compared with the
+    one that was shown, and written. The list is not read before the landing"""
+    wait_for_home(run.simulator)
+    first, second = ('MC_ROLLRATE_P', 'MC_PITCHRATE_P') if run.vehicle.name == 'px4' else ('ATC_RAT_RLL_P', 'ATC_RAT_PIT_P')
+
+    def tune(name, factor, **shown):
+        value = round(run.app.ask('params', 10)['values'][name] * factor, 4)
+        return value, run.app.ask('set_params', 30, system=1, values={name: value}, **shown)
+    with run.simulator.connect() as link:
+        land = fly(run, link)
+        connect(run, ok=True)
+        shown = run.app.ask('params', 10)['values']
+        run.proxy.cut = True
+        elsewhere = round(shown[second] * 1.04, 4)
+        set_from_elsewhere(link, second, elsewhere)
+        run.wait('the vehicle is lost', is_lost, 15)
+        time.sleep(1)
+        back = time.monotonic()
+        run.proxy.cut = False
+        end, state = time.monotonic() + 15, {}
+        while not (state.get('state') == 'outdated' and 'disarmed' in state['why']):
+            if time.monotonic() > end:
+                raise Failed(f'15 s after the link is there again: {state}')
+            time.sleep(0.1)
+            state = run.app.ask('params_state', 5, system=1)
+
+        _, answer = tune(first, 1.05)
+        run.check(answer['not_sent'] == [first], f'without the value that was shown: {answer}')
+        began = time.monotonic()
+        value, answer = tune(first, 1.05, shown={first: shown[first]})
+        took = time.monotonic() - began
+        run.check(answer['ok'] and answer['written'] == [first], f'{first}: {answer}')
+        run.check(took < 5, f'{first}: written after {took:.1f} s')
+        _, answer = tune(second, 1.05, shown={second: shown[second]})
+        run.check(answer['not_sent'] == [second] and 'another value' in answer['message'], f'{second}, changed elsewhere: {answer}')
+        has = run.app.ask('params', 10)['values']
+        run.check(has[first] == value, f'{first} is {has[first]} in the engine, and not {value}')
+        run.check(has[second] == elsewhere, f'{second} is {has[second]} in the engine, and not {elsewhere}')
+        last, answer = tune(second, 1.02, shown={second: elsewhere})
+        run.check(answer['ok'], f'{second}, after the new one was shown: {answer}')
+
+        state = run.app.ask('params_state', 5, system=1)
+        vehicle = run.app.ask('state', 5)['vehicles'][0]
+        run.check(vehicle['base_mode'] & mavlink.MAV_MODE_FLAG_SAFETY_ARMED, 'disarmed too early: the steps prove nothing')
+        run.check(state['state'] == 'outdated' and 'disarmed' in state['why'], f'after the writes: {state}')
+        asked = [seen.name for seen in run.proxy.since(back, TO_VEHICLE)]
+        run.check('PARAM_REQUEST_LIST' not in asked, 'the list was asked for in flight')
+        run.check(asked.count('PARAM_SET') == 2, f'{asked.count("PARAM_SET")} PARAM_SET, and not 2')
+        land()
+    wait_complete(run, 60)
+    now = independent(run)
+    run.check(now[first] == value and now[second] == last, f'the vehicle has {now[first]} and {now[second]}, and not {value} and {last}')
+    check_all(run, now)
+
+
 def params_before_arm(run):
     """Another station changes a parameter and the engine hears nothing of it: the check before arming finds it, puts the list
     right and says that it has to be confirmed. When the vehicle does not answer the check is not ok, and says for which one"""
@@ -616,7 +715,7 @@ def params_before_arm(run):
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_back_same, params_refused, params_switched,
     params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
-    params_cut_change, params_cut_volatile, params_armed, params_cache, params_cache_restart,
+    params_cut_change, params_cut_volatile, params_armed, params_in_flight, params_cache, params_cache_restart,
     params_before_arm)}
 
 if __name__ == '__main__':
