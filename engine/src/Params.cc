@@ -182,6 +182,9 @@ struct Params::Table
     Status status;
     List list;
     Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
+    bool whole = false;                         ///< all have come for `list` once. A part that comes later is put into it
+    bool ours = false;                          ///< `list` is of the vehicle that is there, and nobody doubts it
+    std::string listUid, listFirmware;          ///< of that vehicle, or empty: it has not said it
     std::deque<Read> reads;
     std::deque<Write> writes;                   ///< the first one is being made
     std::map<std::string, Settled> settled;
@@ -283,9 +286,45 @@ struct Params::Table
         uncovered.clear();
         own.reset();
         cache.reset();
-        if (!fresh.empty()) {
+        if (state == State::Incomplete && whole && ours) {
+            if (!tooMany) {                     // else nobody knows what these names are
+                for (const auto &[name, param] : fresh) {
+                    list.insert_or_assign(name, param);
+                }
+            }
+            fresh.clear();
+            ofList.known = list.size();
+            showsList();
+        } else if (!fresh.empty()) {
+            whole = ours = state != State::Incomplete;
+            listUid = identity.uid;
+            listFirmware = firmware;
             list = std::exchange(fresh, {});
             ofList = status;
+        }
+    }
+    /// It is of another vehicle or of another firmware
+    void dropsList()
+    {
+        list.clear();
+        ofList = {};
+        whole = ours = false;
+        listUid.clear();
+        listFirmware.clear();
+    }
+    /// The vehicle whose parameters are read, or were read last, has said who it is
+    void isKnown()
+    {
+        if (!whole || identity.uid.empty()) {
+            return;
+        }
+        if (phase == Phase::Idle && ours) {     // it says so after its list has come
+            listUid = identity.uid;
+            listFirmware = firmware;
+        } else if (!listUid.empty() && (listUid != identity.uid || listFirmware != firmware)) {
+            dropsList();
+        } else if (listUid == identity.uid) {
+            ours = true;
         }
     }
     /// What has not ended yet: nothing more of it is sent
@@ -626,8 +665,13 @@ void Params::_receivedVersion(const mavlink_message_t &message)
     mavlink_msg_autopilot_version_decode(&message, &values);
     if (trusted && !table.identity.doubt) {     // the firmware of the vehicle whose parameters these are, and of no other
         table.firmware = firmwareOf(values);
+        table.isKnown();
     } else if (same && firmwareOf(values) != table.firmware) {
         table.otherFirmware = true;             // its list begins again, and then it is asked for its firmware again
+        table.dropsList();
+        if (table.phase == Table::Phase::Idle || table.phase == Table::Phase::Cut) {
+            table.showsList();
+        }
     }
     if (same && std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
         table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
@@ -655,8 +699,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         }
         table.endsWrites("another vehicle with this id has come");      // before the doubt ends: they were for the other one
         table.settled.clear();
-        table.list.clear();
-        table.ofList = {};
+        table.dropsList();
         table.forgets();                        // this one is the vehicle from now on
         return _load(systemId, From::Vehicle, "another vehicle with this id has come");
     }
@@ -1222,6 +1265,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (table.round >= _config.mostRounds) {
             return table.ends(State::Incomplete, "the list was interrupted too often");
         }
+        table.ours = table.ours && !table.identity.doubt;
         table.forgets();
         if (table.px4 && (table.own || (_store.read && table.from == From::Cache)) && table.storeTries < _config.mostRounds) {
             table.beginStored(now);
