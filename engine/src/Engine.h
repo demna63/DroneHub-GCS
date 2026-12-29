@@ -87,7 +87,7 @@ public:
         Kind kind;
         LinkId link = 0;
         uint8_t systemId = 0;           ///< of the vehicle; 0 for a link
-        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged)
+        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged) or not (VehicleDeaf)
     };
 
     /// Whether a message went out, and if not, why
