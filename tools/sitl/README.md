@@ -155,7 +155,9 @@ runs its own tests like that, too. Every other check stays on, and what it repor
 
 `exit_two.py` ends the app with two vehicles, in five ways: both connected, the link of one just closed, both selected. It
 starts two ArduCopters without the proxy, takes the same `--arducopter`, `--work` and `--instance` (and the instance after it)
-and also looks for what ASan has written. CI runs it without ASan, where only a crash or a hang is seen.
+and also looks for what ASan has written. CI runs it without ASan, where only a crash or a hang is
+seen. With and without ASan the driver ends the app with 98 when the thread of the map cache still runs while the
+application is destroyed.
 
 ## Commands (`custom/test/driver`)
 

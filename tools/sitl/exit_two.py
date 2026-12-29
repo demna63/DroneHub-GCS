@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The app ends with two vehicles, each with a polygon as its geofence: it must say nothing about memory and end with 0.
+"""The app ends with two vehicles, each with a polygon as its geofence: it must say nothing about memory, no thread of the map
+may be left when the application goes, and it must end with 0.
 
     exit_two.py <app> [--arducopter FILE] [--work DIR] [--instance N]      (the second vehicle is instance N + 1)
 
@@ -24,7 +25,7 @@ CASES = {
     'both-selected': [('select_vehicles', {})],
     'selected-and-one-just-closed': [('select_vehicles', {}), ('disconnect', {'id': 2})],
 }
-MEMORY = ('ERROR: AddressSanitizer', 'runtime error:')
+MEMORY = ('ERROR: AddressSanitizer', 'runtime error:', 'ERROR: a thread of the map')
 
 
 def direct(instance):
