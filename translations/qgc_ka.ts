@@ -21712,7 +21712,7 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
     <name>ParameterManager</name>
     <message>
       <source>The parameters of the vehicle are incomplete. The app keeps asking for the missing ones</source>
-      <translation>აპარატის პარამეტრები არასრულია. აპი დაკარგულებს კვლავ ითხოვს</translation>
+      <translation>აპარატის პარამეტრები არასრულია. აპი დაკლებულ პარამეტრებს ისევ ითხოვს</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/FactSystem/ParameterManager.cc" line="+1194"/>
