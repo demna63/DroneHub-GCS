@@ -67,10 +67,50 @@ struct Engine::Link final : Transport::Handler
     bool sameIdReported = false;
 };
 
+/// What has come from the autopilot at one address, and what is missing. Each address has its own: a vehicle can have other
+/// numbers on each of its channels, and where the same ones come twice, the copy would hide a loss
+struct Engine::Count
+{
+    struct Sample { Time time; uint64_t received; uint64_t lost; };
+
+    Time lastHeard;                             ///< anything of the autopilot
+    bool alive = false;                         ///< only then it counts. Begins with a heartbeat
+    Sequence sequence;
+    std::deque<Sample> samples;
+
+    void breaks()
+    {
+        alive = false;
+        sequence.restart();
+        samples.clear();
+    }
+    void sample(Time now)
+    {
+        if (samples.empty() || now - samples.back().time >= kSampleEvery) {
+            samples.push_back({now, sequence.received(), sequence.lost()});
+        }
+        while (now - samples.front().time > kLossOver) {
+            samples.pop_front();
+        }
+    }
+    std::optional<double> lossPercent() const
+    {
+        if (samples.empty()) {
+            return {};
+        }
+        const uint64_t received = sequence.received() - samples.front().received;
+        // What was missing at the start of the time may have come late since
+        const uint64_t lost = sequence.lost() - std::min(sequence.lost(), samples.front().lost);
+        if (received + lost < kEnoughToJudge) {
+            return {};
+        }
+        return 100. * double(lost) / double(received + lost);
+    }
+};
+
 /// A vehicle on one link
 struct Engine::Path
 {
-    struct Sample { Time time; uint64_t received; uint64_t lost; };
     struct Address
     {
         Time last;
@@ -86,8 +126,7 @@ struct Engine::Path
     std::map<Transport::Peer, Address> addresses;   ///< all where the heartbeat of its autopilot came from lately
     int again = 0;                              ///< heartbeats from `peer` since another address is there
     bool sameId = false;                        ///< two vehicles have this id: reported, and not over yet
-    Sequence sequence;
-    std::deque<Sample> samples;
+    std::map<Transport::Peer, Count> counts;    ///< of `peer`, also when it is silent for long, of `addresses`, and where only the heartbeat is missing
 
     int inUse(Time now, Clock::duration silence) const
     {
@@ -117,6 +156,9 @@ struct Engine::Path
         const auto [entry, isNew] = addresses.try_emplace(from);
         entry->second.gap = isNew ? Clock::duration::zero() : now - entry->second.last;
         entry->second.last = lastHeartbeat = now;
+        Count &count = counts[from];
+        count.lastHeard = now;
+        count.alive = true;
         const auto current = addresses.find(peer);
         if (current == addresses.end() || !current->second.inUse(now, silence)) {
             peer = from;
@@ -129,30 +171,23 @@ struct Engine::Path
     void breaks()
     {
         alive = false;
-        sequence.restart();
-        samples.clear();
-    }
-    void sample(Time now)
-    {
-        if (samples.empty() || now - samples.back().time >= kSampleEvery) {
-            samples.push_back({now, sequence.received(), sequence.lost()});
-        }
-        while (now - samples.front().time > kLossOver) {
-            samples.pop_front();
+        for (auto &[from, count] : counts) {
+            count.breaks();
         }
     }
-    std::optional<double> lossPercent() const
+    void sample(Time now, Clock::duration lostAfter)
     {
-        if (samples.empty()) {
-            return {};
+        for (auto &[from, count] : counts) {
+            if (count.alive && now - count.lastHeard >= lostAfter) {
+                count.breaks();
+            }
+            if (count.alive) {
+                count.sample(now);
+            }
         }
-        const uint64_t received = sequence.received() - samples.front().received;
-        // What was missing at the start of the time may have come late since
-        const uint64_t lost = sequence.lost() - std::min(sequence.lost(), samples.front().lost);
-        if (received + lost < kEnoughToJudge) {
-            return {};
-        }
-        return 100. * double(lost) / double(received + lost);
+        std::erase_if(counts, [&](const auto &entry) {
+            return entry.first != peer && !addresses.contains(entry.first) && now - entry.second.lastHeard >= kRemember;
+        });
     }
 };
 
@@ -312,9 +347,7 @@ void Engine::tick()
             if (path.alive && now - path.lastHeartbeat >= _config.lostAfter) {
                 path.breaks();
             }
-            if (path.alive) {
-                path.sample(now);
-            }
+            path.sample(now, _config.lostAfter);
         }
         _judge(*known);
     }
@@ -483,8 +516,10 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
     if (known != _vehicles.end()) {
         auto path = known->second->paths.find(link.id);
         if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
-            if (path->second.alive) {
-                path->second.sequence.add(message.seq);
+            const auto count = path->second.counts.find(from);
+            if (count != path->second.counts.end() && count->second.alive) {
+                count->second.lastHeard = _now();
+                count->second.sequence.add(message.seq);
             }
             if (path->second.peer == from && _saysWho(*known->second, message, link.id)) {
                 return;
@@ -702,11 +737,16 @@ std::optional<Engine::Vehicle> Engine::vehicle(uint8_t systemId) const
     Vehicle vehicle = known->second->vehicle;
     vehicle.sameId = known->second->sameId();
     vehicle.twoAddresses = vehicle.sameId || known->second->twoAddresses(_now(), _config.silentAfter);
-    const auto path = known->second->paths.find(vehicle.link);
-    if (path != known->second->paths.end()) {
-        vehicle.messagesReceived = path->second.sequence.received();
-        vehicle.messagesLost = path->second.sequence.lost();
-        vehicle.lossPercent = path->second.lossPercent();
+    for (const auto &[link, path] : known->second->paths) {
+        for (const auto &[peer, count] : path.counts) {
+            const bool current = link == vehicle.link && peer == path.peer;
+            vehicle.ways.push_back({link, peer, current, !count.alive, count.sequence.received(), count.sequence.lost(), count.lossPercent()});
+            if (current) {
+                vehicle.messagesReceived = vehicle.ways.back().messagesReceived;
+                vehicle.messagesLost = vehicle.ways.back().messagesLost;
+                vehicle.lossPercent = vehicle.ways.back().lossPercent;
+            }
+        }
     }
     return vehicle;
 }

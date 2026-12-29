@@ -398,10 +398,16 @@ private:
     {
         json vehicles = json::array();
         for (const dh::Engine::Vehicle &vehicle : _engine.vehicles()) {
+            json ways = json::array();
+            for (const dh::Engine::Way &way : vehicle.ways) {
+                ways.push_back({{"link", way.link}, {"peer", way.peer}, {"current", way.current}, {"silent", way.silent},
+                                {"messages_received", way.messagesReceived}, {"messages_lost", way.messagesLost},
+                                {"loss_percent", way.lossPercent ? json(*way.lossPercent) : json()}});
+            }
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
                                 {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
-                                {"messages_lost", vehicle.messagesLost},
+                                {"messages_lost", vehicle.messagesLost}, {"ways", ways},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }
         _answer({{"ok", true}, {"time", _time()}, {"vehicles", vehicles}, {"events", _events}});
