@@ -1,0 +1,33 @@
+2026-12-29 10:11:50 px4 1.18.0, scripts v1.4.3-207-g98bd364-dirty
+
+=== px4 early
+armed at once: {"result": "TEMPORARILY_REJECTED", "ms": 18, "texts": []}
+ready: {"after_s": 2.2}
+took: {"seconds": 3.2}
+
+=== px4 arm
+arm: {"results": ["ACCEPTED"], "ms_answer": {"n": 6, "least": 6, "middle": 14, "most": 18}, "ms_own_heartbeat": {"n": 6, "least": 141, "middle": 359, "most": 869}, "ms_ten_a_second": {"n": 6, "least": 11, "middle": 41, "most": 106}}
+disarm: {"results": ["ACCEPTED"], "ms_answer": {"n": 6, "least": 3, "middle": 13, "most": 15}, "ms_own_heartbeat": {"n": 6, "least": 121, "middle": 829, "most": 896}, "ms_ten_a_second": {"n": 6, "least": 11, "middle": 46, "most": 96}}
+disarm while disarmed: {"result": "ACCEPTED", "ms": 8}
+arm while armed: {"result": "ACCEPTED", "ms": 9, "answer": {"progress": 0, "result_param2": 0, "target": [255, 190]}}
+param1 0.5: {"result": "ACCEPTED", "ms": 11, "state": [true, "hold"], "texts": [[12, 6, "Armed by external command\t"], [69, 6, "[logger] ./log/2026-12-29/08_12_39.ulg\t"]]}
+param1 2: {"result": null, "ms": null, "state": [false, "hold"], "texts": [[13, 2, "Unsupported ARM_DISARM param: 2.000\t"]]}
+took: {"seconds": 48.5}
+
+=== px4 fresh
+REQUEST_MESSAGE HEARTBEAT: {"result": "ACCEPTED", "ms_until_one": [1, 0, 0, 0, 0, 0]}
+5 a second: {"result": "FAILED", "ms": 1, "in_5_s": 5}
+1 a second: {"result": "FAILED", "ms": 2, "in_5_s": 5}
+took: {"seconds": 15.2}
+
+=== px4 list
+AVAILABLE_MODES, all: {"result": "ACCEPTED", "ms": 5, "received": 27, "modes": [[1, "Manual", "0x10000", 0, 1, 27], [2, "", "0x20000", 4, 0, 27], [3, "", "0x30000", 1, 0, 27], [4, "", "0x4040000", 6, 1, 27], [5, "Hold", "0x3040000", 0, 1, 27], [6, "", "0x5040000", 5, 1, 27], [7, "Position Slow", "0x2030000", 0, 1, 27], [8, "Guided Course", "0x13040000", 0, 1, 27], [9, "Altitude Cruise", "0xb0000", 0, 1, 27], [10, "Acro", "0x50000", 0, 1, 27], [11, "Termination", "0xa0000", 0, 3, 27], [12, "Offboard", "0x60000", 0, 1, 27], [13, "Stabilized", "0x70000", 0, 1, 27], [14, "", "0x2040000", 8, 1, 27], [15, "", "0x6040000", 7, 1, 27], [16, "Follow Target", "0x8040000", 0, 1, 27], [17, "Precision Landing", "0x9040000", 0, 1, 27], [18, "", "0x1030000", 2, 1, 27], [19, "VTOL Takeoff", "0xa040000", 0, 1, 27], [20, "(Mode not available)", "0xb040000", 0, 2, 27], [21, "(Mode not available)", "0xc040000", 0, 2, 27], [22, "(Mode not available)", "0xd040000", 0, 2, 27], [23, "(Mode not available)", "0xe040000", 0, 2, 27], [24, "(Mode not available)", "0xf040000", 0, 2, 27], [25, "(Mode not available)", "0x10040000", 0, 2, 27], [26, "(Mode not available)", "0x11040000", 0, 2, 27], [27, "(Mode not available)", "0x12040000", 0, 2, 27]]}
+AVAILABLE_MODES, one by one: {"wanted": 27, "got": 27, "modes": ["Manual 0x10000", " 0x20000", " 0x30000", " 0x4040000", "Hold 0x3040000", " 0x5040000", "Position Slow 0x2030000", "Guided Course 0x13040000", "Altitude Cruise 0xb0000", "Acro 0x50000", "Termination 0xa0000", "Offboard 0x60000", "Stabilized 0x70000", " 0x2040000", " 0x6040000", "Follow Target 0x8040000", "Precision Landing 0x9040000", " 0x1030000", "VTOL Takeoff 0xa040000", "(Mode not available) 0xb040000", "(Mode not available) 0xc040000", "(Mode not available) 0xd040000", "(Mode not available) 0xe040000", "(Mode not available) 0xf040000", "(Mode not available) 0x10040000", "(Mode not available) 0x11040000", "(Mode not available) 0x12040000"]}
+CURRENT_MODE: {"result": "ACCEPTED", "ms": 4, "got": [[50593792, 50593792, 0]]}
+took: {"seconds": 5.1}
+
+=== px4 idle
+armed, no takeoff: {"history": [[11, true, "hold"], [12378, false, "hold"]], "texts": [[13, 6, "Armed by external command\t"], [71, 6, "[logger] ./log/2026-12-29/08_13_06.ulg\t"], [12341, 6, "Disarmed by auto preflight disarming\t"]]}
+took: {"seconds": 13.8}
+
+complete: 5 experiments, 0 broke off

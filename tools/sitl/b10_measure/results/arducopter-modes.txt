@@ -1,0 +1,28 @@
+2026-12-29 10:07:02 arducopter 4.7.3, scripts v1.4.3-207-g98bd364-dirty
+
+=== arducopter modes
+disarmed: {}
+guided to stabilize: {"result": "ACCEPTED", "ms": 4, "own": [[4, false, "stabilize"]], "truth": [[4, false, "stabilize"]], "texts": []}
+guided to alt_hold: {"result": "ACCEPTED", "ms": 6, "own": [[6, false, "alt_hold"]], "truth": [[6, false, "alt_hold"]], "texts": []}
+guided to auto: {"result": "ACCEPTED", "ms": 1, "own": [[1, false, "auto"]], "truth": [[1, false, "auto"]], "texts": [[1323, 2, "PreArm: Mode requires mission"]]}
+guided to guided: {"result": "ACCEPTED", "ms": 2, "own": [[418, false, "guided"]], "truth": [[100, false, "guided"]], "texts": []}
+guided to loiter: {"result": "ACCEPTED", "ms": 1, "own": [[1, false, "loiter"]], "truth": [[1, false, "loiter"]], "texts": []}
+guided to rtl: {"result": "ACCEPTED", "ms": 1, "own": [[1, false, "rtl"]], "truth": [[1, false, "guided"], [1, false, "rtl"]], "texts": []}
+guided to land: {"result": "ACCEPTED", "ms": 6, "own": [[6, false, "land"]], "truth": [[6, false, "land"]], "texts": []}
+guided to brake: {"result": "ACCEPTED", "ms": 6, "own": [[6, false, "brake"]], "truth": [[5, false, "brake"]], "texts": []}
+guided to unknown: {"result": "FAILED", "ms": 5, "own": [[18, false, "guided"]], "truth": [[98, false, "guided"]], "texts": [[5, 4, "No such mode 99"]]}
+the mode that it has: {"result": "ACCEPTED", "ms": 5, "own": [[29782.338736333, false, "guided"]]}
+SET_MODE instead: {"answers": [], "own": [[6, false, "rtl"]]}
+armed on the ground: {"state": [true, "guided"]}
+guided to stabilize: {"result": "ACCEPTED", "ms": 8, "own": [[8, true, "stabilize"]], "truth": [[8, true, "stabilize"]], "texts": []}
+guided to alt_hold: {"result": "ACCEPTED", "ms": 5, "own": [[5, true, "alt_hold"]], "truth": [[4, true, "alt_hold"]], "texts": []}
+guided to auto: {"result": "FAILED", "ms": 4, "own": [[917, true, "guided"]], "truth": [[94, true, "guided"]], "texts": [[5, 4, "Mode change to Auto failed: init failed"]]}
+guided to guided: {"result": "ACCEPTED", "ms": 7, "own": [[423, true, "guided"]], "truth": [[0, true, "guided"]], "texts": []}
+guided to loiter: {"result": "ACCEPTED", "ms": 2, "own": [[2, true, "loiter"]], "truth": [[2, true, "guided"], [2, true, "loiter"]], "texts": []}
+guided to rtl: {"result": "ACCEPTED", "ms": 3, "own": [[3, true, "rtl"]], "truth": [[3, true, "rtl"]], "texts": []}
+guided to land: {"result": "ACCEPTED", "ms": 5, "own": [[5, true, "land"], [716, false, "land"]], "truth": [[5, true, "land"], [92, false, "land"]], "texts": [[5, 6, "Disarming motors"]]}
+guided to brake: {"result": "ACCEPTED", "ms": 6, "own": [[6, true, "brake"]], "truth": [[5, true, "brake"]], "texts": []}
+guided to unknown: {"result": "FAILED", "ms": 1, "own": [[15, true, "guided"]], "truth": [[90, true, "guided"]], "texts": [[1, 4, "No such mode 99"]]}
+took: {"seconds": 83.3}
+
+complete: 1 experiments, 0 broke off

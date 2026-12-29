@@ -1,0 +1,33 @@
+2026-12-29 10:14:13 px4 1.18.0, scripts v1.4.3-207-g98bd364-dirty
+
+=== px4 modes
+disarmed: {}
+hold to manual: {"result": "ACCEPTED", "ms": 11, "own": [[967, false, "manual"]], "truth": [[40, false, "manual"]], "texts": []}
+hold to altitude: {"result": "ACCEPTED", "ms": 15, "own": [[1426, false, "altitude"]], "truth": [[40, false, "altitude"]], "texts": []}
+hold to position: {"result": "ACCEPTED", "ms": 4, "own": [[415, false, "position"]], "truth": [[4, false, "hold"], [109, false, "position"]], "texts": []}
+hold to takeoff: {"result": "ACCEPTED", "ms": 15, "own": [[869, false, "takeoff"]], "truth": [[7, false, "hold"], [110, false, "takeoff"]], "texts": []}
+hold to hold: {"result": "ACCEPTED", "ms": 13, "own": [[1162, false, "hold"]], "truth": [[0, false, "hold"]], "texts": []}
+hold to mission: {"result": "ACCEPTED", "ms": 4, "own": [[359, false, "mission"]], "truth": [[5, false, "hold"], [110, false, "mission"]], "texts": []}
+hold to rtl: {"result": "ACCEPTED", "ms": 3, "own": [[1072, false, "rtl"]], "truth": [[8, false, "hold"], [112, false, "rtl"]], "texts": []}
+hold to land: {"result": "ACCEPTED", "ms": 10, "own": [[367, false, "land"]], "truth": [[5, false, "hold"], [110, false, "land"]], "texts": []}
+hold to acro: {"result": "ACCEPTED", "ms": 7, "own": [[644, false, "acro"]], "truth": [[4, false, "hold"], [109, false, "acro"]], "texts": []}
+hold to offboard: {"result": "ACCEPTED", "ms": 3, "own": [[1198, false, "offboard"]], "truth": [[13, false, "hold"], [114, false, "offboard"]], "texts": []}
+hold to stabilized: {"result": "ACCEPTED", "ms": 20, "own": [[200, false, "stabilized"]], "truth": [[8, false, "hold"], [109, false, "stabilized"]], "texts": []}
+hold to unknown: {"result": "TEMPORARILY_REJECTED", "ms": 15, "own": [[646, false, "hold"]], "truth": [[3, false, "hold"]], "texts": [[10, 2, "Unsupported main mode\t"]]}
+the mode that it has: {"result": "ACCEPTED", "ms": 11, "own": [[30185.447239916, false, "hold"]]}
+SET_MODE instead: {"answers": ["ACCEPTED"], "own": [[467, false, "rtl"]]}
+armed on the ground: {"state": [true, "hold"]}
+hold to manual: {"result": "TEMPORARILY_REJECTED", "ms": 9, "own": [[302, true, "hold"]], "truth": [[4, true, "hold"]], "texts": [[5, 2, "Switching to Manual is currently not available\t"]]}
+hold to altitude: {"result": "TEMPORARILY_REJECTED", "ms": 5, "own": [[575, true, "hold"]], "truth": [[8, true, "hold"]], "texts": [[1, 2, "Switching to Altitude is currently not available\t"]]}
+hold to position: {"result": "TEMPORARILY_REJECTED", "ms": 24, "own": [[1133, true, "hold"]], "truth": [[6, true, "hold"]], "texts": [[5, 2, "Switching to Position is currently not available\t"]]}
+hold to hold: {"result": "ACCEPTED", "ms": 21, "own": [[83, true, "hold"]], "truth": [[7, true, "hold"]], "texts": []}
+hold to mission: {"result": "TEMPORARILY_REJECTED", "ms": 20, "own": [[693, true, "hold"]], "truth": [[3, true, "hold"]], "texts": [[10, 2, "Switching to Mission is currently not available\t"]]}
+hold to rtl: {"result": "ACCEPTED", "ms": 38, "own": [[1374, true, "rtl"]], "truth": [[5, true, "hold"], [105, true, "rtl"]], "texts": [[91, 6, "RTL: start return at 1751 m (1 m above destination"], [91, 6, ")\t"]]}
+hold to land: {"result": "ACCEPTED", "ms": 11, "own": [[373, true, "land"]], "truth": [[2, true, "hold"], [103, true, "land"]], "texts": []}
+hold to acro: {"result": "TEMPORARILY_REJECTED", "ms": 52, "own": [[947, true, "hold"]], "truth": [[11, true, "hold"]], "texts": [[52, 2, "Switching to Acro is currently not available\t"]]}
+hold to offboard: {"result": "TEMPORARILY_REJECTED", "ms": 3, "own": [[1358, true, "hold"]], "truth": [[7, true, "hold"]], "texts": [[4, 2, "Switching to Offboard is currently not available\t"]]}
+hold to stabilized: {"result": "TEMPORARILY_REJECTED", "ms": 6, "own": [[281, true, "hold"]], "truth": [[7, true, "hold"]], "texts": [[6, 2, "Switching to Stabilized is currently not available"], [7, 2, "\t"]]}
+hold to unknown: {"result": "TEMPORARILY_REJECTED", "ms": 8, "own": [[291, true, "hold"]], "truth": [[3, true, "hold"]], "texts": [[3, 2, "Unsupported main mode\t"]]}
+took: {"seconds": 72.1}
+
+complete: 1 experiments, 0 broke off
