@@ -11,7 +11,7 @@
 /// What lives on the thread of EngineHost. It is made there, used only there, and goes there
 struct EngineParts
 {
-    explicit EngineParts(asio::io_context &loop) : loop(loop) {}
+    explicit EngineParts(asio::io_context &itsLoop) : loop(itsLoop) {}
 
     asio::io_context &loop;             ///< for the transports
     dh::Engine engine;
