@@ -95,7 +95,7 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
   `groups.json` (CI-ის ჯგუფები), `test_*.py` (`python -m unittest discover tools/sitl`). აღწერა: `tools/sitl/README.md`.
 - `custom/test/driver/` — აპის მართვა stdin-იდან; მხოლოდ `-DDRONEHUB_TEST_DRIVER=ON`-ით, ნაგულისხმევად გამორთულია.
 - `custom/test/qgc/` — Qt ტესტები MockLink-ით; მხოლოდ Debug build-ში `-DQGC_BUILD_TESTING=ON`-ით (`DroneHubGCS --unittest:<სახელი>`).
-- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება. დაკარგული კავშირის დრო არ ითვლება. High-latency ხაზზე მოთხოვნა ჩერდება; მის შემდეგ სია თავიდან მოითხოვება, `noInitialDownloadWhenFlying`-ის დროს კი მხოლოდ disarm-ის შემდეგ.
+- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება. დაკარგული კავშირის დრო არ ითვლება. High-latency ხაზზე მოთხოვნა ჩერდება; მის შემდეგ სია თავიდან მოითხოვება, `noInitialDownloadWhenFlying`-ის დროს კი მხოლოდ disarm-ის შემდეგ. სია, რომელსაც პასუხი არ მოჰყვა, armed-ზე ასევე disarm-ს ელოდება.
 - გეგმის გადაცემა: `custom/patches/PlanManager-repeated-and-late-ack.patch`, `custom/patches/GeoFence-read-back-after-upload.patch`.
 - ⚠️ Mac-ზე `CustomOverrides.cmake` GStreamer-ს ძალით რთავს. CI-ის მსგავს build-ს მის გარეშე `CI=1` სჭირდება configure-ისა და build-ის დროს.
 
