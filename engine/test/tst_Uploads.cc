@@ -202,6 +202,50 @@ TEST_CASE("uploads: PX4 proves it with the opaque_id. When it cannot be read aft
     CHECK(!world.warns(Kind::Unverified, Part::Mission));
 }
 
+TEST_CASE("uploads: PX4 has confirmed the plan, then says another id, and cannot be read: not uploaded")
+{
+    Store store;
+    MissionWorld world(with(kPx4), &store);
+    world.load();
+    const auto becomesAnother = [&world]() {
+        world.vehicle.ids[Part::Mission] = 4712;
+        world.vehicle.has[Part::Mission].back().z = 80;
+    };
+    const auto isCount = [](const mavlink_message_t &message) {
+        return message.msgid == MAVLINK_MSG_ID_MISSION_COUNT && Part(mavlink_msg_mission_count_get_mission_type(&message)) == Part::Mission;
+    };
+    int counts = 0;
+    SUBCASE("before it is read") {
+        world.toApp = [&](const auto &message) {
+            if (isAnswer(message, Part::Mission)) {
+                becomesAnother();
+            }
+            return isItem(message, Part::Mission) ? 0 : 1;
+        };
+    }
+    SUBCASE("while it is read") {
+        world.toApp = [&](const auto &message) { return isCount(message) ? int(++counts == 1) : isItem(message, Part::Mission) ? 0 : 1; };
+        world.meanwhile = [&]() {
+            if (counts == 1 && world.vehicle.ids[Part::Mission] != 4712) {
+                becomesAnother();
+                world.wire->handler->received(Vehicle::bytes(world.vehicle.count(Part::Mission)), 1);
+            }
+        };
+    }
+    const auto answer = world.upload(another());
+    REQUIRE(answer.size() == 3);
+    CHECK(world.vehicle.ids[Part::Mission] == 4712);
+    CHECK(!answer[0].uploaded());
+    CHECK(answer[0].how == How::Unknown);
+    CHECK(answer[0].has == Has::Unknown);
+    CHECK(!answer[0].why.empty());
+    CHECK(answer[1].uploaded());
+    CHECK(store.mark().state == Mark::Uploading);
+    CHECK(world.warns(Kind::Untrusted, Part::Mission));
+    world.toApp = [](const auto &) { return 1; };
+    CHECK(!world.check().ok);
+}
+
 TEST_CASE("uploads: PX4 has said ACCEPTED to an earlier plan: that does not count")
 {
     MissionWorld world(with(kPx4));
