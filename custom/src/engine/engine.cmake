@@ -54,11 +54,13 @@ set(CUSTOM_INCLUDE_DIRECTORIES ${CUSTOM_INCLUDE_DIRECTORIES} CACHE INTERNAL "" F
 # For these files alone. Were it for the whole app, Params.h, Serial.h and the others could be found instead of its own, and
 # all of its MAVLink code would be compiled another way
 function(_dronehub_sees_engine)
+    # Asio and MAVLink are system headers here as in the engine: GCC warns of MAVLink's own code when the fields are not aligned
+    set(_system "$<IF:$<CXX_COMPILER_ID:MSVC>,/external:I,-isystem>")
     set_source_files_properties(${ARGN} DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTIES
         SKIP_PRECOMPILE_HEADERS ON      # Qt would come first
         INCLUDE_DIRECTORIES "${DRONEHUB_ENGINE_DIR}/src;${DRONEHUB_ENGINE_DIR}/transports"
         COMPILE_DEFINITIONS "$<TARGET_PROPERTY:dh_mavlink,INTERFACE_COMPILE_DEFINITIONS>;$<TARGET_PROPERTY:dh_asio,INTERFACE_COMPILE_DEFINITIONS>"
-        COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/external:I,-isystem>;$<TARGET_PROPERTY:dh_asio,INTERFACE_INCLUDE_DIRECTORIES>")
+        COMPILE_OPTIONS "${_system};$<TARGET_PROPERTY:dh_asio,INTERFACE_INCLUDE_DIRECTORIES>;${_system};$<TARGET_PROPERTY:dh_mavlink,INTERFACE_INCLUDE_DIRECTORIES>")
 endfunction()
 set(_dh_engine_cc ${_dh_engine_sources})
 list(FILTER _dh_engine_cc INCLUDE REGEX "\\.cc$")
