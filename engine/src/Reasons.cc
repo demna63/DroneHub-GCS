@@ -60,7 +60,8 @@ void Reasons::_check(int watch)
     Watch &asked = _watches.at(watch);
     asked.checked = true;
     asked.checking = true;
-    _askForChecks(asked.systemId, [this, watch, alive = std::weak_ptr<bool>(_alive)](bool accepted) {
+    const Check ask = _askForChecks;            // it may end this object
+    ask(asked.systemId, [this, watch, alive = std::weak_ptr<bool>(_alive)](bool accepted) {
         if (alive.expired()) {
             return;
         }
@@ -77,37 +78,54 @@ void Reasons::_check(int watch)
 void Reasons::tick()
 {
     const Time now = _now();
-    std::vector<int> silent;
-    for (const auto &[id, watch] : _watches) {
-        if (watch.found && !watch.checked && now >= watch.until && _reasons(watch).empty()) {
-            silent.push_back(id);
-        }
-    }
-    for (const int id : silent) {
-        if (_watches.count(id) > 0) {
-            _check(id);
-        }
-    }
-
-    std::vector<std::pair<Found, std::vector<Reason>>> ready;
-    for (auto it = _watches.begin(); it != _watches.end();) {
-        if (it->second.found && !it->second.checking && now >= it->second.until) {
-            ready.emplace_back(std::move(it->second.found), _reasons(it->second));
-            it = _watches.erase(it);
-        } else {
-            ++it;
-        }
-    }
-
+    const std::weak_ptr<bool> alive = _alive;
     Time needed = now - _config.kept;
+    std::vector<int> watches;
     for (const auto &[id, watch] : _watches) {
         needed = std::min(needed, watch.from);
+        watches.push_back(id);
     }
     std::erase_if(_texts, [needed](const Text &text) { return text.first < needed; });
 
-    for (const auto &[found, reasons] : ready) {
-        found(reasons);
+    // Who is asked or told may drop any other one, or end this object
+    for (const int id : watches) {
+        const auto it = _watches.find(id);
+        if (it != _watches.end() && _over(it->second, now) && !it->second.checked && _reasons(it->second).empty()) {
+            _check(id);
+            if (alive.expired()) {
+                return;
+            }
+        }
     }
+    for (const int id : watches) {
+        const auto it = _watches.find(id);
+        if (it == _watches.end() || !_over(it->second, now)) {
+            continue;
+        }
+        const std::vector<Reason> reasons = _reasons(it->second);
+        const Found found = std::move(it->second.found);
+        _watches.erase(it);
+        found(reasons);
+        if (alive.expired()) {
+            return;
+        }
+    }
+}
+
+bool Reasons::_hasRoom(uint8_t systemId)
+{
+    const auto ofIt = [systemId](const Text &text) { return text.systemId == systemId; };
+    if (size_t(std::count_if(_texts.begin(), _texts.end(), ofIt)) < _config.mostTexts) {
+        return true;
+    }
+    const auto oldest = std::find_if(_texts.begin(), _texts.end(), ofIt);
+    for (const auto &[id, watch] : _watches) {
+        if (watch.systemId == systemId && oldest->first >= watch.from) {
+            return false;
+        }
+    }
+    _texts.erase(oldest);
+    return true;
 }
 
 void Reasons::_received(const mavlink_message_t &message)
@@ -123,9 +141,11 @@ void Reasons::_received(const mavlink_message_t &message)
     }
     std::string piece(values.text, std::find(values.text, values.text + kPiece, '\0'));
 
-    if (values.id != 0) {
+    // PX4 numbers every text, and begins with 0 when it starts. Others say with 0 that there are no more pieces
+    const bool numbered = values.id != 0 || vehicle->autopilot == MAV_AUTOPILOT_PX4;
+    if (numbered) {
         const auto same = std::find_if(_texts.rbegin(), _texts.rend(), [&](const Text &text) {
-            return text.systemId == message.sysid && text.id == values.id;
+            return text.numbered && text.systemId == message.sysid && text.id == values.id;
         });
         if (same != _texts.rend()) {
             const auto [known, isNew] = same->pieces.emplace(values.chunk_seq, piece);
@@ -135,11 +155,15 @@ void Reasons::_received(const mavlink_message_t &message)
             // Another text with the same number: the vehicle has started anew and counts from the beginning
         }
     }
+    if (!_hasRoom(message.sysid)) {
+        return;
+    }
     Text text;
     text.systemId = message.sysid;
     text.id = values.id;
+    text.numbered = numbered;
     text.first = _now();
-    text.pieces.emplace(values.id == 0 ? uint8_t(0) : values.chunk_seq, std::move(piece));
+    text.pieces.emplace(numbered ? values.chunk_seq : uint8_t(0), std::move(piece));
     _texts.push_back(std::move(text));
 }
 
@@ -173,7 +197,7 @@ Reasons::Reason Reasons::_joined(const Text &text)
     }
     // Only a piece that is not full is surely the last one. PX4 sends no empty one after a text of exactly 50 or 100 letters, so
     // that one looks as if its end were lost
-    if (text.id != 0 && text.pieces.rbegin()->second.size() == kPiece) {
+    if (text.numbered && text.pieces.rbegin()->second.size() == kPiece) {
         reason.text += kMissing;
         reason.whole = false;
     }

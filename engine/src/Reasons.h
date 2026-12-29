@@ -26,6 +26,7 @@ public:
     {
         Duration after{1500};           ///< the answer: so long a text still belongs to it
         Duration kept{10000};           ///< a text, to know its copies and its late pieces
+        size_t mostTexts = 200;         ///< of one vehicle. What was said before the command makes room; more do not count
     };
 
     struct Reason
@@ -50,7 +51,8 @@ public:
 
     /// Just before the command is sent for the first time: from now on its texts count. Ends with refused() or drop()
     int watch(uint8_t systemId);
-    /// The answer has come. `found` is called once, from tick(), when all texts are there that may still come
+    /// The answer has come. `found` is called once, from tick(), when all texts are there that may still come. It may watch, drop,
+    /// and end this object
     void refused(int watch, Found found);
     /// It was not refused, or nobody wants to know why any more. `found` is not called
     void drop(int watch);
@@ -61,7 +63,8 @@ private:
     struct Text
     {
         uint8_t systemId = 0;
-        uint16_t id = 0;                ///< 0: has no other pieces
+        uint16_t id = 0;
+        bool numbered = false;          ///< false: has no other pieces
         Time first;                     ///< its first piece came
         std::map<uint8_t, std::string> pieces;
     };
@@ -76,6 +79,8 @@ private:
     };
 
     void _received(const mavlink_message_t &message);
+    bool _hasRoom(uint8_t systemId);
+    bool _over(const Watch &watch, Time now) const { return watch.found && !watch.checking && now >= watch.until; }
     void _check(int watch);
     std::vector<Reason> _reasons(const Watch &watch) const;
     static Reason _joined(const Text &text);
