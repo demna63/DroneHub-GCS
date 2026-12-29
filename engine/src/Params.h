@@ -110,10 +110,11 @@ public:
     /// does not cover are read all the same. When anything speaks against it the whole list is read
     enum class From { Vehicle, Cache };
     void load(uint8_t systemId, From from = From::Vehicle);
-    Status status(uint8_t systemId) const;
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
-    /// cut, but not before it is disarmed and nothing is written
+    /// cut, but not before it is disarmed and nothing is written.
+    /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on
+    Status status(uint8_t systemId) const;
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
@@ -152,6 +153,7 @@ private:
     struct Request;
 
     Table &_table(uint8_t systemId);
+    void _load(uint8_t systemId, From from, std::string byItself);
     bool _send(Request &request, const mavlink_message_t &message);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
