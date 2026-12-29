@@ -884,8 +884,12 @@ std::string Params::_begin(uint8_t systemId, Table &table)
         if (!value) {
             return "the parameter cannot hold exactly this value";
         }
-        if (change.shown && !(known->second.value.value == *change.shown)) {
-            return "the vehicle has another value than the one that was shown";
+        if (change.shown) {                     // as the parameter holds it: 5 is also 5.0
+            const auto shownBits = encodeParam(encoding, known->second.type, *change.shown);
+            const auto shown = shownBits ? decodeParam(encoding, known->second.type, *shownBits) : std::nullopt;
+            if (!shown || !(shown->value == known->second.value.value)) {
+                return "the vehicle has another value than the one that was shown";
+            }
         }
         items.push_back({known->second.type, *bits, value->value, known->second.value.value});
     }
