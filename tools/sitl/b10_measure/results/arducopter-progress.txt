@@ -1,0 +1,10 @@
+2026-12-29 09:36:27 arducopter 4.7.3, scripts v1.4.3-207-g98bd364
+
+=== arducopter progress
+PREFLIGHT_CALIBRATION of the airspeed: {"answers": [[7, 241, "IN_PROGRESS", 0], [290, 241, "FAILED", 0]], "texts": [[8, 6, "Updating barometer calibration"], [8, 6, "Barometer calibration complete"], [8, 3, "Airspeed 1 not initialized, cannot cal"]], "state": [false, "guided"]}
+  a copy after 0.1 s, and another command: {"answers": [[4, 241, "IN_PROGRESS", 0], [107, 241, "TEMPORARILY_REJECTED", 0], [107, 512, "ACCEPTED", 0], [200, 241, "FAILED", 0]], "texts": [[4, 6, "Updating barometer calibration"], [4, 6, "Barometer calibration complete"], [4, 3, "Airspeed 1 not initialized, cannot cal"], [107, 6, "Updating barometer calibration"], [107, 6, "Barometer calibration complete"]]}
+  COMMAND_CANCEL after 0.1 s: {"answers": [[8, 241, "IN_PROGRESS", 0], [91, 241, "FAILED", 0]]}
+PREFLIGHT_CALIBRATION of the gyroscope: {"result": "ACCEPTED", "ms": 541, "longest_ms_without_heartbeat": 1004, "texts": [[41, 6, "Initialising ArduPilot"]]}
+took: {"seconds": 63.2}
+
+complete: 1 experiments, 0 broke off

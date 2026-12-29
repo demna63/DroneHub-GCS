@@ -1,0 +1,25 @@
+2026-12-29 10:13:41 px4 1.18.0, scripts v1.4.3-207-g98bd364-dirty
+
+=== px4 burst
+command 176, 4 times, 0 ms apart: {"answers": 4, "last_ms": 15}
+command 176, 8 times, 0 ms apart: {"answers": 8, "last_ms": 4}
+command 176, 12 times, 0 ms apart: {"answers": 8, "last_ms": 14}
+command 176, 12 times, 20 ms apart: {"answers": 12, "last_ms": 269}
+command 176, 50 times, 0 ms apart: {"answers": 16, "last_ms": 23}
+command 176, 50 times, 20 ms apart: {"answers": 50, "last_ms": 1171}
+command 512, 4 times, 0 ms apart: {"answers": 4, "last_ms": 5}
+command 512, 8 times, 0 ms apart: {"answers": 8, "last_ms": 5}
+command 512, 12 times, 0 ms apart: {"answers": 8, "last_ms": 3}
+command 512, 12 times, 20 ms apart: {"answers": 12, "last_ms": 277}
+command 512, 50 times, 0 ms apart: {"answers": 17, "last_ms": 14}
+command 512, 50 times, 20 ms apart: {"answers": 50, "last_ms": 1201}
+command 511, 4 times, 0 ms apart: {"answers": 4, "last_ms": 1}
+command 511, 8 times, 0 ms apart: {"answers": 8, "last_ms": 6}
+command 511, 12 times, 0 ms apart: {"answers": 8, "last_ms": 3}
+command 511, 12 times, 20 ms apart: {"answers": 12, "last_ms": 271}
+command 511, 50 times, 0 ms apart: {"answers": 8, "last_ms": 10}
+command 511, 50 times, 20 ms apart: {"answers": 50, "last_ms": 1172}
+five different ones at once: {"answers": [[512, "ACCEPTED"], [511, "FAILED"], [400, "ACCEPTED"], [401, "ACCEPTED"], [176, "ACCEPTED"]]}
+took: {"seconds": 28.9}
+
+complete: 1 experiments, 0 broke off

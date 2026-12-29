@@ -1,0 +1,20 @@
+2026-12-29 09:37:52 arducopter 4.7.3, scripts v1.4.3-207-g98bd364
+
+=== arducopter stations
+the other station arms: {"answer": "ACCEPTED", "we_see": [], "it_sees": [[400, "ACCEPTED", [240, 190]]], "our_heartbeat": [[303, true, "guided"]]}
+we arm, it disarms at the same moment: {"we_see": [[400, "ACCEPTED", [255, 190]]], "it_sees": [[400, "ACCEPTED", [240, 190]]], "state": [true, "guided"]}
+took: {"seconds": 26.9}
+
+=== arducopter fields
+arm, component 0: {"result": "ACCEPTED", "ms": 5, "armed": true, "texts": [[5, 6, "Arming motors"]]}
+arm, component 190: {"result": "ACCEPTED", "ms": 2, "armed": true, "texts": [[2, 6, "Arming motors"]]}
+arm, component 99: {"result": "ACCEPTED", "ms": 6, "armed": true, "texts": [[6, 6, "Arming motors"]]}
+arm, system 0: {"result": "ACCEPTED", "ms": 4, "armed": true, "texts": [[5, 6, "Arming motors"]]}
+arm, system 2: {"result": null, "ms": null, "armed": false, "texts": []}
+arm, system 0, component 0: {"result": "ACCEPTED", "ms": 1, "armed": true, "texts": [[1, 6, "Arming motors"]]}
+arm, confirmation 3: {"result": "ACCEPTED", "ms": 1, "armed": true, "texts": [[1, 6, "Arming motors"]]}
+arm, COMMAND_INT: {"result": "ACCEPTED", "ms": 3, "armed": true, "texts": [[3, 6, "Arming motors"]]}
+a command that does not exist: {"result": "UNSUPPORTED", "ms": 4}
+took: {"seconds": 20.6}
+
+complete: 2 experiments, 0 broke off
