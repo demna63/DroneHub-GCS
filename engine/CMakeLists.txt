@@ -38,7 +38,7 @@ target_link_libraries(dh_link PUBLIC dh_mavlink)
 dh_warnings(dh_link)
 
 # The parameters. Like the core: no clock, no thread, no Asio
-add_library(dh_params STATIC src/ParamValue.cc src/Params.cc)
+add_library(dh_params STATIC src/ParamValue.cc src/Params.cc src/ParamCache.cc)
 target_link_libraries(dh_params PUBLIC dh_link)
 dh_warnings(dh_params)
 
