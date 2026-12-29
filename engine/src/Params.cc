@@ -182,6 +182,9 @@ struct Params::Table
     Request version;
     bool wasComplete = false;                   ///< until it was lost: right again when it is the same
 
+    std::optional<Time> bootsSince;             ///< the vehicle is still starting
+    bool duringBoot = false;                    ///< it was, after the list had begun: values may have changed without a word
+
     // The load() that is going on
     Phase phase = Phase::Idle;
     int round = 0;
@@ -314,6 +317,7 @@ void Params::load(uint8_t systemId)
     table.round = 0;
     table.unsure.clear();
     table.pausedSince.reset();
+    table.duringBoot = false;
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -537,6 +541,21 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         }
         table.list.clear();
         return load(systemId);
+    }
+    // Not every PARAM_VALUE arrives while ArduPilot starts: what its calibration changes may be missing
+    if (vehicle->status == MAV_STATE_BOOT) {
+        table.bootsSince = table.bootsSince.value_or(_now());
+        table.duringBoot = table.duringBoot || table.phase != Table::Phase::Paused;
+    } else {
+        table.bootsSince.reset();
+        if (table.duringBoot && !table.doubt && table.writes.empty()) {
+            if (table.status.state != State::Complete) {
+                return load(systemId);
+            }
+            table.status.state = State::Outdated;       // seen for one tick
+            table.status.why = "the vehicle has started since the list was read";
+            return;
+        }
     }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
@@ -810,6 +829,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (table.phase == Phase::Paused) {
         if (!table.writes.empty()) {
             return;                             // they were asked for first
+        }
+        if (table.bootsSince && now - *table.bootsSince < _config.bootAtMost) {
+            table.status.why = "the vehicle is still starting";
+            return;
         }
         table.status.why.clear();
         table.px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4;

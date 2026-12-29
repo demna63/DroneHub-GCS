@@ -33,6 +33,7 @@ public:
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
         size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
         std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
+        std::chrono::milliseconds bootAtMost{10000};        ///< a list waits for the vehicle to start. Longer: something is wrong, perhaps a parameter
         int mostWrites = 5;                                 ///< of one parameter
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
     };
