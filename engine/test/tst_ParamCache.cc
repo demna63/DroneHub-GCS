@@ -1047,11 +1047,28 @@ TEST_CASE("something is written, and then the vehicle is lost and back: the stor
     world.run(40s);
     REQUIRE(world.status().state == State::Complete);
     CHECK(world.right());
+    CHECK(world.vehicle.lists == 0);            // it has the hash of the list with what was written
     CacheWorld next(world.vehicle, files);
-    next.vehicle.lists = 0;
     CHECK(next.loadFrom(From::Cache).fromCache);
     CHECK(next.right());
     CHECK(next.vehicle.lists == 0);
+}
+
+TEST_CASE("PX4 was lost, is back, and later it starts again without a loss: then the whole list (#182)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    REQUIRE(world.loadFrom(From::Vehicle).state == State::Complete);
+    lose(world);
+    world.run(20s);
+    REQUIRE(world.status().state == State::Complete);
+    world.vehicle.lists = 0;
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.beat = 0;
+    world.run(2s);
+    world.vehicle.state = MAV_STATE_STANDBY;
+    world.beat = 0;
+    checkAfterLoss(world, 1);
 }
 
 TEST_CASE("the same ArduPilot is back after a loss: it has no hash, so the whole list (#182)")
