@@ -190,9 +190,9 @@ public:
     /// parameter, no number that it can hold) none is sent. Nothing is written without this call, and never again after the
     /// vehicle was lost. `done` is called once, from tick()
     ///
-    /// With Change::shown it is written only when the vehicle has that value. In flight a single one can then be written also to an
-    /// Outdated list, when the same vehicle is back and has not started since: it is first read by its name, and list() has
-    /// what came. The list stays Outdated
+    /// With Change::shown it is written only when the vehicle has that value. A single one can then be written also to a list that
+    /// may be old, when it is the same vehicle and it has not started since: an Outdated one in flight, and an Incomplete one that
+    /// is `whole`. It is first read by its name, and list() has what came. The state stays as it is
     ///
     /// When::OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed or its last heartbeat is old. One that was already sent
     /// is then only read

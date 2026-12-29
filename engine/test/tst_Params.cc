@@ -3631,3 +3631,24 @@ TEST_CASE("a part of a list: nothing is written")
         CHECK(world.vehicle.sets.empty());
     }
 }
+
+TEST_CASE("the first answers to who it is are lost while the list is read: it is known later, and so also after the link was lost in flight")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        world.vehicle.armed = true;
+        int lost = 0;
+        world.toApp = [&](const auto &message) { return isVersion(message) && ++lost <= 5 ? 0 : 1; };
+        CHECK(world.load().state == State::Complete);
+        world.run(30s);
+        CHECK(lost == 6);
+        cut(world, 6s);
+        world.run(5s);
+        std::optional<dh::Params::WriteResult> result;
+        world.params.write(1, {{"P0001", 9.f, 1.5f}}, [&](const auto &one) { result = one; });
+        world.run(3s);
+        REQUIRE(result);
+        CHECK(result->front().how == How::Written);
+    }
+}

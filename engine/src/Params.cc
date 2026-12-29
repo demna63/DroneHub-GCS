@@ -541,12 +541,16 @@ void Params::read(uint8_t systemId, const std::string &name, std::function<void(
     _table(systemId).reads.push_back(std::move(read));
 }
 
-/// In flight a list that was right before the vehicle was lost is not read again, and one change must be possible all the same
+/// In flight a list that was right before the vehicle was lost is not read again, and nobody reads one again that could not be
+/// finished. One change must be possible all the same
 bool Params::_mayReadFirst(uint8_t systemId, const Table &table, const std::vector<Change> &changes) const
 {
     const auto vehicle = _engine.vehicle(systemId);
-    return table.status.state == State::Outdated && table.whole && table.ours && changes.size() == 1 && changes.front().shown
-        && vehicle && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
+    if (!vehicle || !table.whole || !table.ours || changes.size() != 1 || !changes.front().shown) {
+        return false;
+    }
+    return table.status.state == State::Outdated ? bool(vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED)
+        : table.status.state == State::Incomplete && table.phase == Table::Phase::Idle;     // else it is about to be read again
 }
 
 void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When when)
