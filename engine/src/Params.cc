@@ -212,6 +212,7 @@ struct Params::Table
     std::set<uint16_t> have;                    ///< indexes
     std::optional<uint32_t> hash;
     bool hashChanged = false;
+    bool hashBefore = false;                    ///< `hash` is from before the first one of the list: what changes after it shows
     bool unreadable = false;                    ///< one has come whose type is not known
     bool tooMany = false;
     Time lastNew;                               ///< index, or the beginning of the phase
@@ -380,7 +381,7 @@ struct Params::Table
         uncovered.clear();
         cache.reset();
         hash.reset();
-        hashChanged = unreadable = tooMany = gapsDone = resumed = storedWrong = false;
+        hashChanged = hashBefore = unreadable = tooMany = gapsDone = resumed = storedWrong = false;
         status.count = 0;
         request = {now, 0};
         lastNew = now;
@@ -580,7 +581,11 @@ void Params::_received(const mavlink_message_t &message)
     }
     if (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 && name == kHash) {
         if (loading) {
-            table.hashChanged = table.hashChanged || (table.hash && *table.hash != bits);
+            if (table.phase == Table::Phase::List && table.have.empty()) {
+                table.hashBefore = true;        // PX4 sends it before the list. One that comes later proves nothing about what came before it
+            } else {
+                table.hashChanged = table.hashChanged || (table.hash && *table.hash != bits);
+            }
             table.hash = bits;
         }
         for (Table::Read &read : table.reads) {
@@ -1383,7 +1388,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (table.unreadable) {
         return table.ends(State::Incomplete, "there are parameters of a type that is not known");
     }
-    if (table.fresh.size() == count && !table.hashChanged) {
+    // Without the hash from before the list only our own shows whether a value has changed unseen. It is another one also when this
+    // PX4 calls others volatile: then the list is read again, and the hash that has just come is the one from before
+    const bool unproven = table.px4 && !table.stored && table.hash && !table.hashBefore && *table.hash != px4Hash(table.fresh);
+    if (table.fresh.size() == count && !table.hashChanged && !unproven) {
         if (!table.resumed) {
             return table.ends(State::Complete);
         }
@@ -1391,11 +1399,15 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.again = "the link was cut while the list was read, and what had come before may have changed meanwhile";
         return table.ends(State::Outdated, table.again);
     }
-    if (table.fresh.size() > count || !counted || table.hashChanged || table.missing().empty()) {
+    if (table.fresh.size() > count || !counted || table.hashChanged || (table.fresh.size() == count && unproven) || table.missing().empty()) {
         if (table.round >= _config.mostRounds) {
             return table.ends(State::Incomplete, "the parameters kept changing while they were read");
         }
-        return table.beginRound(now);
+        const auto last = table.hash;
+        table.beginRound(now);
+        table.hash = last;
+        table.hashBefore = last.has_value();
+        return;
     }
     if (table.gapsDone) {
         return table.ends(State::Incomplete, "some parameters did not come");
