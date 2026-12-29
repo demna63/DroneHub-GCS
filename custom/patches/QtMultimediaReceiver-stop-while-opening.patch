@@ -1,8 +1,52 @@
 diff --git a/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc b/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc
-index e53942f..1f926bb 100644
+index e53942f..372c0b8 100644
 --- a/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc
 +++ b/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc
-@@ -164,6 +164,11 @@ void QtMultimediaReceiver::stop()
+@@ -1,5 +1,6 @@
+ #include "QtMultimediaReceiver.h"
+ 
++#include <QtCore/QUrlQuery>
+ #include <QtGui/QImage>
+ #include <QtMultimedia/QMediaCaptureSession>
+ #include <QtMultimedia/QMediaFormat>
+@@ -127,6 +128,27 @@ VideoReceiver* QtMultimediaReceiver::createVideoReceiver(QObject* parent)
+     return new QtMultimediaReceiver(nullptr);
+ }
+ 
++QUrl QtMultimediaReceiver::sourceFor(const QString& uri)
++{
++    QUrl url = QUrl::fromUserInput(uri);
++#ifdef Q_OS_MACOS
++    // DroneHub: FFmpeg reads UDP in a thread of its own, and on macOS now and then cannot end it: the app then waits for
++    // it for good. Without that thread the packets wait in the buffer of the system instead, which has to be as large as
++    // the one of FFmpeg was (28672 packets of 188 bytes): else frames are lost when a link comes back after a pause.
++    if (url.scheme() == QStringLiteral("udp")) {
++        QUrlQuery query(url);
++        if (!query.hasQueryItem(QStringLiteral("fifo_size"))) {
++            query.addQueryItem(QStringLiteral("fifo_size"), QStringLiteral("0"));
++        }
++        if (!query.hasQueryItem(QStringLiteral("buffer_size"))) {
++            query.addQueryItem(QStringLiteral("buffer_size"), QString::number(28672 * 188));
++        }
++        url.setQuery(query);
++    }
++#endif
++    return url;
++}
++
+ void QtMultimediaReceiver::start(uint32_t timeout)
+ {
+     qCDebug(QtMultimediaReceiverLog) << Q_FUNC_INFO;
+@@ -142,7 +164,7 @@ void QtMultimediaReceiver::start(uint32_t timeout)
+         emit onStartComplete(STATUS_INVALID_URL);
+         return;
+     }
+-    _mediaPlayer->setSource(QUrl::fromUserInput(_uri));
++    _mediaPlayer->setSource(sourceFor(_uri));
+ 
+     _frameTimer.setInterval(timeout);
+ 
+@@ -164,6 +186,11 @@ void QtMultimediaReceiver::stop()
      qCDebug(QtMultimediaReceiverLog) << Q_FUNC_INFO;
  
      if (!_mediaPlayer->isPlaying()) {
@@ -14,3 +58,24 @@ index e53942f..1f926bb 100644
          qCDebug(QtMultimediaReceiverLog) << "Already stopped!";
          emit onStopComplete(STATUS_INVALID_STATE);
          return;
+diff --git a/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.h b/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.h
+index 1b24fee..febf894 100644
+--- a/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.h
++++ b/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.h
+@@ -3,6 +3,7 @@
+ #include <QtCore/QMetaObject>
+ #include <QtCore/QString>
+ #include <QtCore/QTimer>
++#include <QtCore/QUrl>
+ 
+ #include "VideoReceiver.h"
+ 
+@@ -25,6 +26,8 @@ class QtMultimediaReceiver : public VideoReceiver
+     static void *createVideoSink(QQuickItem *widget, QObject *parent = nullptr);
+     static void releaseVideoSink(void *sink);
+     static VideoReceiver *createVideoReceiver(QObject *parent);
++    /// DroneHub: what the player opens for the address
++    static QUrl sourceFor(const QString& uri);
+ 
+ public slots:
+     void start(uint32_t timeout) override;

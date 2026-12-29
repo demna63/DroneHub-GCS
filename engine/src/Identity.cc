@@ -4,11 +4,10 @@
 
 namespace dh {
 
-namespace {
-
-/// The number of the hardware. Empty: it has none
-std::string uidOf(const mavlink_autopilot_version_t &values)
+std::string uidOf(const mavlink_message_t &version)
 {
+    mavlink_autopilot_version_t values;
+    mavlink_msg_autopilot_version_decode(&version, &values);
     const auto &uid2 = values.uid2;             // takes the place of the old one when it is not zero
     if (std::any_of(std::begin(uid2), std::end(uid2), [](uint8_t byte) { return byte != 0; })) {
         std::string text = "2-";                // ParamCache makes the name of a file of it
@@ -19,8 +18,6 @@ std::string uidOf(const mavlink_autopilot_version_t &values)
     }
     return values.uid ? "1-" + std::to_string(values.uid) : std::string();
 }
-
-} // namespace
 
 std::string hexOf(uint8_t byte)
 {
@@ -49,9 +46,7 @@ void Identity::lost()
 
 bool Identity::received(const mavlink_message_t &version)
 {
-    mavlink_autopilot_version_t values;
-    mavlink_msg_autopilot_version_decode(&version, &values);
-    const std::string now = uidOf(values);
+    const std::string now = uidOf(version);
     answered = true;
     if (!uid.empty() && !now.empty() && now != uid) {
         another = true;

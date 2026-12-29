@@ -26,6 +26,8 @@ struct Identity
     void ask(Engine &engine, Engine::Time now, uint8_t systemId, int mostTries, std::chrono::milliseconds again);
 };
 
+/// The number of the hardware in an AUTOPILOT_VERSION. Empty: it has none
+std::string uidOf(const mavlink_message_t &version);
 mavlink_message_t requestMessage(uint8_t systemId, uint32_t id);
 std::string hexOf(uint8_t byte);
 
