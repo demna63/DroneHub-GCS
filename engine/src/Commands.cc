@@ -35,6 +35,30 @@ struct Commands::Known
     std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
 };
 
+/// The words of the vehicle as they are. "[...]": something is missing there
+class Commands::Texts : public RefusalReasons
+{
+public:
+    Texts(Engine &engine, Reasons::Check check, std::function<Time()> now) : _reasons(engine, std::move(check), std::move(now)) {}
+
+    int watch(uint8_t systemId) override { return _reasons.watch(systemId); }
+    void refused(int watch, Found found) override
+    {
+        _reasons.refused(watch, [found = std::move(found)](const std::vector<Reasons::Reason> &reasons) {
+            std::vector<std::string> texts;
+            for (const Reasons::Reason &reason : reasons) {
+                texts.push_back(reason.whole || reason.text == "[...]" ? reason.text : reason.text + " [...]");
+            }
+            found(std::move(texts));
+        });
+    }
+    void drop(int watch) override { _reasons.drop(watch); }
+    void tick() { _reasons.tick(); }
+
+private:
+    Reasons _reasons;
+};
+
 Commands::Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now)
     : _engine(engine), _roundTrip(roundTrip), _now(now), _sender(engine, roundTrip, now)
 {
@@ -157,6 +181,14 @@ void Commands::_send(CommandSender::Order order, Done done)
     });
 }
 
+void Commands::explain()
+{
+    _texts = std::make_unique<Texts>(_engine, [this](uint8_t systemId, Reasons::Ended ended) { _check(systemId, std::move(ended)); }, _now);
+    _reasons = _texts.get();
+}
+
+void Commands::_check(uint8_t, Reasons::Ended ended) { ended(false); }
+
 /// Until then what we have sent may still come
 Commands::Time Commands::_late(uint8_t systemId) const { return _now() + 2 * _roundTrip.wait(systemId); }
 
@@ -207,6 +239,12 @@ void Commands::tick()
 {
     const std::shared_ptr<bool> alive = _alive;
     _sender.tick();
+    if (!*alive) {
+        return;
+    }
+    if (_texts) {
+        _texts->tick();
+    }
     if (!*alive) {
         return;
     }

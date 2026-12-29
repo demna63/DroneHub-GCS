@@ -413,6 +413,110 @@ TEST_CASE("to disarm in the air is refused: ArduCopter does not say why, so we d
     CHECK(world.count(kArm) == 1);
 }
 
+namespace {
+constexpr uint16_t kChecks = MAV_CMD_RUN_PREARM_CHECKS;
+
+struct TextsWorld : VehicleWorld
+{
+    TextsWorld() : VehicleWorld(MAV_AUTOPILOT_PX4)
+    {
+        commands.explain();
+        vehicle.armed = true;
+        run(1s);
+        vehicle.answers = {MAV_RESULT_FAILED};
+    }
+    void says(const std::string &words)
+    {
+        speak([&](mavlink_message_t &message) {
+            mavlink_statustext_t values{};
+            values.severity = MAV_SEVERITY_CRITICAL;
+            std::copy(words.begin(), words.end(), values.text);
+            (void) mavlink_msg_statustext_encode_status(1, 1, &vehicle.status, &message, &values);
+        });
+    }
+};
+} // namespace
+
+TEST_CASE("the vehicle refuses and says why: the user reads it")
+{
+    TextsWorld world;
+    world.disarm();
+    world.says("Disarming denied: not landed");
+    world.run(5s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Refused);
+    CHECK(world.told[0].reasons == std::vector<std::string>{"Disarming denied: not landed"});
+    CHECK(world.count(kChecks) == 0);
+}
+
+TEST_CASE("the vehicle refuses two commands and does not say why: its checks are asked for once, and both are told")
+{
+    TextsWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED};
+    world.setMode("auto");
+    world.disarm();
+    world.run(1s);
+    CHECK(world.told.empty());
+    world.run(1s);
+    REQUIRE(world.count(kChecks) == 1);
+    world.says("Preflight: GPS fix too low");
+    world.run(5s);
+    CHECK(world.count(kChecks) == 1);
+    REQUIRE(world.told.size() == 2);
+    for (const auto &result : world.told) {
+        CHECK(result.how == How::Refused);
+        CHECK(result.reasons == std::vector<std::string>{"Preflight: GPS fix too low"});
+    }
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.disarm();                             // and the next time they are asked for again
+    world.run(5s);
+    CHECK(world.count(kChecks) == 2);
+    CHECK(world.told.size() == 3);
+}
+
+TEST_CASE("the checks are asked for up to three times when nobody answers, and not at all in the air")
+{
+    TextsWorld world;
+    world.vehicle.loses = [](const auto &command) { return command.command == kChecks; };
+    bool flies = false;
+    SUBCASE("on the ground") {}
+    SUBCASE("in the air")
+    {
+        flies = true;
+        world.speak([&](mavlink_message_t &message) {
+            (void) mavlink_msg_extended_sys_state_pack_status(1, 1, &world.vehicle.status, &message, MAV_VTOL_STATE_UNDEFINED, MAV_LANDED_STATE_IN_AIR);
+        });
+    }
+    world.disarm();
+    world.run(30s);
+    CHECK(world.count(kChecks) == (flies ? 0 : 3));
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Refused);
+    CHECK(world.told[0].reasons.empty());
+    CHECK(world.told[0].why.empty() == !flies);
+}
+
+TEST_CASE("who is told why it was refused may end the commands")
+{
+    CommandWorld world;
+    auto commands = std::make_unique<dh::Commands>(world.engine, world.trip, [&world]() { return world.now; });
+    commands->explain();
+    world.tick = [&]() {
+        if (commands) {
+            commands->tick();
+        }
+    };
+    world.vehicle.armed = true;
+    world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED};
+    world.run(1s);
+    int told = 0;
+    commands->disarm(1, [&](const auto &) { ++told; commands.reset(); });
+    commands->rtl(1, [&](const auto &) { ++told; commands.reset(); });
+    world.run(10s);
+    CHECK(!commands);
+    CHECK(told == 1);
+}
+
 TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent all the same, for they may arrive")
 {
     VehicleWorld world;

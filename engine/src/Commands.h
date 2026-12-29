@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CommandSender.h"
+#include "Reasons.h"
 #include "Modes.h"
 
 namespace dh {
@@ -71,6 +72,8 @@ public:
 
     /// Before the first command. Without it a refusal has no reasons. It must live longer than this
     void explainBy(RefusalReasons *reasons) { _reasons = reasons; }
+    /// The same with the texts of the vehicle itself, and with its checks when it has not said why
+    void explain();
 
     /// `done` is called once, perhaps before these return, and may order the next thing or end this
     void disarm(uint8_t systemId, Done done);
@@ -87,7 +90,10 @@ public:
 private:
     struct Known;
 
+    class Texts;
+
     void _send(CommandSender::Order order, Done done);
+    void _check(uint8_t systemId, Reasons::Ended ended);
     Time _late(uint8_t systemId) const;
     void _heartbeat(const mavlink_message_t &message);
     void _landed(const mavlink_message_t &message);
@@ -101,6 +107,8 @@ private:
     std::vector<int> _listeners;
     std::map<uint8_t, Known> _known;
     std::set<int> _watches;             ///< of `_reasons`
+    std::unique_ptr<Texts> _texts;      ///< of explain()
+    std::map<uint8_t, std::vector<Reasons::Ended>> _checks;     ///< who waits for the checks that run
     std::shared_ptr<bool> _alive = std::make_shared<bool>(true);        ///< who is told something may end this
     std::vector<Event> _happened;       ///< nobody knows it yet
 };
