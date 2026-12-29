@@ -1,0 +1,513 @@
+#include <doctest.h>
+
+#include <random>
+
+#include "Fake.h"
+
+using namespace fake;
+using Kind = dh::Engine::Event::Kind;
+using Why = dh::Engine::Sent::Why;
+
+// One id on two links, as with two radios: one vehicle, or two of them (#199)
+
+namespace {
+
+/// An autopilot that says who it is when it is asked
+struct Craft
+{
+    uint8_t number = 1;                         ///< of its hardware; 0: it has none
+    std::chrono::milliseconds clock = 100s;     ///< since its start, when the test begins
+    bool saysNumber = true;
+    bool saysTime = true;
+};
+
+/// A link and the vehicle at its other end
+struct Way
+{
+    struct OnTheWay { dh::Engine::Time due; Bytes data; };
+
+    std::shared_ptr<Wire> wire;
+    int id = 0;
+    Craft *craft = nullptr;
+    bool up = true, down = true;                ///< to the vehicle, and from it
+    std::chrono::milliseconds there = 0ms, back = 0ms;
+    double loss = 0;
+    Vehicle speaks{};                           ///< the autopilot numbers its messages for each link
+    std::deque<OnTheWay> toCraft{}, toEngine{};
+    int commands = 0;                           ///< that it got, but for what the engine asks to know who it is
+    int numberAsked = 0, timeAsked = 0;
+};
+
+struct WaysWorld : World
+{
+    std::deque<Craft> crafts;
+    std::deque<Way> ways;
+    std::mt19937 random{1};
+    dh::Engine::Time began = now;
+
+    Craft &craft(Craft values = {}) { return crafts.emplace_back(values); }
+    Way &way(Craft &craft)
+    {
+        const auto [wire, id] = link();
+        return ways.emplace_back(Way{.wire = wire, .id = id, .craft = &craft});
+    }
+    bool lost(double share) { return std::uniform_real_distribution<>(0, 1)(random) < share; }
+
+    void answer(Way &way, const mavlink_message_t &message)
+    {
+        const Craft &craft = *way.craft;
+        mavlink_message_t out{};
+        if (message.msgid == MAVLINK_MSG_ID_TIMESYNC && mavlink_msg_timesync_get_tc1(&message) == 0) {
+            ++way.timeAsked;
+            if (craft.saysTime) {
+                mavlink_timesync_t values{};
+                values.tc1 = std::chrono::nanoseconds(now - began + craft.clock).count();
+                values.ts1 = mavlink_msg_timesync_get_ts1(&message);
+                (void) mavlink_msg_timesync_encode_status(1, 1, &way.speaks.status, &out, &values);
+                way.toEngine.push_back({now + way.back, Vehicle::bytes(out)});
+            }
+        } else if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_param1(&message) == float(MAVLINK_MSG_ID_AUTOPILOT_VERSION)
+                   && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE) {
+            ++way.numberAsked;
+            if (craft.saysNumber) {
+                mavlink_autopilot_version_t values{};
+                values.uid2[3] = craft.number;
+                (void) mavlink_msg_autopilot_version_encode_status(1, 1, &way.speaks.status, &out, &values);
+                way.toEngine.push_back({now + way.back, Vehicle::bytes(out)});
+            }
+        } else if (message.msgid != MAVLINK_MSG_ID_HEARTBEAT) {
+            ++way.commands;
+        }
+    }
+
+    /// Everybody speaks, each way as slow and as bad as it is
+    void run(std::chrono::milliseconds time)
+    {
+        constexpr auto step = 20ms;
+        for (auto passed = 0ms; passed < time; passed += step) {
+            now += step;
+            const bool second = std::chrono::duration_cast<std::chrono::milliseconds>(now - began) % 1000ms == 0ms;
+            for (Way &way : ways) {
+                if (second) {
+                    way.toEngine.push_back({now + way.back, way.speaks.heartbeat()});
+                }
+                dh::Decoder().feed(std::exchange(way.wire->sent[dh::Transport::kOnly], {}), [&](const mavlink_message_t &message) {
+                    if (way.up && !lost(way.loss)) {
+                        way.toCraft.push_back({now + way.there, Vehicle::bytes(message)});
+                    }
+                });
+                while (!way.toCraft.empty() && way.toCraft.front().due <= now) {
+                    dh::Decoder().feed(way.toCraft.front().data, [&](const mavlink_message_t &message) { answer(way, message); });
+                    way.toCraft.pop_front();
+                }
+                while (!way.toEngine.empty() && way.toEngine.front().due <= now) {
+                    if (way.down && way.wire->handler && !lost(way.loss)) {
+                        way.wire->handler->received(way.toEngine.front().data);
+                    }
+                    way.toEngine.pop_front();
+                }
+            }
+            engine.tick();
+        }
+    }
+
+    /// Whether a command goes out now, and that it goes nowhere if not
+    Why command()
+    {
+        mavlink_message_t message{};
+        mavlink_command_long_t values{};
+        values.target_system = 1;
+        values.target_component = 1;
+        values.command = MAV_CMD_COMPONENT_ARM_DISARM;
+        values.param1 = 1;
+        (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
+        return engine.send(message).why;
+    }
+    int commands() const
+    {
+        int all = 0;
+        for (const Way &way : ways) {
+            all += way.commands;
+        }
+        return all;
+    }
+};
+
+} // namespace
+
+TEST_CASE("ways: two vehicles with one id on two links are noticed, and nothing is sent to them, also when one is gone")
+{
+    WaysWorld world;
+    Craft &one = world.craft({.number = 1, .clock = 100s});
+    Craft other{.number = 2, .clock = 100s};
+    SUBCASE("another number") {}
+    SUBCASE("the same number, another clock") { other = {.number = 1, .clock = 100200ms}; }
+    SUBCASE("no number, another clock") { one.number = 0; other = {.number = 0, .clock = 100200ms}; }
+    SUBCASE("another number, and they do not say the time") { one.saysTime = other.saysTime = false; }
+    Way &a = world.way(one);
+    Way &b = world.way(world.craft(other));
+    world.run(3s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.engine.vehicle(1)->sameId);
+    CHECK(world.engine.vehicle(1)->twoAddresses);
+    CHECK(world.command() == Why::SameId);
+
+    world.run(20s);
+    CHECK(world.command() == Why::SameId);
+    a.up = a.down = false;                              // the one that was used is gone, or only its radio
+    for (int i = 0; i < 60; ++i) {
+        world.run(1s);
+        CHECK(world.command() == Why::SameId);
+    }
+    CHECK(world.engine.vehicle(1)->lost);
+    CHECK(world.engine.vehicle(1)->link == a.id);
+    CHECK(world.count(Kind::VehicleLost) == 1);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+    a.up = a.down = true;
+    world.run(20s);
+    CHECK(world.command() == Why::SameId);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+    CHECK(world.commands() == 0);
+    CHECK(b.commands == 0);
+}
+
+TEST_CASE("ways: two vehicles with one id: noticed also on slow and bad ways")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    a.there = a.back = 300ms;
+    b.there = b.back = 400ms;
+    a.loss = b.loss = 0.3;
+    world.run(40s);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.command() == Why::SameId);
+}
+
+TEST_CASE("ways: the first vehicle is gone before the second one has said its number")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+    Way &b = world.way(two);
+    world.run(5s);
+    CHECK(world.command() == Why::Sent);                // nobody knows yet: as if it were one
+    a.up = a.down = false;
+    world.run(6s);
+    CHECK(world.engine.vehicle(1)->link == b.id);
+    two.saysNumber = true;
+    world.run(11s);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.command() == Why::SameId);
+}
+
+TEST_CASE("ways: the link of the first vehicle is closed before the second one has said its number")
+{
+    for (int after = 0; after < 10; ++after) {          // seconds until it says it
+        CAPTURE(after);
+        WaysWorld world;
+        Way &a = world.way(world.craft({.number = 1}));
+        Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+        Way &b = world.way(two);
+        world.run(5s);
+        a.wire->opens = false;                          // the cable is out, and stays out
+        a.wire->breaks();
+        CHECK(world.engine.vehicle(1)->link == b.id);
+        world.run(std::chrono::seconds(after));
+        two.saysNumber = true;
+        world.run(11s);
+        CHECK(world.count(Kind::SameIdOnLink) == 1);
+        const int before = b.commands;
+        CHECK(world.command() == Why::SameId);
+        world.run(1s);
+        CHECK(b.commands == before);
+    }
+}
+
+TEST_CASE("ways: what was known of a link that was closed does not count for who is there when it is open again")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+    Way &b = world.way(two);
+    world.run(5s);
+    a.wire->breaks();                                   // the engine opens it again after a second
+    a.craft = &two;                                     // and it leads to the other vehicle now
+    world.run(3s);
+    two.saysNumber = two.saysTime = true;
+    world.run(20s);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+    CHECK(world.command() == Why::Sent);
+    world.run(1s);
+    CHECK(a.commands + b.commands == 1);
+}
+
+TEST_CASE("ways: three links, one to another vehicle: over when that one is removed, whatever the third one does")
+{
+    enum Third { There, Silent, Closed };
+    // The last one is what two real vehicles are like
+    for (const Craft &other : {Craft{.number = 2}, Craft{.number = 1, .clock = 100200ms}, Craft{.number = 2, .clock = 100200ms}}) {
+        for (const Third third : {There, Silent, Closed}) {
+            CAPTURE(int(other.number));
+            CAPTURE(other.clock.count());
+            CAPTURE(int(third));
+            WaysWorld world;
+            Craft &one = world.craft({.number = 1});
+            Way &a = world.way(one);
+            Way &b = world.way(world.craft(other));
+            Way &c = world.way(one);
+            world.run(5s);
+            REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+            c.up = c.down = third != Silent;
+            if (third == Closed) {
+                c.wire->opens = false;
+                c.wire->breaks();
+            }
+            world.run(10s);
+            CHECK(world.command() == Why::SameId);
+            world.engine.removeLink(b.id);
+            world.run(12s);
+            CHECK(world.count(Kind::SameIdEnded) == 1);
+            CHECK(world.engine.vehicle(1)->link == a.id);
+            CHECK(world.command() == Why::Sent);
+            world.run(1s);
+            CHECK(a.commands == 1);
+        }
+    }
+}
+
+TEST_CASE("ways: three links, one to another vehicle: not over while nobody knows who is on the third one")
+{
+    WaysWorld world;
+    (void) world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    Craft &third = world.craft({.number = 1, .saysNumber = false, .saysTime = false});
+    (void) world.way(third);
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    world.engine.removeLink(b.id);
+    world.run(12s);
+    CHECK(world.command() == Why::SameId);
+    third.saysNumber = true;
+    world.run(12s);
+    CHECK(world.count(Kind::SameIdEnded) == 1);
+    CHECK(world.command() == Why::Sent);
+}
+
+TEST_CASE("ways: three links, two of them to other vehicles: not over when only one of these is removed")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    Way &c = world.way(world.craft({.number = 3}));
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    SUBCASE("all are there") {}
+    SUBCASE("the third one is silent") { c.up = c.down = false; }
+    SUBCASE("the third one is closed")
+    {
+        c.wire->opens = false;
+        c.wire->breaks();
+    }
+    world.run(10s);
+    world.engine.removeLink(b.id);
+    world.run(12s);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+    CHECK(world.command() == Why::SameId);
+    CHECK(a.commands == 0);
+}
+
+TEST_CASE("ways: two vehicles with one id: over when the link of one of them is removed")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    SUBCASE("the one that was used")
+    {
+        world.engine.removeLink(a.id);
+        world.run(2s);
+        CHECK(world.engine.vehicle(1)->link == b.id);
+        CHECK(world.command() == Why::Sent);
+        world.run(1s);
+        CHECK(b.commands == 1);
+    }
+    SUBCASE("the other one")
+    {
+        world.engine.removeLink(b.id);
+        CHECK(world.engine.vehicle(1)->link == a.id);
+        CHECK(world.command() == Why::Sent);
+        world.run(1s);
+        CHECK(a.commands == 1);
+    }
+    CHECK(world.count(Kind::SameIdEnded) == 1);
+    CHECK_FALSE(world.engine.vehicle(1)->sameId);
+}
+
+TEST_CASE("ways: a link may be removed by who is told that there are two, and nothing of what has shown it goes to a certain listener")
+{
+    WaysWorld world;
+    (void) world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    int sure = 0;
+    (void) world.engine.listen({.messageId = MAVLINK_MSG_ID_AUTOPILOT_VERSION, .certain = true}, [&](const mavlink_message_t &, int link) { sure += link == b.id; });
+    bool removes = false;
+    SUBCASE("removed") { removes = true; }
+    SUBCASE("not removed") {}
+    world.engine.onEvent([&](const dh::Engine::Event &event) {
+        world.events.push_back(event);
+        if (event.kind == Kind::SameIdOnLink && removes) {
+            world.engine.removeLink(event.link);
+        }
+    });
+    world.run(5s);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.count(Kind::SameIdEnded) == (removes ? 1 : 0));
+    CHECK(sure == 0);
+    CHECK(world.command() == (removes ? Why::Sent : Why::SameId));
+}
+
+TEST_CASE("ways: two vehicles with one id: over when both ways lead to the same one")
+{
+    WaysWorld world;
+    Craft &one = world.craft({.number = 1});
+    Craft two{.number = 2};
+    SUBCASE("another number") {}
+    SUBCASE("another clock") { two = {.number = 1, .clock = 100200ms}; }
+    Way &a = world.way(one);
+    Way &b = world.way(world.craft(two));
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    b.craft = &one;                                     // the radio is put on the other vehicle
+    world.run(15s);
+    CHECK(world.count(Kind::SameIdEnded) == 1);
+    CHECK(world.command() == Why::Sent);
+    world.run(1s);
+    CHECK(a.commands == 1);
+    CHECK(b.commands == 0);
+}
+
+TEST_CASE("ways: slow answers that would hide the difference of the clocks do not end it")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.clock = 100s}));
+    Way &b = world.way(world.craft({.clock = 100200ms}));
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    a.there = a.back = 400ms;
+    b.there = b.back = 400ms;
+    world.run(60s);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+    CHECK(world.command() == Why::SameId);
+}
+
+TEST_CASE("ways: one vehicle on two links goes on as before, on equal, slow and bad ways")
+{
+    WaysWorld world;
+    Craft &craft = world.craft();
+    Way &a = world.way(craft);
+    Way &b = world.way(craft);
+    SUBCASE("equal") {}
+    SUBCASE("slow, one of them more") { a.there = a.back = 30ms; b.there = b.back = 400ms; }
+    SUBCASE("slow in one direction, the other way round on the other") { a.there = b.back = 400ms; a.back = b.there = 20ms; }
+    SUBCASE("bad") { a.loss = b.loss = 0.3; b.there = b.back = 300ms; }
+    SUBCASE("it has no number") { craft.number = 0; }
+    SUBCASE("it does not say its number") { craft.saysNumber = false; }
+    SUBCASE("it does not say the time") { craft.saysTime = false; }
+    SUBCASE("it says nothing") { craft.saysNumber = craft.saysTime = false; }
+    world.run(4s);                                      // until it is found, also on a bad way
+    for (int i = 0; i < 60; ++i) {
+        world.run(1s);
+        CHECK(world.command() == Why::Sent);
+    }
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+    CHECK_FALSE(world.engine.vehicle(1)->sameId);
+    a.loss = b.loss = 0;
+    const bool onA = world.engine.vehicle(1)->link == a.id;
+    Way &used = onA ? a : b, &spare = onA ? b : a;
+    const int before = spare.commands;
+    used.up = used.down = false;
+    world.run(5s);
+    CHECK(world.engine.vehicle(1)->link == spare.id);
+    CHECK(world.command() == Why::Sent);
+    world.run(1s);
+    CHECK(spare.commands == before + 1);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+}
+
+TEST_CASE("ways: a vehicle that starts again is not taken for two, though its clock does")
+{
+    for (int late = 0; late < 1000; late += 100) {      // whenever that is between two questions
+        CAPTURE(late);
+        WaysWorld world;
+        Craft &craft = world.craft({.clock = 500s});
+        Way &a = world.way(craft);
+        Way &b = world.way(craft);
+        a.there = a.back = 20ms;
+        b.there = b.back = 160ms;
+        world.run(10s + std::chrono::milliseconds(late));
+        a.up = a.down = b.up = b.down = false;
+        world.run(2s);
+        craft.clock = 10ms - std::chrono::duration_cast<std::chrono::milliseconds>(world.now - world.began);
+        a.up = a.down = b.up = b.down = true;
+        world.run(20s);
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+        CHECK(world.command() == Why::Sent);
+    }
+}
+
+TEST_CASE("ways: a vehicle with one way is asked nothing, one with two only who it is")
+{
+    WaysWorld world;
+    Craft &craft = world.craft();
+    Way &a = world.way(craft);
+    world.run(20s);
+    CHECK(a.timeAsked + a.numberAsked == 0);
+    Way &b = world.way(craft);
+    int heard = 0;
+    (void) world.engine.listen({.messageId = MAVLINK_MSG_ID_TIMESYNC}, [&](const mavlink_message_t &, int) { ++heard; });
+    world.run(60s);
+    for (const Way *way : {&a, &b}) {
+        CHECK(way->timeAsked >= 58);
+        CHECK(way->timeAsked <= 61);
+        CHECK(way->numberAsked == 1);                   // it has answered
+        CHECK(way->commands == 0);
+    }
+    CHECK(heard == 0);                                  // the answers are nobody else's
+}
+
+TEST_CASE("ways: a vehicle that does not say its number is not asked all the time")
+{
+    WaysWorld world;
+    Craft &craft = world.craft({.saysNumber = false});
+    Way &a = world.way(craft);
+    (void) world.way(craft);
+    world.run(60s);
+    CHECK(a.numberAsked >= 6);
+    CHECK(a.numberAsked <= 10);
+}
+
+TEST_CASE("ways: a silence of 3 s does not make the engine forget the number: the vehicle may not be able to say it again")
+{
+    for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {        // of the silence, to the heartbeats
+        CAPTURE(phase.count());
+        WaysWorld world;
+        Way &a = world.way(world.craft({.number = 1}));
+        Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+        Way &b = world.way(two);
+        world.run(5s + phase);
+        a.up = a.down = b.up = b.down = false;
+        world.run(3s);                                  // the heartbeat is lost, 3.5 s, but the way is not taken for a silent one
+        a.down = b.up = b.down = true;                  // the first one does not hear us any more
+        two.saysNumber = true;
+        world.run(12s);
+        CHECK(world.count(Kind::SameIdOnLink) == 1);
+        const int before = b.commands;
+        CHECK(world.command() == Why::SameId);
+        world.run(1s);
+        CHECK(b.commands == before);
+    }
+}
