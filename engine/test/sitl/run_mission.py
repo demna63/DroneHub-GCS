@@ -471,6 +471,10 @@ def mission_before_arm(run):
         return answer
     answer = check('nothing has changed', ok=True, confirm=False)
     run.check(answer['message'] == '' and answer['warnings'] == [], f'nothing has changed: {answer}')
+    # PX4 lists a parameter when something in it has looked for it, and the first plan has made it look for these
+    new = {'FW_LND_ANG', 'MIS_DIST_1WP', 'MIS_TKO_LAND_REQ'} if run.vehicle.name == 'px4' else set()
+    changed = answer['params']['changed']
+    run.check({one['name'] for one in changed} == new and all(one['before'] is None for one in changed), f'new names: {changed}, expected {new}')
 
     before = run.app.ask('params', 10)['values'][name]
     run.proxy.use(Loss(always=[f'PARAM_VALUE:{name}']))
