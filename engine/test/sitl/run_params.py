@@ -516,6 +516,8 @@ def params_armed(run):
         return bool(run.app.ask('state', 5)['vehicles'][0]['base_mode'] & mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
     with run.simulator.connect() as link:
         run.proxy.cut = True
+        if run.vehicle.name == 'px4':       # its hash is another one then: else only a few are read again, and not the list
+            set_from_elsewhere(link, 'BAT_LOW_THR', 0.25)
         time.sleep(6)
 
         def in_the_middle():
