@@ -634,7 +634,8 @@ void Engine::_judge(Known &known)
     const Time now = _now();
     const auto current = known.paths.find(vehicle.link);
     if (current != known.paths.end() && current->second.alive) {
-        if (!known.ways.deaf(vehicle.link, now)) {
+        // Once it is deaf only an answer ends that. That nobody is asked is none: the other way may be silent or gone (#240)
+        if (vehicle.deaf ? known.ways.works(vehicle.link, now) : !known.ways.deaf(vehicle.link, now)) {
             vehicle.deaf = false;
             return;
         }
@@ -679,7 +680,7 @@ void Engine::_askWho(uint8_t systemId, Known &known)
             open.push_back(id);
         }
     }
-    for (const Ways::Question &question : known.ways.ask(_now(), open)) {
+    for (const Ways::Question &question : known.ways.ask(_now(), open, known.vehicle.deaf ? std::optional(known.vehicle.link) : std::nullopt)) {
         const auto link = _links.find(question.way);
         if (link == _links.end()) {
             continue;
