@@ -1,0 +1,30 @@
+2026-12-29 09:34:04 arducopter 4.7.3, scripts v1.4.3-207-g98bd364
+
+=== arducopter flying
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+takeoff: {"history": [[92, true, "guided"]]}
+disarm in the air: {"result": "FAILED", "ms": 6, "texts": [], "state": [true, "guided"], "altitude": 10.0}
+arm in the air: {"result": "ACCEPTED", "ms": 6}
+a copy of takeoff in the air: {"result": "FAILED", "ms": 7, "texts": [], "state": [true, "guided"], "altitude": [10.0, 10.0]}
+altitude: {"m": 10.0}
+guided to alt_hold: {"result": "ACCEPTED", "ms": 14, "own": [[14, true, "alt_hold"]], "truth": [[13, true, "alt_hold"]], "texts": []}
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+altitude: {"m": 9.9}
+guided to auto: {"result": "FAILED", "ms": 4, "own": [[307, true, "guided"]], "truth": [[90, true, "guided"]], "texts": [[4, 4, "Mode change to Auto failed: init failed"]]}
+altitude: {"m": 10.0}
+guided to loiter: {"result": "ACCEPTED", "ms": 3, "own": [[4, true, "loiter"]], "truth": [[3, true, "loiter"]], "texts": []}
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+altitude: {"m": 9.9}
+guided to rtl: {"result": "ACCEPTED", "ms": 1, "own": [[1, true, "rtl"]], "truth": [[1, true, "rtl"]], "texts": []}
+altitude: {"m": 9.9}
+guided to land: {"result": "ACCEPTED", "ms": 1, "own": [[1, true, "land"]], "truth": [[0, true, "land"]], "texts": []}
+altitude: {"m": 9.0}
+guided to brake: {"result": "ACCEPTED", "ms": 2, "own": [[2, true, "brake"]], "truth": [[2, true, "brake"]], "texts": []}
+altitude: {"m": 8.6}
+guided to unknown: {"result": "FAILED", "ms": 2, "own": [[17, true, "guided"]], "truth": [[95, true, "guided"]], "texts": [[3, 4, "No such mode 99"]]}
+altitude: {"m": 8.6}
+land: {"result": "ACCEPTED", "ms": 6, "history": [[101, true, "land"], [19806, false, "land"]]}
+a copy of takeoff after the landing: {"result": "FAILED", "ms": 6, "state": [false, "land"], "altitude": 0.0}
+took: {"seconds": 121.9}
+
+complete: 1 experiments, 0 broke off
