@@ -1898,6 +1898,35 @@ TEST_CASE("armed while its list is read again, and written in the same moment: r
     CHECK(world.vehicle.sets.empty());
 }
 
+TEST_CASE("written while a list is read that somebody has asked for: that one does not wait, armed or not")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    arms(world, true);
+    world.run(1s);
+    world.params.load(1);
+    world.run(200ms);
+    REQUIRE(world.status().state == State::Loading);
+    dh::Params::WriteResult result;
+    world.params.write(1, {{"P0001", 9.f}}, [&](const auto &one) { result = one; });
+    world.run(100ms);
+    REQUIRE(result.size() == 1);
+    CHECK(result[0].how == How::NotSent);
+    CHECK(result[0].why.find("being read") != std::string::npos);
+    CHECK(result[0].why.find("armed") == std::string::npos);
+}
+
+TEST_CASE("written while its list is read again and it is not armed: it is being read")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    dh::Params::WriteResult result;
+    world.params.write(1, {{"P0001", 9.f}}, [&](const auto &one) { result = one; });
+    world.run(100ms);
+    REQUIRE(result.size() == 1);
+    CHECK(result[0].why.find("being read") != std::string::npos);
+}
+
 TEST_CASE("armed while its list is read again, lost, and back disarmed: nothing of the stopped list counts any more")
 {
     ParamWorld world(ParamVehicle(kPx4, 1000));
@@ -1955,7 +1984,24 @@ TEST_CASE("armed while its list is read again: the status is the one of the list
         CHECK(status.hash == hash);
         CHECK(status.known + status.missing.size() == 1000);
         CHECK((!part || status.missing == before.missing));
-        cut(world, 6s, [&]() {
+        // Disarmed, and armed again before anything of the next list has come
+        world.toVehicle = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_LIST ? 0 : 1; };
+        arms(world, false);
+        world.run(500ms);
+        CHECK(world.status().state == State::Loading);
+        CHECK(world.status().known == 0);
+        CHECK(world.status().count == 0);
+        CHECK(world.status().missing.empty());
+        CHECK_FALSE(world.status().hash);
+        arms(world, true);
+        world.run(500ms);
+        CHECK(world.status().state == State::Outdated);
+        CHECK(world.status().known == status.known);
+        CHECK(world.status().count == 1000);
+        CHECK(world.status().missing == status.missing);
+        CHECK(world.status().hash == hash);
+        cut(world, 10s, [&]() {
+            CHECK(world.status().state == State::Incomplete);
             CHECK(world.status().count == 1000);
             CHECK(world.status().known == world.params.list(1).size());
         });
