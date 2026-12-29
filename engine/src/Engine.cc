@@ -652,16 +652,18 @@ void Engine::_judge(Known &known)
     const auto current = known.paths.find(vehicle.link);
     if (current != known.paths.end() && current->second.alive) {
         // Once it is deaf only an answer ends that. That nobody is asked is none: the other way may be silent or gone (#240)
-        if (vehicle.deaf ? known.ways.works(vehicle.link, now) : !known.ways.deaf(vehicle.link, now)) {
-            vehicle.deaf = false;
-            return;
-        }
+        const bool hears = vehicle.deaf ? known.ways.works(vehicle.link, now) : !known.ways.deaf(vehicle.link, now);
         // Its heartbeat still comes, but nothing gets there. Only to a way that is known to lead to the vehicle that messages went
         // to: here the choice is not between that one and none. Who is on the deaf one now may not be known any more (#232)
         const auto whole = [&](const auto &entry) { return entry.first != vehicle.link && entry.second.alive && known.ways.works(entry.first, now); };
         const auto better = std::find_if(known.paths.begin(), known.paths.end(), [&](const auto &entry) {
-            return whole(entry) && !known.ways.two() && !known.number.empty() && known.ways.number(entry.first) == known.number;
+            return whole(entry) && !known.ways.two() && (!hears || known.ways.worse(vehicle.link, entry.first, now))
+                && ((!known.number.empty() && known.ways.number(entry.first) == known.number) || known.ways.same(vehicle.link, entry.first));
         });
+        if (hears && better == known.paths.end()) {
+            vehicle.deaf = false;
+            return;
+        }
         if (better == known.paths.end()) {
             // When there are two nothing is sent at all, and that is said already
             if (!vehicle.deaf && !known.ways.two() && std::any_of(known.paths.begin(), known.paths.end(), whole)) {
@@ -671,7 +673,7 @@ void Engine::_judge(Known &known)
         } else {
             vehicle.deaf = false;
             vehicle.link = better->first;
-            _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle does not hear us on the other link"});
+            _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, hears ? "too much gets lost on the other link" : "the vehicle does not hear us on the other link"});
         }
         return;
     }
