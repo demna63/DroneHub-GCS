@@ -2,13 +2,15 @@
 #
 #   cmake -S engine -B engine/build -G Ninja -DPython3_EXECUTABLE=<python with pymavlink 2.4.50>
 #   cmake --build engine/build && ctest --test-dir engine/build --output-on-failure
+#
+# As a part of the app (custom/src/engine/engine.cmake) only the libraries, with the MAVLink headers of the app
 cmake_minimum_required(VERSION 3.25)
 project(DroneHubEngine LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-if(NOT CMAKE_BUILD_TYPE)
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 option(DH_ENGINE_ASAN "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -51,6 +53,10 @@ add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
+
+if(NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif()
 
 add_executable(dh-engine app/main.cc)
 target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_missions dh_json)
