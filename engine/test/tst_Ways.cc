@@ -1111,6 +1111,15 @@ TEST_CASE("ways: a way that loses much is not left for a worse one, nor for one 
     CHECK(world.count(Kind::LinkChanged) == 0);
 }
 
+TEST_CASE("ways: a slow way is not left for a fast one: an answer that is not there yet is not a missing one")
+{
+    TwoWays world;
+    world.a.there = 3300ms;
+    world.commandsFor(60);
+    CHECK(world.used() == world.a.id);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+}
+
 TEST_CASE("ways: after a deaf time of 12 s the number is asked for at once")
 {
     for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {
@@ -1211,6 +1220,19 @@ TEST_CASE("ways: the only way is asked for the clock once a second, and it is kn
     REQUIRE(world.lastAnswer());
     CHECK(world.now - *world.lastAnswer() <= 1s);
     CHECK(world.count(Kind::VehicleDeaf) == 0);
+}
+
+TEST_CASE("ways: an answer counts for the address that was asked, not for another one of the same link")
+{
+    OneWay world;
+    world.run(10s);
+    world.a.wire->handler->received(world.a.speaks.heartbeat(), 7);
+    world.run(100ms);
+    const auto vehicle = world.engine.vehicle(1);
+    REQUIRE(vehicle->ways.size() == 2);
+    for (const auto &way : vehicle->ways) {
+        CHECK(way.lastAnswer.has_value() == way.current);
+    }
 }
 
 TEST_CASE("ways: the only way is deaf: that is said once, and stays so until the vehicle answers")

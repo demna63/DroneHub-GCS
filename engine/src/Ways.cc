@@ -49,9 +49,6 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
         if (paused || (open.size() < 2 && !_askOnlyWay) || std::find(open.begin(), open.end(), id) == open.end()) {
             way.asking.reset();
         }
-        if (paused) {
-            way.rounds.clear();
-        }
     }
     if (_ways.size() < 2 && !deaf && !_askOnlyWay) {
         return questions;
