@@ -429,23 +429,33 @@ params_cache.only = 'px4'
 
 
 def params_cache_restart(run):
-    """The vehicle is switched off and on, with the parameters that it has saved"""
+    """The vehicle is switched off and on twice, with the parameters that it has saved. PX4 1.18 has another list after its very
+    first start (it moves SDLOG_MODE to SDLOG_BACKEND, and nine are not used any more): that one is read whole. Then nothing
+    changes any more, and what was kept is used"""
     cache = run.work / 'cache'
     cache.mkdir()
     before = independent(run)
     connect(run, cache, ok=True, params=len(before))
-    time.sleep(3)                       # PX4 saves them a moment after a change
-    old = run.simulator
-    folder = run.work / 'switched-on-again'
-    folder.mkdir()
+    simulator = type(run.simulator)
 
-    class Again(type(old)):
-        def _start(self, command, work, *rest, **more):
-            shutil.copytree(old.log.parent / 'rootfs', work / 'rootfs', dirs_exist_ok=True)
-            super()._start(command, work, *rest, **more)
-    old.close()
-    run.simulator = Again(run.work.parent / 'files', folder, run.ports)
-    check_cached(run, cache, 'after the restart', True)
+    def switch_on_again(name):
+        time.sleep(3)                   # PX4 saves them a moment after a change
+        old = run.simulator
+        folder = run.work / name
+        folder.mkdir()
+
+        class Again(simulator):
+            def _start(self, command, work, *rest, **more):
+                shutil.copytree(old.log.parent / 'rootfs', work / 'rootfs', dirs_exist_ok=True)
+                super()._start(command, work, *rest, **more)
+        old.close()
+        run.simulator = Again(run.work.parent / 'files', folder, run.ports)
+    switch_on_again('second-start')
+    second = check_cached(run, cache, 'after the first restart', False)
+    run.check(set(second) != set(before), 'the first restart has changed nothing, the step proves nothing')
+    switch_on_again('third-start')
+    third = check_cached(run, cache, 'after the second restart', True)
+    run.check(set(third) == set(second), 'the second restart has changed the list too')
 
 
 params_cache_restart.only = 'px4'

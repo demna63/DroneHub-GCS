@@ -39,7 +39,7 @@ its own, before and after; one that is another then changes by itself.
 | `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
 | `params-cache` | PX4, with a new process of the engine each time: nothing has changed, or only one that the hash does not cover: the list is not read, and is right. One that the hash covers has changed, or the file is damaged: the whole list |
-| `params-cache-restart` | PX4 is switched off and on: the list is not read again, and is right |
+| `params-cache-restart` | PX4 is switched off and on twice. It changes its list itself after the first start: read whole. After the second time the list is not read again, and is right |
 | `params-switched` | the vehicle has more parameters than before (ArduCopter: `BTN_ENABLE`; PX4: after its first mission) and one is written: the list is read again by itself, and is right |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
