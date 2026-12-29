@@ -58,6 +58,28 @@ its own, before and after; one that is another then changes by itself.
 |---|---|
 | `mission-read` | another ground station has uploaded all three parts: `connect` and `download_mission` give exactly what pymavlink reads on a link of its own, with every item asked for once. Nothing that writes is sent, and the vehicle has the same plan afterwards |
 
+`run_commands.py`, with the same arguments, checks how the engine arms, disarms and changes the mode. It starts `dh-engine
+--allow-commands`. Another ground station on a link of its own reads what has really happened and makes the takeoffs: every answer of
+the engine is compared with it, `sent` with what the proxy has seen, and to arm may be sent only once.
+
+| Scenario | What must hold |
+|---|---|
+| `arm-disarm` | arm, disarm, and disarm once more: done, each sent once |
+| `arm-reason` | the battery is under its limit (ArduCopter), there are no satellites (PX4): refused with the reason of the vehicle |
+| `arm-lost` | the order to arm is lost: `unknown`, never sent again. The user can arm again only when the first one cannot arrive any more |
+| `arm-ack-lost` | only the answers are lost: done, because the heartbeat shows it |
+| `arm-in-progress` | the answer comes 1 s and 4 s after an `IN_PROGRESS` (made up by the proxy): sent once |
+| `arm-late-copy` | a copy of the order to arm comes after the vehicle is disarmed: `ArmedAgain`, and nothing is sent |
+| `mode-all` | every mode, disarmed and armed on the ground: what the engine says is what the other station sees, and a refusal has a reason |
+| `mode-refused` | in the air, to a mission that is not there: refused with the reason, and the vehicle stays where it is |
+| `mode-newer` | RTL is lost, and the user wants to hold before it is repeated: RTL is not sent any more |
+| `rtl-lost-once` | in the air, the first order is lost: done with the second one |
+| `land-never-arrives` | in the air, no order arrives: said after 5, and the next one of the user works |
+| `disarm-in-air` | refused with a reason, and the vehicle stays in the air |
+| `commands-bad-link` | a quarter is lost, two of five come twice, late and out of order, 3 seeds: nothing untrue is said |
+| `commands-cut` | the link is gone with the order, once after it has arrived and once before: `unknown`, and nothing is sent by itself when it is back |
+| `commands-other-station` | another station arms and changes the mode: said, with `by: other`. When it does what our own lost order wants, that one is done |
+
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
 CI runs all of them also with ASan + UBSan. `check_logs.py <work>` then looks for a sanitizer in every `app.log`, where the
