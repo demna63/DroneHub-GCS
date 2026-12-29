@@ -243,6 +243,10 @@ std::optional<MissionProblem> findMissionProblem(uint8_t autopilot, const Missio
         return MissionProblem{part, int(index) + 1, "#" + std::to_string(index + 1) + ": " + why};
     };
     for (const MissionPart part : kMissionParts) {
+        const size_t most = UINT16_MAX - (homeIsItem0(autopilot, part) ? 1 : 0);         // MISSION_COUNT has 16 bits: 65536 would be 0, and that erases
+        if (plan[part].size() > most) {
+            return text(part, most, "there cannot be more than " + std::to_string(most) + " items");
+        }
         for (size_t i = 0; i < plan[part].size(); ++i) {
             if (const std::string why = itemProblem(autopilot, part, plan[part][i]); !why.empty()) {
                 return text(part, i, why);
