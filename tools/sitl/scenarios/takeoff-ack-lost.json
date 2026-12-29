@@ -71,7 +71,8 @@
       "within": 40,
       "on": {
         "px4": {
-          "why": "PX4 is told to take off first and is armed when it has accepted; it needs no other mode",
+          "why": "PX4 is told to take off first and is armed when it has accepted; it needs no other mode. When the mode shows that it has accepted, the user reads that the takeoff goes on",
+          "message": "((აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): (აფრენა|Takeoff)|აპარატმა აფრენის ბრძანება მიიღო, .+: აფრენა გრძელდება\\.|The vehicle has received the command to take off, .+: the takeoff goes on\\.)",
           "sent": {
             "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
               1,
