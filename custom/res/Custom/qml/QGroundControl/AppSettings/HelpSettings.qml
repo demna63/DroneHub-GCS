@@ -68,7 +68,7 @@ Rectangle {
 
             SettingsGroupLayout {
                 Layout.fillWidth:   true
-                heading:            "DroneHub GCS"
+                heading:            "Amirant"
 
                 HelpRow {
                     title:          qsTr("Operator guide")
