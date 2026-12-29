@@ -1,15 +1,22 @@
 #include "ParametersStallTest.h"
 
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QTimer>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 
+#include <algorithm>
+
+#include "Fact.h"
 #include "LinkInterface.h"
 #include "MAVLinkProtocol.h"
+#include "MavlinkSettings.h"
 #include "MockLink.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
+#include "QGCStateMachine.h"
+#include "SettingsManager.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 
@@ -214,6 +221,13 @@ void setHighLatency(Vehicle *vehicle, bool highLatency)
     emit vehicle->vehicleLinkManager()->primaryLinkChanged();
 }
 
+/// QGC also asks for single parameters while the list comes. Those requests go on for a moment after the list is complete
+bool noOpenRequest(Vehicle *vehicle)
+{
+    const QList<QGCStateMachine *> requests = vehicle->parameterManager()->findChildren<QGCStateMachine *>();
+    return std::none_of(requests.cbegin(), requests.cend(), [](const QGCStateMachine *request) { return request->isRunning(); });
+}
+
 int questions(Vehicle *vehicle)
 {
     return simulated(vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_READ)
@@ -273,8 +287,55 @@ void ParametersStallTest::_listAgainAfterHighLatencyLink()
         answerNoQuestion(_vehicle, false);
         QTRY_VERIFY_WITH_TIMEOUT(warning(_vehicle).isEmpty(), TestTimeout::longMs());
         QVERIFY(!parameters->missingParameters());
+        QTRY_VERIFY_WITH_TIMEOUT(noOpenRequest(_vehicle), TestTimeout::longMs());
     } else {
         QVERIFY(!warning(_vehicle).isEmpty());
+    }
+}
+
+void ParametersStallTest::_noListWhileArmed_data()
+{
+    QTest::addColumn<bool>("listCame");
+    QTest::newRow("one is missing") << true;
+    QTest::newRow("the list has never come") << false;
+}
+
+/// The user wants no download in flight: after a high latency link the list has to wait until the vehicle is disarmed
+void ParametersStallTest::_noListWhileArmed()
+{
+    QFETCH(bool, listCame);
+
+    Fact *const noDownload = SettingsManager::instance()->mavlinkSettings()->noInitialDownloadWhenFlying();
+    const auto restore = qScopeGuard([noDownload, before = noDownload->rawValue()] { noDownload->setRawValue(before); });
+    noDownload->setRawValue(true);
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, this, [](Vehicle *vehicle) {
+        answerNoQuestion(vehicle, true);
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, listCame ? MockConfiguration::FailMissingParamOnInitialRequest : MockConfiguration::FailParamNoResponseToRequestList);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    simulated(_vehicle)->setArmed(true);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed(), TestTimeout::longMs());
+    setHighLatency(_vehicle, true);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->parameterManager()->parametersReady(), TestTimeout::longMs());
+
+    simulated(_vehicle)->clearReceivedMavlinkMessageCounts();
+    setHighLatency(_vehicle, false);
+    QTest::qWait(6000);     // longer than one period of the tests
+    QVERIFY(_vehicle->armed());
+    QCOMPARE(simulated(_vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST), 0);
+    QCOMPARE(simulated(_vehicle)->hashCheckRequestCount(), 0);
+
+    simulated(_vehicle)->setArmed(false);
+    QTRY_VERIFY_WITH_TIMEOUT(simulated(_vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST) > 0, TestTimeout::longMs());
+    QVERIFY(!_vehicle->armed());
+    if (listCame) {
+        answerNoQuestion(_vehicle, false);
+        QTRY_VERIFY_WITH_TIMEOUT(warning(_vehicle).isEmpty(), TestTimeout::longMs());
+        QVERIFY(!_vehicle->parameterManager()->missingParameters());
+        QTRY_VERIFY_WITH_TIMEOUT(noOpenRequest(_vehicle), TestTimeout::longMs());
     }
 }
 
