@@ -571,3 +571,115 @@ TEST_CASE("a listener that must be certain hears only the address of the vehicle
     CHECK(certain == std::vector<char>{'b', 'g'});
     CHECK(all == std::vector<char>{'a', 'b', 'c', 'd', 'e', 'f', 'g'});
 }
+
+namespace {
+Bytes last(Wire &wire, dh::Transport::Peer to)
+{
+    const auto sent = wire.takeSent(to);
+    REQUIRE_FALSE(sent.empty());
+    REQUIRE(sent.back().msgid == MAVLINK_MSG_ID_HEARTBEAT);
+    return Vehicle::bytes(sent.back());
+}
+
+/// The heartbeat of another ground station with the same program: only what is said here is not as in our own
+Bytes twin(const dh::Engine &engine, uint8_t number, uint8_t component = 0, uint32_t mode = 0)
+{
+    mavlink_message_t message{};
+    mavlink_heartbeat_t values{};
+    values.type = MAV_TYPE_GCS;
+    values.autopilot = MAV_AUTOPILOT_INVALID;
+    values.system_status = MAV_STATE_ACTIVE;
+    values.custom_mode = mode;
+    mavlink_status_t status{};
+    status.current_tx_seq = number;
+    (void) mavlink_msg_heartbeat_encode_status(engine.config().systemId, component ? component : engine.config().componentId, &status, &message, &values);
+    return Vehicle::bytes(message);
+}
+} // namespace
+
+// PX4 with forwarding on two MAVLink channels sends what it gets on one out on the other, as it is (#201)
+
+TEST_CASE("the own heartbeat that comes back on the other way is no other ground station: two addresses of one link")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    const auto speaks = [&]() {
+        world.wire->handler->received(vehicle.heartbeat(), 1);
+        world.wire->handler->received(vehicle.heartbeat(), 2);
+    };
+    speaks();
+    // Each address has numbers of its own: what goes to 1 has another one than what goes to 2 at the same time
+    (void) world.engine.send(commandTo(0));
+    world.wire->handler->received(vehicle.heartbeat(), 3);
+    for (int i = 0; i < 300; ++i) {                     // also when the number begins again
+        world.pass(1s, speaks);
+        world.wire->handler->received(last(*world.wire, 1), 2);
+        world.wire->handler->received(last(*world.wire, 2), 1);
+    }
+    for (const auto &event : world.events) {
+        CHECK_FALSE((event.kind == Kind::SameIdOnLink && event.systemId == 255));
+    }
+
+    // And another station is still found
+    world.wire->handler->received(twin(world.engine, 200), 1);
+    CHECK(world.events.back().kind == Kind::SameIdOnLink);
+    CHECK(world.events.back().systemId == 255);
+}
+
+TEST_CASE("the own heartbeat that comes back on the other way is no other ground station: two links")
+{
+    World world;
+    const auto [one, first] = world.link();
+    const auto [two, second] = world.link();
+    world.pass(1s);
+    const Bytes onOne = last(*one, dh::Transport::kOnly);
+    world.pass(3500ms);                                 // a slow way
+    two->handler->received(onOne);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+
+    world.pass(1s);
+    const Bytes later = last(*one, dh::Transport::kOnly);
+    one->breaks();                                      // what it has sent before may still come
+    two->handler->received(later);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+}
+
+TEST_CASE("the own heartbeat that comes back is given to no listener")
+{
+    World world;
+    const auto [one, first] = world.link();
+    const auto [two, second] = world.link();
+    int heard = 0;
+    (void) world.engine.listen({}, [&](const mavlink_message_t &, int) { ++heard; });
+    world.pass(1s);
+    two->handler->received(last(*one, dh::Transport::kOnly));
+    CHECK(heard == 0);
+}
+
+TEST_CASE("a heartbeat with the own ids that was not sent on another way just before is another ground station")
+{
+    World world;
+    const auto [one, first] = world.link();
+    const auto [two, second] = world.link();
+    Vehicle vehicle;
+    two->handler->received(vehicle.heartbeat());
+    for (int i = 0; i < 50; ++i) {                      // so that the numbers of the two ways are far apart
+        REQUIRE(world.engine.send(commandTo(1)));
+    }
+    world.pass(1s);
+    const Bytes own = last(*one, dh::Transport::kOnly);
+    const uint8_t number = own[4];
+    REQUIRE(own == twin(world.engine, number));         // or the cases below would say nothing
+
+    SUBCASE("another number") { two->handler->received(twin(world.engine, uint8_t(number + 100))); }
+    SUBCASE("the next number, not sent yet") { two->handler->received(twin(world.engine, uint8_t(number + 1))); }
+    SUBCASE("the same way: nothing sends back to where it came from") { one->handler->received(own); }
+    SUBCASE("too long ago")
+    {
+        world.pass(5100ms);
+        two->handler->received(own);
+    }
+    SUBCASE("another program") { two->handler->received(twin(world.engine, number, 1)); }
+    SUBCASE("other values") { two->handler->received(twin(world.engine, number, 0, 7)); }
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+}
