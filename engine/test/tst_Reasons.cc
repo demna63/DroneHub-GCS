@@ -629,3 +629,25 @@ TEST_CASE("reasons: only a refusal whose own text was lost says that something i
     world.run(1600ms);
     CHECK(world.only() == kBattery);
 }
+
+TEST_CASE("reasons: what of one vehicle found no room says nothing about the refusal of another one")
+{
+    ReasonsWorld world;
+    world.sends();
+    for (int i = 0; i < 201; ++i) {
+        world.text("Preflight: " + std::to_string(i));
+    }
+    world.vehicle.systemId = 2;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    const int other = world.reasons->watch(2);
+    world.text(kBattery);
+    world.vehicle.systemId = 1;
+    world.text(kGps);                                   // no room for this one
+    Said found;
+    world.reasons->refused(other, [&](const Said &reasons) { found = reasons; });
+    world.now += 1500ms;
+    world.reasons->tick();
+    REQUIRE(found.size() == 1);
+    CHECK(found.front().text == kBattery);
+    CHECK(found.front().whole);
+}
