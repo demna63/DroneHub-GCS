@@ -2186,3 +2186,23 @@ TEST_CASE("it is back armed, and never answers what was written: it is not asked
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
 }
+
+TEST_CASE("the vehicle was lost while it was starting, and is back armed: its list is read only when it is disarmed")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    REQUIRE(world.load(15s).state == State::Complete);
+    const int lists = world.vehicle.lists;
+    cut(world, 6s, [&]() {
+        world.vehicle.state = MAV_STATE_ACTIVE;
+        world.vehicle.armed = true;
+    });
+    world.run(20s);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.vehicle.lists == lists);
+    world.vehicle.armed = false;
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.vehicle.lists == lists + 1);
+}
