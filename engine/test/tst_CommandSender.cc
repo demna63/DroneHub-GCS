@@ -5,6 +5,8 @@
 
 #include "FakeCommands.h"
 
+#include <optional>
+
 using namespace fake;
 
 // doctest writes them when a check fails
@@ -18,6 +20,73 @@ static doctest::String toString(CommandSender::How how)
 
 namespace {
 const auto isArmOrDisarm = [](const mavlink_command_long_t &command) { return command.command == kArm; };
+
+/// 200 ms there and 200 ms back, and that is known
+struct SlowWorld : CommandWorld
+{
+    SlowWorld()
+    {
+        vehicle.there = vehicle.back = 200ms;
+        order(mode(5));
+        run(20s);
+        results.clear();
+        vehicle.sent.clear();
+        vehicle.got.clear();
+    }
+    int arms() const
+    {
+        return int(std::ranges::count_if(vehicle.sent, [](const auto &command) { return command.command == kArm && command.param1 == 1; }));
+    }
+};
+
+/// Its link closes while something is sent, and who hears of that orders something at once
+struct BreakingWorld : World
+{
+    struct Breaks : fake::Transport
+    {
+        Breaks(std::shared_ptr<Wire> to, int &at) : fake::Transport(to), wire(std::move(to)), in(at) {}
+        bool send(std::span<const uint8_t> data, Peer to) override
+        {
+            if (in > 0 && --in == 0) {
+                wire->breaks();
+                return false;
+            }
+            return fake::Transport::send(data, to);
+        }
+        std::shared_ptr<Wire> wire;
+        int &in;
+    };
+    int in = 0;                         ///< at the n-th message
+    std::shared_ptr<Wire> wire = std::make_shared<Wire>();
+    dh::RoundTrip trip{engine, [this]() { return now; }};
+    std::unique_ptr<dh::CommandSender> sender = std::make_unique<dh::CommandSender>(engine, trip, [this]() { return now; });
+    std::vector<How> told;
+    dh::CommandSender::Done done = [this](const auto &result) { told.push_back(result.how); };
+    std::function<void()> then;
+
+    BreakingWorld()
+    {
+        engine.addLink(std::make_unique<Breaks>(wire, in));
+        Vehicle vehicle;
+        wire->handler->received(vehicle.heartbeat());
+        engine.onEvent([this](const dh::Engine::Event &event) {
+            if (event.kind == dh::Engine::Event::Kind::LinkClosed && then) {
+                std::exchange(then, {})();
+            }
+        });
+    }
+    void run(std::chrono::milliseconds time)
+    {
+        for (auto passed = 0ms; passed < time; passed += 10ms) {
+            now += 10ms;
+            engine.tick();
+            trip.tick();
+            if (sender) {
+                sender->tick();
+            }
+        }
+    }
+};
 }
 
 TEST_SUITE_BEGIN("commands");
@@ -75,6 +144,7 @@ TEST_CASE("to arm, to take off and to start the mission are sent once, whatever 
     SUBCASE("arm") {}
     SUBCASE("take off") { order.command = MAV_CMD_NAV_TAKEOFF; }
     SUBCASE("take off of a VTOL") { order.command = MAV_CMD_NAV_VTOL_TAKEOFF; }
+    SUBCASE("take off, with a local position") { order.command = MAV_CMD_NAV_TAKEOFF_LOCAL; }
     SUBCASE("start the mission") { order.command = MAV_CMD_MISSION_START; order.params = {}; }
     order.most = 5;
     REQUIRE(dh::CommandSender::onlyOnce(order));
@@ -455,6 +525,18 @@ TEST_CASE("in progress: not sent again, and the wait begins anew each time")
         REQUIRE(world.results.size() == 1);
         CHECK(world.results[0].how == How::Done);
     }
+    SUBCASE("a refusal came just before it, to a copy: it has begun all the same") {
+        world.run(1s);
+        world.ack(kMode, MAV_RESULT_FAILED);
+        world.ack(kMode, MAV_RESULT_IN_PROGRESS);
+        world.run(4s);
+        CHECK(world.results.empty());
+        world.vehicle.mode = 6;
+        world.ack(kMode, MAV_RESULT_ACCEPTED);
+        world.run(500ms);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == How::Done);
+    }
     SUBCASE("refused in the end") {
         world.run(1s);
         world.ack(kMode, MAV_RESULT_FAILED);
@@ -697,6 +779,282 @@ TEST_CASE("who is told the result can order the next one")
     CHECK(told[0] == How::Done);
     CHECK(told[1] == How::Done);
     CHECK(world.vehicle.armed);
+}
+
+TEST_CASE("a refusal of the mode before comes after the new one was sent: it is not about the new one")
+{
+    SlowWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(mode(3));
+    world.run(150ms);
+    SUBCASE("the new one arrives") {}
+    SUBCASE("the new one is lost: it is sent again") {
+        world.after(300ms, [&world]() { world.vehicle.loses = {}; });
+        world.vehicle.loses = [](const auto &command) { return command.command == kMode; };
+    }
+    const bool lost = bool(world.vehicle.loses);
+    world.order(mode(6, 5));
+    world.run(20s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[0].how == How::Replaced);
+    CHECK(world.results[1].how == How::Done);
+    CHECK(world.results[1].sent == (lost ? 2 : 1));
+    CHECK(world.vehicle.mode == 6);
+}
+
+TEST_CASE("the late answer to a disarm says nothing about the arm that is on its way: unknown, and no second arm")
+{
+    SlowWorld world;
+    world.vehicle.losesAcks = true;
+    world.order(disarm());
+    world.run(1s);
+    REQUIRE(world.results.size() == 1);
+    REQUIRE(world.results[0].how == How::Done);
+    world.vehicle.there = 4s;                       // the arm is held up
+    uint8_t answer = MAV_RESULT_ACCEPTED;
+    SUBCASE("accepted") {}
+    SUBCASE("refused") { answer = MAV_RESULT_FAILED; }
+    world.order(arm());
+    world.run(300ms);
+    world.ack(kArm, answer);                        // to the disarm
+    world.vehicle.there = 200ms;                    // the heartbeat is asked for in time
+    world.run(1700ms);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+    CHECK(world.results[1].why != "");
+    world.order(arm());
+    REQUIRE(world.results.size() == 3);
+    CHECK(world.results[2].how == How::NotSent);
+    CHECK(world.arms() == 1);
+}
+
+TEST_CASE("the answer before is lost: only a second answer is surely to the new one")
+{
+    SlowWorld world;
+    world.vehicle.losesAcks = true;
+    world.vehicle.does = false;
+    world.order(mode(3));
+    world.run(100ms);
+    world.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_FAILED};
+    world.after(150ms, [&world]() { world.vehicle.losesAcks = false; });
+    world.order(mode(6, 5));
+    world.run(20s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Refused);
+    CHECK(world.results[1].sent == 2);
+}
+
+TEST_CASE("a copy that the link has made of an answer is not another answer")
+{
+    SlowWorld world;
+    world.vehicle.losesAcks = true;
+    world.order(disarm());
+    world.run(500ms);
+    mavlink_message_t message{};
+    mavlink_command_ack_t values{};
+    values.command = kArm;
+    values.target_system = world.vehicle.station;
+    values.target_component = world.vehicle.stationComponent;
+    (void) mavlink_msg_command_ack_encode_status(1, 1, &world.vehicle.status, &message, &values);
+    world.wire->handler->received(Vehicle::bytes(message));
+    world.run(500ms);
+    world.vehicle.there = 4s;
+    world.order(arm());
+    world.run(300ms);
+    world.wire->handler->received(Vehicle::bytes(message));
+    world.vehicle.there = 200ms;
+    world.run(1700ms);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+    CHECK(!world.results[1].result);
+}
+
+TEST_CASE("an answer that is quicker than most is an answer, also right after another command")
+{
+    SlowWorld world;                                // what is measured is 400 ms
+    world.vehicle.there = world.vehicle.back = 20ms;
+    world.run(5s);
+    world.order(disarm());
+    world.run(500ms);
+    world.vehicle.answers = {MAV_RESULT_FAILED, MAV_RESULT_FAILED, MAV_RESULT_FAILED};
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        world.results.clear();
+        world.order(arm());
+        world.run(500ms);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == How::Refused);
+    }
+}
+
+TEST_CASE("the link has made two of a mode that was refused: its second refusal comes too soon to be about the new one")
+{
+    SlowWorld world;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(mode(3));
+    world.run(1s);
+    REQUIRE(world.results.size() == 1);
+    REQUIRE(world.results[0].how == How::Refused);
+    world.vehicle.there = 1s;                       // the new one takes its time
+    world.order(mode(6));
+    world.vehicle.there = 200ms;
+    world.run(100ms);
+    world.ack(kMode, MAV_RESULT_FAILED);
+    world.run(5s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Done);
+}
+
+TEST_CASE("an answer that has not come for long is not waited for any more")
+{
+    SlowWorld world;
+    world.vehicle.losesAcks = true;
+    world.order(mode(9));
+    world.run(10s);
+    REQUIRE(world.results.size() == 1);
+    world.vehicle.losesAcks = false;
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.order(mode(3));
+    world.run(5s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Refused);
+    CHECK(world.results[1].sent == 1);
+}
+
+TEST_CASE("the link has made two of the disarm: its second answer does not allow a second arm")
+{
+    SlowWorld world;
+    world.order(disarm());
+    world.run(1s);
+    REQUIRE(world.results.size() == 1);
+    world.vehicle.there = 4s;
+    std::chrono::milliseconds when{};
+    SUBCASE("soon") { when = 100ms; }
+    SUBCASE("when the one to the arm could come, too") { when = 450ms; }
+    world.order(arm());
+    world.vehicle.there = 200ms;
+    world.run(when);
+    world.ack(kArm, MAV_RESULT_ACCEPTED);
+    world.run(2s);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[1].how == How::Unknown);
+    world.order(arm());
+    REQUIRE(world.results.size() == 3);
+    CHECK(world.results[2].how == How::NotSent);
+    CHECK(world.arms() == 1);
+}
+
+TEST_CASE("to disarm and what is urgent does not wait for its turn")
+{
+    CommandWorld world;
+    world.vehicle.losesAcks = true;
+    world.vehicle.armed = true;
+    world.run(1s);
+    for (uint16_t number = 0; number < 5; ++number) {
+        world.order({.systemId = 1, .command = uint16_t(MAV_CMD_DO_SET_SERVO + number), .most = 1});
+    }
+    REQUIRE(world.vehicle.sent.size() == 4);
+    world.order(disarm());
+    CHECK(world.count(kArm) == 1);
+    Order rtl = mode(6, 5);
+    rtl.urgent = true;
+    world.order(rtl);
+    CHECK(world.count(kMode) == 1);
+    world.run(600ms);
+    REQUIRE(world.results.size() == 2);
+    CHECK(world.results[0].how == How::Done);
+    CHECK(world.results[1].how == How::Done);
+    CHECK(world.vehicle.sent.size() == 6);          // the fifth still waits
+}
+
+TEST_CASE("an ordinary mode waits, and an urgent one that replaces it goes out at once")
+{
+    CommandWorld world;
+    world.vehicle.losesAcks = true;
+    for (uint16_t number = 0; number < 4; ++number) {
+        world.order({.systemId = 1, .command = uint16_t(MAV_CMD_DO_SET_SERVO + number), .most = 1});
+    }
+    world.order(mode(5));
+    CHECK(world.count(kMode) == 0);
+    Order rtl = mode(6, 5);
+    rtl.urgent = true;
+    world.order(rtl);
+    REQUIRE(world.count(kMode) == 1);
+    CHECK(world.vehicle.sent.back().param2 == 6);
+}
+
+TEST_CASE("a message that was asked for: done when it comes. The answers to our questions for the heartbeat are not about it")
+{
+    CommandWorld world;
+    world.vehicle.answersQuestions = true;
+    world.vehicle.loses = [](const auto &command) {
+        return command.command == kMode
+            || (command.command == MAV_CMD_REQUEST_MESSAGE && command.param1 == float(MAVLINK_MSG_ID_AUTOPILOT_VERSION));
+    };
+    world.order({.systemId = 1, .command = MAV_CMD_REQUEST_MESSAGE, .params = {float(MAVLINK_MSG_ID_AUTOPILOT_VERSION)}, .most = 3});
+    world.order(mode(6));
+    world.run(1s);
+    CHECK(world.results.empty());
+    SUBCASE("it comes") {
+        world.speak([&](mavlink_message_t &message) {
+            const mavlink_autopilot_version_t values{};
+            (void) mavlink_msg_autopilot_version_encode_status(1, 1, &world.vehicle.status, &message, &values);
+        });
+        world.run(20ms);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == How::Done);
+    }
+    SUBCASE("it never comes") {
+        world.run(30s);
+        REQUIRE(world.results.size() == 2);
+        CHECK(std::ranges::count(world.results, How::Unknown, &dh::CommandSender::Result::how) == 1);
+        CHECK(std::ranges::count(world.results, How::Done, &dh::CommandSender::Result::how) == 0);
+    }
+}
+
+TEST_CASE("the link closes while a command is sent, and who hears of it orders the next one at once")
+{
+    for (int in = 1; in <= 6; ++in) {               // the command, a question for the heartbeat, a repetition...
+        CAPTURE(in);
+        BreakingWorld world;
+        world.in = in;
+        world.then = [&world]() { world.sender->send(mode(9), world.done); };
+        world.sender->send(mode(6), world.done);
+        world.run(20s);
+        CHECK(!world.then);
+        CHECK(world.told.size() == 2);
+    }
+}
+
+TEST_CASE("the sender ends while it is at work: in the answer, or because the link has closed")
+{
+    SUBCASE("told at once") {
+        CommandWorld world;
+        Order order = arm();
+        order.params[1] = 21196;
+        world.sender->send(order, [&world](const auto &) { world.sender.reset(); });
+        CHECK(!world.sender);
+    }
+    SUBCASE("told in a tick, and others are open") {
+        CommandWorld world;
+        int told = 0;
+        for (const uint16_t number : {uint16_t(MAV_CMD_DO_SET_SERVO), uint16_t(MAV_CMD_DO_SET_RELAY)}) {
+            world.sender->send({.systemId = 1, .command = number}, [&](const auto &) { ++told; world.sender.reset(); });
+        }
+        world.run(1s);
+        CHECK(!world.sender);
+        CHECK(told == 1);
+    }
+    for (int in = 1; in <= 6; ++in) {
+        CAPTURE(in);
+        BreakingWorld world;
+        world.in = in;
+        world.then = [&world]() { world.sender.reset(); };
+        world.sender->send(mode(6), world.done);
+        world.run(20s);
+        CHECK(!world.sender);
+        CHECK(world.told.empty());
+    }
 }
 
 TEST_CASE("a bad link: a third is lost and much comes twice. Never a false word, and the vehicle is never armed twice by one order")
