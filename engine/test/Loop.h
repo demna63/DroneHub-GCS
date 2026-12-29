@@ -2,6 +2,7 @@
 
 #include <doctest.h>
 
+#include <asio/executor_work_guard.hpp>
 #include <asio/io_context.hpp>
 #include <functional>
 #include <string>
@@ -42,8 +43,10 @@ inline bool runs(asio::io_context &loop, const std::function<bool()> &so)
     return true;
 }
 
+/// 50 ms, also when nothing waits in the loop: without the guard run_for() comes back at once then
 inline void settles(asio::io_context &loop)
 {
+    const auto stays = asio::make_work_guard(loop);
     loop.restart();
     loop.run_for(50ms);
 }
