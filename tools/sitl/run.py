@@ -173,15 +173,20 @@ def check_commands(step, loss, log):
     return problems
 
 
+ENOUGH_HEARTBEATS = 6
+
+
 def check_engine(on, state, heartbeats):
     """The engine of DroneHub in the app (EngineHost) runs only when it was switched on, and nothing of it reaches the vehicle:
-    the heartbeat comes from the app alone, once a second. heartbeats: when each has come"""
+    the heartbeat comes from the app alone, once a second. heartbeats: when each has come.
+    The app sends one more at once when it finds the vehicle, at any point of its second: with few of them the rate says nothing"""
     expected = 'Running' if on else 'Off'
     problems = [] if state == expected else [f'the engine in the app is {state!r}, not {expected!r}']
-    if len(heartbeats) < 3:
+    if len(heartbeats) < ENOUGH_HEARTBEATS:
         return problems + [f'{len(heartbeats)} heartbeats of the app say nothing about how often they come']
     rate = (len(heartbeats) - 1) / (heartbeats[-1] - heartbeats[0])
-    return problems + ([f'{rate:.1f} heartbeats a second from the app, not one'] if rate > 1.3 else [])
+    when = [round(beat - heartbeats[0], 2) for beat in heartbeats[:20]]
+    return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s'] if rate > 1.3 else [])
 
 
 def check_lost(step, loss):
@@ -425,6 +430,9 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 before = after
                 mission = step.get('mission', mission)
         if app.engine not in ENGINES:       # one of those is the engine itself
+            end = time.monotonic() + 10
+            while len(proxy.heartbeats) < ENOUGH_HEARTBEATS and time.monotonic() < end:     # a short scenario
+                time.sleep(0.1)
             problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats)
         if watcher:
             watcher.close()
