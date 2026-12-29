@@ -64,7 +64,6 @@ void Udp::open(Handler &handler)
 {
     close();
     asio::error_code error;
-    _given.clear();
     for (const Address &target : _targets) {
         const udp::endpoint address(asio::ip::make_address_v4(target.ip, error), target.port);
         if (error) {
