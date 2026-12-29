@@ -20048,6 +20048,10 @@ Is this really what you want?</source>
       <translation>Unknown %1:%2</translation>
     </message>
     <message>
+      <source>The vehicle is still in the mode %1, the next arming makes it take off.</source>
+      <translation>აპარატი ისევ %1 რეჟიმშია: ძრავების შემდეგი ჩართვა მას ააფრენს.</translation>
+    </message>
+    <message>
       <location line="+184"/>
       <source>Unable to takeoff, vehicle position not known.</source>
       <translation>Unable to takeoff, vehicle position not known.</translation>
