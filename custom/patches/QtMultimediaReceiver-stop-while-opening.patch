@@ -1,0 +1,16 @@
+diff --git a/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc b/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc
+index e53942f..1f926bb 100644
+--- a/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc
++++ b/src/VideoManager/VideoReceiver/QtMultimedia/QtMultimediaReceiver.cc
+@@ -164,6 +164,11 @@ void QtMultimediaReceiver::stop()
+     qCDebug(QtMultimediaReceiverLog) << Q_FUNC_INFO;
+ 
+     if (!_mediaPlayer->isPlaying()) {
++        // DroneHub: it may still be opening the stream, in a thread that the end of the app waits for. Only another
++        // source ends that; QMediaPlayer::stop() does not.
++        if (_mediaPlayer->mediaStatus() == QMediaPlayer::LoadingMedia) {
++            _mediaPlayer->setSource(QUrl());
++        }
+         qCDebug(QtMultimediaReceiverLog) << "Already stopped!";
+         emit onStopComplete(STATUS_INVALID_STATE);
+         return;
