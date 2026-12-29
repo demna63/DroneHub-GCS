@@ -360,6 +360,46 @@ void ParametersStallTest::_noListWhileArmed()
     }
 }
 
+void ParametersStallTest::_unansweredListNotAgainWhileArmed_data()
+{
+    QTest::addColumn<bool>("downloadInFlight");
+    QTest::newRow("no download in flight") << false;
+    QTest::newRow("the user allows it") << true;
+}
+
+/// The vehicle has not answered the question for the list and is armed now. When the user wants no download in flight, the question
+/// has to wait until it is disarmed, and comes then without waiting for the end of a period
+void ParametersStallTest::_unansweredListNotAgainWhileArmed()
+{
+    QFETCH(bool, downloadInFlight);
+
+    Fact *const noDownload = SettingsManager::instance()->mavlinkSettings()->noInitialDownloadWhenFlying();
+    const auto restore = qScopeGuard([noDownload, before = noDownload->rawValue()] { noDownload->setRawValue(before); });
+    noDownload->setRawValue(!downloadInFlight);
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailParamNoResponseToRequestList);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const auto lists = [this] { return simulated(_vehicle)->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST); };
+    simulated(_vehicle)->setArmed(true);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed(), TestTimeout::longMs());
+    QTest::qWait(100);      // what is on its way arrives
+    simulated(_vehicle)->clearReceivedMavlinkMessageCounts();
+    QTest::qWait(10000);    // more than two periods of the tests
+    QVERIFY(_vehicle->armed());
+    QVERIFY(!warning(_vehicle).isEmpty());
+    if (downloadInFlight) {
+        QVERIFY(lists() > 0);
+        return;
+    }
+    QCOMPARE(lists(), 0);
+    QCOMPARE(simulated(_vehicle)->hashCheckRequestCount(), 0);
+
+    simulated(_vehicle)->setArmed(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!_vehicle->armed(), TestTimeout::longMs());
+    QTRY_VERIFY_WITH_TIMEOUT(lists() > 0, 1000);
+}
+
 /// While the link is lost nothing can come. That says nothing about the parameters
 void ParametersStallTest::_lostLinkIsNotSilence()
 {

@@ -21,6 +21,8 @@ private slots:
     void _listAgainAfterHighLatencyLink();
     void _noListWhileArmed_data();
     void _noListWhileArmed();
+    void _unansweredListNotAgainWhileArmed_data();
+    void _unansweredListNotAgainWhileArmed();
     void _lostLinkIsNotSilence();
     void _stalledOnlyOnce();
 };
