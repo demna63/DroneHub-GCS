@@ -413,6 +413,21 @@ TEST_CASE("to disarm in the air is refused: ArduCopter does not say why, so we d
     CHECK(world.count(kArm) == 1);
 }
 
+TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent all the same, for they may arrive")
+{
+    VehicleWorld world;
+    world.vehicle.armed = true;
+    world.vehicle.saysTime = false;
+    world.run(60s);
+    REQUIRE(world.engine.vehicle(1)->deaf);
+    SUBCASE("disarm") { world.disarm(); }
+    SUBCASE("return") { world.setMode("rtl"); }
+    world.run(2s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Done);
+    CHECK(world.told[0].sent == 1);
+}
+
 TEST_CASE("disarmed, and armed again by a late copy: it is said once, and nothing is sent")
 {
     VehicleWorld world;
