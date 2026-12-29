@@ -4,7 +4,8 @@
 # The simulators and the proxy are the ones of tools/sitl, so a change there starts this too.
 #
 # Starts in every PR, so that "engine" can be a required check: with `paths` GitHub would wait for ever for a run that never
-# starts. "engine" is green when all of the rest is. When nothing here has changed, the rest is skipped and it is green at once.
+# starts. "engine" is green when all of the rest is, but for windows-serial. When nothing here has changed, the rest is
+# skipped and it is green at once.
 
 name: DroneHub Engine
 
@@ -148,7 +149,75 @@ jobs:
 
       - name: Say what is not tested here
         if: runner.os == 'Windows'
-        run: echo "::notice::Windows has no pseudo terminal. Not run here - of tst_serial all cases with a cable, and the Python tests of engine/test/sitl"
+        run: echo "::notice::Windows has no pseudo terminal. Not run here - of tst_serial the suite cable (the job windows-serial runs it), and the Python tests of engine/test/sitl"
+
+  # The suite "cable" of tst_serial, with a pair of virtual ports. Not a part of "engine" below, on purpose: the driver is
+  # signed in the old way, and a new image of the runner that refuses it must not stop every pull request. It is red then
+  windows-serial:
+    name: serial ports, Windows (com0com)
+    needs: changes
+    if: needs.changes.outputs.engine != 'false'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SHA256: 6e5d4359865277430d4ae88c73fb7e648a0ed8e81aea5002478179cfcb0bb0e1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Cache com0com
+        uses: actions/cache@v4
+        with:
+          path: com0com.zip
+          key: com0com-${{ env.SHA256 }}
+
+      # Only its publisher is trusted, and only on this machine, which is thrown away. The check of signatures stays on
+      - name: Install com0com with the pair COM10, COM11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path com0com.zip)) {
+            curl.exe -fsSL --retry 3 -o com0com.zip 'https://downloads.sourceforge.net/project/com0com/com0com/3.0.0.0/com0com-3.0.0.0-i386-and-x64-signed.zip'
+          }
+          $hash = (Get-FileHash com0com.zip -Algorithm SHA256).Hash
+          if ($hash -ne $env:SHA256) { throw "com0com.zip is another file: $hash" }
+          Expand-Archive com0com.zip com0com
+          $setup = Get-ChildItem com0com -Recurse -Filter 'Setup_com0com*x64*.exe' | Select-Object -First 1
+          $signature = Get-AuthenticodeSignature $setup.FullName
+          if ($signature.Status -ne 'Valid') { throw "the signature of com0com: $($signature.Status)" }
+          Export-Certificate -Cert $signature.SignerCertificate -FilePath com0com.cer | Out-Null
+          Import-Certificate -FilePath com0com.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          $env:CNC_INSTALL_CNCA0_CNCB0_PORTS = 'NO'
+          $env:CNC_INSTALL_COMX_COMX_PORTS = 'NO'
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Set-Location 'C:\Program Files (x86)\com0com'
+          ./setupc.exe --silent install PortName=COM10 PortName=COM11
+          $ports = [System.IO.Ports.SerialPort]::GetPortNames()
+          if ('COM10' -notin $ports -or 'COM11' -notin $ports) { throw "Windows does not start the driver, there are only: $ports" }
+
+      - name: Build
+        shell: bash
+        run: |
+          python -m pip install 'pymavlink==2.4.50'
+          python="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
+          cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPython3_EXECUTABLE="$python"
+          cmake --build engine/build --config RelWithDebInfo --target tst_serial --parallel
+
+      # doctest is content when there is no such suite
+      - name: Run the tests with a cable
+        shell: bash
+        env:
+          DH_SERIAL_PAIR: COM10,COM11
+        run: |
+          "$(find engine/build -name tst_serial.exe)" -ts=cable -d | tee cable.log
+          grep -qE 'test cases: +[1-9]' cable.log || { echo "::error::no test has run"; exit 1; }
+          echo "::notice::Not tested on Windows - a device that is unplugged: com0com cannot show it (#171)"
 
   # Each one also with ASan + UBSan: some mistakes show only with a real autopilot
   scenarios:
