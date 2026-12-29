@@ -64,7 +64,8 @@ public:
         size_t known = 0;                   ///< different names, of the list that is being read or was read last
         uint16_t count = 0;                 ///< how many the vehicle says it has
         std::vector<uint16_t> missing;      ///< indexes
-        std::string why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting
+        std::string why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting. Also
+                                            ///< Loading: what it waits for, or that the link is cut too often to finish the list
         std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile
         int lists = 0;                      ///< requests sent since load()
         int reads = 0;

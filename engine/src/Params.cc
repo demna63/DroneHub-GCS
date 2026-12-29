@@ -17,6 +17,7 @@ constexpr const char *kUnknownEncoding = "it is not known how this autopilot sen
 const std::string kNotRight = "not written, because the list of the parameters may be wrong: ";
 constexpr const char *kReadWhenDisarmed = ". It is armed: the list is read again when it is disarmed";
 constexpr const char *kStarting = "the vehicle is still starting";
+constexpr const char *kCutOften = "the link is cut again and again, and the list cannot be finished";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
@@ -218,6 +219,8 @@ struct Params::Table
     std::optional<uint16_t> checked;            ///< how many there are, said after the list
     bool gapsDone = false;
     bool resumed = false;                       ///< it was cut, and some of `fresh` had come before
+    bool away = false;                          ///< the vehicle is lost now
+    int cuts = 0;                               ///< so often it was lost since load() without a whole list
     std::map<uint16_t, Request> gaps;
     Time began;                                 ///< the list
     std::optional<Time> booted;                 ///< by our clock, said after a cut
@@ -261,9 +264,14 @@ struct Params::Table
         }
         return indexes;
     }
+    /// Why the list is not finished, also while it is read, or empty. Once or twice can happen
+    std::string cutOften() const { return cuts >= 3 ? kCutOften : ""; }
     void ends(State state, std::string why = {})
     {
         phase = Phase::Idle;
+        if (state != State::Outdated) {         // else it is read again
+            cuts = 0;
+        }
         status.state = state;
         status.why = std::move(why);
         status.known = fresh.size();
@@ -378,6 +386,7 @@ Params::Table &Params::_table(uint8_t systemId)
 
 void Params::load(uint8_t systemId, From from)
 {
+    _table(systemId).cuts = 0;
     _load(systemId, from, {});
 }
 
@@ -404,6 +413,7 @@ void Params::_load(uint8_t systemId, From from, std::string byItself)
     table.againSame = false;
     table.status = {};
     table.status.state = State::Loading;
+    table.status.why = table.cutOften();
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
 }
 
@@ -1098,6 +1108,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         return;
     }
     if (vehicle && vehicle->lost && (table.phase != Phase::Paused || !table.byItself.empty())) {
+        const int cuts = table.cuts + !std::exchange(table.away, true);
         if (table.stored && table.phase != Phase::Cut) {
             table.begins(_now());               // the vehicle has said nothing of these: list() is the one from before
             table.showsList();
@@ -1116,6 +1127,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.fresh = std::move(come);
             table.phase = Phase::Cut;
         }
+        table.cuts = cuts;
+        if (cuts >= 3) {
+            table.status.why = std::string("the vehicle is lost: ") + kCutOften;
+        }
         table.booted.reset();
         table.time = {};
         return;
@@ -1123,6 +1138,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (!vehicle || vehicle->lost) {
         return table.ends(State::Incomplete, vehicle ? "the vehicle is lost" : "there is no such vehicle");
     }
+    table.away = false;
     const Time now = _now();
     if (vehicle->twoAddresses) {
         table.status.state = State::Loading;
@@ -1146,7 +1162,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
     if (table.phase == Phase::Cut && table.stored) {
         table.status.state = State::Loading;
-        table.status.why.clear();
+        table.status.why = table.cutOften();
         table.phase = Phase::Paused;            // from the beginning: that is little
     }
     if (table.phase == Phase::Cut) {            // is it still the same start of the vehicle?
@@ -1158,7 +1174,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return;
         }
         table.status.state = State::Loading;
-        table.status.why.clear();
+        table.status.why = table.cutOften();
         if (table.fresh.empty()) {
             table.phase = Phase::Paused;        // from the beginning, and what nobody could answer was no try
             table.round = std::max(0, table.round - 1);
@@ -1197,7 +1213,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.status.why = kStarting;
             return;
         }
-        table.status.why.clear();
+        table.status.why = table.cutOften();
         table.px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4;
         if (_encoding(systemId) == ParamEncoding::Unknown) {
             return table.ends(State::Incomplete, kUnknownEncoding);
