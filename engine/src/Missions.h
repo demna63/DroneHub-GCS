@@ -154,7 +154,34 @@ private:
     struct Table;
     struct Job;
 
+    Table &_table(uint8_t systemId);
+    void _adds(uint8_t systemId, Table &table, Job job);
+    void _beginsJob(Table &table);
+    void _nextPart(uint8_t systemId, Table &table);
+    void _upload(uint8_t systemId, Job job);
+    void _startsPart(uint8_t systemId, Table &table);
+    std::string _mayNotSend(uint8_t systemId, const Table &table) const;
+    void _askCount(uint8_t systemId, Table &table);
+    bool _sendItem(uint8_t systemId, Part part, const MissionItems &items, int seq, std::vector<int> &times);
+    void _tickSending(uint8_t systemId, Table &table);
+    void _readsBack(uint8_t systemId, Table &table);
+    void _breaksOff(uint8_t systemId, Table &table, const std::string &why);
+    Uploaded _judged(uint8_t systemId, Table &table, State state, const std::string &why);
+
+    std::string _save(Table &table);
+    void _sortsOut(uint8_t systemId, Table &table, Part part);
+    static bool _untrusted(const Table &table, Part part);
+    static bool _unverified(const Table &table, Part part);
+    static std::string _doubtsAbout(const Table &table, Part part);
+    void _receivedVersion(const mavlink_message_t &message, Table &table);
+    void _receivedArmed(uint8_t systemId, Table &table, bool armed);
+    void _asksCurrent(Table &table);
+    void _tickVehicle(uint8_t systemId, Table &table);
+
     void _received(const mavlink_message_t &message);
+    bool _receivedOther(const mavlink_message_t &message, Table &table);
+    void _receivedRequest(const mavlink_message_t &message, Table &table);
+    void _receivedVerdict(const mavlink_message_t &message, Table &table);
     void _tick(uint8_t systemId, Table &table);
     void _askList(uint8_t systemId, Table &table);
     void _askItem(uint8_t systemId, Table &table);
@@ -168,6 +195,8 @@ private:
     MissionMarkStore *const _store;
     std::vector<int> _listeners;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
+    std::map<std::string, MissionMarks> _remembered;            ///< by Identity::uid, also what is on the disk
+    std::vector<std::function<void()>> _calls;                  ///< for the next tick()
 };
 
 } // namespace dh

@@ -115,6 +115,9 @@ std::string itemProblem(uint8_t autopilot, MissionPart part, const MissionItem &
     const bool global = frame == MAV_FRAME_GLOBAL || frame == MAV_FRAME_GLOBAL_RELATIVE_ALT
         || (frame == MAV_FRAME_GLOBAL_TERRAIN_ALT && part == MissionPart::Mission && autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA);
     const Place place = part == MissionPart::Mission ? placeOf(item.command) : Place::Has;
+    if (place == Place::HasNone && frame == MAV_FRAME_GLOBAL) {
+        return {};              // as ArduPilot gives it back
+    }
     if (!(global && place != Place::HasNone) && !(frame == MAV_FRAME_MISSION && place != Place::Has)) {
         return "the frame " + std::to_string(item.frame) + " is not allowed for the command " + std::to_string(item.command);
     }
@@ -141,6 +144,11 @@ int missionItemNumber(uint8_t autopilot, MissionPart part, int seq) { return hom
 
 MissionItems missionToVehicle(uint8_t autopilot, MissionItems mission, const MissionItem &home)
 {
+    for (MissionItem &item : mission) {
+        if (placeOf(item.command) == Place::HasNone) {
+            item.frame = MAV_FRAME_MISSION;
+        }
+    }
     if (homeIsItem0(autopilot, MissionPart::Mission)) {
         mission.insert(mission.begin(), home);
         return mission;
@@ -206,8 +214,14 @@ bool missionPartHas(MissionPart part, uint16_t command)
 
 std::string missionProblem(uint8_t autopilot, const MissionPlan &plan)
 {
+    const auto problem = findMissionProblem(autopilot, plan);
+    return problem ? std::string(missionPartName(problem->part)) + ": " + problem->why : std::string();
+}
+
+std::optional<MissionProblem> findMissionProblem(uint8_t autopilot, const MissionPlan &plan)
+{
     const auto text = [](MissionPart part, size_t index, const std::string &why) {
-        return std::string(missionPartName(part)) + ": #" + std::to_string(index + 1) + ": " + why;
+        return MissionProblem{part, int(index) + 1, "#" + std::to_string(index + 1) + ": " + why};
     };
     for (const MissionPart part : kMissionParts) {
         for (size_t i = 0; i < plan[part].size(); ++i) {

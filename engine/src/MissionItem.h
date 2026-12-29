@@ -38,6 +38,7 @@ struct MissionPlan
 bool homeIsItem0(uint8_t autopilot, MissionPart part);
 /// The number that the user reads for the one that the vehicle calls `seq`. 0: the home position
 int missionItemNumber(uint8_t autopilot, MissionPart part, int seq);
+/// As it is sent. A command without a position goes out with frame 2: ArduPilot gives it back with 0
 MissionItems missionToVehicle(uint8_t autopilot, MissionItems mission, const MissionItem &home);
 MissionItems missionFromVehicle(uint8_t autopilot, MissionItems items);
 
@@ -47,7 +48,15 @@ uint32_t missionId(const MissionItems &items);
 /// Whether the command may stand in this part
 bool missionPartHas(MissionPart part, uint16_t command);
 
-/// Why this cannot be sent to this autopilot, with the number of the item; empty when it can
+struct MissionProblem
+{
+    MissionPart part = MissionPart::Mission;
+    int item = 0;               ///< as the user counts
+    std::string why;            ///< with the number
+};
+/// What cannot be sent to this autopilot; empty when all can
+std::optional<MissionProblem> findMissionProblem(uint8_t autopilot, const MissionPlan &plan);
+/// The same as a text, with the name of the part
 std::string missionProblem(uint8_t autopilot, const MissionPlan &plan);
 
 struct MissionDifference

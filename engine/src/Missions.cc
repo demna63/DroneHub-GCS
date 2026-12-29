@@ -1,8 +1,11 @@
 #include "Missions.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <deque>
 
+#include "Identity.h"
 #include "Request.h"
 
 namespace dh {
@@ -17,6 +20,13 @@ const char *resultText(uint8_t result)
     case MAV_MISSION_UNSUPPORTED: return "UNSUPPORTED";
     case MAV_MISSION_NO_SPACE: return "NO_SPACE";
     case MAV_MISSION_INVALID: return "INVALID";
+    case MAV_MISSION_INVALID_PARAM1: return "INVALID_PARAM1";
+    case MAV_MISSION_INVALID_PARAM2: return "INVALID_PARAM2";
+    case MAV_MISSION_INVALID_PARAM3: return "INVALID_PARAM3";
+    case MAV_MISSION_INVALID_PARAM4: return "INVALID_PARAM4";
+    case MAV_MISSION_INVALID_PARAM5_X: return "INVALID_PARAM5_X";
+    case MAV_MISSION_INVALID_PARAM6_Y: return "INVALID_PARAM6_Y";
+    case MAV_MISSION_INVALID_PARAM7: return "INVALID_PARAM7";
     case MAV_MISSION_INVALID_SEQUENCE: return "INVALID_SEQUENCE";
     case MAV_MISSION_DENIED: return "DENIED";
     case MAV_MISSION_OPERATION_CANCELLED: return "OPERATION_CANCELLED";
@@ -32,17 +42,81 @@ void toAutopilot(Values &values, uint8_t systemId, MissionPart part)
     values.mission_type = uint8_t(part);
 }
 
+bool isArduPilot(uint8_t autopilot) { return autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA; }
+
+std::string text(float value)
+{
+    char buffer[32];
+    (void) std::snprintf(buffer, sizeof(buffer), "%.7g", double(value));
+    return buffer;
+}
+std::string text(const std::vector<MissionDifference> &changed)
+{
+    std::string all;
+    for (const MissionDifference &one : changed) {
+        all += (all.empty() ? "#" : ", #") + std::to_string(one.item) + " " + one.field + " " + text(one.sent) + " is now " + text(one.has);
+    }
+    return all;
+}
+
 } // namespace
+
+/// What is done with a vehicle, one after the other
+struct Missions::Job
+{
+    enum class Kind { Load, Upload, Check };
+    Kind kind = Kind::Load;
+    std::deque<Part> parts;                 ///< still to do; the first one is being done
+
+    // Upload
+    MissionPlan plan;                       ///< as the user counts
+    MissionItem home;
+    bool clears = false;                    ///< MISSION_COUNT 0, also without the home position
+    std::vector<Uploaded> results;
+    UploadDone uploaded;
+
+    // Check
+    std::string wrong;
+    bool readAll = true;
+    CheckDone checked;
+};
 
 struct Missions::Table
 {
-    /// Trip: the round trip is measured first. List: how many items are there. Items: one by one. Again: it begins again
-    /// after a pause
-    enum class Phase { Idle, Trip, List, Items, Again };
+    /// Begin: the round trip is measured first. Count: is there room for so many items, until the first one is asked for. Send: they are asked for.
+    /// Settle: it is read after a pause. List: how many items are there. Items: one by one. Again: it begins again after a pause
+    enum class Phase { Idle, Begin, Count, Send, Settle, List, Items, Again };
     struct Read
     {
         Status status;
         MissionItems items;                 ///< as the user counts, from the last time that it was complete
+        uint32_t print = 0;                 ///< missionId() of them
+    };
+    /// A part that is uploaded
+    struct Sending
+    {
+        MissionItems items;                 ///< as the vehicle counts
+        uint32_t id = 0;                    ///< that PX4 will give it
+        std::vector<int> times;             ///< how often each was sent
+        int asked = -1;                     ///< the last one that it has asked for
+        bool all = false;                   ///< the last one was sent
+        Time since;                         ///< the last question
+        std::optional<uint8_t> refusal;     ///< It counts when no question comes after it: it may be about something older
+        Time refusedAt;
+        bool accepted = false;
+        bool confirmed = false;             ///< PX4: with the right id
+        bool refused = false;
+        std::optional<int> item;            ///< refused, as the user counts
+        std::string why;
+        std::optional<uint32_t> old;        ///< the print of what was there
+        MissionMark before;
+    };
+    /// A part that is uploaded: a late copy of MISSION_COUNT may open it again in the vehicle
+    struct Late
+    {
+        MissionItems items;
+        std::vector<int> times;
+        Time until;
     };
 
     Read &of(Part part) { return parts[size_t(part)]; }
@@ -51,11 +125,31 @@ struct Missions::Table
     std::array<Read, kMissionParts.size()> parts;
     std::optional<MissionItem> home;
 
-    // The load() that is going on
-    std::deque<Part> toRead;                ///< the first one is being read
+    MissionMarks marks;
+    bool marksLoaded = false;               ///< for this number of the hardware
+    Identity identity;                      ///< whose they are
+    bool asksIdentity = false;
+    bool rereads = false;                   ///< an upload was broken off: what is there is read as soon as it can be
+    std::array<std::optional<Late>, kMissionParts.size()> late;
+
+    std::optional<Time> heartbeat;
+    bool armed = false;
+    std::optional<Time> checkedAt;
+
+    bool wantsCurrent = false;              ///< ArduPilot: it is asked for MISSION_CURRENT and MIS_RESTART
+    std::optional<mavlink_mission_current_t> current;
+    Time currentAt;
+    Request currentRequest;
+    std::optional<float> restart;           ///< MIS_RESTART
+    bool wantsRestart = false;
+    Request restartRequest;
+
+    // What is going on
+    std::deque<Job> jobs;                   ///< the first one is being done
+    Sending sending;
     Phase phase = Phase::Idle;
     Time since;                             ///< of the phase
-    std::chrono::milliseconds pause{0};     ///< of Again
+    std::chrono::milliseconds pause{0};     ///< of Again and Settle
     Request request;
     std::optional<uint8_t> refusal;         ///< MAV_MISSION_RESULT, instead of the number of items
     int count = 0;
@@ -65,6 +159,14 @@ struct Missions::Table
     int brokenOffAt = -1;                   ///< the item at which it was broken off the last time
     int restarts = 0;
     bool oldForm = false;                   ///< the item has come as a MISSION_ITEM
+
+    Part part() const { return jobs.front().parts.front(); }
+    bool uploads() const { return !jobs.empty() && jobs.front().kind == Job::Kind::Upload; }
+    MissionMark &mark(Part one) { return marks[size_t(one)]; }
+    bool identityIsSettled(const Config &config, Time now) const
+    {
+        return !asksIdentity || identity.answered || (identity.request.tries >= config.mostQuestions && !identity.request.waits(now, config.againQuestion));
+    }
 
     void enters(Phase next, Time now)
     {
@@ -96,7 +198,9 @@ Missions::Missions(Engine &engine, RoundTrip &roundTrip, Config config, std::fun
     : _engine(engine), _roundTrip(roundTrip), _config(config), _now(std::move(now)), _store(store)
 {
     for (const uint32_t id : {uint32_t(MAVLINK_MSG_ID_MISSION_COUNT), uint32_t(MAVLINK_MSG_ID_MISSION_ITEM_INT), uint32_t(MAVLINK_MSG_ID_MISSION_ITEM),
-                              uint32_t(MAVLINK_MSG_ID_MISSION_ACK)}) {
+                              uint32_t(MAVLINK_MSG_ID_MISSION_ACK), uint32_t(MAVLINK_MSG_ID_MISSION_REQUEST), uint32_t(MAVLINK_MSG_ID_MISSION_REQUEST_INT),
+                              uint32_t(MAVLINK_MSG_ID_HEARTBEAT), uint32_t(MAVLINK_MSG_ID_AUTOPILOT_VERSION), uint32_t(MAVLINK_MSG_ID_MISSION_CURRENT),
+                              uint32_t(MAVLINK_MSG_ID_PARAM_VALUE)}) {
         _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = id, .certain = true},
                                             [this](const mavlink_message_t &message, Engine::LinkId) { _received(message); }));
     }
@@ -109,22 +213,202 @@ Missions::~Missions()
     }
 }
 
-void Missions::load(uint8_t systemId)
+Missions::Table &Missions::_table(uint8_t systemId)
 {
     auto &table = _tables[systemId];
     if (!table) {
         table = std::make_unique<Table>();
+        table->asksIdentity = _store != nullptr;
+        const auto vehicle = _engine.vehicle(systemId);
+        table->armed = vehicle && (vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED);
     }
-    if (table->phase == Table::Phase::Idle) {
+    return *table;
+}
+
+void Missions::load(uint8_t systemId)
+{
+    Table &table = _table(systemId);
+    const std::deque<Part> all(kMissionParts.begin(), kMissionParts.end());
+    const auto isLoad = [](const Job &job) { return job.kind == Job::Kind::Load; };
+    const auto going = std::find_if(table.jobs.begin(), table.jobs.end(), isLoad);
+    for (const Part part : all) {
+        if (!table.uploads()) {
+            table.of(part).status = {};
+        }
+        table.of(part).status.state = State::Loading;
+    }
+    if (going == table.jobs.end()) {
+        Job job;
+        job.parts = all;
+        _adds(systemId, table, std::move(job));
+    } else if (going == table.jobs.begin()) {
+        going->parts = all;
+        table.beginsPart(_now());
+        table.enters(Table::Phase::Begin, _now());
+    }
+}
+
+void Missions::_adds(uint8_t systemId, Table &table, Job job)
+{
+    table.jobs.push_back(std::move(job));
+    if (table.jobs.size() == 1) {
         _roundTrip.begin(systemId);
+        _beginsJob(table);
     }
-    table->toRead.assign(kMissionParts.begin(), kMissionParts.end());
-    for (const Part part : kMissionParts) {
-        table->of(part).status = {};
-        table->of(part).status.state = State::Loading;
+}
+
+void Missions::_beginsJob(Table &table)
+{
+    if (table.jobs.front().kind != Job::Kind::Upload) {
+        for (const Part part : table.jobs.front().parts) {
+            table.of(part).status = {};
+            table.of(part).status.state = State::Loading;
+        }
     }
-    table->beginsPart(_now());
-    table->enters(Table::Phase::Trip, _now());
+    table.beginsPart(_now());
+    table.enters(Table::Phase::Begin, _now());
+}
+
+/// The first part of the first job is done
+void Missions::_nextPart(uint8_t systemId, Table &table)
+{
+    Job &job = table.jobs.front();
+    job.parts.pop_front();
+    if (!job.parts.empty()) {
+        if (job.kind == Job::Kind::Upload) {
+            _startsPart(systemId, table);
+        } else {
+            table.beginsPart(_now());
+        }
+        return;
+    }
+    if (job.uploaded) {
+        _calls.push_back([done = std::move(job.uploaded), results = std::move(job.results)]() { done(results); });
+    }
+    if (job.kind == Job::Kind::Check) {
+        table.checkedAt = job.readAll ? std::optional(_now()) : std::nullopt;
+        if (job.checked) {
+            _calls.push_back([done = std::move(job.checked), result = Checked{job.wrong.empty(), job.wrong}]() { done(result); });
+        }
+    }
+    table.jobs.pop_front();
+    if (table.jobs.empty()) {
+        table.phase = Table::Phase::Idle;
+        _roundTrip.end(systemId);
+    } else {
+        _beginsJob(table);
+    }
+}
+
+void Missions::upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, UploadDone done)
+{
+    Job job;
+    job.kind = Job::Kind::Upload;
+    job.parts.assign(kMissionParts.begin(), kMissionParts.end());
+    job.plan = std::move(plan);
+    job.home = home;
+    job.uploaded = std::move(done);
+    _upload(systemId, std::move(job));
+}
+
+void Missions::clear(uint8_t systemId, std::vector<Part> parts, UploadDone done)
+{
+    Job job;
+    job.kind = Job::Kind::Upload;
+    job.parts.assign(parts.begin(), parts.end());
+    job.clears = true;
+    job.uploaded = std::move(done);
+    _upload(systemId, std::move(job));
+}
+
+void Missions::_upload(uint8_t systemId, Job job)
+{
+    const auto refuses = [&](const std::string &why, std::optional<MissionProblem> problem = {}) {
+        for (const Part part : job.parts) {
+            Uploaded one;
+            one.part = part;
+            one.why = why;
+            if (problem && problem->part == part) {
+                one.item = problem->item;
+                one.why = problem->why;
+            }
+            job.results.push_back(one);
+        }
+        _calls.push_back([done = std::move(job.uploaded), results = std::move(job.results)]() {
+            if (done) {
+                done(results);
+            }
+        });
+    };
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        refuses("this vehicle was never heard");
+        return;
+    }
+    if (const auto problem = findMissionProblem(vehicle->autopilot, job.plan)) {
+        refuses(std::string("not sent, because something is wrong in the ") + missionPartName(problem->part), problem);
+        return;
+    }
+    if (const std::string why = _store ? _store->problem() : std::string(); !why.empty()) {
+        refuses("it cannot be written down that an upload has begun: " + why);
+        return;
+    }
+    Table &table = _table(systemId);
+    if (std::any_of(table.jobs.begin(), table.jobs.end(), [](const Job &one) { return one.kind == Job::Kind::Upload; })) {
+        refuses("another upload to this vehicle is going on");
+        return;
+    }
+    if (job.parts.empty()) {
+        refuses({});
+        return;
+    }
+    table.asksIdentity = true;              // when it is cut off, the one that comes back must be the same one
+    _adds(systemId, table, std::move(job));
+}
+
+void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        _calls.push_back([done = std::move(done)]() { done({false, "this vehicle was never heard"}); });
+        return;
+    }
+    Table &table = _table(systemId);
+    if (isArduPilot(vehicle->autopilot)) {
+        _asksCurrent(table);
+    } else if (table.jobs.empty() && !vehicle->lost && table.current && _now() - table.currentAt <= _config.heartbeatAtMost) {
+        const std::array ids{table.current->mission_id, table.current->fence_id, table.current->rally_points_id};
+        const bool same = std::all_of(kMissionParts.begin(), kMissionParts.end(), [&](Part part) {
+            const Status &status = table.of(part).status;
+            return status.state == State::Complete && status.id.value_or(0) == ids[size_t(part)];
+        });
+        if (same) {
+            Checked result;
+            for (const Part part : kMissionParts) {
+                const std::string wrong = _doubtsAbout(table, part);
+                result.why += (result.why.empty() || wrong.empty() ? "" : "; ") + wrong;
+            }
+            result.ok = result.why.empty();
+            _calls.push_back([done = std::move(done), result]() { done(result); });
+            return;
+        }
+    }
+    Job job;
+    job.kind = Job::Kind::Check;
+    job.parts.assign(kMissionParts.begin(), kMissionParts.end());
+    job.checked = std::move(done);
+    _adds(systemId, table, std::move(job));
+}
+
+std::optional<Missions::Current> Missions::current(uint8_t systemId) const
+{
+    const auto found = _tables.find(systemId);
+    const auto vehicle = _engine.vehicle(systemId);
+    if (found == _tables.end() || !found->second->current || !vehicle) {
+        return {};
+    }
+    const mavlink_mission_current_t &has = *found->second->current;
+    return Current{missionItemNumber(vehicle->autopilot, Part::Mission, has.seq), has.total == UINT16_MAX ? std::nullopt : std::optional<int>(has.total)};
 }
 
 Missions::Status Missions::status(uint8_t systemId, Part part) const
@@ -154,17 +438,39 @@ std::vector<Missions::Warning> Missions::warnings(uint8_t systemId) const
 {
     std::vector<Warning> warnings;
     if (const auto found = _tables.find(systemId); found != _tables.end()) {
+        const Table &table = *found->second;
+        const auto vehicle = _engine.vehicle(systemId);
         for (const Part part : kMissionParts) {
             std::string foreign;
-            const MissionItems &items = found->second->of(part).items;
+            const std::string the = std::string("the ") + missionPartName(part);
+            const MissionItems &items = table.of(part).items;
             for (size_t i = 0; i < items.size(); ++i) {
                 if (!missionPartHas(part, items[i].command)) {
                     foreign += (foreign.empty() ? "#" : ", #") + std::to_string(i + 1) + " (command " + std::to_string(items[i].command) + ")";
                 }
             }
             if (!foreign.empty()) {
-                warnings.push_back({Warning::Kind::ForeignItems, part, std::string("the ") + missionPartName(part)
-                                    + " in the vehicle has items that do not belong there: " + foreign});
+                warnings.push_back({Warning::Kind::ForeignItems, part, the + " in the vehicle has items that do not belong there: " + foreign});
+            }
+            const MissionMark &mark = table.marks[size_t(part)];
+            if (_untrusted(table, part)) {
+                warnings.push_back({Warning::Kind::Untrusted, part, mark.state == MissionMark::State::Untrusted
+                                    ? the + " in the vehicle is neither the old one nor the new one: upload it again"
+                                    : "an upload was broken off, and it is not known what is in the vehicle: " + the});
+            } else if (_unverified(table, part)) {
+                warnings.push_back({Warning::Kind::Unverified, part, the + " in the vehicle was not uploaded from here, or it was changed since"});
+            } else if (mark.changesUnknown) {
+                warnings.push_back({Warning::Kind::ChangesUnknown, part, the + " is uploaded, but could not be read to see whether the vehicle has changed it"});
+            } else if (!mark.changed.empty()) {
+                warnings.push_back({Warning::Kind::Changed, part, "the vehicle has changed " + the + ": " + text(mark.changed)});
+            }
+            if (mark.recheckFailed) {
+                warnings.push_back({Warning::Kind::RecheckFailed, part, the + " was not read again before arming: it may be another one"});
+            }
+            if (part == Part::Mission && table.wantsCurrent && table.current && table.current->seq > 1 && table.restart != 1.f && !table.armed
+                && !items.empty() && vehicle && isArduPilot(vehicle->autopilot)) {
+                warnings.push_back({Warning::Kind::StartsInTheMiddle, part, "the mission will not begin at its first item, but at #"
+                                    + std::to_string(table.current->seq)});
             }
         }
     }
@@ -177,12 +483,25 @@ std::vector<Missions::Warning> Missions::warnings(uint8_t systemId) const
 void Missions::_received(const mavlink_message_t &message)
 {
     const auto found = _tables.find(message.sysid);
-    if (found == _tables.end() || found->second->toRead.empty()) {
+    if (found == _tables.end() || _receivedOther(message, *found->second)) {
+        return;
+    }
+    if (message.msgid == MAVLINK_MSG_ID_MISSION_REQUEST || message.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_INT) {
+        _receivedRequest(message, *found->second);
+        return;
+    }
+    if (found->second->jobs.empty()) {
         return;
     }
     Table &table = *found->second;
     using Phase = Table::Phase;
-    const uint8_t part = uint8_t(table.toRead.front());
+    if (table.phase == Phase::Count || table.phase == Phase::Send) {
+        if (message.msgid == MAVLINK_MSG_ID_MISSION_ACK) {
+            _receivedVerdict(message, table);
+        }
+        return;
+    }
+    const uint8_t part = uint8_t(table.part());
     const Engine::Config &us = _engine.config();
     const auto toUs = [&us](const auto &values) { return values.target_system == us.systemId && values.target_component == us.componentId; };
     const int next = int(table.fresh.size());
@@ -200,6 +519,9 @@ void Missions::_received(const mavlink_message_t &message)
         } else if (table.phase == Phase::List && table.request.tries > 0) {
             table.count = values.count;
             table.id = values.opaque_id;
+            if (table.uploads() && table.id != 0 && table.id == table.sending.id) {
+                table.sending.confirmed = true;
+            }
             table.fresh.clear();
             table.enters(Phase::Items, _now());
             if (table.count == 0) {
@@ -248,29 +570,29 @@ void Missions::_received(const mavlink_message_t &message)
 void Missions::_askList(uint8_t systemId, Table &table)
 {
     mavlink_mission_request_list_t values{};
-    toAutopilot(values, systemId, table.toRead.front());
+    toAutopilot(values, systemId, table.part());
     mavlink_message_t message{};
     (void) mavlink_msg_mission_request_list_encode(0, 0, &message, &values);        // the engine sets the sender
     if (table.request.send(_engine, _now(), message)) {
-        ++table.of(table.toRead.front()).status.lists;
+        ++table.of(table.part()).status.lists;
     }
 }
 
 void Missions::_askItem(uint8_t systemId, Table &table)
 {
     mavlink_mission_request_int_t values{};
-    toAutopilot(values, systemId, table.toRead.front());
+    toAutopilot(values, systemId, table.part());
     values.seq = uint16_t(table.fresh.size());
     mavlink_message_t message{};
     (void) mavlink_msg_mission_request_int_encode(0, 0, &message, &values);
     if (table.request.send(_engine, _now(), message)) {
-        ++table.of(table.toRead.front()).status.reads;
+        ++table.of(table.part()).status.reads;
     }
 }
 
 void Missions::_complete(uint8_t systemId, Table &table)
 {
-    const Part part = table.toRead.front();
+    const Part part = table.part();
     mavlink_mission_ack_t values{};
     toAutopilot(values, systemId, part);
     values.type = MAV_MISSION_ACCEPTED;
@@ -285,36 +607,611 @@ void Missions::_complete(uint8_t systemId, Table &table)
     }
     Table::Read &read = table.of(part);
     read.items = part == Part::Mission ? missionFromVehicle(autopilot, std::move(table.fresh)) : std::move(table.fresh);
+    read.print = missionId(read.items);
     read.status.count = int(read.items.size());
     read.status.id = table.id ? std::optional(table.id) : std::nullopt;
     _ends(systemId, table, State::Complete);
 }
 
+/// A part was read, or could not be
 void Missions::_ends(uint8_t systemId, Table &table, State state, std::string why)
 {
-    Status &status = table.of(table.toRead.front()).status;
+    const Part part = table.part();
+    Status &status = table.of(part).status;
     status.state = state;
-    status.why = std::move(why);
+    status.why = why;
     table.fresh.clear();
-    table.toRead.pop_front();
-    table.beginsPart(_now());
-    if (table.toRead.empty()) {
-        table.phase = Table::Phase::Idle;
-        _roundTrip.end(systemId);
+    Job &job = table.jobs.front();
+    if (job.kind == Job::Kind::Upload) {
+        job.results.push_back(_judged(systemId, table, state, why));
+    } else if (state == State::Complete) {
+        _sortsOut(systemId, table, part);
+    }
+    if (job.kind == Job::Kind::Check) {
+        const auto vehicle = _engine.vehicle(systemId);
+        const bool failed = state != State::Complete;
+        const std::string wrong = failed ? std::string(missionPartName(part)) + ": it cannot be read: " + why : _doubtsAbout(table, part);
+        job.wrong += (job.wrong.empty() || wrong.empty() ? "" : "; ") + wrong;
+        job.readAll = job.readAll && !failed;
+        // PX4 says its ids all the time, so there is nothing that could go unnoticed
+        if (std::exchange(table.mark(part).recheckFailed, failed && vehicle && isArduPilot(vehicle->autopilot)) != table.mark(part).recheckFailed) {
+            (void) _save(table);
+        }
+    }
+    _nextPart(systemId, table);
+}
+
+/// Why nothing may be written to it now. Empty: it may
+std::string Missions::_mayNotSend(uint8_t systemId, const Table &table) const
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        return "this vehicle was never heard";
+    }
+    if (vehicle->lost) {
+        return "the vehicle was lost";
+    }
+    if (vehicle->sameId || vehicle->twoAddresses) {
+        return "it is heard at two addresses: there may be two vehicles with this id";
+    }
+    if (table.armed) {
+        return "the vehicle is armed";
+    }
+    if (!table.heartbeat || _now() - *table.heartbeat > _config.heartbeatAtMost) {
+        return "its last heartbeat is too old: it may be armed";
+    }
+    return {};
+}
+
+void Missions::_startsPart(uint8_t systemId, Table &table)
+{
+    Job &job = table.jobs.front();
+    const Part part = table.part();
+    std::string why = _mayNotSend(systemId, table);
+    if (why.empty() && !table.identity.uid.empty() && table.identity.doubt) {
+        why = "it was lost and has not said its number since: it may not be the same vehicle";      // whose would the mark be?
+    }
+    if (why.empty()) {
+        const uint8_t autopilot = _engine.vehicle(systemId)->autopilot;
+        const Table::Read &read = table.of(part);
+        MissionMark &mark = table.mark(part);
+        const bool known = read.status.state == State::Complete;
+        table.sending = {};
+        table.sending.before = mark;
+        table.sending.old = known ? std::optional(read.print) : std::nullopt;
+        if (!job.clears) {
+            table.sending.items = part == Part::Mission ? missionToVehicle(autopilot, job.plan.mission, job.home) : job.plan[part];
+        }
+        table.sending.id = missionId(table.sending.items);
+        table.sending.times.assign(table.sending.items.size(), 0);
+        table.sending.all = table.sending.items.empty();
+
+        const bool verified = mark.state == MissionMark::State::Verified && mark.print == read.print;
+        const bool trusted = known && (verified || mark.state == MissionMark::State::None || mark.state == MissionMark::State::Verified);
+        mark.state = MissionMark::State::Uploading;
+        mark.print = trusted ? std::optional(read.print) : std::nullopt;
+        mark.wasVerified = trusted && verified;
+        mark.sent = job.plan[part];
+        mark.changed.clear();
+        mark.changesUnknown = false;
+        why = _save(table);
+        if (why.empty()) {
+            table.of(part).status = {};
+            table.of(part).status.state = State::Loading;
+            table.beginsPart(_now());
+            table.enters(Table::Phase::Count, _now());
+            _askCount(systemId, table);
+            return;
+        }
+        mark = table.sending.before;
+        why = "it cannot be written down that an upload has begun: " + why;
+    }
+    Uploaded one;
+    one.part = part;
+    one.why = why;
+    job.results.push_back(one);
+    _nextPart(systemId, table);
+}
+
+void Missions::_askCount(uint8_t systemId, Table &table)
+{
+    mavlink_mission_count_t values{};
+    toAutopilot(values, systemId, table.part());
+    values.count = uint16_t(table.sending.items.size());
+    mavlink_message_t message{};
+    (void) mavlink_msg_mission_count_encode(0, 0, &message, &values);
+    (void) table.request.send(_engine, _now(), message);
+}
+
+/// False: it was sent too often
+bool Missions::_sendItem(uint8_t systemId, Part part, const MissionItems &items, int seq, std::vector<int> &times)
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    if (times[size_t(seq)] >= (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 ? _config.mostSentPx4 : _config.mostSent)) {
+        return false;
+    }
+    const MissionItem &item = items[size_t(seq)];
+    mavlink_mission_item_int_t values{};
+    toAutopilot(values, systemId, part);
+    values.seq = uint16_t(seq);
+    values.current = part == Part::Mission && seq == 0;
+    values.command = item.command;
+    values.frame = item.frame;
+    values.autocontinue = item.autocontinue;
+    values.param1 = item.params[0];
+    values.param2 = item.params[1];
+    values.param3 = item.params[2];
+    values.param4 = item.params[3];
+    values.x = item.x;
+    values.y = item.y;
+    values.z = item.z;
+    mavlink_message_t message{};
+    (void) mavlink_msg_mission_item_int_encode(0, 0, &message, &values);
+    if (_engine.send(message)) {
+        ++times[size_t(seq)];
+    }
+    return true;
+}
+
+/// The vehicle asks for an item
+void Missions::_receivedRequest(const mavlink_message_t &message, Table &table)
+{
+    // The two have the same fields
+    mavlink_mission_request_int_t values{};
+    if (message.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_INT) {
+        mavlink_msg_mission_request_int_decode(&message, &values);
+    } else {
+        mavlink_mission_request_t old;
+        mavlink_msg_mission_request_decode(&message, &old);
+        values.target_system = old.target_system;
+        values.target_component = old.target_component;
+        values.mission_type = old.mission_type;
+        values.seq = old.seq;
+    }
+    if (values.target_system != _engine.config().systemId || values.target_component != _engine.config().componentId
+        || values.mission_type >= kMissionParts.size()) {
+        return;
+    }
+    const uint8_t systemId = message.sysid;
+    const Part part = Part(values.mission_type);
+    const int seq = values.seq;
+    using Phase = Table::Phase;
+    if ((table.phase == Phase::Count || table.phase == Phase::Send) && table.part() == part) {
+        Table::Sending &sending = table.sending;
+        if (seq >= int(sending.items.size()) || table.request.tries == 0) {
+            return;
+        }
+        if (const std::string why = _mayNotSend(systemId, table); !why.empty()) {
+            _breaksOff(systemId, table, why);
+            return;
+        }
+        if (table.phase == Phase::Count) {
+            table.phase = Phase::Send;
+        }
+        sending.since = _now();
+        sending.refusal.reset();
+        sending.asked = std::max(sending.asked, seq);
+        if (!_sendItem(systemId, part, sending.items, seq, sending.times)) {
+            sending.why = "the vehicle asks for the item #" + std::to_string(missionItemNumber(_engine.vehicle(systemId)->autopilot, part, seq))
+                + " again and again";
+            _readsBack(systemId, table);
+            return;
+        }
+        sending.all = sending.all || seq + 1 == int(sending.items.size());
+        return;
+    }
+    auto &late = table.late[size_t(part)];
+    if (late && _now() > late->until) {
+        late.reset();
+    }
+    if (late && seq < int(late->items.size()) && _mayNotSend(systemId, table).empty()) {
+        (void) _sendItem(systemId, part, late->items, seq, late->times);
     }
 }
 
-void Missions::upload(uint8_t, MissionPlan, const MissionItem &, UploadDone) { (void) _store; }
-void Missions::clear(uint8_t, std::vector<Part>, UploadDone) {}
-void Missions::checkBeforeArm(uint8_t, CheckDone) {}
-std::optional<Missions::Current> Missions::current(uint8_t) const { return {}; }
+/// MISSION_ACK while a part is uploaded. It names no transfer, so it may be about something older
+void Missions::_receivedVerdict(const mavlink_message_t &message, Table &table)
+{
+    mavlink_mission_ack_t values;
+    mavlink_msg_mission_ack_decode(&message, &values);
+    if (values.target_system != _engine.config().systemId || values.target_component != _engine.config().componentId || table.request.tries == 0) {
+        return;
+    }
+    Table::Sending &sending = table.sending;
+    const bool ours = values.mission_type == uint8_t(table.part());
+    if (values.type == MAV_MISSION_ACCEPTED) {
+        if (ours && values.opaque_id != 0 && values.opaque_id == sending.id) {
+            sending.confirmed = true;
+        } else if (!ours || values.opaque_id != 0 || !sending.all) {
+            return;                             // of an earlier one
+        }
+        sending.accepted = true;
+        _readsBack(message.sysid, table);
+        return;
+    }
+    // PX4 names the part that it is busy with, and not the one that was asked for
+    const bool busy = values.type == MAV_MISSION_ERROR || values.type == MAV_MISSION_DENIED;
+    if (values.type == MAV_MISSION_INVALID_SEQUENCE || (!ours && !busy)) {
+        return;                                 // to a copy
+    }
+    if (table.phase == Table::Phase::Count && busy) {
+        sending.why = std::string("the vehicle does not take it: ") + resultText(values.type);       // asked again
+        return;
+    }
+    if (!sending.refusal) {
+        sending.refusal = values.type;
+        sending.refusedAt = _now();
+    }
+}
+
+void Missions::_tickSending(uint8_t systemId, Table &table)
+{
+    const Time now = _now();
+    Table::Sending &sending = table.sending;
+    if (const std::string why = _mayNotSend(systemId, table); !why.empty()) {
+        _breaksOff(systemId, table, why);
+        return;
+    }
+    const auto wait = _roundTrip.wait(systemId);
+    const std::string asked = "#" + std::to_string(missionItemNumber(_engine.vehicle(systemId)->autopilot, table.part(), sending.asked));
+    if (sending.refusal) {
+        if (now - sending.refusedAt < wait) {
+            return;
+        }
+        const uint8_t result = *sending.refusal;
+        if (result == MAV_MISSION_OPERATION_CANCELLED) {
+            sending.why = "the vehicle has cancelled it, waiting for the item " + asked;
+        } else {
+            sending.refused = true;
+            const bool item = sending.asked >= 0 && result != MAV_MISSION_NO_SPACE;
+            if (item) {
+                sending.item = missionItemNumber(_engine.vehicle(systemId)->autopilot, table.part(), sending.asked);
+            }
+            sending.why = (item ? asked + " is refused by the vehicle: " : std::string("refused by the vehicle: ")) + resultText(result);
+        }
+        _readsBack(systemId, table);
+        return;
+    }
+    if (table.phase == Table::Phase::Send) {
+        const auto silent = now - sending.since;
+        if (sending.all && silent >= wait) {
+            _readsBack(systemId, table);        // the last answer is lost, or there is none
+        } else if (silent >= _config.silentAfter + _roundTrip.measured(systemId).value_or(std::chrono::milliseconds(0))) {
+            sending.why = "the vehicle has stopped asking for items at " + asked;
+            _readsBack(systemId, table);
+        }
+        return;
+    }
+    if (table.request.waits(now, _roundTrip.wait(systemId, std::max(0, table.request.tries - 1)))) {
+        return;
+    }
+    if (table.request.over(_config.mostCounts)) {
+        if (sending.why.empty() || table.request.refused > 0) {
+            sending.why = table.request.reason();
+        }
+        if (table.request.tries == 0) {
+            _breaksOff(systemId, table, sending.why);
+        } else {
+            _readsBack(systemId, table);
+        }
+        return;
+    }
+    _askCount(systemId, table);
+}
+
+/// Nothing more is sent of this part, but answers to late questions. What is in the vehicle decides
+void Missions::_readsBack(uint8_t systemId, Table &table)
+{
+    const Time now = _now();
+    const Part part = table.part();
+    const Table::Sending &sending = table.sending;
+    if (sending.why.empty() && !sending.items.empty()) {
+        table.late[size_t(part)] = Table::Late{sending.items, sending.times,
+                                               now + _config.lateFor + _roundTrip.measured(systemId).value_or(std::chrono::milliseconds(0))};
+    } else {
+        table.late[size_t(part)].reset();
+    }
+    const auto vehicle = _engine.vehicle(systemId);
+    table.beginsPart(now);
+    if (part == Part::Fence && sending.why.empty() && vehicle && isArduPilot(vehicle->autopilot)) {
+        table.enters(Table::Phase::Settle, now);
+        table.pause = _config.fenceSettles;
+    }
+}
+
+/// An upload cannot go on: nothing more is sent, of any part
+void Missions::_breaksOff(uint8_t systemId, Table &table, const std::string &why)
+{
+    using Phase = Table::Phase;
+    Job &job = table.jobs.front();
+    const Part part = table.part();
+    const bool sent = table.phase != Phase::Begin && (table.phase != Phase::Count || table.request.tries > 0);
+    Uploaded one;
+    if (sent) {
+        table.of(part).status.state = State::Incomplete;
+        table.of(part).status.why = why;
+        one = _judged(systemId, table, State::Incomplete, why);
+        table.rereads = true;
+    } else {
+        if (table.phase == Phase::Count) {
+            table.mark(part) = table.sending.before;
+            (void) _save(table);
+            table.of(part).status.state = State::Incomplete;
+            table.of(part).status.why = why;
+        }
+        one.part = part;
+        one.why = why;
+    }
+    job.results.push_back(one);
+    while (job.parts.size() > 1) {
+        job.parts.pop_front();
+        Uploaded next;
+        next.part = table.part();
+        next.why = why;
+        job.results.push_back(next);
+    }
+    table.fresh.clear();
+    _nextPart(systemId, table);
+}
+
+/// What has become of the part that was uploaded, from what is in the vehicle now
+Missions::Uploaded Missions::_judged(uint8_t systemId, Table &table, State state, const std::string &why)
+{
+    const Part part = table.part();
+    const Table::Read &read = table.of(part);
+    const Table::Sending &sending = table.sending;
+    const MissionItems &wanted = table.jobs.front().plan[part];
+    MissionMark &mark = table.mark(part);
+    const auto vehicle = _engine.vehicle(systemId);
+    Uploaded one;
+    one.part = part;
+    if (state != State::Complete) {
+        if (sending.confirmed) {
+            one.how = Uploaded::How::Uploaded;
+            one.has = Uploaded::Has::New;
+            mark.state = MissionMark::State::Verified;
+            mark.print.reset();
+            mark.changesUnknown = true;
+        } else {                            // the mark stays: Uploading
+            one.how = Uploaded::How::Unknown;
+            one.why = sending.why.empty() || sending.why == why ? why : sending.why + "; and it cannot be read: " + why;
+        }
+    } else if (const MissionCompared compared = compareMission(vehicle ? vehicle->autopilot : uint8_t(0), part, wanted, read.items);
+               compared.other.empty()) {
+        one.how = compared.changed.empty() ? Uploaded::How::Uploaded : Uploaded::How::Changed;
+        one.has = Uploaded::Has::New;
+        one.changed = compared.changed;
+        mark.state = MissionMark::State::Verified;
+        mark.print = read.print;
+        mark.sent.clear();
+        mark.changed = compared.changed;
+    } else {
+        const bool old = sending.old == read.print;
+        one.how = sending.refused ? Uploaded::How::Refused : Uploaded::How::Failed;
+        one.has = old ? Uploaded::Has::Old : read.items.empty() ? Uploaded::Has::Empty : sending.old ? Uploaded::Has::Mixed : Uploaded::Has::Unknown;
+        one.item = sending.item;
+        one.why = !sending.why.empty() ? sending.why : (sending.accepted ? "the vehicle has said that it has it, but " : "") + compared.other;
+        const bool recheckFailed = mark.recheckFailed;
+        if (old && sending.before.state != MissionMark::State::Uploading) {
+            mark = sending.before;
+        } else {
+            mark = {};
+            mark.state = MissionMark::State::Untrusted;
+        }
+        mark.recheckFailed = recheckFailed;
+    }
+    (void) _save(table);                    // when that fails, the disk still says that an upload has begun
+    if (part == Part::Mission && one.uploaded() && vehicle && isArduPilot(vehicle->autopilot)) {
+        _asksCurrent(table);
+    }
+    return one;
+}
+
+/// Empty when it is on the disk, or when there is none
+std::string Missions::_save(Table &table)
+{
+    if (table.identity.uid.empty() || table.identity.doubt) {
+        return {};                          // nobody would know whose they are
+    }
+    _remembered[table.identity.uid] = table.marks;
+    return _store ? _store->save(table.identity.uid, table.marks) : std::string();
+}
+
+/// A part was read, and not because of an upload: what does that say about one that was broken off?
+void Missions::_sortsOut(uint8_t systemId, Table &table, Part part)
+{
+    const Table::Read &read = table.of(part);
+    MissionMark &mark = table.mark(part);
+    const bool open = mark.state == MissionMark::State::Uploading;
+    if (table.identity.doubt || read.status.state != State::Complete || (!open && !mark.changesUnknown)) {
+        return;
+    }
+    const auto vehicle = _engine.vehicle(systemId);
+    const MissionCompared compared = compareMission(vehicle ? vehicle->autopilot : uint8_t(0), part, mark.sent, read.items);
+    const bool recheckFailed = mark.recheckFailed;
+    if (compared.other.empty()) {
+        mark = {};
+        mark.state = MissionMark::State::Verified;
+        mark.print = read.print;
+        mark.changed = compared.changed;
+    } else if (!open) {
+        return;                             // somebody has changed it since
+    } else if (mark.print == read.print) {
+        const bool verified = mark.wasVerified;
+        mark = {};
+        mark.state = verified ? MissionMark::State::Verified : MissionMark::State::None;
+        mark.print = verified ? std::optional(read.print) : std::nullopt;
+    } else {
+        mark = {};
+        mark.state = MissionMark::State::Untrusted;
+    }
+    mark.recheckFailed = recheckFailed;
+    (void) _save(table);
+}
+
+bool Missions::_untrusted(const Table &table, Part part)
+{
+    const MissionMark &mark = table.marks[size_t(part)];
+    const bool now = table.uploads() && !table.jobs.front().parts.empty() && table.part() == part;        // it is being uploaded right now
+    return mark.state == MissionMark::State::Untrusted || (mark.state == MissionMark::State::Uploading && !now);
+}
+
+bool Missions::_unverified(const Table &table, Part part)
+{
+    const MissionMark &mark = table.marks[size_t(part)];
+    const Table::Read &read = table.of(part);
+    if (read.items.empty() || mark.state == MissionMark::State::Uploading) {
+        return false;
+    }
+    if (mark.changesUnknown) {
+        return read.status.state == State::Complete;        // it was read since, and is another one
+    }
+    return mark.state != MissionMark::State::Verified || mark.print != read.print;
+}
+
+std::string Missions::_doubtsAbout(const Table &table, Part part)
+{
+    return _untrusted(table, part) ? std::string(missionPartName(part)) + ": it is not known whether the whole plan is in the vehicle"
+        : _unverified(table, part) ? std::string(missionPartName(part)) + ": it was not uploaded from here, or it was changed since" : std::string();
+}
+
+/// True: it is not about a transfer
+bool Missions::_receivedOther(const mavlink_message_t &message, Table &table)
+{
+    switch (message.msgid) {
+    case MAVLINK_MSG_ID_HEARTBEAT:
+        table.heartbeat = _now();
+        _receivedArmed(message.sysid, table, mavlink_msg_heartbeat_get_base_mode(&message) & MAV_MODE_FLAG_SAFETY_ARMED);
+        return true;
+    case MAVLINK_MSG_ID_AUTOPILOT_VERSION:
+        _receivedVersion(message, table);
+        return true;
+    case MAVLINK_MSG_ID_MISSION_CURRENT: {
+        mavlink_mission_current_t values;
+        mavlink_msg_mission_current_decode(&message, &values);
+        table.current = values;
+        table.currentAt = _now();
+        table.currentRequest = {};
+        return true;
+    }
+    case MAVLINK_MSG_ID_PARAM_VALUE: {
+        mavlink_param_value_t values;
+        mavlink_msg_param_value_decode(&message, &values);
+        if (std::strncmp(values.param_id, "MIS_RESTART", sizeof(values.param_id)) == 0) {
+            table.restart = values.param_value;
+            table.wantsRestart = false;
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+void Missions::_receivedVersion(const mavlink_message_t &message, Table &table)
+{
+    if (!table.asksIdentity) {
+        return;
+    }
+    (void) table.identity.received(message);
+    if (table.identity.another) {               // the marks of the first one wait for it
+        table.identity = {};
+        (void) table.identity.received(message);
+        table.marks = {};
+        table.marksLoaded = false;
+    }
+    if (table.identity.uid.empty() || table.identity.doubt || std::exchange(table.marksLoaded, true)) {
+        return;
+    }
+    const auto remembered = _remembered.find(table.identity.uid);
+    const auto stored = remembered != _remembered.end() ? std::optional(remembered->second) : _store ? _store->load(table.identity.uid) : std::nullopt;
+    for (const Part part : kMissionParts) {
+        MissionMark &mark = table.mark(part);
+        if (stored && mark.state == MissionMark::State::None) {     // otherwise something was uploaded before it has said its number
+            const bool recheckFailed = mark.recheckFailed;
+            mark = (*stored)[size_t(part)];
+            mark.recheckFailed = mark.recheckFailed || recheckFailed;
+        }
+        _sortsOut(message.sysid, table, part);
+    }
+}
+
+void Missions::_receivedArmed(uint8_t systemId, Table &table, bool armed)
+{
+    if (std::exchange(table.armed, armed) == armed || !armed) {
+        return;
+    }
+    const auto vehicle = _engine.vehicle(systemId);
+    const bool unchecked = vehicle && isArduPilot(vehicle->autopilot) && !(table.checkedAt && _now() - *table.checkedAt <= _config.checkedFor);
+    for (MissionMark &mark : table.marks) {
+        mark.changed.clear();
+        mark.recheckFailed = mark.recheckFailed || unchecked;
+    }
+    (void) _save(table);
+}
+
+void Missions::_asksCurrent(Table &table)
+{
+    table.wantsCurrent = table.wantsRestart = true;
+    table.currentRequest = table.restartRequest = {};
+}
+
+/// What is not a transfer: who it is, and where its mission is
+void Missions::_tickVehicle(uint8_t systemId, Table &table)
+{
+    const Time now = _now();
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        return;
+    }
+    if (vehicle->lost || vehicle->twoAddresses) {
+        table.identity.lost();
+        table.checkedAt.reset();
+        table.current.reset();
+        table.currentRequest = table.restartRequest = {};
+        return;
+    }
+    if (table.asksIdentity) {
+        table.identity.ask(_engine, now, systemId, _config.mostQuestions, _config.againQuestion);
+    }
+    if (table.rereads && table.jobs.empty() && table.identityIsSettled(_config, now) && _mayNotSend(systemId, table).empty()) {
+        table.rereads = false;
+        load(systemId);
+    }
+    if (table.wantsCurrent && (!table.current || now - table.currentAt > _config.heartbeatAtMost) && table.currentRequest.tries < _config.mostQuestions
+        && !table.currentRequest.waits(now, _config.againQuestion)) {
+        mavlink_command_long_t values{};
+        values.target_system = systemId;
+        values.target_component = MAV_COMP_ID_AUTOPILOT1;
+        values.command = MAV_CMD_SET_MESSAGE_INTERVAL;
+        values.param1 = MAVLINK_MSG_ID_MISSION_CURRENT;
+        values.param2 = 1e6f;                   // us
+        mavlink_message_t message{};
+        (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
+        (void) table.currentRequest.send(_engine, now, message);
+    }
+    if (table.wantsRestart && table.restartRequest.tries < _config.mostQuestions && !table.restartRequest.waits(now, _config.againQuestion)) {
+        mavlink_param_request_read_t values{};
+        values.target_system = systemId;
+        values.target_component = MAV_COMP_ID_AUTOPILOT1;
+        values.param_index = -1;
+        std::memcpy(values.param_id, "MIS_RESTART", 11);
+        mavlink_message_t message{};
+        (void) mavlink_msg_param_request_read_encode(0, 0, &message, &values);
+        (void) table.restartRequest.send(_engine, now, message);
+    }
+}
 
 void Missions::tick()
 {
     for (const auto &[systemId, table] : _tables) {
-        if (!table->toRead.empty()) {
+        _tickVehicle(systemId, *table);
+        if (!table->jobs.empty()) {
             _tick(systemId, *table);
         }
+    }
+    for (const auto &call : std::exchange(_calls, {})) {
+        call();                                 // it may ask for the next thing
     }
 }
 
@@ -324,15 +1221,28 @@ void Missions::_tick(uint8_t systemId, Table &table)
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle || vehicle->lost) {
-        while (!table.toRead.empty()) {
-            _ends(systemId, table, State::Incomplete, vehicle ? "the vehicle was lost while its plan was read" : "this vehicle was never heard");
+        while (!table.jobs.empty()) {
+            if (table.uploads()) {
+                _breaksOff(systemId, table, "the vehicle was lost");
+            } else {
+                _ends(systemId, table, State::Incomplete, vehicle ? "the vehicle was lost while its plan was read" : "this vehicle was never heard");
+            }
         }
         return;
     }
-    if (table.phase == Phase::Trip && (_roundTrip.measured(systemId) || now - table.since >= _config.firstTripAtMost)) {
-        table.enters(Phase::List, now);
+    if (table.phase == Phase::Begin && (_roundTrip.measured(systemId) || now - table.since >= _config.firstTripAtMost)) {
+        if (!table.uploads()) {
+            table.enters(Phase::List, now);
+        } else if (table.identityIsSettled(_config, now) && (table.heartbeat || now - table.since >= _config.heartbeatAtMost)) {
+            _startsPart(systemId, table);
+            return;
+        }
     }
-    if (table.phase == Phase::Again && now - table.since >= table.pause) {
+    if (table.phase == Phase::Count || table.phase == Phase::Send) {
+        _tickSending(systemId, table);
+        return;
+    }
+    if ((table.phase == Phase::Again || table.phase == Phase::Settle) && now - table.since >= table.pause) {
         table.enters(Phase::List, now);
     }
     if (table.phase != Phase::List && table.phase != Phase::Items) {
@@ -343,7 +1253,7 @@ void Missions::_tick(uint8_t systemId, Table &table)
         return;
     }
 
-    const int number = missionItemNumber(vehicle->autopilot, table.toRead.front(), int(table.fresh.size()));
+    const int number = missionItemNumber(vehicle->autopilot, table.part(), int(table.fresh.size()));
     const std::string item = number > 0 ? "item #" + std::to_string(number) : "the home position";
     if (table.brokenOff && now - *table.brokenOff >= _config.againAfter) {
         const int at = int(table.fresh.size());

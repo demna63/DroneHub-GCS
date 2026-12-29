@@ -656,7 +656,7 @@ TEST_CASE("uploads: it is armed in the middle: nothing more is sent, and it is u
         world.load();
         std::optional<size_t> atArming;
         world.meanwhile = [&]() {
-            if (!world.vehicle.armed && world.vehicle.items.size() == 3) {
+            if (!atArming && world.vehicle.items.size() == 3) {
                 world.vehicle.armed = true;
                 world.wire->handler->received(world.vehicle.heartbeat());
                 atArming = world.vehicle.items.size();
@@ -758,6 +758,7 @@ TEST_CASE("uploads: another vehicle comes back with the id: what is open is not 
     world.run(12s);
     world.vehicle = with(kArduPilot);                   // it has a plan that is like the old one, whole
     world.vehicle.uid = "the other";
+    world.beats = true;
     world.run(40s);
     world.load();
     CHECK(!world.warns(Kind::Untrusted, Part::Mission));
@@ -1070,4 +1071,30 @@ TEST_CASE("uploads: a vehicle that was never heard")
     CHECK(answer[0].how == How::NotSent);
     REQUIRE(checked);
     CHECK(!checked->ok);
+}
+
+TEST_CASE("uploads: it comes back and does not say its number any more: nothing is sent, because nobody knows whose the mark would be")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        Store store;
+        MissionWorld world(with(autopilot), &store);
+        world.load();
+        REQUIRE(allUploaded(world.upload(another())));
+        world.vehicle.uid.reset();
+        world.off(12s);
+        world.run(10s);
+        const int before = written(world);
+        const auto answer = world.upload(another(5));
+        REQUIRE(answer.size() == 3);
+        for (const Uploaded &one : answer) {
+            CHECK(one.how == How::NotSent);
+            CHECK(contains(one.why, "same vehicle"));
+        }
+        CHECK(written(world) == before);
+        world.vehicle.uid = "drone";                    // it does again after the next loss
+        world.off(12s);
+        world.run(3s);
+        CHECK(allUploaded(world.upload(another(5))));
+    }
 }

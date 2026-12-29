@@ -469,7 +469,7 @@ TEST_CASE("missions: a round trip of 2 s: nothing is asked twice")
         CHECK(world.vehicle.brokenOff == 0);
         CHECK(world.status().lists == 1);
         CHECK(world.status().reads == int(world.vehicle.has[Part::Mission].size()));
-        CHECK(world.missions.warnings(1).empty());
+        CHECK(warnings(world).empty());
     }
 }
 
