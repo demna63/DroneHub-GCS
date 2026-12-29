@@ -17,11 +17,16 @@ dh_warnings(tst_params)
 add_test(NAME tst_params COMMAND tst_params)
 
 # With real sockets and ports
-# Serial needs a pseudo terminal, which some sandboxes refuse. Windows has none: there it tests only what needs no cable
+# Serial needs a pseudo terminal, which some sandboxes refuse. Windows has none: there the suite "cable" needs a pair of
+# virtual ports of com0com, and is run by hand: DH_SERIAL_PAIR=COM10,COM11 tst_serial -ts=cable
 foreach(name IN ITEMS Udp Tcp Serial)
     string(TOLOWER tst_${name} test)
     add_executable(${test} main.cc tst_${name}.cc)
     target_link_libraries(${test} PRIVATE dh_transports dh_doctest)
     dh_warnings(${test})
-    add_test(NAME ${test} COMMAND ${test})
+    if(WIN32 AND name STREQUAL "Serial")
+        add_test(NAME ${test} COMMAND ${test} -tse=cable)
+    else()
+        add_test(NAME ${test} COMMAND ${test})
+    endif()
 endforeach()
