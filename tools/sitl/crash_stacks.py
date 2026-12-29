@@ -8,6 +8,7 @@ Linux only, with gdb. Before the programs start: ulimit -c unlimited, and kernel
 It changes no result: a crash is a failure where it happens (run.py, exit_two.py), this only shows its place.
 """
 import argparse
+import os
 import pathlib
 import re
 import signal
@@ -58,6 +59,9 @@ def stacks(folder):
 
 def crash_on_purpose(app_path, folder):
     from run import App      # needs pymavlink; the stacks above do not
+    # gdb cannot go through the machine code that QML makes while it runs (JIT): a stack ends there. The signal may come at
+    # such a moment, so this one app only interprets QML. The apps of the scenarios are as they are shipped
+    os.environ['QV4_FORCE_INTERPRETER'] = '1'
     with tempfile.TemporaryDirectory() as work:
         app = App(app_path.resolve(), pathlib.Path(work))
         app.process.send_signal(signal.SIGSEGV)

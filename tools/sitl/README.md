@@ -161,7 +161,8 @@ application is destroyed.
 
 When a program crashes in CI, `crash_stacks.py` reads its core dump with gdb: the thread that crashed is in the output of the
 job, all threads are in `crashes/` of its logs. The core itself is not kept. A Release build has the names of the functions
-but no lines. Each job first lets the app crash once on purpose, to see that this works.
+but no lines, and a stack that comes from the JIT code of QML ends there. Each job first lets
+the app crash once on purpose, without JIT, to see that this works.
 
 ## Commands (`custom/test/driver`)
 
