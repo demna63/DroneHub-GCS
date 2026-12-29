@@ -21,15 +21,15 @@ target_link_libraries(tst_missions PRIVATE dh_missions dh_doctest)
 dh_warnings(tst_missions)
 add_test(NAME tst_missions COMMAND tst_missions)
 
-add_executable(tst_commands main.cc tst_CommandSender.cc tst_Commands.cc)
-target_link_libraries(tst_commands PRIVATE dh_commands dh_doctest)
-dh_warnings(tst_commands)
-add_test(NAME tst_commands COMMAND tst_commands)
-
 add_executable(tst_markfiles main.cc tst_MarkFiles.cc)
 target_link_libraries(tst_markfiles PRIVATE dh_files dh_doctest)
 dh_warnings(tst_markfiles)
 add_test(NAME tst_markfiles COMMAND tst_markfiles)
+
+add_executable(tst_commands main.cc tst_CommandSender.cc tst_Commands.cc)
+target_link_libraries(tst_commands PRIVATE dh_commands dh_doctest)
+dh_warnings(tst_commands)
+add_test(NAME tst_commands COMMAND tst_commands)
 
 add_executable(tst_modes main.cc tst_Modes.cc)
 target_link_libraries(tst_modes PRIVATE dh_modes dh_doctest)

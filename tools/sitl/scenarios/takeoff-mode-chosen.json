@@ -1,0 +1,188 @@
+{
+  "about": "The vehicle accepts the takeoff, but its answer is lost, and the user chooses another mode, which is lost, too. ArduCopter is flying then and stays where it is; the app sends the choice of the user once, and the user reads that it had no answer. PX4 is still on the ground in the mode Takeoff: it must not be armed any more, and must not stay in this mode. Then the user chooses the mode again, and it arrives.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "set_params",
+      "values": {
+        "RTL_ALT_M": 12
+      },
+      "on": {
+        "px4": {
+          "why": "its name in PX4",
+          "values": {
+            "RTL_RETURN_ALT": 12
+          }
+        }
+      }
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "takeoff",
+      "altitude": 10,
+      "steady": 3,
+      "highest": 11.5,
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ],
+        "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+          1,
+          1
+        ],
+        "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
+          1,
+          1
+        ]
+      },
+      "loss": {
+        "always": [
+          "COMMAND_ACK:MAV_CMD_NAV_TAKEOFF"
+        ]
+      },
+      "message": "(აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): (აფრენა|Takeoff)",
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "on": {
+        "px4": {
+          "why": "PX4 is armed only after the answer; the user chooses the mode before the app gives up waiting for it",
+          "steady": 0,
+          "message": null,
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
+              1,
+              1
+            ]
+          },
+          "vehicle": {
+            "armed": false,
+            "landed": true,
+            "mode": "takeoff"
+          },
+          "within": 5
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "set_mode",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "loss": {
+        "once": [
+          "COMMAND_LONG:MAV_CMD_DO_SET_MODE"
+        ]
+      },
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ],
+        "mode": "goto"
+      },
+      "within": 15,
+      "on": {
+        "px4": {
+          "why": "the first SET_MODE is the one of the user, which is lost; the second one is Hold. The message is about the takeoff",
+          "loss": {
+            "once": [
+              "SET_MODE"
+            ]
+          },
+          "sent": {
+            "SET_MODE": [
+              2,
+              2
+            ]
+          },
+          "steady": 5,
+          "within": 15,
+          "vehicle": {
+            "armed": false,
+            "landed": true,
+            "mode": "hold"
+          },
+          "message": "(აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): (აფრენა|Takeoff)"
+        }
+      },
+      "message": "(აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): .+",
+      "mode": "rtl",
+      "steady": 5
+    },
+    {
+      "do": "act",
+      "action": "set_mode",
+      "mode": "rtl",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+          1,
+          1
+        ]
+      },
+      "vehicle": {
+        "armed": false,
+        "landed": true
+      },
+      "within": 120,
+      "highest": 13.5,
+      "on": {
+        "px4": {
+          "why": "the app changes the mode of PX4 with SET_MODE; it has never left the ground",
+          "sent": {
+            "SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "steady": 5
+        }
+      }
+    }
+  ]
+}
