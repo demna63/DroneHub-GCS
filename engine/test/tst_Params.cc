@@ -2068,6 +2068,25 @@ TEST_CASE("the list is cut after one has been asked for in vain: it is asked for
     CHECK(world.vehicle.lists == 2);
 }
 
+TEST_CASE("the link is cut when only a few have come: they are not kept, and the one list after it is enough")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.toApp = [](const auto &message) { return isValue(message) && mavlink_msg_param_value_get_param_index(&message) >= 5 ? 0 : 1; };
+    world.run(700ms);                                   // after the heartbeat: it is lost before the list is asked for again
+    world.params.load(1);
+    world.run(200ms);
+    cut(world, 10s, [&]() {
+        REQUIRE(world.params.list(1).size() == 5);
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+    });
+    world.toApp = [](const auto &) { return 1; };
+    world.meanwhile = [&]() { CHECK(world.status().state != State::Outdated); };
+    world.run(20s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 2);
+}
+
 TEST_CASE("the link is cut before anything of the list has come: it is asked for with all tries again")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 50));
@@ -2160,6 +2179,17 @@ TEST_CASE("the vehicle does not finish starting: its list is read all the same, 
     CHECK(states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
     CHECK(world.right());
     CHECK(world.status().why.empty());
+}
+
+TEST_CASE("the vehicle does not finish starting, and one parameter never comes: the reason is that one")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    world.toApp = [](const auto &message) { return isValue(message) && idOf(message) == "P0005" ? 0 : 1; };
+    const auto status = world.load(40s);
+    CHECK(status.state == State::Incomplete);
+    CHECK(status.why.find("did not come") != std::string::npos);
 }
 
 TEST_CASE("the vehicle has started while something is written: that is finished before the list is read again")

@@ -869,7 +869,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.request = {};
             table.gaps.clear();
             table.gapsDone = false;
-            table.resumed = table.resumed || !table.fresh.empty();
+            table.resumed = !table.fresh.empty();
             table.lastNew = now;
         }
     }
