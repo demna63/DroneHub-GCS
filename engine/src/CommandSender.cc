@@ -436,9 +436,15 @@ void CommandSender::Work::_ack(const mavlink_message_t &message)
     }
     Open &one = *found;
     // One before has no answer yet, and may never get one. If this is its answer, it says nothing about the new one; the
-    // HEARTBEAT decides, or the next answer. Or it comes too soon: the link has made two of the command before, and this is the second answer to it
+    // HEARTBEAT decides, or the next answer. Or it comes too soon: the link has made two of the command before, and this is the
+    // second answer to it
     if ((to && *to != one.number) || (one.mixed && quickest && now - one.first < *quickest / 2)) {
         one.doubtful = true;
+        // What nobody can see the end of may break when it is sent again: a calibration begins anew
+        if (values.result == MAV_RESULT_IN_PROGRESS && !one.order.isSo) {
+            one.progress = true;
+            one.progressUntil = now + std::max(_config.progress, _roundTrip.wait(message.sysid));
+        }
         return;
     }
     switch (values.result) {
