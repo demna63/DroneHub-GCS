@@ -47,13 +47,19 @@ add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
 target_link_libraries(dh_missions PUBLIC dh_link)
 dh_warnings(dh_missions)
 
+# What must outlive the program, in files
+add_library(dh_files STATIC files/MarkFiles.cc)
+target_include_directories(dh_files PUBLIC files)
+target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
+dh_warnings(dh_files)
+
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
 
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_missions dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_files dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()

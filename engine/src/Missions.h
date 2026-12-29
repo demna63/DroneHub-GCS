@@ -9,15 +9,20 @@
 
 #include "Engine.h"
 #include "MissionItem.h"
+#include "MissionMarks.h"
 #include "RoundTrip.h"
 
 namespace dh {
 
-/// The plans in the vehicles: mission, geofence and rally points, read over the link of an Engine. Like the engine it knows no
-/// clock and no thread: tick() some times a second, after the ones of the engine and of the round trip.
+/// The plans in the vehicles: mission, geofence and rally points, read and uploaded over the link of an Engine. Like the engine
+/// it knows no clock and no thread: tick() some times a second, after the ones of the engine and of the round trip.
 ///
 /// The items are asked for one by one: PX4 answers only the number that is next, and the one before it again; at any other it
 /// breaks the transfer off. For the same reason there is only one transfer at a time with a vehicle.
+///
+/// Nothing is written without upload() or clear(), and never again after it was broken off: then it is only read, to say what is
+/// there. "Uploaded" is said when the vehicle has the plan, and not when it has answered ACCEPTED: PX4 proves it with the
+/// opaque_id, any other has to be read back.
 class Missions
 {
 public:
@@ -31,6 +36,16 @@ public:
         std::chrono::milliseconds againAfter{300};          ///< the vehicle has broken it off
         int mostRestarts = 10;                              ///< of one part
         std::chrono::milliseconds firstTripAtMost{1500};    ///< a transfer waits so long for the first measured round trip
+
+        int mostCounts = 7;                                 ///< MISSION_COUNT, until the first item is asked for
+        int mostSent = 10, mostSentPx4 = 21;                ///< of one item
+        std::chrono::milliseconds silentAfter{10000};       ///< no more questions for items, and the round trip more: it has ended
+        std::chrono::milliseconds lateFor{10000};           ///< so long, and the round trip more, questions are answered after the end
+        std::chrono::milliseconds fenceSettles{1000};       ///< ArduPilot may erase a fence that it has accepted, some 0.1 s later
+        std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
+        std::chrono::milliseconds checkedFor{30000};        ///< so long checkBeforeArm() counts
+        std::chrono::milliseconds againQuestion{1000};      ///< a question for its number, for a parameter or for a message
+        int mostQuestions = 5;
     };
 
     enum class State {
@@ -55,19 +70,62 @@ public:
         enum class Kind {
             ForeignItems,       ///< a part holds commands that do not belong there. PX4 takes them, and leaves them out without a word
             SlowLink,           ///< a round trip takes so long that transfers may fail
+            Changed,            ///< the vehicle has changed values of what was uploaded. Until it is armed
+            ChangesUnknown,     ///< it is uploaded, but whether the vehicle has changed something is not known
+            Untrusted,          ///< a part is neither the old one nor the new one, or it is not known what is there
+            Unverified,         ///< a part that was not uploaded from here, or that somebody has changed
+            RecheckFailed,      ///< ArduPilot: it was not read again before it was armed. Until checkBeforeArm() succeeds
+            StartsInTheMiddle,  ///< ArduPilot: a new mission goes on at the number of the old one
         };
         Kind kind;
         std::optional<Part> part;
         std::string text;
     };
 
-    Missions(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now = Engine::Clock::now);
-    Missions(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now);
+    /// What became of one part
+    struct Uploaded
+    {
+        enum class How {
+            Uploaded,
+            Changed,            ///< uploaded, but the vehicle has changed some values
+            Refused,            ///< by the vehicle
+            Failed,
+            Unknown,            ///< it was broken off, or it cannot be read
+            NotSent,            ///< nothing was sent of this part
+        };
+        enum class Has { New, Old, Mixed, Empty, Unknown };
+        Part part = Part::Mission;
+        How how = How::NotSent;
+        Has has = Has::Unknown;             ///< what is in the vehicle now
+        std::optional<int> item;            ///< the one that was refused, as the user counts
+        std::string why;                    ///< empty when it is uploaded
+        std::vector<MissionDifference> changed;
+
+        bool uploaded() const { return how == How::Uploaded || how == How::Changed; }
+    };
+    using UploadDone = std::function<void(const std::vector<Uploaded> &)>;
+
+    struct Checked
+    {
+        bool ok = false;
+        std::string why;
+    };
+    using CheckDone = std::function<void(const Checked &)>;
+
+    struct Current
+    {
+        int item = 0;                       ///< as the user counts; 0: not begun
+        std::optional<int> total;
+    };
+
+    Missions(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now = Engine::Clock::now, MissionMarkStore *store = nullptr);
+    Missions(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now, MissionMarkStore *store = nullptr);
     ~Missions();
     Missions(const Missions &) = delete;
     Missions &operator=(const Missions &) = delete;
 
-    /// Reads all three parts, one after the other. One that fails does not stop the next
+    /// Reads all three parts, one after the other. One that fails does not stop the next. While something else is going on with
+    /// this vehicle it waits for the end of that
     void load(uint8_t systemId);
     Status status(uint8_t systemId, Part part) const;
     /// As it was read from the vehicle: each part from the last time that it was Complete
@@ -77,10 +135,24 @@ public:
     /// They stay as long as their reason
     std::vector<Warning> warnings(uint8_t systemId) const;
 
+    /// All three parts, as the user counts: what is empty is erased. One that fails does not stop the next. `home` is for ArduPilot, which
+    /// has it as item 0. Nothing is sent when something in the plan is wrong, when the vehicle is armed or may be, or when it cannot
+    /// be written down that an upload has begun. `done` is called once, from tick(), with every part
+    void upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, UploadDone done);
+    void clear(uint8_t systemId, std::vector<Part> parts, UploadDone done);
+
+    /// To be called before the user arms: whether the plan in the vehicle is still the one that was confirmed. ArduPilot does not say when
+    /// another station has changed it, so it is read again; PX4 says the ids all the time. It does not arm. `done`: from tick()
+    void checkBeforeArm(uint8_t systemId, CheckDone done);
+
+    /// Of the mission. ArduPilot is asked for it only after an upload or a check
+    std::optional<Current> current(uint8_t systemId) const;
+
     void tick();
 
 private:
     struct Table;
+    struct Job;
 
     void _received(const mavlink_message_t &message);
     void _tick(uint8_t systemId, Table &table);
@@ -93,6 +165,7 @@ private:
     RoundTrip &_roundTrip;
     const Config _config;
     const std::function<Time()> _now;
+    MissionMarkStore *const _store;
     std::vector<int> _listeners;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
 };

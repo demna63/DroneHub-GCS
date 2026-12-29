@@ -38,6 +38,14 @@ int readsOf(const MissionWorld &world, Part part, int seq)
     return int(std::count(world.vehicle.reads.begin(), world.vehicle.reads.end(), std::pair(part, seq)));
 }
 
+/// Without the ones that a plan was not uploaded from here: no plan in these tests was
+std::vector<Warning> warnings(const MissionWorld &world)
+{
+    std::vector<Warning> all = world.missions.warnings(1);
+    std::erase_if(all, [](const Warning &one) { return one.kind == Warning::Kind::Unverified; });
+    return all;
+}
+
 } // namespace
 
 TEST_CASE("missions: all three parts are read, each item asked for once, and the vehicle is told that it was the end")
@@ -60,7 +68,13 @@ TEST_CASE("missions: all three parts are read, each item asked for once, and the
         CHECK(world.status().why == "");
         CHECK(world.status().id == (autopilot == kPx4 ? std::optional<uint32_t>(1001) : std::nullopt));
         CHECK(world.missions.home(1).has_value() == (autopilot == kArduPilot));
-        CHECK(world.missions.warnings(1).empty());
+        CHECK(warnings(world).empty());
+        const auto all = world.missions.warnings(1);            // each part once: it was not uploaded from here
+        REQUIRE(all.size() == 3);
+        for (size_t i = 0; i < all.size(); ++i) {
+            CHECK(all[i].kind == Warning::Kind::Unverified);
+            CHECK(all[i].part == kParts[i]);
+        }
         for (const auto &[at, message] : world.asked) {         // nothing that writes
             CHECK((message.msgid == MAVLINK_MSG_ID_TIMESYNC || message.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_LIST
                    || message.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_INT || message.msgid == MAVLINK_MSG_ID_MISSION_ACK));
@@ -464,9 +478,9 @@ TEST_CASE("missions: a round trip of more than 3 s: the user is told that the li
     MissionWorld world(MissionVehicle(kArduPilot, 3));
     world.each = 2000ms;
     world.load();
-    REQUIRE(world.missions.warnings(1).size() == 1);
-    CHECK(world.missions.warnings(1)[0].kind == Warning::Kind::SlowLink);
-    CHECK(!world.missions.warnings(1)[0].text.empty());
+    REQUIRE(warnings(world).size() == 1);
+    CHECK(warnings(world)[0].kind == Warning::Kind::SlowLink);
+    CHECK(!warnings(world)[0].text.empty());
 }
 
 TEST_CASE("missions: a waypoint in the fence that was read: the part comes back whole, with a warning until it is right")
@@ -475,8 +489,8 @@ TEST_CASE("missions: a waypoint in the fence that was read: the part comes back 
     world.vehicle.has[Part::Fence].insert(world.vehicle.has[Part::Fence].begin() + 1, waypoint(7));
     world.load();
     CHECK(world.allRight());
-    REQUIRE(world.missions.warnings(1).size() == 1);
-    Warning warning = world.missions.warnings(1)[0];
+    REQUIRE(warnings(world).size() == 1);
+    Warning warning = warnings(world)[0];
     CHECK(warning.kind == Warning::Kind::ForeignItems);
     CHECK(warning.part == Part::Fence);
     CAPTURE(warning.text);
@@ -485,16 +499,16 @@ TEST_CASE("missions: a waypoint in the fence that was read: the part comes back 
 
     world.toApp = loses(1000, [](const auto &message) { return isItem(message, Part::Fence, 0); });
     world.load();                       // it cannot be read again: the warning stays
-    CHECK(world.missions.warnings(1).size() == 1);
+    CHECK(warnings(world).size() == 1);
     world.toApp = [](const auto &) { return 1; };
     world.vehicle.has[Part::Fence] = polygon(4);
     world.load();
-    CHECK(world.missions.warnings(1).empty());
+    CHECK(warnings(world).empty());
 
     world.vehicle.has[Part::Rally][1] = waypoint(7);
     world.vehicle.has[Part::Mission][0] = rallyPoints(1)[0];
     world.load();
-    CHECK(world.missions.warnings(1).size() == 2);
+    CHECK(warnings(world).size() == 2);
 }
 
 TEST_CASE("missions: a MISSION_ITEM, whose position is rounded, is not taken")

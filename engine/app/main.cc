@@ -469,6 +469,12 @@ private:
         switch (kind) {
         case dh::Missions::Warning::Kind::ForeignItems: return "foreign-items";
         case dh::Missions::Warning::Kind::SlowLink: return "slow-link";
+        case dh::Missions::Warning::Kind::Changed: return "changed";
+        case dh::Missions::Warning::Kind::ChangesUnknown: return "changes-unknown";
+        case dh::Missions::Warning::Kind::Untrusted: return "untrusted";
+        case dh::Missions::Warning::Kind::Unverified: return "unverified";
+        case dh::Missions::Warning::Kind::RecheckFailed: return "recheck-failed";
+        case dh::Missions::Warning::Kind::StartsInTheMiddle: return "starts-in-the-middle";
         }
         return "";
     }

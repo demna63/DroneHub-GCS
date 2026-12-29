@@ -89,10 +89,11 @@ struct Missions::Table
     }
 };
 
-Missions::Missions(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now) : Missions(engine, roundTrip, Config(), std::move(now)) {}
+Missions::Missions(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now, MissionMarkStore *store)
+    : Missions(engine, roundTrip, Config(), std::move(now), store) {}
 
-Missions::Missions(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now)
-    : _engine(engine), _roundTrip(roundTrip), _config(config), _now(std::move(now))
+Missions::Missions(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now, MissionMarkStore *store)
+    : _engine(engine), _roundTrip(roundTrip), _config(config), _now(std::move(now)), _store(store)
 {
     for (const uint32_t id : {uint32_t(MAVLINK_MSG_ID_MISSION_COUNT), uint32_t(MAVLINK_MSG_ID_MISSION_ITEM_INT), uint32_t(MAVLINK_MSG_ID_MISSION_ITEM),
                               uint32_t(MAVLINK_MSG_ID_MISSION_ACK)}) {
@@ -302,6 +303,11 @@ void Missions::_ends(uint8_t systemId, Table &table, State state, std::string wh
         _roundTrip.end(systemId);
     }
 }
+
+void Missions::upload(uint8_t, MissionPlan, const MissionItem &, UploadDone) { (void) _store; }
+void Missions::clear(uint8_t, std::vector<Part>, UploadDone) {}
+void Missions::checkBeforeArm(uint8_t, CheckDone) {}
+std::optional<Missions::Current> Missions::current(uint8_t) const { return {}; }
 
 void Missions::tick()
 {

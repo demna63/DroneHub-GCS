@@ -51,6 +51,18 @@ TEST_CASE("mission: the home position and the target of DO_JUMP, there and back"
     CHECK(dh::missionItemNumber(kPx4, Part::Rally, 2) == 3);
 }
 
+TEST_CASE("mission: a command without a position is sent with frame 2, also when it was read with 0")
+{
+    MissionItems plan{waypoint(1), command(MAV_CMD_DO_JUMP, {1, 5}), waypoint(2)};
+    plan[1].frame = plan[2].frame = MAV_FRAME_GLOBAL;
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        const MissionItems sent = dh::missionToVehicle(autopilot, plan, waypoint(0));
+        const size_t first = autopilot == kArduPilot ? 1 : 0;
+        CHECK(int(sent[first + 1].frame) == MAV_FRAME_MISSION);
+        CHECK(int(sent[first + 2].frame) == MAV_FRAME_GLOBAL);
+    }
+}
+
 TEST_CASE("mission: the opaque_id of PX4, of plans that were uploaded to PX4 1.18.0 and the numbers that it said")
 {
     // tools/sitl/b9_measure/results: px4-measure.txt (autocontinue 1) and px4-before-reading.txt (autocontinue 0)
@@ -211,7 +223,13 @@ TEST_CASE("mission: what is not sent")
         SUBCASE("local") { plan.mission[0].frame = MAV_FRAME_LOCAL_NED; }
         refused("mission", "#1");
     }
-    SUBCASE("a command without a position in a frame of one") { plan.mission[1].frame = MAV_FRAME_GLOBAL; refused("mission", "#2"); }
+    SUBCASE("a command without a position: frame 0 is how ArduPilot gives it back. No other one") {
+        plan.mission[1].frame = MAV_FRAME_GLOBAL;
+        CHECK(problem() == "");
+        CHECK(problem(kPx4) == "");
+        plan.mission[1].frame = MAV_FRAME_GLOBAL_RELATIVE_ALT;
+        refused("mission", "#2");
+    }
     SUBCASE("above the terrain: ArduPilot only, and not in a fence") {
         plan.mission[0].frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
         CHECK(problem() == "");
