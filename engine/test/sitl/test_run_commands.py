@@ -72,14 +72,29 @@ class WrongOrdersTest(unittest.TestCase):
     right = Order(0, ARM, (1.0, 0, 0, 0, 0, 0, 0), 1, 0)
 
     def test_right(self):
-        self.assertEqual(wrong_orders([self.right, Order(0, MODE, (1.0, 4.0, 3.0, 0, 0, 0, 0), 1, 0)]), [])
+        self.assertEqual(wrong_orders([self.right, Order(0, MODE, (1.0, 4.0, 3.0, 0, 0, 0, 0), 1, 0)], 'px4'), [])
 
     def test_wrong(self):
         force = (1.0, 2989.0, 0, 0, 0, 0, 0)
         for other in ({'component': 190}, {'confirmation': 1}, {'params': force}, {'params': (0.5, 0, 0, 0, 0, 0, 0)},
                       {'params': (float('nan'), 0, 0, 0, 0, 0, 0)}):
             with self.subTest(other):
-                self.assertEqual(len(wrong_orders([self.right._replace(**other)])), 1)
+                self.assertEqual(len(wrong_orders([self.right._replace(**other)], 'px4')), 1)
+
+    def test_nan_is_only_the_place_of_a_takeoff_of_px4(self):
+        """There it means: from here. Everywhere else it is wrong, above all as the height"""
+        nan = float('nan')
+        takeoff = Order(0, mavlink.MAV_CMD_NAV_TAKEOFF, (0, 0, 0, nan, nan, nan, 500.0), 1, 0)
+        self.assertEqual(wrong_orders([takeoff], 'px4'), [])
+        self.assertEqual(len(wrong_orders([takeoff], 'arducopter')), 1)
+        for command in (mavlink.MAV_CMD_NAV_TAKEOFF, ARM, MODE, mavlink.MAV_CMD_NAV_LAND):
+            for vehicle in ('px4', 'arducopter'):
+                for i in range(7):
+                    with self.subTest(command=command, vehicle=vehicle, param=i + 1):
+                        params = tuple(nan if k == i else float(k == 0) for k in range(7))
+                        right = command == mavlink.MAV_CMD_NAV_TAKEOFF and vehicle == 'px4' and i + 1 in (4, 5, 6)
+                        problems = wrong_orders([takeoff._replace(command=command, params=params)], vehicle)
+                        self.assertEqual(any('NaN' in text for text in problems), not right)
 
 
 class JudgeTest(unittest.TestCase):
