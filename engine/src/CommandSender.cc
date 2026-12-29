@@ -70,6 +70,7 @@ struct CommandSender::Known
 
     std::optional<Time> heard;      ///< its HEARTBEAT
     std::map<uint16_t, std::deque<Sending>> unanswered;
+    std::optional<Time::duration> quickest;     ///< answer, when it was surely to that command
     std::deque<Answer> answers;     ///< of the last seconds, to know the copies that the link makes
     std::list<Open> open;
     std::list<Open> waiting;
@@ -396,10 +397,9 @@ void CommandSender::Work::_ack(const mavlink_message_t &message)
 
     const auto found = std::ranges::find_if(known->second.open, [&](const Open &one) { return one.tries > 0 && one.order.command == values.command; });
     const bool isOpen = found != known->second.open.end();
-    // Too soon: the link has made two of the command before, and this is the second answer to it
-    if (isOpen && found->mixed && now - found->first < _roundTrip.measured(message.sysid).value_or(Duration(0)) / 2) {
-        found->doubtful = true;
-        return;
+    std::optional<Time::duration> &quickest = known->second.quickest;
+    if (isOpen && !found->mixed && found->tries == 1) {
+        quickest = std::min(quickest.value_or(Time::duration::max()), now - found->first);
     }
     const std::optional<int> to = unanswered.empty() ? std::nullopt : std::optional(unanswered.front().order);
     if (to && values.result == MAV_RESULT_IN_PROGRESS) {
@@ -413,7 +413,8 @@ void CommandSender::Work::_ack(const mavlink_message_t &message)
     Open &one = *found;
     // One before has no answer yet, and may never get one. If this is its answer, it says nothing about the new one; the
     // HEARTBEAT decides, or the next answer
-    if (to && *to != one.number) {
+    // Or it comes too soon: the link has made two of the command before, and this is the second answer to it
+    if ((to && *to != one.number) || (one.mixed && quickest && now - one.first < *quickest / 2)) {
         one.doubtful = true;
         return;
     }
@@ -505,8 +506,9 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
     if (!one.showsNot) {
         return ends(How::Unknown, "the vehicle does not show it");
     }
-    if (one.once && !one.accepted) {
-        return ends(How::Unknown, one.doubtful ? "the answer is perhaps to the command before: it may still arrive"
+    // Accepted, but not done: that was perhaps a second answer to the command before
+    if (one.once && (!one.accepted || one.mixed)) {
+        return ends(How::Unknown, one.doubtful || one.accepted ? "the answer is perhaps to the command before: it may still arrive"
                                                : "the vehicle does not answer: it may still arrive");
     }
     return ends(How::NotDone, one.accepted ? "the vehicle has accepted it, but does not do it" : "the vehicle does not answer");
@@ -517,7 +519,7 @@ void CommandSender::Work::_end(Known &known, Open &one, Result result)
     const uint8_t systemId = one.order.systemId;
     result.result = one.result;
     result.sent = one.tries;
-    if (one.once && one.tries > 0 && !one.accepted && !one.refused && (result.how == How::Unknown || result.how == How::Replaced)) {
+    if (one.once && one.tries > 0 && (!one.accepted || one.mixed) && !one.refused && (result.how == How::Unknown || result.how == How::Replaced)) {
         known.doubts[one.order.command] = _now() + 2 * _roundTrip.wait(systemId);
     }
     if (std::ranges::any_of(known.open, [&one](const Open &other) { return &other == &one; })) {
