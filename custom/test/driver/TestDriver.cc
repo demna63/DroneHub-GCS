@@ -15,6 +15,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QSocketNotifier>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QTextDocumentFragment>
@@ -26,6 +27,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 
 #include <memory>
 #include <type_traits>
@@ -44,6 +46,7 @@
 #include "MissionManager.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
+#include "QGCMapEngine.h"
 #include "PlanMasterController.h"
 #include "QmlObjectListModel.h"
 #include "RallyPointManager.h"
@@ -61,6 +64,20 @@ namespace {
 /// Also what tools/check-no-test-driver.sh looks for in a binary: plain chars, and used below, so it is kept
 constexpr const char kMarker[] = "DRONEHUB_TEST_DRIVER_BUILD";
 
+/// Runs in the destructor of QCoreApplication, when the members of QGCApplication are gone already. A thread that still
+/// posts events then reads them (QGCApplication::compressEvent): a crash, but only when the moment is right
+void noThreadOfTheMapAtTheEnd()
+{
+    const QList<QThread*> threads = getQGCMapEngine()->findChildren<QThread*>();
+    for (const QThread *const thread : threads) {
+        if (thread->isRunning()) {
+            (void) std::fprintf(stderr, "ERROR: a thread of the map outlives the application\n");
+            (void) std::fflush(stderr);
+            std::_Exit(98);
+        }
+    }
+}
+
 class TestDriver : public QObject
 {
 public:
@@ -68,6 +85,7 @@ public:
         : QObject(parent)
         , _stdin(QSocketNotifier::Read)      // off until the end of the constructor
     {
+        qAddPostRoutine(noThreadOfTheMapAtTheEnd);
         LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
         // The app also waits for video on UDP 5600. Without GStreamer (sitl.yml) Qt opens it, for 20 s, and the app
         // cannot end before that. No scenario is about video. Only for this run: a SettingsFact stores each change

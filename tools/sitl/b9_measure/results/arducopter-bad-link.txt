@@ -1,0 +1,28 @@
+2026-12-29 02:51:07 arducopter 4.7.3, scripts v1.4.3-177-g198f75c-dirty
+1 mission  uploaded by read back (accepted)              True up 21.4 down 3.6 s, {'INVALID_SEQUENCE': 9, 'ACCEPTED': 1}, breaks 0, most sends 2
+1 fence    uploaded by read back (accepted)              True up 14.0 down 2.6 s, {'INVALID_SEQUENCE': 7, 'ACCEPTED': 1}, breaks 0, most sends 3
+1 rally    uploaded by read back (accepted)              True up 9.7 down 1.9 s, {'INVALID_SEQUENCE': 3, 'ACCEPTED': 1}, breaks 0, most sends 4
+2 mission  uploaded by read back (accepted)              True up 22.7 down 4.1 s, {'INVALID_SEQUENCE': 9, 'ACCEPTED': 1}, breaks 0, most sends 4
+2 fence    uploaded by read back (accepted)              True up 14.9 down 2.8 s, {'INVALID_SEQUENCE': 6, 'ERROR': 1, 'ACCEPTED': 1}, breaks 0, most sends 4
+2 rally    uploaded by read back (accepted)              True up 10.4 down 2.1 s, {'INVALID_SEQUENCE': 2, 'ACCEPTED': 1}, breaks 0, most sends 5
+3 mission  uploaded by read back (accepted)              True up 18.8 down 3.9 s, {'INVALID_SEQUENCE': 14, 'ACCEPTED': 1}, breaks 0, most sends 3
+3 fence    uploaded by read back (accepted)              True up 15.5 down 2.8 s, {'INVALID_SEQUENCE': 9, 'ACCEPTED': 1}, breaks 0, most sends 3
+3 rally    uploaded by read back (accepted)              True up 5.8 down 1.3 s, {'INVALID_SEQUENCE': 2, 'ACCEPTED': 1}, breaks 0, most sends 3
+4 mission  uploaded by read back (accepted)              True up 24.0 down 4.1 s, {'INVALID_SEQUENCE': 19, 'ACCEPTED': 1}, breaks 0, most sends 3
+4 fence    uploaded by read back (accepted)              True up 10.8 down 1.9 s, {'INVALID_SEQUENCE': 6, 'ACCEPTED': 1}, breaks 0, most sends 3
+4 rally    uploaded by read back (accepted)              True up 9.8 down 1.3 s, {'INVALID_SEQUENCE': 1, 'ACCEPTED': 1}, breaks 0, most sends 4
+5 mission  uploaded by read back (accepted)              True up 22.9 down 4.7 s, {'INVALID_SEQUENCE': 20, 'ACCEPTED': 1}, breaks 0, most sends 2
+5 fence    uploaded by read back (accepted)              True up 14.4 down 2.0 s, {'INVALID_SEQUENCE': 8, 'ERROR': 1, 'ACCEPTED': 1}, breaks 0, most sends 2
+5 rally    uploaded by read back (accepted)              True up 6.8 down 2.1 s, {'INVALID_SEQUENCE': 6, 'ACCEPTED': 1}, breaks 0, most sends 3
+6 mission  uploaded by read back (accepted)              True up 21.8 down 5.8 s, {'INVALID_SEQUENCE': 14, 'ERROR': 1, 'ACCEPTED': 1}, breaks 0, most sends 3
+6 fence    uploaded by read back (accepted)              True up 13.8 down 2.7 s, {'INVALID_SEQUENCE': 11, 'ACCEPTED': 1}, breaks 0, most sends 3
+6 rally    uploaded by read back (accepted)              True up 6.2 down 1.4 s, {'INVALID_SEQUENCE': 4, 'ACCEPTED': 1}, breaks 0, most sends 3
+7 mission  uploaded by read back (accepted)              True up 14.0 down 3.2 s, {'INVALID_SEQUENCE': 10, 'ACCEPTED': 1}, breaks 0, most sends 2
+7 fence    uploaded by read back (accepted)              True up 19.4 down 3.1 s, {'INVALID_SEQUENCE': 8, 'ACCEPTED': 1}, breaks 0, most sends 3
+7 rally    uploaded by read back (accepted)              True up 8.9 down 1.7 s, {'INVALID_SEQUENCE': 3, 'ERROR': 1, 'ACCEPTED': 1}, breaks 0, most sends 4
+8 mission  uploaded by read back (accepted)              True up 22.6 down 3.5 s, {'INVALID_SEQUENCE': 14, 'ACCEPTED': 1}, breaks 0, most sends 3
+8 fence    uploaded by read back (accepted)              True up 7.0 down 2.0 s, {'INVALID_SEQUENCE': 7, 'ACCEPTED': 1}, breaks 0, most sends 3
+8 rally    uploaded by read back (accepted)              True up 11.1 down 2.1 s, {'INVALID_SEQUENCE': 3, 'ACCEPTED': 1}, breaks 0, most sends 5
+tally {"('uploaded by read back', 'in the vehicle')": 24, 'read right': 24, 'broken off reads': 0}
+bad []
+complete: 8 seeds from 1

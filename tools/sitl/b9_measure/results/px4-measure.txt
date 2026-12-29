@@ -1,0 +1,210 @@
+2026-12-29 02:14:57 px4 1.18.0, scripts v1.4.3-171-gc506a1a
+
+=== px4 empty
+empty mission: {"count": 0, "opaque": 0, "items": [], "error": null, "said": []}
+empty fence: {"count": 0, "opaque": 0, "items": [], "error": null, "said": []}
+empty rally: {"count": 0, "opaque": 0, "items": [], "error": null, "said": []}
+REQUEST_INT 0 with nothing open: {"got": [], "said": ["REJ. WP CMD: partner id mismatch\t"]}
+took: {"seconds": 1.5}
+
+=== px4 clean
+upload mission 15: {"ack": "ACCEPTED", "seconds": 0.007, "requests": 15, "first_ms": 0.6, "gap_ms": [0.3, 0.9], "form": "{'MISSION_REQUEST_INT'}", "opaque": 1320659855, "crc": 1320659855, "said": []}
+  download window 1: {"count": 15, "seconds": 0.007, "lost": 0, "opaque": 1320659855, "error": null, "said": []}
+  download window 5: {"count": 15, "seconds": 0.004, "lost": 0, "opaque": 1320659855, "error": null, "said": []}
+  download window 20: {"count": 15, "seconds": 0.003, "lost": 0, "opaque": 1320659855, "error": null, "said": []}
+upload mission 100: {"ack": "ACCEPTED", "seconds": 0.025, "requests": 100, "first_ms": 0.2, "gap_ms": [0.2, 0.7], "form": "{'MISSION_REQUEST_INT'}", "opaque": 2331751601, "crc": 2331751601, "said": []}
+  download window 1: {"count": 100, "seconds": 0.03, "lost": 0, "opaque": 2331751601, "error": null, "said": []}
+  download window 5: {"count": 100, "seconds": 0.01, "lost": 0, "opaque": 2331751601, "error": null, "said": []}
+  download window 20: {"count": 100, "seconds": 0.009, "lost": 0, "opaque": 2331751601, "error": null, "said": []}
+upload mission 500: {"ack": "ACCEPTED", "seconds": 0.056, "requests": 500, "first_ms": 0.1, "gap_ms": [0.1, 0.5], "form": "{'MISSION_REQUEST_INT'}", "opaque": 4278833170, "crc": 4278833170, "said": []}
+  download window 1: {"count": 500, "seconds": 0.077, "lost": 0, "opaque": 4278833170, "error": null, "said": []}
+  download window 5: {"count": 500, "seconds": 0.028, "lost": 0, "opaque": 4278833170, "error": null, "said": []}
+  download window 20: {"count": 500, "seconds": 0.028, "lost": 0, "opaque": 4278833170, "error": null, "said": []}
+upload fence 10: {"ack": "ACCEPTED", "seconds": 0.002, "requests": 10, "first_ms": 0.0, "gap_ms": [0.1, 0.2], "form": "{'MISSION_REQUEST_INT'}", "opaque": 3611937473, "crc": 3611937473, "said": []}
+  download window 1: {"count": 10, "seconds": 0.004, "lost": 0, "opaque": 3611937473, "error": null, "said": []}
+  download window 5: {"count": 10, "seconds": 0.002, "lost": 0, "opaque": 3611937473, "error": null, "said": []}
+  download window 20: {"count": 10, "seconds": 0.002, "lost": 0, "opaque": 3611937473, "error": null, "said": []}
+upload fence 60: {"ack": "ACCEPTED", "seconds": 0.017, "requests": 60, "first_ms": 0.2, "gap_ms": [0.3, 0.5], "form": "{'MISSION_REQUEST_INT'}", "opaque": 4126013851, "crc": 4126013851, "said": []}
+  download window 1: {"count": 60, "seconds": 0.016, "lost": 0, "opaque": 4126013851, "error": null, "said": []}
+  download window 5: {"count": 60, "seconds": 0.006, "lost": 0, "opaque": 4126013851, "error": null, "said": []}
+  download window 20: {"count": 60, "seconds": 0.005, "lost": 0, "opaque": 4126013851, "error": null, "said": []}
+upload rally 5: {"ack": "ACCEPTED", "seconds": 0.001, "requests": 5, "first_ms": 0.1, "gap_ms": [0.2, 0.3], "form": "{'MISSION_REQUEST_INT'}", "opaque": 1168703906, "crc": 1168703906, "said": []}
+  download window 1: {"count": 5, "seconds": 0.002, "lost": 0, "opaque": 1168703906, "error": null, "said": []}
+  download window 5: {"count": 5, "seconds": 0.001, "lost": 0, "opaque": 1168703906, "error": null, "said": []}
+  download window 20: {"count": 5, "seconds": 0.001, "lost": 0, "opaque": 1168703906, "error": null, "said": []}
+upload rally 30: {"ack": "ACCEPTED", "seconds": 0.007, "requests": 30, "first_ms": 0.2, "gap_ms": [0.2, 0.4], "form": "{'MISSION_REQUEST_INT'}", "opaque": 3024304703, "crc": 3024304703, "said": []}
+  download window 1: {"count": 30, "seconds": 0.011, "lost": 0, "opaque": 3024304703, "error": null, "said": []}
+  download window 5: {"count": 30, "seconds": 0.004, "lost": 0, "opaque": 3024304703, "error": null, "said": []}
+  download window 20: {"count": 30, "seconds": 0.003, "lost": 0, "opaque": 3024304703, "error": null, "said": []}
+took: {"seconds": 3.0}
+
+=== px4 current
+MISSION_CURRENT at the start: {"per_second": 0.91, "last": {"seq": 0, "total": 500, "state": 2, "mode": 2, "mission_id": 4278833170, "fence_id": 4126013851, "rally_id": 3024304703}}
+MISSION_CURRENT after upload of 6: {"per_second": 0.91, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 3308462456, "fence_id": 4126013851, "rally_id": 3024304703}}
+  crc: {"crc": 3308462456, "opaque": 3308462456}
+MISSION_CURRENT after the same again: {"per_second": 0.91, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 3308462456, "fence_id": 4126013851, "rally_id": 3024304703}}
+MISSION_CURRENT after fence: {"per_second": 0.91, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 3308462456, "fence_id": 3951568305, "rally_id": 3024304703}}
+  crc: {"crc": 3951568305, "opaque": 3951568305}
+MISSION_CURRENT after rally: {"per_second": 0.91, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 3308462456, "fence_id": 3951568305, "rally_id": 3240241729}}
+  crc: {"crc": 3240241729, "opaque": 3240241729}
+another station uploads 6 others: {"ack": "ACCEPTED", "seen_by_id_s": 0.51}
+MISSION_CURRENT after it: {"per_second": 0.45, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 1157312191, "fence_id": 3951568305, "rally_id": 3240241729}}
+MISSION_CURRENT after the other cleared the mission: {"per_second": 0.91, "last": {"seq": 0, "total": 65535, "state": 1, "mode": 2, "mission_id": 0, "fence_id": 3951568305, "rally_id": 3240241729}}
+to us while the other wrote: {"messages": []}
+MISSION_SET_CURRENT 3: {"got": ["MISSION_CURRENT {seq : 0, total : 6, mission_state : 2, mission_mode : 2}", "MISSION_CURRENT {seq : 0, total : 6, mission_state : 2, mission_mode : 2}", "MISSION_CURRENT {seq : 0, total : 6, mission_state : 2, mission_mode : 2}"], "said": []}
+DO_SET_MISSION_CURRENT 2: {"got": ["COMMAND_ACK {command : 224, result : 3, progress : 0, result_param2 : 0, target_system : 255, target_component : 190}", "MISSION_CURRENT {seq : 0, total : 6, mission_state : 2, mission_mode : 2}"], "said": []}
+DO_SET_MISSION_CURRENT 99: {"got": ["COMMAND_ACK {command : 224, result : 3, progress : 0, result_param2 : 0, target_system : 255, target_component : 190}", "MISSION_CURRENT {seq : 0, total : 6, mission_state : 2, mission_mode : 2}"], "said": []}
+took: {"seconds": 21.0}
+
+=== px4 interval
+REQUEST_MESSAGE 42: {"got": [["COMMAND_ACK", 2]]}
+SET_MESSAGE_INTERVAL 42 1 Hz: {"got": [4]}
+  then: {"per_second": 0.67, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 3308462456, "fence_id": 3951568305, "rally_id": 3240241729}}
+after 6 items: {"per_second": 1.0, "last": {"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 3308462456, "fence_id": 3951568305, "rally_id": 3240241729}}
+another station uploads as many others: {"params": [], "current": [{"seq": 0, "total": 6, "state": 2, "mode": 2, "mission_id": 1157312191, "fence_id": 3951568305, "rally_id": 3240241729}], "fence_status": 0, "said": []}
+another station uploads 9: {"params": [], "current": [{"seq": 0, "total": 9, "state": 2, "mode": 2, "mission_id": 1717504547, "fence_id": 3951568305, "rally_id": 3240241729}], "fence_status": 0, "said": []}
+another station clears: {"params": [], "current": [{"seq": 0, "total": 65535, "state": 1, "mode": 2, "mission_id": 0, "fence_id": 3951568305, "rally_id": 3240241729}], "fence_status": 0, "said": []}
+another station writes a fence: {"params": [], "current": [{"seq": 0, "total": 65535, "state": 1, "mode": 2, "mission_id": 0, "fence_id": 3951568305, "rally_id": 3240241729}], "fence_status": 0, "said": []}
+another station clears the fence: {"params": [], "current": [{"seq": 0, "total": 65535, "state": 1, "mode": 2, "mission_id": 0, "fence_id": 0, "rally_id": 3240241729}], "fence_status": 0, "said": []}
+another station writes rally points: {"params": [], "current": [{"seq": 0, "total": 65535, "state": 1, "mode": 2, "mission_id": 0, "fence_id": 0, "rally_id": 3240241729}], "fence_status": 0, "said": []}
+took: {"seconds": 15.5}
+
+=== px4 setcurrent
+MISSION_SET_CURRENT 3, not armed: {"seqs": [3, 3, 3], "said": []}
+  item with current=1: {"seq": [3]}
+upload with current=1 at item 2: {"seqs": [2, 2, 2]}
+  item with current=1: {"seq": [2]}
+took: {"seconds": 8.0}
+
+=== px4 silent
+silent mission, item 5 asked: {"again_at": [0.28, 0.57, 0.85, 1.13, 1.42, 1.7, 1.98, 2.27, 2.56, 2.84, 3.13, 3.41, 3.7, 3.98, 4.27, 4.55, 4.84, 5.13, 5.41], "acks": [], "said": ["Mission sync timeout\t"]}
+  then the vehicle has: {"count": 8, "kept_old": true, "items": [[0, 1750.0], [1, 30.0], [2, 30.0], [3, 30.0], [4, 30.0], [5, 30.0], [6, 30.0], [7, 30.0]], "error": null}
+silent fence, item 4 asked: {"again_at": [0.28, 0.58, 0.86, 1.15, 1.43, 1.73, 2.02, 2.37, 2.66, 2.93, 3.21, 3.49, 3.79, 4.07, 4.36, 4.64, 4.92, 5.21, 5.49], "acks": [], "said": ["Mission sync timeout\t"]}
+  then the vehicle has: {"count": 8, "kept_old": true, "items": [[0, 9999], [1, 710], [2, 9999], [3, 9289], [4, 0], [5, 9289], [6, 9999], [7, 710]], "error": null}
+silent rally, item 2 asked: {"again_at": [0.29, 0.58, 0.87, 1.15, 1.44, 1.72, 2.01, 2.29, 2.57, 2.86, 3.14, 3.42, 3.71, 3.99, 4.27, 4.57, 4.86, 5.14, 5.42], "acks": [], "said": ["Mission sync timeout\t"]}
+  then the vehicle has: {"count": 5, "kept_old": true, "items": [[0, 40.0], [1, 40.0], [2, 40.0], [3, 40.0], [4, 40.0]], "error": null}
+took: {"seconds": 33.5}
+
+=== px4 refused
+mission, item 3 of 5 is command 30000: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": ["IGN MISSION_ITEM: Invalid item\t"]}
+  then the vehicle has: {"count": 5, "kept_old": true, "items": [[0, 1750.0], [1, 30.0], [2, 30.0], [3, 30.0], [4, 30.0]], "error": null}
+fence, item 3 of 5 is command 16: {"ack": "ACCEPTED", "asked": [0, 1, 2, 3, 4], "acks": ["ACCEPTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": false, "items": [[0, 4999], [1, 5901], [2, 4098], [3, 0], [4, 5901]], "error": null}
+rally, item 3 of 5 is command 16: {"ack": "ACCEPTED", "asked": [0, 1, 2, 3, 4], "acks": ["ACCEPTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": false, "items": [[0, 77.0], [1, 77.0], [2, 77.0], [3, 30.0], [4, 77.0]], "error": null}
+fence, item 3 of 5 is command 30000: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": ["IGN MISSION_ITEM: Invalid item\t"]}
+  then the vehicle has: {"count": 5, "kept_old": true, "items": [[0, 9999], [1, 901], [2, 9098], [3, 9098], [4, 901]], "error": null}
+rally, item 3 of 5 is command 30000: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": ["IGN MISSION_ITEM: Invalid item\t"]}
+  then the vehicle has: {"count": 5, "kept_old": true, "items": [[0, 40.0], [1, 40.0], [2, 40.0], [3, 40.0], [4, 40.0]], "error": null}
+took: {"seconds": 5.6}
+
+=== px4 busy
+MISSION_COUNT again, item 0 wanted: {"acks": [], "asked": [0, 0], "said": []}
+MISSION_COUNT again, item 4 wanted: {"acks": ["ERROR"], "asked": [4], "said": ["WPM: REJ. CMD: Busy\t"]}
+upload open at item 4; we: MISSION_REQUEST_LIST, same part: {"acks": [], "got": ["MISSION_REQUEST_INT {target_system : 255, target_component : 190, seq : 4, mission_type : "], "said": ["Mission download request ignored, already active\t"]}
+upload open at item 4; another station: MISSION_REQUEST_LIST, same part: {"acks": [], "got": ["MISSION_COUNT {target_system : 240, target_component : 190, count : 5, mission_type : 0}", "MISSION_COUNT {target_system : 240, target_component : 190, count : 5, mission_type : 0}"], "said": []}
+upload open at item 4; we: MISSION_REQUEST_LIST, fence: {"acks": [], "got": ["MISSION_REQUEST_INT {target_system : 255, target_component : 190, seq : 4, mission_type : "], "said": ["Mission download request ignored, already active\t"]}
+upload open at item 4; another station: MISSION_REQUEST_LIST, fence: {"acks": [], "got": ["MISSION_COUNT {target_system : 240, target_component : 190, count : 5, mission_type : 1}", "MISSION_COUNT {target_system : 240, target_component : 190, count : 5, mission_type : 1}"], "said": []}
+upload open at item 4; we: MISSION_COUNT, fence: {"acks": [["ERROR", "mission"]], "got": ["MISSION_REQUEST_INT {target_system : 255, target_component : 190, seq : 4, mission_type : "], "said": ["WPM: REJ. CMD: Busy\t"]}
+upload open at item 4; another station: MISSION_COUNT, fence: {"acks": [["ERROR", "fence"]], "got": [], "said": []}
+upload open at item 4; we: MISSION_COUNT, same part: {"acks": [["ERROR", "mission"]], "got": ["MISSION_REQUEST_INT {target_system : 255, target_component : 190, seq : 4, mission_type : "], "said": ["WPM: REJ. CMD: Busy\t"]}
+upload open at item 4; another station: MISSION_COUNT, same part: {"acks": [["ERROR", "fence"]], "got": [], "said": []}
+upload open at item 4; we: CLEAR_ALL mission: {"acks": [], "got": ["MISSION_REQUEST_INT {target_system : 255, target_component : 190, seq : 4, mission_type : "], "said": ["WPM: IGN CLEAR CMD: Busy\t"]}
+upload open at item 4; another station: CLEAR_ALL mission: {"acks": [["ACCEPTED", "mission"]], "got": [], "said": []}
+we cancel (ACK OPERATION_CANCELLED): {"acks": [], "asked": [], "said": []}
+  a download right after it: {"count": 5, "error": null, "said": []}
+took: {"seconds": 12.2}
+
+=== px4 two
+three uploads at once: {"mission": ["ACCEPTED", 0.0], "fence": [null, 9.0], "rally": [null, 9.0]}
+  one after the other mission: {"ack": "ACCEPTED"}
+  one after the other fence: {"ack": "ACCEPTED"}
+  one after the other rally: {"ack": "ACCEPTED"}
+three downloads at once: {"mission": [5, null, 0.0], "fence": [5, null, 1.51], "rally": [5, null, 3.01]}
+download mission without the last ACK, then upload fence: {"ack": null, "said": ["WPM: IGN MISSION_COUNT: Busy\t"]}
+  then download fence: {"count": 5, "error": null, "said": []}
+download mission without the last ACK, then upload mission: {"ack": "ERROR", "said": []}
+  then download mission: {"count": 5, "error": null, "said": []}
+MISSION_REQUEST_LIST, then nothing: {"counts_at": [0.0, 0.28, 0.58, 0.87, 1.16, 1.45, 1.74, 2.04, 2.32, 2.6, 2.88, 3.17, 3.46, 3.75, 4.04, 4.33, 4.62, 4.92, 5.21, 5.49], "said": ["Mission sync timeout\t"]}
+took: {"seconds": 23.6}
+
+=== px4 dup
+item 3 wanted; item 2 again: {"acks": [], "asked": [3], "said": []}
+item 3 wanted; item 5 comes: {"acks": [], "asked": [3], "said": []}
+item 3 wanted; item 3 twice: {"acks": [], "asked": [4, 4], "said": []}
+item 3 wanted; item 3 of the fence: {"acks": ["ERROR"], "asked": [3], "said": []}
+done; last item again: {"acks": ["ACCEPTED"], "asked": [], "said": []}
+done; item 2 again: {"acks": ["ERROR"], "asked": [], "said": ["IGN MISSION_ITEM: No transfer\t"]}
+done; count again (late copy): {"acks": [], "asked": [0, 0, 0, 0], "said": []}
+  and the vehicle has: {"count": 6, "error": null}
+reading, 0-3 asked; 3 again: {"items": [3], "acks": [], "said": []}
+reading, 0-3 asked; 2 again: {"items": [], "acks": ["ERROR"], "said": ["WPM: REJ. CMD: Req. WP was unexpected\t"]}
+reading, 0-3 asked; 5 (4 left out): {"items": [], "acks": ["ERROR"], "said": ["WPM: REJ. CMD: Req. WP was unexpected\t"]}
+reading, 0-3 asked; 9 of 6: {"items": [], "acks": ["ERROR"], "said": ["WPM: REJ. CMD: Req. WP was unexpected\t"]}
+reading, 0-3 asked; list again: {"counts": 2, "acks": [], "said": []}
+ACK lost, last item again: {"acks": [["ACCEPTED"]], "opaque": [3308462456], "crc": 3308462456}
+took: {"seconds": 13.7}
+
+=== px4 limits
+COUNT 60000 mission: {"acks": ["NO_SPACE"], "asked": 0, "said": []}
+  then the vehicle has: {"count": 5}
+  most mission: {"items": 10000}
+  COUNT 0 mission: {"acks": ["ACCEPTED"], "then": 0}
+  CLEAR_ALL mission: {"acks": ["ACCEPTED"], "then": 0}
+COUNT 60000 fence: {"acks": ["NO_SPACE"], "asked": 0, "said": []}
+  then the vehicle has: {"count": 5}
+  most fence: {"items": 64}
+  COUNT 0 fence: {"acks": ["ACCEPTED"], "then": 0}
+  CLEAR_ALL fence: {"acks": ["ACCEPTED"], "then": 0}
+COUNT 60000 rally: {"acks": ["NO_SPACE"], "asked": 0, "said": []}
+  then the vehicle has: {"count": 5}
+  most rally: {"items": 32}
+  COUNT 0 rally: {"acks": ["ACCEPTED"], "then": 0}
+  CLEAR_ALL rally: {"acks": ["ACCEPTED"], "then": 0}
+CLEAR_ALL all: {"acks": [[1540.557, "ACCEPTED", "all"]], "then": [0, 0, 0]}
+took: {"seconds": 12.6}
+
+=== px4 values
+  refused (16, 6, (5.4, 3.7, 2.2, 0), 426602000, 446402000, 30.123456): {"ack": "INVALID_PARAM3"}
+  refused (16, 10, (0, 0, 0, 0), 426619000, 446419000, 20.0): {"ack": "UNSUPPORTED_FRAME"}
+  refused (82, 6, (0, 0, 0, 0), 426620000, 446420000, 20.0): {"ack": "UNSUPPORTED"}
+  refused (18, 6, (2, 0, 20.4, 0), 426621000, 446421000, 20.0): {"ack": "UNSUPPORTED"}
+  refused (18, 6, (300, 0, 500, 0), 426622000, 446422000, 20.0): {"ack": "UNSUPPORTED"}
+  0 cmd 16 frame 5: {"changed": {}, "autocontinue": 1, "current": 1}
+  1 cmd 16 frame 6: {"changed": {}, "autocontinue": 1, "current": 0}
+  2 cmd 16 frame 6: {"changed": {}, "autocontinue": 1, "current": 0}
+  3 cmd 16 frame 6: {"changed": {}, "autocontinue": 1, "current": 0}
+  4 cmd 16 frame 0: {"changed": {"frame": [0, 5], "z": [1800.55, 1800.550049]}, "autocontinue": 1, "current": 0}
+  5 cmd 16 frame 3: {"changed": {"frame": [3, 6]}, "autocontinue": 1, "current": 0}
+  6 cmd 16 frame 5: {"changed": {}, "autocontinue": 1, "current": 0}
+  7 cmd 178 frame 2: {"changed": {}, "autocontinue": 1, "current": 0}
+  8 cmd 178 frame 2: {"changed": {}, "autocontinue": 1, "current": 0}
+  9 cmd 177 frame 2: {"changed": {}, "autocontinue": 1, "current": 0}
+  10 cmd 206 frame 2: {"changed": {}, "autocontinue": 1, "current": 0}
+  11 cmd 19 frame 6: {"changed": {"p4": [NaN, 0.0]}, "autocontinue": 1, "current": 0}
+  12 cmd 19 frame 6: {"changed": {}, "autocontinue": 1, "current": 0}
+  13 cmd 195 frame 6: {"changed": {}, "autocontinue": 1, "current": 0}
+  14 cmd 93 frame 2: {"changed": {}, "autocontinue": 1, "current": 0}
+  15 cmd 22 frame 6: {"changed": {"p1": [15, 0.0]}, "autocontinue": 1, "current": 0}
+  16 cmd 20 frame 2: {"changed": {}, "autocontinue": 1, "current": 0}
+  17 cmd 21 frame 6: {"changed": {}, "autocontinue": 1, "current": 0}
+  opaque: {"count": 3777915191, "crc": 3777915191}
+fence: {"ack": "INVALID_PARAM7", "items": []}
+rally: {"ack": "INVALID_PARAM4", "items": []}
+took: {"seconds": 0.7}
+
+=== px4 erase
+polygon: {"count": 6}
+one circle in its place: {"ack": "ACCEPTED", "count_over_time": [[0.0, 1]], "FENCE_TOTAL": [], "said": []}
+took: {"seconds": 6.0}
+
+=== px4 slow
+100 ms each way: upload 15: {"ack": "ACCEPTED", "seconds": 3.3, "requests": 15, "later_acks": [], "said": []}
+  download: {"count": 15, "seconds": 3.3, "error": null, "said": []}
+400 ms each way: upload 15: {"ack": "ACCEPTED", "seconds": 12.9, "requests": 45, "later_acks": ["ACCEPTED", "ACCEPTED"], "said": []}
+  download: {"count": 15, "seconds": 12.9, "error": null, "said": []}
+1000 ms each way: upload 15: {"ack": "ACCEPTED", "seconds": 32.1, "requests": 116, "later_acks": ["ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED"], "said": []}
+  download: {"count": 15, "seconds": 32.1, "error": null, "said": []}
+took: {"seconds": 106.2}
+
+complete: 14 experiments, 0 broke off

@@ -184,7 +184,11 @@ private:
                 return {};
             }
             if (status.state == dh::Params::State::Complete) {
-                return json{{"ok", true}, {"params", status.known}};
+                json answer{{"ok", true}, {"params", status.known}};
+                if (!status.why.empty()) {
+                    answer["warning"] = status.why;
+                }
+                return answer;
             }
             return json{{"ok", false}, {"error", status.why}, {"params", status.known}, {"missing", status.missing.size()}};
         };

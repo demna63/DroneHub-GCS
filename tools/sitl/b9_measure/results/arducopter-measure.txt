@@ -1,0 +1,210 @@
+2026-12-29 02:02:11 arducopter 4.7.3, scripts v1.4.3-171-gc506a1a
+
+=== arducopter empty
+empty mission: {"count": 5, "opaque": 0, "items": [[0, 16, 0, 1750.1, 426599998], [1, 16, 3, 30.0, 426601000], [2, 16, 3, 30.0, 426602000], [3, 16, 3, 30.0, 426603000], [4, 16, 3, 30.0, 426604000]], "error": null, "said": []}
+empty fence: {"count": 5, "opaque": 0, "items": [[0, 5001, 0, 0.0, 426699999], [1, 5001, 0, 0.0, 426630901], [2, 5001, 0, 0.0, 426519098], [3, 5001, 0, 0.0, 426519098], [4, 5001, 0, 0.0, 426630901]], "error": null, "said": []}
+empty rally: {"count": 5, "opaque": 0, "items": [[0, 5100, 3, 40.0, 426600000], [1, 5100, 3, 40.0, 426605000], [2, 5100, 3, 40.0, 426610000], [3, 5100, 3, 40.0, 426615000], [4, 5100, 3, 40.0, 426620000]], "error": null, "said": []}
+REQUEST_INT 0 with nothing open: {"got": ["MISSION_ITEM_INT {target_system : 255, target_component : 190, seq : 0, frame : 0, command : 16, current : 0, autocontinue : 1, param1 : 0.0, param2 :"], "said": []}
+took: {"seconds": 1.6}
+
+=== arducopter clean
+upload mission 15: {"ack": "ACCEPTED", "seconds": 0.112, "requests": 15, "first_ms": 6.6, "gap_ms": [7.1, 8.2], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 1320659855, "said": ["Flight plan received"]}
+  download window 1: {"count": 15, "seconds": 0.101, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 15, "seconds": 0.027, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 15, "seconds": 0.019, "lost": 0, "opaque": 0, "error": null, "said": []}
+upload mission 100: {"ack": "ACCEPTED", "seconds": 0.716, "requests": 100, "first_ms": 6.9, "gap_ms": [7.2, 8.1], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 2331751601, "said": []}
+  download window 1: {"count": 100, "seconds": 0.69, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 100, "seconds": 0.14, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 100, "seconds": 0.072, "lost": 0, "opaque": 0, "error": null, "said": []}
+upload mission 500: {"ack": "ACCEPTED", "seconds": 3.454, "requests": 500, "first_ms": 6.5, "gap_ms": [6.8, 14.7], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 4278833170, "said": ["Flight plan received"]}
+  download window 1: {"count": 500, "seconds": 3.44, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 500, "seconds": 0.648, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 500, "seconds": 0.308, "lost": 0, "opaque": 0, "error": null, "said": []}
+upload fence 10: {"ack": "ACCEPTED", "seconds": 0.071, "requests": 10, "first_ms": 6.7, "gap_ms": [6.4, 7.3], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 3611937473, "said": ["Fence Indexed OK"]}
+  download window 1: {"count": 10, "seconds": 0.065, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 10, "seconds": 0.018, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 10, "seconds": 0.017, "lost": 0, "opaque": 0, "error": null, "said": []}
+upload fence 60: {"ack": "ACCEPTED", "seconds": 0.387, "requests": 60, "first_ms": 5.4, "gap_ms": [6.4, 7.3], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 4126013851, "said": []}
+  download window 1: {"count": 60, "seconds": 0.38, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 60, "seconds": 0.082, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 60, "seconds": 0.052, "lost": 0, "opaque": 0, "error": null, "said": []}
+upload rally 5: {"ack": "ACCEPTED", "seconds": 0.037, "requests": 5, "first_ms": 6.4, "gap_ms": [6.1, 7.2], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 1168703906, "said": []}
+  download window 1: {"count": 5, "seconds": 0.038, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 5, "seconds": 0.014, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 5, "seconds": 0.012, "lost": 0, "opaque": 0, "error": null, "said": []}
+upload rally 5: {"ack": "ACCEPTED", "seconds": 0.039, "requests": 5, "first_ms": 6.2, "gap_ms": [6.7, 6.7], "form": "{'MISSION_REQUEST'}", "opaque": 0, "crc": 1168703906, "said": []}
+  download window 1: {"count": 5, "seconds": 0.036, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 5: {"count": 5, "seconds": 0.013, "lost": 0, "opaque": 0, "error": null, "said": []}
+  download window 20: {"count": 5, "seconds": 0.013, "lost": 0, "opaque": 0, "error": null, "said": []}
+took: {"seconds": 13.6}
+
+=== arducopter current
+MISSION_CURRENT at the start: {"per_second": 0.0, "last": null}
+MISSION_CURRENT after upload of 6: {"per_second": 0.0, "last": null}
+  crc: {"crc": 3308462456, "opaque": 0}
+MISSION_CURRENT after the same again: {"per_second": 0.0, "last": null}
+MISSION_CURRENT after fence: {"per_second": 0.0, "last": null}
+  crc: {"crc": 3951568305, "opaque": 0}
+MISSION_CURRENT after rally: {"per_second": 0.0, "last": null}
+  crc: {"crc": 3240241729, "opaque": 0}
+another station uploads 6 others: {"ack": "ACCEPTED", "seen_by_id_s": null}
+MISSION_CURRENT after it: {"per_second": 0.0, "last": null}
+MISSION_CURRENT after the other cleared the mission: {"per_second": 0.0, "last": null}
+to us while the other wrote: {"messages": []}
+MISSION_SET_CURRENT 3: {"got": ["MISSION_CURRENT {seq : 3, total : 5, mission_state : 2, mission_mode : 0}"], "said": ["Flight plan received"]}
+DO_SET_MISSION_CURRENT 2: {"got": ["COMMAND_ACK {command : 224, result : 0, progress : 0, result_param2 : 0, target_system : 255, target_component : 190}", "MISSION_CURRENT {seq : 2, total : 5, mission_state : 2, mission_mode : 0}"], "said": []}
+DO_SET_MISSION_CURRENT 99: {"got": ["COMMAND_ACK {command : 224, result : 2, progress : 0, result_param2 : 0, target_system : 255, target_component : 190}"], "said": []}
+took: {"seconds": 25.6}
+
+=== arducopter interval
+REQUEST_MESSAGE 42: {"got": [["COMMAND_ACK", 0], ["MISSION_CURRENT", null]]}
+SET_MESSAGE_INTERVAL 42 1 Hz: {"got": [0]}
+  then: {"per_second": 1.0, "last": {"seq": 2, "total": 4, "state": 2, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}}
+after 6 items: {"per_second": 1.0, "last": {"seq": 2, "total": 5, "state": 2, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}}
+another station uploads as many others: {"params": [], "current": [{"seq": 2, "total": 5, "state": 2, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}], "fence_status": 0, "said": []}
+another station uploads 9: {"params": [["MIS_TOTAL", 7.0], ["MIS_TOTAL", 8.0], ["MIS_TOTAL", 9.0]], "current": [{"seq": 2, "total": 8, "state": 2, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}], "fence_status": 0, "said": []}
+another station clears: {"params": [["MIS_TOTAL", 0.0]], "current": [{"seq": 0, "total": 0, "state": 1, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}], "fence_status": 0, "said": []}
+another station writes a fence: {"params": [["FENCE_TOTAL", 7.0]], "current": [{"seq": 0, "total": 0, "state": 1, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}], "fence_status": 0, "said": ["Fence Indexed OK"]}
+another station clears the fence: {"params": [["FENCE_TOTAL", 0.0]], "current": [{"seq": 0, "total": 0, "state": 1, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}], "fence_status": 0, "said": ["Fence Indexed OK"]}
+another station writes rally points: {"params": [["RALLY_TOTAL", 3.0]], "current": [{"seq": 0, "total": 0, "state": 1, "mode": 0, "mission_id": 0, "fence_id": 0, "rally_id": 0}], "fence_status": 0, "said": []}
+took: {"seconds": 15.6}
+
+=== arducopter setcurrent
+MISSION_SET_CURRENT 3, not armed: {"seqs": [3, 3, 3, 3, 3, 3, 3, 3, 3], "said": []}
+  item with current=1: {"seq": []}
+upload with current=1 at item 2: {"seqs": [3, 3, 3, 3, 3]}
+  item with current=1: {"seq": []}
+took: {"seconds": 8.1}
+
+=== arducopter silent
+silent mission, item 5 asked: {"again_at": [1.0, 2.0, 3.0, 4.0, 5.01, 6.01, 7.02], "acks": [[8.0, "OPERATION_CANCELLED"]], "said": ["Mission upload timeout"]}
+  then the vehicle has: {"count": 8, "kept_old": false, "items": [[0, 1750.1], [1, 77.0], [2, 77.0], [3, 77.0], [4, 77.0], [5, 30.0], [6, 30.0], [7, 30.0]], "error": null}
+silent fence, item 4 asked: {"again_at": [1.0, 2.0, 3.0, 4.01, 5.01, 6.01, 7.01], "acks": [[8.01, "OPERATION_CANCELLED"]], "said": ["Fence upload timeout"]}
+  then the vehicle has: {"count": 8, "kept_old": true, "items": [[0, 9999], [1, 710], [2, 9999], [3, 9289], [4, 0], [5, 9289], [6, 9999], [7, 710]], "error": null}
+silent rally, item 2 asked: {"again_at": [1.0, 2.01, 3.01, 4.01, 5.01, 6.02, 7.02], "acks": [[8.0, "OPERATION_CANCELLED"]], "said": ["Rally upload timeout"]}
+  then the vehicle has: {"count": 5, "kept_old": false, "items": [[0, 77.0], [1, 77.0], [2, 40.0], [3, 40.0], [4, 40.0]], "error": null}
+took: {"seconds": 34.0}
+
+=== arducopter refused
+mission, item 3 of 5 is command 30000: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": false, "items": [[0, 1750.1], [1, 77.0], [2, 77.0], [3, 30.0], [4, 30.0]], "error": null}
+fence, item 3 of 5 is command 16: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": true, "items": [[0, 9999], [1, 901], [2, 9098], [3, 9098], [4, 901]], "error": null}
+rally, item 3 of 5 is command 16: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": false, "items": [[0, 77.0], [1, 77.0], [2, 77.0], [3, 40.0], [4, 40.0]], "error": null}
+fence, item 3 of 5 is command 30000: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": true, "items": [[0, 9999], [1, 901], [2, 9098], [3, 9098], [4, 901]], "error": null}
+rally, item 3 of 5 is command 30000: {"ack": "UNSUPPORTED", "asked": [0, 1, 2, 3], "acks": ["UNSUPPORTED"], "said": []}
+  then the vehicle has: {"count": 5, "kept_old": false, "items": [[0, 77.0], [1, 77.0], [2, 77.0], [3, 40.0], [4, 40.0]], "error": null}
+took: {"seconds": 6.3}
+
+=== arducopter busy
+MISSION_COUNT again, item 0 wanted: {"acks": [], "asked": [0], "said": []}
+MISSION_COUNT again, item 4 wanted: {"acks": [], "asked": [0], "said": []}
+upload open at item 4; we: MISSION_REQUEST_LIST, same part: {"acks": [["DENIED", "mission"]], "got": [], "said": []}
+upload open at item 4; another station: MISSION_REQUEST_LIST, same part: {"acks": [["DENIED", "mission"]], "got": [], "said": []}
+upload open at item 4; we: MISSION_REQUEST_LIST, fence: {"acks": [], "got": ["MISSION_COUNT {target_system : 255, target_component : 190, count : 5, mission_type : 1}"], "said": []}
+upload open at item 4; another station: MISSION_REQUEST_LIST, fence: {"acks": [], "got": ["MISSION_COUNT {target_system : 240, target_component : 190, count : 5, mission_type : 1}"], "said": []}
+upload open at item 4; we: MISSION_COUNT, fence: {"acks": [], "got": ["MISSION_REQUEST {target_system : 255, target_component : 190, seq : 0, mission_type : 1}"], "said": []}
+upload open at item 4; another station: MISSION_COUNT, fence: {"acks": [], "got": ["MISSION_REQUEST {target_system : 240, target_component : 190, seq : 0, mission_type : 1}"], "said": []}
+upload open at item 4; we: MISSION_COUNT, same part: {"acks": [], "got": ["MISSION_REQUEST {target_system : 255, target_component : 190, seq : 0, mission_type : 0}"], "said": []}
+upload open at item 4; another station: MISSION_COUNT, same part: {"acks": [["DENIED", "mission"]], "got": [], "said": []}
+upload open at item 4; we: CLEAR_ALL mission: {"acks": [["ACCEPTED", "mission"]], "got": [], "said": []}
+upload open at item 4; another station: CLEAR_ALL mission: {"acks": [["DENIED", "mission"], ["ERROR", "mission"]], "got": [], "said": []}
+we cancel (ACK OPERATION_CANCELLED): {"acks": [], "asked": [], "said": []}
+  a download right after it: {"count": null, "error": "no count", "said": []}
+took: {"seconds": 13.7}
+
+=== arducopter two
+three uploads at once: {"rally": ["ACCEPTED", 0.04], "mission": ["ACCEPTED", 0.04], "fence": ["ACCEPTED", 0.04]}
+  one after the other mission: {"ack": "ACCEPTED"}
+  one after the other fence: {"ack": "ACCEPTED"}
+  one after the other rally: {"ack": "ACCEPTED"}
+three downloads at once: {"mission": [5, null, 0.04], "fence": [5, null, 0.04], "rally": [5, null, 0.04]}
+download mission without the last ACK, then upload fence: {"ack": "ACCEPTED", "said": []}
+  then download fence: {"count": 5, "error": null, "said": []}
+download mission without the last ACK, then upload mission: {"ack": "ACCEPTED", "said": []}
+  then download mission: {"count": 5, "error": null, "said": []}
+MISSION_REQUEST_LIST, then nothing: {"counts_at": [0.0], "said": []}
+took: {"seconds": 10.6}
+
+=== arducopter dup
+item 3 wanted; item 2 again: {"acks": ["INVALID_SEQUENCE"], "asked": [], "said": []}
+item 3 wanted; item 5 comes: {"acks": ["INVALID_SEQUENCE"], "asked": [], "said": []}
+item 3 wanted; item 3 twice: {"acks": ["INVALID_SEQUENCE"], "asked": [4], "said": []}
+item 3 wanted; item 3 of the fence: {"acks": ["ERROR"], "asked": [], "said": []}
+done; last item again: {"acks": ["ERROR"], "asked": [], "said": []}
+done; item 2 again: {"acks": ["ERROR"], "asked": [], "said": []}
+done; count again (late copy): {"acks": [], "asked": [0], "said": ["Flight plan received"]}
+  and the vehicle has: {"count": 5, "error": null}
+reading, 0-3 asked; 3 again: {"items": [3], "acks": [], "said": []}
+reading, 0-3 asked; 2 again: {"items": [2], "acks": [], "said": []}
+reading, 0-3 asked; 5 (4 left out): {"items": [5], "acks": [], "said": []}
+reading, 0-3 asked; 9 of 6: {"items": [], "acks": ["INVALID_SEQUENCE"], "said": []}
+reading, 0-3 asked; list again: {"counts": 1, "acks": [], "said": []}
+ACK lost, last item again: {"acks": [["ERROR"]], "opaque": [0], "crc": 3308462456}
+took: {"seconds": 13.5}
+
+=== arducopter limits
+COUNT 60000 mission: {"acks": ["NO_SPACE"], "asked": 0, "said": ["Only 650 items are supported"]}
+  then the vehicle has: {"count": 5}
+  most mission: {"items": 650}
+  COUNT 0 mission: {"acks": ["ACCEPTED"], "then": 0}
+  CLEAR_ALL mission: {"acks": ["ACCEPTED"], "then": 0}
+COUNT 60000 fence: {"acks": ["NO_SPACE"], "asked": 0, "said": ["Fence Indexed OK", "Only 70 items are supported"]}
+  then the vehicle has: {"count": 5}
+  most fence: {"items": 70}
+  COUNT 0 fence: {"acks": ["ACCEPTED"], "then": 0}
+  CLEAR_ALL fence: {"acks": ["ACCEPTED"], "then": 0}
+COUNT 60000 rally: {"acks": ["NO_SPACE"], "asked": 0, "said": ["Only 46 items are supported"]}
+  then the vehicle has: {"count": 5}
+  most rally: {"items": 46}
+  COUNT 0 rally: {"acks": ["ACCEPTED"], "then": 0}
+  CLEAR_ALL rally: {"acks": ["ACCEPTED"], "then": 0}
+CLEAR_ALL all: {"acks": [[795.446, "UNSUPPORTED", "all"]], "then": [5, 5, 5]}
+took: {"seconds": 9.3}
+
+=== arducopter values
+  refused (177, 2, (2, 3, 0, 0), 0, 0, 0.0): {"ack": "ERROR"}
+  refused (19, 6, (12, 0, 1, nan), 426612000, 446412000, 20.0): {"ack": "INVALID_PARAM4"}
+  0 cmd 16 frame 5: {"changed": {"frame": [5, 0], "x": [426600000, 426599998], "z": [1750.0, 1750.099976]}, "autocontinue": 1, "current": 0}
+  1 cmd 16 frame 6: {"changed": {"frame": [6, 3]}, "autocontinue": 1, "current": 0}
+  2 cmd 16 frame 6: {"changed": {"frame": [6, 3], "p1": [5.4, 5.0], "p2": [3.7, 0.0], "p3": [2.2, 0.0], "z": [30.123456, 30.119999]}, "autocontinue": 1, "current": 0}
+  3 cmd 16 frame 6: {"changed": {"frame": [6, 3], "p4": [90, 0.0]}, "autocontinue": 1, "current": 0}
+  4 cmd 16 frame 6: {"changed": {"frame": [6, 3], "p4": [NaN, 0.0]}, "autocontinue": 1, "current": 0}
+  5 cmd 16 frame 0: {"changed": {"z": [1800.55, 1800.549927]}, "autocontinue": 1, "current": 0}
+  6 cmd 16 frame 3: {"changed": {}, "autocontinue": 1, "current": 0}
+  7 cmd 16 frame 5: {"changed": {"frame": [5, 0]}, "autocontinue": 1, "current": 0}
+  8 cmd 178 frame 2: {"changed": {"frame": [2, 0]}, "autocontinue": 1, "current": 0}
+  9 cmd 178 frame 2: {"changed": {"frame": [2, 0]}, "autocontinue": 1, "current": 0}
+  10 cmd 206 frame 2: {"changed": {"frame": [2, 0]}, "autocontinue": 1, "current": 0}
+  11 cmd 19 frame 6: {"changed": {"frame": [6, 3], "p1": [12.6, 12.0], "p3": [30, 1.0]}, "autocontinue": 1, "current": 0}
+  12 cmd 195 frame 6: {"changed": {"frame": [6, 3]}, "autocontinue": 1, "current": 0}
+  13 cmd 93 frame 2: {"changed": {"frame": [2, 0]}, "autocontinue": 1, "current": 0}
+  14 cmd 22 frame 6: {"changed": {"frame": [6, 3], "p4": [NaN, 0.0]}, "autocontinue": 1, "current": 0}
+  15 cmd 20 frame 2: {"changed": {"frame": [2, 0]}, "autocontinue": 1, "current": 0}
+  16 cmd 21 frame 6: {"changed": {"frame": [6, 3], "p4": [NaN, 1.0]}, "autocontinue": 1, "current": 0}
+  17 cmd 16 frame 10: {"changed": {}, "autocontinue": 1, "current": 0}
+  18 cmd 82 frame 6: {"changed": {"frame": [6, 3]}, "autocontinue": 1, "current": 0}
+  19 cmd 18 frame 6: {"changed": {"frame": [6, 3], "p3": [20.4, 20.0]}, "autocontinue": 1, "current": 0}
+  20 cmd 18 frame 6: {"changed": {"frame": [6, 3], "p1": [300, 255.0]}, "autocontinue": 1, "current": 0}
+  opaque: {"count": 0, "crc": 2559270913}
+fence: {"ack": "ACCEPTED", "items": [[5003, 0, 100.7, 0.0], [5004, 0, 30.25, 0.0], [5001, 0, 3.0, 0.0], [5001, 0, 3.0, 0.0], [5001, 0, 3.0, 0.0]]}
+rally: {"ack": "ACCEPTED", "items": [[5100, 3, 0.0, 40.0], [5100, 0, 0.0, 1790.0], [5100, 3, 0.0, 10.0]]}
+took: {"seconds": 1.4}
+
+=== arducopter erase
+polygon: {"count": 6}
+one circle in its place: {"ack": "ACCEPTED", "count_over_time": [[0.02, 0]], "FENCE_TOTAL": [[0.01, 0.0]], "said": ["Fence Indexed OK"]}
+took: {"seconds": 6.1}
+
+=== arducopter slow
+100 ms each way: upload 15: {"ack": "ACCEPTED", "seconds": 3.4, "requests": 15, "later_acks": [], "said": ["Flight plan received"]}
+  download: {"count": 15, "seconds": 3.4, "error": null, "said": []}
+400 ms each way: upload 15: {"ack": "ACCEPTED", "seconds": 13.0, "requests": 15, "later_acks": [], "said": ["Flight plan received"]}
+  download: {"count": 15, "seconds": 13.0, "error": null, "said": []}
+1000 ms each way: upload 15: {"ack": "INVALID_SEQUENCE", "seconds": 5.0, "requests": 4, "later_acks": ["INVALID_SEQUENCE"], "said": []}
+  download: {"count": 5, "seconds": 15.6, "error": null, "said": ["Mission upload timeout"]}
+took: {"seconds": 62.6}
+
+complete: 14 experiments, 0 broke off
