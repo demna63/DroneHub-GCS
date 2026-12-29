@@ -353,7 +353,8 @@ void CommandSender::Work::_heartbeat(const mavlink_message_t &message)
         if (one.order.isSo(state)) {
             one.shows |= one.result || now - one.first >= trip;
         } else {
-            one.showsNot |= one.refused || now - one.last >= trip;
+            // A refusal so soon after another command is perhaps the second one to that: then this one may still be on its way
+            one.showsNot |= (one.refused && !one.mixed) || now - one.last >= trip;
         }
     }
 }
