@@ -70,6 +70,13 @@ Checked are
 lost; `seed` chooses which. The choice depends on the content and not on time, so every run loses the same ones
 (`lost.json`). `always` lists messages that never arrive, as `PARAM_SET:<name>` or `MISSION_ITEM_INT:<part>:<seq>`; `part`
 is `mission`, `fence` or `rally`. The names stand for both forms of a message (`MISSION_ITEM` and `MISSION_ITEM_INT`).
+`once` lists messages whose first transmission is lost, whatever the seed. A command is `COMMAND_LONG:MAV_CMD_NAV_TAKEOFF`, the
+answer to it `COMMAND_ACK:MAV_CMD_NAV_TAKEOFF` (only in `always` and `once`). A step fails when a command or an answer that it
+names there never came: it would prove nothing.
+
+`progress` holds for one step: `{"command": "MAV_CMD_COMPONENT_ARM_DISARM", "ms": 1000}`. The app gets `MAV_RESULT_IN_PROGRESS`
+at once, and what the vehicle has really answered so much later. The proxy makes this up: neither autopilot does it with the
+commands of a flight.
 
 `link` holds for one step, or for the whole scenario. `to_app` and `to_vehicle` each have their own `seed` and
 
@@ -106,6 +113,14 @@ found and its parameters are read, but no plan.
 
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
+### Known failures
+
+A scenario asks for what is right, also when the app does something else. A fault that is known has `known_failure`, for the whole
+scenario or for one autopilot (`on`): `issue` (null until it is open), `why`, and `problems`, regular expressions. Each problem of
+the run must be one of these, and each of these must be there: then the run says `KNOWN FAILURE` with the issue and is as expected.
+Anything else is a failure, and so is a fault that is gone: whoever corrects it takes the mark out and puts the scenario into a
+group. Until then the scenario is in no group, so the CI does not run it (`test_run.py`).
+
 ### Flights
 
 `flight.py` watches the vehicle on the link of `run.py`: HEARTBEAT, GLOBAL_POSITION_INT, EXTENDED_SYS_STATE,
@@ -114,7 +129,7 @@ A flight is the end of a scenario: the parameters are compared after it.
 
 | Step | |
 |---|---|
-| `act` | The user presses a button of the Fly view and slides to confirm. `action`: `arm`, `takeoff` (`altitude`: the number on the slider, in the units of the user), `goto` (`lat`, `lon`), `start_mission`, `rtl`, `land`. `offered: false`: the app must not offer it. `reason`: the vehicle must refuse, stay disarmed for `steady` seconds, and the user must read this |
+| `act` | The user presses a button of the Fly view and slides to confirm. `action`: `arm`, `takeoff` (`altitude`: the number on the slider, in the units of the user), `goto` (`lat`, `lon`), `start_mission`, `rtl`, `land`, `disarm`, `pause`, `set_mode` (`mode`: `hold`, `mission`, `rtl` or `land`, chosen in the menu of the toolbar). `offered: false`: the app must not offer it. `reason`: the vehicle must refuse, stay disarmed for `steady` seconds, and the user must read this |
 | `wait` | Only waits for `vehicle` |
 | `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
 
@@ -127,6 +142,10 @@ ArduCopter: 5 s after the last heartbeat, which can be 1 s old at the cut; 3.8 l
 `reached_altitude: [m, tolerance]`: and at this height, whatever the mission says, and
 `reached_every`: no item took more seconds than this after the one before. Heights and distances here are always in meters.
 
+`sent: {command: [least, most]}` of an `act`: how often the app has sent each command in this step, lost or not, and in which
+order they begin. No other command that makes the vehicle fly or stop may come. `told`: the user must be able to read this, in a
+message that comes up by itself or in the menu of the main status.
+
 After each step the app has 5 s (`app_within`) to show the same as the vehicle: armed, mode, status, position, and the altitude
 of the head-up display with the right unit. `status` asks for one status. While the link is cut it must show that. A message that
 opens in front of the user is a fault, unless the step has it as `message`.
@@ -137,7 +156,7 @@ the computer. `takeoff-feet` is for the user of feet.
 Several runs can go on at the same time: give each its own `--instance` (0 to 9) and its own `--work`.
 
 CI builds the app once and runs the groups of `groups.json` beside each other, on both autopilots (`--group flights-a`). A new
-scenario has to be in one group, else `test_run.py` fails. Put it where it keeps their times about the same.
+scenario has to be in one group, else `test_run.py` fails (only one with a known failure may be missing). Put it where it keeps their times about the same.
 
 ### With AddressSanitizer
 
@@ -178,6 +197,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"fence_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the geofence now, empty when all is well |
 | `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
 | `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
+| `{"cmd":"act","action":"set_mode","mode":"rtl"}` | the same: the mode is set as the menu of the toolbar does it. The menu is not opened |
 | `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"messages":[…]}`. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
 | `{"cmd":"status_menu"}` | `{"ok":true,"shown":[…]}`: all texts after the user has opened the main status |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: the user has read the messages |

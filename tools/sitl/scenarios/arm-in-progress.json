@@ -1,0 +1,115 @@
+{
+  "about": "The vehicle says first that it is working on the command, and gives its answer 1 s later, then 4 s later. After MAV_RESULT_IN_PROGRESS the app must wait at least 5 s before it says that there is no answer.",
+  "known_failure": {
+    "issue": 227,
+    "why": "after MAV_RESULT_IN_PROGRESS the app waits as long as before it, 1.2 s",
+    "problems": [
+      "5 act: the user reads: '(აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): Arm/Disarm'"
+    ]
+  },
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "arm",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+          1,
+          1
+        ]
+      },
+      "progress": {
+        "command": "MAV_CMD_COMPONENT_ARM_DISARM",
+        "ms": 1000
+      },
+      "steady": 3,
+      "vehicle": {
+        "armed": true,
+        "landed": true
+      },
+      "within": 8
+    },
+    {
+      "do": "act",
+      "action": "disarm",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+          1,
+          1
+        ]
+      },
+      "vehicle": {
+        "armed": false,
+        "landed": true
+      },
+      "within": 5
+    },
+    {
+      "do": "act",
+      "action": "arm",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+          1,
+          1
+        ]
+      },
+      "progress": {
+        "command": "MAV_CMD_COMPONENT_ARM_DISARM",
+        "ms": 4000
+      },
+      "steady": 6,
+      "vehicle": {
+        "armed": true,
+        "landed": true
+      },
+      "within": 10
+    },
+    {
+      "do": "act",
+      "action": "disarm",
+      "sent": {
+        "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+          1,
+          1
+        ]
+      },
+      "vehicle": {
+        "armed": false,
+        "landed": true
+      },
+      "within": 5
+    }
+  ]
+}
