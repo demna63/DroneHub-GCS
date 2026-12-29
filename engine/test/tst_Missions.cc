@@ -124,7 +124,7 @@ TEST_CASE("missions: an item gets lost, or the question for it: only this one is
             CAPTURE(question);
             MissionWorld world(MissionVehicle(autopilot, 8, 4, 2));
             if (question) {
-                world.toVehicle = loses(4, [](const auto &message) {
+                world.toVehicle = loses(3, [](const auto &message) {       // after 5 s without a question PX4 ends it
                     return message.msgid == MAVLINK_MSG_ID_MISSION_REQUEST_INT && mavlink_msg_mission_request_int_get_mission_type(&message) == 0
                         && mavlink_msg_mission_request_int_get_seq(&message) == 3;
                 });
@@ -134,7 +134,7 @@ TEST_CASE("missions: an item gets lost, or the question for it: only this one is
             world.load();
             CHECK(world.allRight());
             CHECK(world.status().lists == 1);
-            CHECK(world.status().reads == int(world.vehicle.has[Part::Mission].size()) + (question ? 4 : 2));
+            CHECK(world.status().reads == int(world.vehicle.has[Part::Mission].size()) + (question ? 3 : 2));
             CHECK(world.vehicle.brokenOff == 0);
         }
     }
@@ -242,11 +242,9 @@ TEST_CASE("missions: PX4 breaks the reading off: it begins again after 0.3 s")
     world.meanwhile = [&]() {
         if (once && readsOf(world, Part::Mission, 4)) {
             once = false;
-            world.vehicle.handle([&]() {        // a late copy of an old question of ours, on its way for long
-                mavlink_message_t message{};
-                (void) mavlink_msg_mission_request_int_pack(255, MAV_COMP_ID_MISSIONPLANNER, &message, 1, 1, 0, 0);
-                return message;
-            }());
+            mavlink_message_t late{};           // a copy of an old question of ours that was on its way for long
+            (void) mavlink_msg_mission_request_int_pack(255, MAV_COMP_ID_MISSIONPLANNER, &late, 1, 1, 0, 0);
+            world.vehicle.handle(whole(late));
         }
     };
     world.load();

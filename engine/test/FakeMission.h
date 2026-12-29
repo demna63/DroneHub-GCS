@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstring>
 #include <map>
 #include <string>
 #include <utility>
@@ -39,6 +40,14 @@ inline dh::MissionItems rallyPoints(int count)
         items.push_back({MAV_CMD_NAV_RALLY_POINT, MAV_FRAME_GLOBAL_RELATIVE_ALT, 1, {}, 426600000 + 5000 * i, 446400000, 40});
     }
     return items;
+}
+
+/// As it is after its way over a link. Zeros at the end are cut off when it is packed, and the checksum stands there: who looks
+/// at a field would read that
+inline mavlink_message_t whole(mavlink_message_t message)
+{
+    std::memset(_MAV_PAYLOAD_NON_CONST(&message) + message.len, 0, MAVLINK_MAX_PAYLOAD_LEN - message.len);
+    return message;
 }
 
 /// A vehicle whose plan is read. It answers as ArduCopter 4.7.3 and PX4 1.18.0 do (measured, docs/B9_MISSION_PLAN_ka.md)
@@ -177,7 +186,7 @@ private:
     {
         mavlink_message_t message{};
         (void) encode(systemId, componentId, &status, &message, &values);
-        return message;
+        return whole(message);
     }
     void _list(Part part)
     {
@@ -310,13 +319,14 @@ struct MissionWorld : World
     {
         return std::any_of(std::begin(kParts), std::end(kParts), [this](Part part) { return status(part).state == State::Loading; });
     }
-    /// Until all three have ended, in one way or the other
+    /// Until all three have ended, in one way or the other, and the vehicle has heard of it
     void load(std::chrono::seconds most = 300s)
     {
         missions.load(1);
         for (auto passed = 0ms; passed < most && loading(); passed += 100ms) {
             step();
         }
+        run(100ms + each);
     }
     dh::Missions::Status status(Part part = Part::Mission) const { return missions.status(1, part); }
 

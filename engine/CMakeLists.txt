@@ -53,7 +53,7 @@ target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)
 dh_warnings(dh_transports)
 
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_missions dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()
