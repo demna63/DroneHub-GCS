@@ -722,3 +722,129 @@ TEST_CASE("ways: both ways are silent for 3 s, then the one that is used is dead
         CHECK(alive.commands == before + 10);
     }
 }
+
+// After a long silence the engine does not know any more who is on a way, and one that is deaf cannot say it (#232)
+
+namespace {
+struct Silence : TwoWays
+{
+    /// Both ways are silent that long, then the first one is dead towards the vehicle
+    void silentFor(std::chrono::milliseconds time)
+    {
+        a.up = a.down = b.up = b.down = false;
+        run(time);
+        a.down = b.up = b.down = true;
+    }
+    /// Ten commands; how many of them have come on the second way
+    int commandsOnB()
+    {
+        const int before = b.commands;
+        for (int i = 0; i < 10; ++i) {
+            CHECK(command() == Why::Sent);
+            run(1s);
+        }
+        return b.commands - before;
+    }
+};
+} // namespace
+
+TEST_CASE("ways: both ways are silent for long, then the one that is used is dead towards the vehicle: the other one is used")
+{
+    for (const auto silence : {4s, 5s, 10s, 30s}) {
+        for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {    // of the silence, to the heartbeats
+            CAPTURE(silence.count());
+            CAPTURE(phase.count());
+            Silence world;
+            world.commandsFor(10);
+            REQUIRE(world.used() == world.a.id);
+            world.run(phase);
+            world.silentFor(silence);
+            world.run(10s);
+            CHECK(world.used() == world.b.id);
+            CHECK(world.commandsOnB() == 10);
+            CHECK(world.count(Kind::LinkChanged) == 1);
+            CHECK(world.count(Kind::VehicleDeaf) == 0);
+            CHECK_FALSE(world.engine.vehicle(1)->deaf);
+        }
+    }
+}
+
+TEST_CASE("ways: after the silence the deaf way is heard first, though it was not the one that was used")
+{
+    Silence world;
+    world.b.back = 100ms;
+    world.commandsFor(5);
+    world.a.up = world.a.down = false;                  // so the second one is used
+    world.run(5s);
+    world.a.up = world.a.down = true;
+    world.commandsFor(5);
+    REQUIRE(world.used() == world.b.id);
+    world.run(500ms);                                   // so that no heartbeat is still on the slower way when the silence ends
+    world.silentFor(10s);
+    world.run(1500ms);
+    REQUIRE(world.used() == world.a.id);
+    world.run(10s);
+    CHECK(world.used() == world.b.id);
+    CHECK(world.commandsOnB() == 10);
+}
+
+TEST_CASE("ways: after the silence nobody knows who is on the way that is whole: it is not used, and that is said")
+{
+    Silence world;
+    Craft &other = world.craft({.number = 2, .clock = 200s});
+    bool known = false;
+    world.commandsFor(10);
+    SUBCASE("it does not say its number") { world.vehicle.saysNumber = false; }
+    SUBCASE("it says another one") { world.b.craft = &other; known = true; }
+    world.silentFor(10s);
+    world.run(10s);
+    CHECK(world.used() == world.a.id);
+    CHECK(world.commandsOnB() == 0);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);         // once
+    CHECK(world.engine.vehicle(1)->deaf);
+    if (known) {
+        return;
+    }
+    world.vehicle.saysNumber = true;                    // it is the same one after all
+    world.run(12s);
+    CHECK(world.used() == world.b.id);
+    CHECK(world.commandsOnB() == 10);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+}
+
+TEST_CASE("ways: after the silence somebody without a number has answered on the way that is used: the old number says nothing")
+{
+    Silence world;
+    Craft &other = world.craft({.number = 0, .clock = 100s});
+    world.commandsFor(10);
+    world.a.craft = &other;
+    world.a.up = world.a.down = world.b.up = world.b.down = false;
+    world.run(10s);
+    world.a.up = world.a.down = world.b.up = world.b.down = true;
+    world.run(5s);
+    CHECK(world.command() == Why::Sent);
+    world.a.up = false;
+    world.run(10s);
+    CHECK(world.used() == world.a.id);
+    CHECK(world.commandsOnB() == 0);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+}
+
+TEST_CASE("ways: a deaf way is over when the vehicle hears us there again, and is not said when no way is whole")
+{
+    Silence world;
+    world.vehicle.saysNumber = false;
+    world.commandsFor(10);
+    world.a.up = false;
+    world.run(10s);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+    world.a.up = true;
+    world.run(3s);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    world.run(10s);
+    world.a.up = world.b.up = false;
+    world.run(20s);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+}
