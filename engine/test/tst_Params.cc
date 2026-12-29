@@ -3507,3 +3507,127 @@ TEST_CASE("every reason has a code: of a list, of a reading and of a write")
         }
     }
 }
+
+namespace {
+bool isVersion(const mavlink_message_t &message) { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION; }
+} // namespace
+
+TEST_CASE("in flight, after the link was lost: the first five answers to who it is are lost, the sixth comes: the parameter is written and read back")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        int lost = 0;
+        InFlight world(autopilot, {}, 0s);
+        world.toApp = [&](const auto &message) { return isVersion(message) && ++lost <= 5 ? 0 : 1; };
+        world.run(8s);
+        CHECK(lost == 5);                                       // as often as before, and as fast
+        CHECK(world.write(9.f, 1.5f).how == How::NotSent);      // it may be another vehicle
+        CHECK(world.sets == 0);
+        world.run(20s);
+        CHECK(lost == 6);
+        const auto one = world.write(9.f, 1.5f);
+        CAPTURE(std::string(one.why));
+        CHECK(one.how == How::Written);
+        CHECK(world.has(1) == 9.f);
+        std::optional<dh::Params::ReadResult> read;
+        world.params.read(1, "P0001", [&](const auto &result) { read = result; });
+        world.run(1s);
+        REQUIRE(read);
+        REQUIRE(read->param);
+        CHECK(std::get<float>(read->param->value.value) == 9.f);
+        world.staysOutdated();
+    }
+}
+
+TEST_CASE("a vehicle that does not say who it is, is asked five times, and then for ever, but seldom")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot, {}, 0s);
+        world.toApp = [](const auto &message) { return isVersion(message) ? 0 : 1; };
+        const int before = world.vehicle.versions;
+        world.run(8s);
+        CHECK(world.vehicle.versions - before == 5);
+        world.run(120s);
+        CHECK(world.vehicle.versions - before >= 5 + 10);
+        CHECK(world.vehicle.versions - before <= 5 + 13);
+        world.toApp = [](const auto &) { return 1; };
+        world.run(15s);
+        const int answered = world.vehicle.versions;
+        world.run(60s);
+        CHECK(world.vehicle.versions == answered);              // and no more, once it has said so
+    }
+}
+
+namespace {
+/// A whole list, read again in vain: one parameter does not come. It is idle then, and Incomplete
+struct Again : ParamWorld
+{
+    std::optional<dh::Params::WriteResult> result;
+    bool silent = true;                         ///< about P0003
+
+    explicit Again(uint8_t autopilot) : ParamWorld(ParamVehicle(autopilot, 50))
+    {
+        CHECK(load().state == State::Complete);
+        toApp = [this](const auto &message) { return silent && message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "P0003" ? 0 : 1; };
+        CHECK(load().state == State::Incomplete);
+        CHECK(status().whole);
+    }
+    dh::Params::WriteResult write(std::vector<dh::Params::Change> changes)
+    {
+        result.reset();
+        params.write(1, std::move(changes), [this](const auto &one) { result = one; });
+        for (int i = 0; i < 400 && !result; ++i) {
+            step();
+        }
+        REQUIRE(result);
+        return *result;
+    }
+};
+} // namespace
+
+TEST_CASE("a whole list that could not be read again: one parameter is read, and written when it is the one that was shown")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool armed : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(armed);
+            Again world(autopilot);
+            arms(world, armed);
+            world.run(200ms);
+            const int lists = world.vehicle.lists;
+            world.vehicle.table[2].bits = std::bit_cast<uint32_t>(77.f);        // and nobody has heard it
+            auto one = world.write({{"P0001", 9.f, 1.5f}}).front();
+            CAPTURE(std::string(one.why));
+            CHECK(one.how == How::Written);
+            CHECK(std::bit_cast<float>(world.vehicle.table[1].bits) == 9.f);
+            one = world.write({{"P0002", 9.f, 2.5f}}).front();
+            CHECK(one.how == How::NotSent);
+            CHECK(one.why.reason == dh::Params::Reason::OtherThanShown);
+            CHECK(std::get<float>(world.params.list(1).at("P0002").value.value) == 77.f);
+            CHECK(world.write({{"P0001", 10.f}}).front().how == How::NotSent);  // nobody has said which value was seen
+            CHECK(world.write({{"P0001", 10.f, 9.f}, {"P0002", 9.f, 77.f}}).front().how == How::NotSent);
+            CHECK(world.write({{"P0003", 9.f, 3.5f}}).front().how == How::NotSent);     // it still does not come
+            CHECK(world.vehicle.sets == std::vector<std::string>{"P0001"});
+            CHECK(world.vehicle.lists == lists);
+            CHECK(world.status().state == State::Incomplete);
+        }
+    }
+}
+
+TEST_CASE("a part of a list: nothing is written")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 50));
+        world.toApp = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "P0003" ? 0 : 1; };
+        CHECK(world.load().state == State::Incomplete);
+        CHECK_FALSE(world.status().whole);
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f, 1.5f}}, [&](const auto &all) { result = all; });
+        world.run(3s);
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].how == How::NotSent);
+        CHECK(world.vehicle.sets.empty());
+    }
+}
