@@ -312,6 +312,7 @@ struct Params::Table
         status.why = std::move(why);
         status.known = fresh.size();
         status.missing = missing();
+        status.old.clear();
         status.hash = hash;
         status.fromCache = stored && !own && state == State::Complete;
         keep = (!stored || own) && state == State::Complete;        // the store may have an older one than `own`
@@ -321,6 +322,11 @@ struct Params::Table
         own.reset();
         cache.reset();
         if (state == State::Incomplete && whole && ours) {
+            for (const auto &[name, param] : list) {
+                if (tooMany || !fresh.contains(name)) {
+                    status.old.insert(name);
+                }
+            }
             if (!tooMany) {                     // else nobody knows what these names are
                 for (const auto &[name, param] : fresh) {
                     list.insert_or_assign(name, param);
@@ -507,6 +513,9 @@ Params::Status Params::status(uint8_t systemId) const
     }
     Status status = found->second->status;
     status.whole = found->second->whole;
+    if (status.state != State::Incomplete) {
+        status.old.clear();
+    }
     if (status.state == State::Loading) {
         status.known = found->second->fresh.size();
     }
@@ -709,6 +718,9 @@ void Params::_received(const mavlink_message_t &message)
             table.changes.push_back({message.sysid, name, known->second, *param});
         }
         known->second = *param;
+        if (!late) {
+            table.status.old.erase(name);
+        }
         if (Table::Write *const write = table.readsFirst(name); write && !late) {
             write->first->has = param->value.value;
         }
