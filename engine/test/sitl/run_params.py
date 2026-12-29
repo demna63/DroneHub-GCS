@@ -182,7 +182,8 @@ def wait_complete(run, timeout):
 
 
 def params_cut(run):
-    """The link is gone in the middle of the list. It is said, and afterwards only the missing ones are read"""
+    """The link is gone in the middle of the list. It is said, and afterwards only the missing ones are read. What had come
+    before may be old then, so the whole list follows, once (#183)"""
     before = independent(run)
 
     def cut():
@@ -193,11 +194,55 @@ def params_cut(run):
     missing = len(state['missing'])
     run.check(100 <= missing <= len(before) - 100, f'{missing} missing of {len(before)}: the cut was not in the middle, the step proves nothing')
     time.sleep(2.5)
+    back = time.monotonic()
     run.proxy.cut = False
     state = wait_complete(run, 90)
     run.check(state['requests']['list'] == 1, f'the list was asked for again: {state["requests"]}')
     run.check(state['requests']['read'] <= missing + 20, f'{state["requests"]}, but only {missing} were missing')
+    sent = [seen.name for seen in run.proxy.since(back, TO_VEHICLE)]
+    lists, reads = sent.count('PARAM_REQUEST_LIST'), sent.count('PARAM_REQUEST_READ')
+    run.check(lists == 1 and reads <= missing + 20, f'after the cut {lists} lists and {reads} single ones were asked for, {missing} were missing')
+    kinds = [event['kind'] for event in run.state()['events'] if event['kind'].startswith('Params')]
+    run.check(kinds == ['ParamsIncomplete', 'ParamsOutdated', 'ParamsComplete'], f'events: {kinds}')
     check_all(run, before)
+
+
+def cut_change(run, name, value):
+    """The link is gone in the middle of the list, and meanwhile another station changes one that had come already. The old
+    value is never called right: whatever the engine does, when it says `complete` it has what the vehicle has (#183)"""
+    before = independent(run)
+
+    def cut():
+        run.proxy.cut = True
+    run.proxy.at('PARAM_VALUE', 800, cut)
+    state = connect(run, ok=False)
+    run.check(state['state'] == 'incomplete' and 'lost' in state['why'], f'while the link is cut: {state}')
+    had = run.app.ask('params', 10)['values']
+    run.check(had.get(name) == before[name] != value, f'{name}: the engine has {had.get(name)}, the vehicle {before[name]}: the step proves nothing')
+    with run.simulator.connect() as link:
+        set_from_elsewhere(link, name, value)
+        time.sleep(1)
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {name} = {now[name]}: the step proves nothing')
+    run.proxy.cut = False
+    state = wait_complete(run, 90)
+    has = run.app.ask('params', 10)['values'][name]
+    run.check(has == value, f'{name}: the engine says that the list is complete and has {has}, the vehicle {value} ({state["requests"]})')
+    check_all(run, now)
+
+
+def params_cut_change(run):
+    """One that the hash of PX4 covers. ArduPilot has no hash. Not its first name in the alphabet: the engine asks for that one at the
+    end, to know how many there are, and would have its new value by chance"""
+    cut_change(run, *(('BAT_LOW_THR', 0.25) if run.vehicle.name == 'px4' else ('BATT_LOW_TIMER', 12)))
+
+
+def params_cut_volatile(run):
+    """One that PX4 calls volatile: its hash says nothing about it"""
+    cut_change(run, 'CAL_ACC0_XOFF', 0.125)
+
+
+params_cut_volatile.only = 'px4'
 
 
 def writable(run):
@@ -335,7 +380,8 @@ def params_switched(run):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused, params_switched,
-    params_bad_link, params_cut, params_cut_write, params_other_station, params_count)}
+    params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
+    params_cut_change, params_cut_volatile)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)
