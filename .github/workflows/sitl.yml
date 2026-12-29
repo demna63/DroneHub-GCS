@@ -27,6 +27,10 @@ permissions:
 env:
   QGC_TAG: v5.1.5
   QT_VERSION: 6.11.1
+  # The ccache.conf of QGC keeps the objects as they are (file_clone), up to 5 GB. Debug objects need more, so that the
+  # cache pushed out during the build what the next run needs. Compressed they are about five times smaller
+  CCACHE_NOFILECLONE: '1'
+  CCACHE_DIR: ${{ github.workspace }}/qgroundcontrol/.ccache
 
 concurrency:
   # On master each run has its own: a merge that changes nothing here must not cancel the one that fills the cache
@@ -115,6 +119,14 @@ jobs:
           key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
           restore-keys: ccache-sitl-${{ env.QGC_TAG }}-
 
+      # What moc has made: in this folder by default (cmake/Helpers.cmake), at most 256 MB
+      - name: Restore moc output
+        uses: actions/cache/restore@v4
+        with:
+          path: qgroundcontrol/.cache/moccache
+          key: moccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
+          restore-keys: moccache-sitl-${{ env.QGC_TAG }}-
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
@@ -148,7 +160,18 @@ jobs:
 
       - name: Build
         working-directory: qgroundcontrol
-        run: cmake --build build --target DroneHubGCS
+        env:
+          MOCCACHE_STATS: '1'       # hits and misses of moc, after the link
+        run: |
+          echo "The cache as the last run on master has left it:"
+          ccache -s -v
+          ccache -z
+          started=$(date +%s)
+          cmake --build build --target DroneHubGCS
+          echo "This build:"
+          ccache -s -v
+          # What this build has not used is of older sources: without this the entry grows with each merge
+          ccache --evict-older-than "$(( $(date +%s) - started + 60 ))s"
 
       # Only from master: an entry of another branch can be read only there, and it pushes others out.
       - name: Save compiler output
@@ -157,6 +180,13 @@ jobs:
         with:
           path: qgroundcontrol/.ccache
           key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
+
+      - name: Save moc output
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: qgroundcontrol/.cache/moccache
+          key: moccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
 
       # build.yml and android.yml trust this script: it must refuse a build that has the driver
       - name: The release check sees this driver
@@ -228,6 +258,14 @@ jobs:
           key: ccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
           restore-keys: ccache-unit-${{ env.QGC_TAG }}-
 
+      # What moc has made: in this folder by default (cmake/Helpers.cmake), at most 256 MB
+      - name: Restore moc output
+        uses: actions/cache/restore@v4
+        with:
+          path: qgroundcontrol/.cache/moccache
+          key: moccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
+          restore-keys: moccache-unit-${{ env.QGC_TAG }}-
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
@@ -259,7 +297,18 @@ jobs:
 
       - name: Build
         working-directory: qgroundcontrol
-        run: cmake --build build --target DroneHubGCS
+        env:
+          MOCCACHE_STATS: '1'       # hits and misses of moc, after the link
+        run: |
+          echo "The cache as the last run on master has left it:"
+          ccache -s -v
+          ccache -z
+          started=$(date +%s)
+          cmake --build build --target DroneHubGCS
+          echo "This build:"
+          ccache -s -v
+          # What this build has not used is of older sources: without this the entry grows with each merge
+          ccache --evict-older-than "$(( $(date +%s) - started + 60 ))s"
 
       - name: Save compiler output
         if: github.ref == 'refs/heads/master'
@@ -267,6 +316,13 @@ jobs:
         with:
           path: qgroundcontrol/.ccache
           key: ccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
+
+      - name: Save moc output
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: qgroundcontrol/.cache/moccache
+          key: moccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
 
       # MissionManagerTest is the one of QGC: what the app changes in the plan transfer must not break it.
       # The number of passed cases counts too: a name that no longer exists would run nothing
@@ -277,7 +333,7 @@ jobs:
         run: |
           mkdir -p unit-logs
           bad=0
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest EarlyParametersTest; do
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest EarlyParametersTest ParametersStallTest FlyActionsUITest; do
             timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
               || { echo "::error::$test has failed"; bad=1; }
             grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true
@@ -416,6 +472,32 @@ jobs:
             sitl-work/*/lost.json
             sitl-work/crashes/*.txt
           if-no-files-found: ignore
+
+  # Each run on master saves new entries, and GitHub keeps 10 GB for the whole repository: what is over pushes out others,
+  # Qt too. Deletes only the entries of this workflow on master in the Actions cache of this repository; the two newest of
+  # each kind stay, since a run that has just begun may be reading the one before. Not a part of "scenarios"
+  old-caches:
+    name: delete the compiler caches that newer ones replace
+    needs: [build, unit]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the two newest of each kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for kind in ccache-sitl- ccache-unit- moccache-sitl- moccache-unit-; do
+            gh cache list --ref refs/heads/master --key "$kind" --sort created_at --order desc --limit 100 \
+              --json id,key --jq '.[2:][] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              echo "$key"
+              gh cache delete "$id"
+            done
+          done
 
   # The required check. A skipped job counts as green for GitHub, also one that is skipped because the build has failed:
   # so this one always runs and looks at every result itself

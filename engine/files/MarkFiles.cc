@@ -231,19 +231,12 @@ MarkFiles::~MarkFiles() = default;
 
 std::string MarkFiles::fileName(const std::string &uid)
 {
-    const std::string number = uid.size() > 2 ? uid.substr(2) : std::string();
-    std::string name = uid.rfind("2:", 0) == 0 ? "uid2-" : "uid1-";
-    char hex[17];
-    if (name == "uid2-") {
-        for (const char byte : number) {
-            (void) std::snprintf(hex, sizeof(hex), "%02x", unsigned(uint8_t(byte)));
-            name += hex;
-        }
-    } else {
-        (void) std::snprintf(hex, sizeof(hex), "%016llx", std::strtoull(number.c_str(), nullptr, 10));
-        name += hex;
+    if (uid.rfind("2-", 0) == 0) {
+        return "uid2-" + uid.substr(2);         // 18 bytes in hex already
     }
-    return name;
+    char hex[17];
+    (void) std::snprintf(hex, sizeof(hex), "%016llx", std::strtoull(uid.size() > 2 ? uid.c_str() + 2 : "", nullptr, 10));
+    return std::string("uid1-") + hex;
 }
 
 std::optional<MissionMarks> MarkFiles::load(const std::string &uid)

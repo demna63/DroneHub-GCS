@@ -23,7 +23,7 @@ public:
     std::optional<MissionMarks> load(const std::string &uid) override;
     std::string save(const std::string &uid, const MissionMarks &marks) override;
 
-    /// uid2- or uid1- and the number in hex: the number itself may hold any byte
+    /// uid2- or uid1- and the number in hex
     static std::string fileName(const std::string &uid);
 
 private:

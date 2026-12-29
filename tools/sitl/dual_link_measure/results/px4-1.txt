@@ -1,0 +1,39 @@
+{"what": "begin", "date": "2026-12-29 11:55", "vehicle": "px4", "version": "1.18.0", "commit": "v1.4.3-255-gdbfebbf"}
+{"what": "numbers", "kind": "channels", "after": "the start", "on_a": 7, "same_number_and_content": 0, "same_content": 7}
+{"what": "numbers", "kind": "channels", "after": "three questions on a", "on_a": 7, "same_number_and_content": 0, "same_content": 7}
+{"what": "numbers", "kind": "channels", "missing_in_each_way": {"a": 0, "b": 0}}
+{"what": "numbers", "kind": "copied", "after": "the start", "on_a": 7, "same_number_and_content": 7, "same_content": 7}
+{"what": "numbers", "kind": "copied", "after": "three questions on a", "on_a": 7, "same_number_and_content": 7, "same_content": 7}
+{"what": "numbers", "kind": "copied", "missing_in_each_way": {"a": 0, "b": 0}}
+{"what": "identity", "vehicles": 1, "kind": "channels", "serial_number_is_the_same": true, "there_is_one": true}
+{"what": "identity", "vehicles": 1, "kind": "channels", "ways": "equal ways", "came": {"TIMESYNC on a: its answer on a": 5, "TIMESYNC on a: our own question on b": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "COMMAND_LONG on a: COMMAND_ACK on b": 5, "TIMESYNC on b: its answer on b": 5, "TIMESYNC on b: our own question on a": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [15.4, 14.2, 16.1, 18.0, 16.5]}
+{"what": "identity", "vehicles": 1, "kind": "channels", "ways": "b 300 to 400 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: our own question on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [-0.4, -0.3, -0.3, -0.5, -0.3]}
+{"what": "identity", "vehicles": 1, "kind": "channels", "ways": "b 50 to 550 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: our own question on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [-0.3, -0.3, -0.3, -0.3, -0.4]}
+{"what": "identity", "vehicles": 1, "kind": "channels, no forwarding", "serial_number_is_the_same": true, "there_is_one": true}
+{"what": "identity", "vehicles": 1, "kind": "channels, no forwarding", "ways": "equal ways", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "COMMAND_LONG on a: COMMAND_ACK on b": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [19.0, 20.8, 18.2, 16.1, 17.2]}
+{"what": "identity", "vehicles": 1, "kind": "channels, no forwarding", "ways": "b 300 to 400 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [-0.3, -0.3, -0.3, -0.3, -0.4]}
+{"what": "identity", "vehicles": 1, "kind": "channels, no forwarding", "ways": "b 50 to 550 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [-0.4, -0.3, -0.3, -0.4, -0.3]}
+{"what": "identity", "vehicles": 1, "kind": "copied", "serial_number_is_the_same": true, "there_is_one": true}
+{"what": "identity", "vehicles": 1, "kind": "copied", "ways": "equal ways", "came": {"TIMESYNC on a: its answer on a": 5, "TIMESYNC on a: its answer on b": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "COMMAND_LONG on a: COMMAND_ACK on b": 5, "TIMESYNC on b: its answer on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [17.6, 17.9, 17.3, 17.1, 16.0]}
+{"what": "identity", "vehicles": 1, "kind": "copied", "ways": "b 300 to 400 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: its answer on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [-0.3, -0.3, -0.3, -0.3, -0.3]}
+{"what": "identity", "vehicles": 1, "kind": "copied", "ways": "b 50 to 550 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: its answer on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on a": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [-0.3, -0.3, -0.3, -0.4, -0.3]}
+{"what": "two", "heartbeats": {"on_a": 6, "same_number_and_content": 5, "same_content": 6}, "serial_number_is_the_same": true, "there_is_one": true}
+{"what": "two", "ways": "equal ways", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [567.4, 565.2, 573.8, 575.6, 576.2]}
+{"what": "two", "ways": "b 300 to 400 ms each way", "came": {"TIMESYNC on a: its answer on a": 5, "COMMAND_LONG on a: COMMAND_ACK on a": 5, "TIMESYNC on b: its answer on b": 5, "COMMAND_LONG on b: COMMAND_ACK on b": 5}, "clocks_apart_at_least_ms": [247.1, 242.8, 302.4, 301.3, 248.6]}
+{"what": "echo", "heartbeat_on": "ab", "came_back": {"HEARTBEAT on a": 6, "HEARTBEAT on b": 5}, "seconds": 5}
+{"what": "echo", "heartbeat_on": "ab", "sent_on": "a", "target": [1, 1], "came_back": [], "answers": {"a": 1, "b": 1}}
+{"what": "echo", "heartbeat_on": "ab", "sent_on": "a", "target": [1, 0], "came_back": [], "answers": {"a": 1, "b": 1}}
+{"what": "echo", "heartbeat_on": "ab", "sent_on": "a", "target": [0, 0], "came_back": ["COMMAND_LONG on b"], "answers": {"a": 1, "b": 1}}
+{"what": "echo", "heartbeat_on": "a", "came_back": {}, "seconds": 5}
+{"what": "echo", "heartbeat_on": "a", "sent_on": "a", "target": [1, 1], "came_back": [], "answers": {"a": 1}}
+{"what": "echo", "heartbeat_on": "a", "sent_on": "a", "target": [1, 0], "came_back": [], "answers": {"a": 1}}
+{"what": "echo", "heartbeat_on": "a", "sent_on": "a", "target": [0, 0], "came_back": [], "answers": {"a": 1}}
+{"what": "answers", "asked": "COMMAND_LONG", "on": "a", "came": {"AUTOPILOT_VERSION on a": 1, "COMMAND_ACK on a": 1, "COMMAND_ACK on b": 1}}
+{"what": "answers", "asked": "PARAM_REQUEST_READ", "on": "a", "came": {"PARAM_VALUE on a": 1}}
+{"what": "answers", "asked": "MISSION_REQUEST_LIST", "on": "a", "came": {"MISSION_COUNT on a": 1}}
+{"what": "answers", "asked": "COMMAND_LONG", "on": "b", "came": {"AUTOPILOT_VERSION on b": 1, "COMMAND_ACK on b": 1, "COMMAND_ACK on a": 1}}
+{"what": "answers", "asked": "PARAM_REQUEST_READ", "on": "b", "came": {"PARAM_VALUE on b": 1}}
+{"what": "answers", "asked": "MISSION_REQUEST_LIST", "on": "b", "came": {"MISSION_COUNT on b": 1}}
+{"what": "answers", "asked": "PARAM_SET, same value", "on": "a", "came": {"PARAM_VALUE on a": 1}}
+{"what": "answers", "asked": "PARAM_SET, new value", "on": "a", "came": {"PARAM_VALUE on a": 2, "PARAM_VALUE on b": 1}}
+{"what": "complete"}

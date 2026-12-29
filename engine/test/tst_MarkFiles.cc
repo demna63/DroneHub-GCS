@@ -7,6 +7,7 @@
 #include <limits>
 #include <sstream>
 
+#include "Identity.h"
 #include "MarkFiles.h"
 
 namespace fs = std::filesystem;
@@ -36,7 +37,16 @@ struct Folder
     }
 };
 
-std::string uid2(std::string bytes) { bytes.resize(18); return "2:" + bytes; }
+/// As Identity writes it
+std::string uid2(std::string bytes)
+{
+    bytes.resize(18);
+    std::string text = "2-";
+    for (const char byte : bytes) {
+        text += dh::hexOf(uint8_t(byte));
+    }
+    return text;
+}
 
 MissionMarks marks()
 {
@@ -102,18 +112,18 @@ TEST_CASE("mark files: one file for each vehicle, whatever bytes are in its numb
 {
     const std::string strange = uid2(std::string("\0/..\\\xff", 6));
     CHECK(MarkFiles::fileName(strange) == "uid2-002f2e2e5cff000000000000000000000000");
-    CHECK(MarkFiles::fileName("1:4660") == "uid1-0000000000001234");
-    CHECK(MarkFiles::fileName("1:18446744073709551615") == "uid1-ffffffffffffffff");
+    CHECK(MarkFiles::fileName("1-4660") == "uid1-0000000000001234");
+    CHECK(MarkFiles::fileName("1-18446744073709551615") == "uid1-ffffffffffffffff");
 
     Folder folder;
     MarkFiles files(folder.path);
     MissionMarks other;
     other[0].state = MissionMark::State::Untrusted;
     REQUIRE(files.save(strange, marks()) == "");
-    REQUIRE(files.save("1:4660", other) == "");
+    REQUIRE(files.save("1-4660", other) == "");
     CHECK(files.load(strange)->at(0).state == MissionMark::State::Uploading);
-    CHECK(files.load("1:4660")->at(0).state == MissionMark::State::Untrusted);
-    CHECK(!files.load("1:4661"));
+    CHECK(files.load("1-4660")->at(0).state == MissionMark::State::Untrusted);
+    CHECK(!files.load("1-4661"));
     const auto names = folder.files();                      // nothing half written stays
     CHECK(names == std::vector<std::string>{"lock", "uid1-0000000000001234", "uid2-002f2e2e5cff000000000000000000000000"});
 }
@@ -122,31 +132,31 @@ TEST_CASE("mark files: one that is damaged, cut off or of another version is non
 {
     Folder folder;
     MarkFiles files(folder.path);
-    REQUIRE(files.save("1:1", marks()) == "");
-    const fs::path path = folder.path / MarkFiles::fileName("1:1");
+    REQUIRE(files.save("1-1", marks()) == "");
+    const fs::path path = folder.path / MarkFiles::fileName("1-1");
     std::stringstream was;
     was << std::ifstream(path, std::ios::binary).rdbuf();
     const std::string whole = was.str();
     const auto put = [&](const std::string &content) { std::ofstream(path, std::ios::binary | std::ios::trunc) << content; };
-    REQUIRE(files.load("1:1"));
+    REQUIRE(files.load("1-1"));
     put("");
-    CHECK(!files.load("1:1"));
+    CHECK(!files.load("1-1"));
     for (size_t length = 0; length + 1 < whole.size(); length += 7) {
         put(whole.substr(0, length));
-        CHECK(!files.load("1:1"));
+        CHECK(!files.load("1-1"));
     }
     for (size_t at = 0; at + 1 < whole.size(); at += 5) {      // one byte is another one
         std::string damaged = whole;
         damaged[at] = damaged[at] == '7' ? '8' : '7';
         put(damaged);
-        CHECK(!files.load("1:1"));
+        CHECK(!files.load("1-1"));
     }
     put("[]");
-    CHECK(!files.load("1:1"));
+    CHECK(!files.load("1-1"));
     put("{\"version\":2}");
-    CHECK(!files.load("1:1"));
-    CHECK(files.save("1:1", marks()) == "");                    // and it can be written again
-    CHECK(files.load("1:1"));
+    CHECK(!files.load("1-1"));
+    CHECK(files.save("1-1", marks()) == "");                    // and it can be written again
+    CHECK(files.load("1-1"));
 }
 
 TEST_CASE("mark files: the folder belongs to one at a time")
@@ -154,15 +164,15 @@ TEST_CASE("mark files: the folder belongs to one at a time")
     Folder folder;
     std::optional<MarkFiles> first(std::in_place, folder.path);
     REQUIRE(first->problem() == "");
-    REQUIRE(first->save("1:1", marks()) == "");
+    REQUIRE(first->save("1-1", marks()) == "");
     MarkFiles second(folder.path);
     CHECK(second.problem() != "");
-    CHECK(second.save("1:1", {}) != "");
-    CHECK(second.load("1:1"));                                  // reading does no harm
+    CHECK(second.save("1-1", {}) != "");
+    CHECK(second.load("1-1"));                                  // reading does no harm
     first.reset();
     MarkFiles third(folder.path);
     CHECK(third.problem() == "");
-    CHECK(third.load("1:1")->at(0).state == MissionMark::State::Uploading);
+    CHECK(third.load("1-1")->at(0).state == MissionMark::State::Uploading);
 }
 
 TEST_CASE("mark files: a folder that cannot be made")
@@ -172,6 +182,6 @@ TEST_CASE("mark files: a folder that cannot be made")
     std::ofstream(folder.path / "file") << "x";
     MarkFiles files(folder.path / "file" / "deeper");
     CHECK(files.problem() != "");
-    CHECK(files.save("1:1", marks()) != "");
-    CHECK(!files.load("1:1"));
+    CHECK(files.save("1-1", marks()) != "");
+    CHECK(!files.load("1-1"));
 }

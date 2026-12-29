@@ -12,7 +12,7 @@ namespace dh {
 /// at another time
 struct Identity
 {
-    std::string uid;                ///< of the vehicle that was read, when it has said it
+    std::string uid;                ///< of the vehicle that was read, when it has said it: letters, digits and -
     bool doubt = false;             ///< It was lost, or heard at two addresses: another one may have come. Its values do not count
     bool another = false;           ///< it has said that it is
     bool answered = false;          ///< since it was asked the last time
@@ -27,5 +27,6 @@ struct Identity
 };
 
 mavlink_message_t requestMessage(uint8_t systemId, uint32_t id);
+std::string hexOf(uint8_t byte);
 
 } // namespace dh

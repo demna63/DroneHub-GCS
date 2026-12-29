@@ -11,7 +11,7 @@ target_link_libraries(tst_link PRIVATE dh_link dh_doctest Threads::Threads)
 dh_warnings(tst_link)
 add_test(NAME tst_link COMMAND tst_link)
 
-add_executable(tst_params main.cc tst_ParamValue.cc tst_Params.cc)
+add_executable(tst_params main.cc tst_ParamValue.cc tst_Params.cc tst_ParamCache.cc)
 target_link_libraries(tst_params PRIVATE dh_params dh_doctest)
 dh_warnings(tst_params)
 add_test(NAME tst_params COMMAND tst_params)

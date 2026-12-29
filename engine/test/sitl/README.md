@@ -40,6 +40,8 @@ its own, before and after; one that is another then changes by itself.
 | `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
 | `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
+| `params-cache` | PX4, with a new process of the engine each time: nothing has changed, or only one that the hash does not cover: the list is not read, and is right. One that the hash covers has changed, or the file is damaged: the whole list |
+| `params-cache-restart` | PX4 is switched off and on twice. It changes its list itself after the first start: read whole. After the second time the list is not read again, and is right |
 | `params-switched` | the vehicle has more parameters than before (ArduCopter: `BTN_ENABLE`; PX4: after its first mission) and one is written: the list is read again by itself, and is right |
 
 `run_mission.py`, with the same arguments, checks the plan: mission, geofence and rally points.
@@ -81,8 +83,9 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`, `trusted`. `current`: `item`, `total`. `warnings`: `kind` (`foreign-items`, `slow-link`, `changed`, `changes-unknown`, `untrusted`, `unverified`, `recheck-failed`, `starts-in-the-middle`), `part`, `text`; they stay as long as their reason |
 | `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not. With `warning`: read while the vehicle was still starting, what it changes meanwhile may be missing |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
+| both with `"cache":"DIR"` | the parameters of a PX4 are kept in this folder, and taken from there when its hash is the same |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
-| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests` |
+| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests`, `from_cache` |
 | `{"cmd":"set_params","system":1,"values":{"WP_ACC":2.75}}` | written in this order, to this vehicle and to no other. The answer is as in `tools/sitl/README.md`, and `why`: `old_value`, `other_value`, `refused`, `unknown` (the vehicle does not answer: it may have either value), or `not_sent` for the one because of which nothing was sent |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: it has no window with messages |
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |

@@ -21711,6 +21711,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
   <context>
     <name>ParameterManager</name>
     <message>
+      <source>The parameters of the vehicle are incomplete. The app keeps asking for the missing ones</source>
+      <translation>აპარატის პარამეტრები არასრულია. აპი დაკლებულ პარამეტრებს ისევ ითხოვს</translation>
+    </message>
+    <message>
       <location filename="../qgroundcontrol/src/FactSystem/ParameterManager.cc" line="+1194"/>
       <source>Parameter cache CRC match failed</source>
       <translation>პარამეტრის ქეში CRC დამთხვევა ვერ მოხერხდა</translation>
@@ -27138,6 +27142,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
   </context>
   <context>
     <name>VehicleHealthIndicator</name>
+    <message>
+      <source>Parameters</source>
+      <translation>პარამეტრები</translation>
+    </message>
     <message>
       <source>Geofence</source>
       <translation>Geofence</translation>

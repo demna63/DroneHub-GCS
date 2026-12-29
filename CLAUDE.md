@@ -88,13 +88,14 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - გრძელი ლოგის წასაკითხად subagent გამოიყენე
 - ფონური ამოცანის სტატუსი მოკლედ შეამოწმე, მთელი output არ წაიკითხო
 
-## SITL ტესტები და მდგომარეობა (2026-12-28)
+## SITL ტესტები და მდგომარეობა (2026-12-29)
 
 ### სად რა დევს
 - `tools/sitl/` — სცენარები ნამდვილ ავტოპილოტებზე (ArduCopter 4.7.3, PX4 v1.18.0 SIH): `run.py`, MAVLink proxy, `scenarios/*.json`,
   `groups.json` (CI-ის ჯგუფები), `test_*.py` (`python -m unittest discover tools/sitl`). აღწერა: `tools/sitl/README.md`.
 - `custom/test/driver/` — აპის მართვა stdin-იდან; მხოლოდ `-DDRONEHUB_TEST_DRIVER=ON`-ით, ნაგულისხმევად გამორთულია.
 - `custom/test/qgc/` — Qt ტესტები MockLink-ით; მხოლოდ Debug build-ში `-DQGC_BUILD_TESTING=ON`-ით (`DroneHubGCS --unittest:<სახელი>`).
+- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება. დაკარგული კავშირის დრო არ ითვლება. High-latency ხაზზე მოთხოვნა ჩერდება; მის შემდეგ სია თავიდან მოითხოვება, `noInitialDownloadWhenFlying`-ის დროს კი მხოლოდ disarm-ის შემდეგ. სია, რომელსაც პასუხი არ მოჰყვა, armed-ზე ასევე disarm-ს ელოდება.
 - გეგმის გადაცემა: `custom/patches/PlanManager-repeated-and-late-ack.patch`, `custom/patches/GeoFence-read-back-after-upload.patch`.
 - ⚠️ Mac-ზე `CustomOverrides.cmake` GStreamer-ს ძალით რთავს. CI-ის მსგავს build-ს მის გარეშე `CI=1` სჭირდება configure-ისა და build-ის დროს.
 
@@ -117,16 +118,15 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 
 ### CI (`.github/workflows/sitl.yml`)
 - `changes` → `build` (Release + driver) → `run`: 8 job (2 firmware × `plans`, `flights-a`, `flights-b`, `link`), სულ 40 გაშვება (20 სცენარი ორივე firmware-ზე).
-- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest` და `EarlyParametersTest`.
+- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `EarlyParametersTest`, `ParametersStallTest` და `FlyActionsUITest`.
 - `scenarios` აჯამებს ყველას. თუ PR სცენარებს არ ეხება, დანარჩენი job-ები გამოტოვებულია და ის მაშინვე მწვანეა.
-- კომპილაციის ქეში (ccache) მხოლოდ master-ზე ინახება. PX4 და ArduCopter ქეშიდან აღდგება.
+- კომპილაციისა და moc-ის ქეში (ccache, შეკუმშული; moccache) მხოლოდ master-ზე ინახება; თითო სახის ორი ბოლო ჩანაწერი რჩება (`old-caches`). PX4 და ArduCopter ქეშიდან აღდგება; key-ში ფაილების checksum არის.
 - #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
 
 ### ღია issue-ები
-- **#153:** მიზეზი ნაპოვნია, გასწორებულია ბრენჩზე `fix/servo-and-early-parameters`. PX4 შეცვლილ პარამეტრს თვითონ აგზავნის; თუ ის პარამეტრების ეტაპამდე მოვიდა, აპი ჩატვირთვას თავისით იწყებდა და მის დასასრულს მერე უსასრულოდ ელოდა (`ParameterManager-values-before-the-load.patch`, `EarlyParametersTest`).
-- **#162:** PX4 1.18 Servo-ს, Relay-სა და Fence Enable/Disable-ს `UNSUPPORTED`-ით პასუხობს; Fly view-ში PX4-ზე დამალულია იმავე ბრენჩზე (`FlyActionsUITest`).
+- **#167** (ბრენჩი `fix/after-165-166`): PX4-ზე დამალული ღილაკების label-ები JSON-ს ედარება, `FlyActionsUITest` CI-შია, PX4-ის cache key-ში ფაილების checksum არის, `RequestParameters`-ს ვადა აქვს. draft PR #176.
 - **#163:** ძრავა, `Params`: #161-ის review-ის ოთხი პუნქტი.
-- **#159:** PX4 ქეშიდან checksum-ით მოწმდება; გასწორებულია ბრენჩზე `fix/px4-checksum`.
+- **#155:** ძრავა: ერთი დრონი ორი გზით ერთ UDP პორტზე; ნამდვილ დრონზე გამოყენებამდე.
 - **label `later-own-engine`:**
   - #137 arm-ზე geofence-ის მხოლოდ რაოდენობა: გადაადგილებულ წერტილს arm-ისას ვეღარ დავინახავდით.
   - #139 `ParameterManagerTest`, 1 წმ: QGC-ის ტესტია, ჩვენს ცვლილებამდეც ვარდებოდა ASan-ით. ASan-ის გარეშე ერთი გაშვება: 21-ვე გავიდა.
@@ -140,4 +140,4 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-თანხმობა ორი ბრენჩის ატვირთვასა და PR-ებზე: `fix/servo-and-early-parameters` (Fly view-ის Servo, Relay და Fence PX4-ზე, #162; #153) და `fix/px4-checksum` (#159).
+#176-ის review. აპის დახურვის crash (-11) გასწორდა: #185 (`QGCCacheWorker`-ის ნაკადი) და #191 (`~LogManager` → `QNetworkAccessManager::finished`: რუკის ფილის მოთხოვნა თავის მენეჯერს გადარჩებოდა). #186-ის შემდეგ CI ჩავარდნილი პროგრამის stack-ს ინახავს (`crashes/`, `sitl-logs-*`-ში).

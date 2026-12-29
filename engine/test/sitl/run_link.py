@@ -466,7 +466,7 @@ def run_one(scenario, app_path, vehicle, files, work, ports):
     finally:
         if run:
             problems = run.problems + problems
-        app = run.app if run else app           # a scenario may have started another one
+            app, simulator = run.app, run.simulator         # a scenario may have started them again
         if app and not app.close():
             problems.append('the app did not end by itself')
         if proxy:

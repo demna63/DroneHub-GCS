@@ -67,6 +67,7 @@ public:
         std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile
         int lists = 0;                      ///< requests sent since load()
         int reads = 0;
+        bool fromCache = false;             ///< Complete: only those that the hash of PX4 does not cover were read
     };
 
     struct ReadResult
@@ -106,11 +107,16 @@ public:
     /// Reads all of them again. What was known before stays in list() until this has ended. When the vehicle gets lost it is
     /// Incomplete, and goes on by itself when it is back: with the missing ones, or from the beginning when it has rebooted or
     /// may be another one
-    void load(uint8_t systemId);
+    ///
+    /// From::Cache: PX4 only, and only when it says before and after that it has the same as in the store. Those that its hash
+    /// does not cover are read all the same. When anything speaks against it the whole list is read
+    enum class From { Vehicle, Cache };
+    void load(uint8_t systemId, From from = From::Vehicle);
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
     /// cut, but not before it is disarmed and nothing is written.
-    /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on
+    /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on,
+    /// unless another vehicle comes meanwhile: that one is read by itself, and so not while it is armed
     Status status(uint8_t systemId) const;
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
@@ -134,19 +140,31 @@ public:
     };
     void onChanged(std::function<void(const Changed &)> handler) { _onChanged = std::move(handler); }
 
+    /// Where the parameters of a PX4 are kept (ParamCache.h), whichever way they were asked for. The key is good as the name of a
+    /// file. Called from tick(). Without it nothing is kept
+    struct Store
+    {
+        std::function<std::optional<std::string>(const std::string &key)> read;
+        std::function<void(const std::string &key, const std::string &text)> write;
+    };
+    void useStore(Store store) { _store = std::move(store); }
+
     void tick();
 
 private:
     struct Table;
 
     Table &_table(uint8_t systemId);
-    void _load(uint8_t systemId, std::string byItself);
+    void _load(uint8_t systemId, From from, std::string byItself);
     bool _send(Request &request, const mavlink_message_t &message);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
     void _receivedVersion(const mavlink_message_t &message);
     void _tickIdentity(uint8_t systemId, Table &table);
     void _tickLoad(uint8_t systemId, Table &table);
+    /// The steps before the check that a list from the store needs. False: the whole one has to be read
+    bool _tickStored(uint8_t systemId, Table &table);
+    void _tickStore(Table &table);
     void _tickReads(uint8_t systemId, Table &table);
     void _tickWrites(uint8_t systemId, Table &table);
     void _tickSettled(uint8_t systemId, Table &table);
@@ -157,6 +175,7 @@ private:
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::function<void(const Changed &)> _onChanged;
+    Store _store;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };
