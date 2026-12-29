@@ -369,11 +369,18 @@ private:
         _wait = [result]() { return *result; };
     }
 
+    /// The plan and the parameters. The plan comes last: its answer counts only for a while (Missions::Config::checkedFor), and a
+    /// PX4 may have to give the whole list of its parameters. Both are asked, whatever the first one says. Nothing is armed by it
     void _checkBeforeArm(uint8_t system)
     {
         const auto result = std::make_shared<std::optional<json>>();
-        _missions.checkBeforeArm(system, [this, system, result](const dh::Missions::Checked &checked) {
-            *result = json{{"ok", checked.ok}, {"message", checked.why}, {"warnings", _planWarnings(system)}};
+        _params.checkBeforeArm(system, [this, system, result](const dh::Params::ArmCheck &params) {
+            _missions.checkBeforeArm(system, [this, system, result, params](const dh::Missions::Checked &plan) {
+                std::string message = params.ok ? "" : "parameters: " + params.why;
+                message += (message.empty() || plan.why.empty() ? "" : "; ") + plan.why;
+                *result = json{{"ok", params.ok && plan.ok}, {"message", message}, {"confirm", params.confirm},
+                               {"params", _armCheck(params)}, {"warnings", _planWarnings(system)}};
+            });
         });
         _wait = [result]() { return *result; };
     }
@@ -445,28 +452,27 @@ private:
         };
     }
 
+    static json _armCheck(const dh::Params::ArmCheck &check)
+    {
+        json changed = json::array();
+        for (const auto &one : check.changed) {
+            changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
+                               {"value", one.now ? _number(*one.now) : json()}});
+        }
+        json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
+                    {"absent", check.absent}};
+        if (!check.ok) {
+            answer["error"] = check.why;
+        }
+        return answer;
+    }
+
     /// Nothing is armed by it
     void _checkParams(const Command &command)
     {
-        const auto result = std::make_shared<std::optional<dh::Params::ArmCheck>>();
-        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &one) { *result = one; });
-        _wait = [result]() -> std::optional<json> {
-            if (!*result) {
-                return {};
-            }
-            const dh::Params::ArmCheck &check = **result;
-            json changed = json::array();
-            for (const auto &one : check.changed) {
-                changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
-                                   {"value", one.now ? _number(*one.now) : json()}});
-            }
-            json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
-                        {"absent", check.absent}};
-            if (!check.ok) {
-                answer["error"] = check.why;
-            }
-            return answer;
-        };
+        const auto result = std::make_shared<std::optional<json>>();
+        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &check) { *result = _armCheck(check); });
+        _wait = [result]() { return *result; };
     }
 
     /// The three lists mean what they do in tools/sitl/README.md. `why` says more: `not_written` is also what may be written

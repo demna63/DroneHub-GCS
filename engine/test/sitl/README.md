@@ -60,6 +60,7 @@ its own, before and after; one that is another then changes by itself.
 | `mission-cut` | the link is gone after 5 items: unknown. When it is back the plan is only read: ArduCopter has a mixture (`untrusted` until the next upload), PX4 the old one |
 | `mission-mark-kept` | the program is killed after 5 items: the next one with the same `--state` says the same as in `mission-cut`; one with an empty folder says `unverified` |
 | `mission-late-count` | a copy of `MISSION_COUNT` comes after the end and opens the upload again: the vehicle gets the same items, and the plan can be read at once |
+| `mission-before-arm` | `check_before_arm` is good after an upload. Another station changes a parameter and the engine does not hear of it: it has to be confirmed. Then another station uploads a plan: not good |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
@@ -83,7 +84,7 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | as `connect_params`, and then the plan is read too: `{"ok":true,"params":1370}`, or `error` with the parts that are not complete. The units change nothing here |
 | `{"cmd":"download_mission"}` | read from the vehicle now, as in `tools/sitl/README.md`, and `autocontinue`. The home position of ArduPilot is item 0. A part that could not be read is empty, and `message` says why. NaN is `null`. With `"system":1`: of this vehicle, otherwise of the first one |
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | as in `tools/sitl/README.md`: `ok`, `uploaded`, `not_uploaded`, `message` (`part: why`), `warning`; and `has` for each part: what is in the vehicle now (`new`, `old`, `mixed`, `empty`, `unknown`), `changed`: the values that the vehicle has changed. `command` and `frame` are numbers, `null` in `params` is NaN |
-| `{"cmd":"check_before_arm","system":1}` | `ok`, `message`, `warnings`: ArduPilot is read again, PX4 only when it has not said its ids. It does not arm |
+| `{"cmd":"check_before_arm","system":1}` | the parameters and then the plan. `ok`: both are good. `message`: what is wrong with either. `confirm`: a parameter was another one than the engine had, and somebody has to agree before it is armed. `params`: the answer of `check_params_before_arm`. `warnings`: of the plan. ArduPilot's plan is read again, PX4's only when it has not said its ids. It does not arm |
 | `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`, `trusted`. `current`: `item`, `total`. `warnings`: `kind` (`foreign-items`, `slow-link`, `changed`, `changes-unknown`, `untrusted`, `unverified`, `recheck-failed`, `starts-in-the-middle`), `part`, `text`; they stay as long as their reason |
 | `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not. With `warning`: read while the vehicle was still starting, what it changes meanwhile may be missing |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |

@@ -404,7 +404,7 @@ public:
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":[…],"not_uploaded":[…],"message":"mission: #3 …","warning":"…"}` და დამატებით `"has":{"mission":"mixed"}`, `"changed":[…]` |
 | `{"cmd":"download_mission"}` | როგორც `tools/sitl/README.md`-ში |
 | `{"cmd":"mission_state","system":1}` | თითო ნაწილზე `state`, `count`, `id`, `why`, `requests`, `trusted`; `warnings` (arm-მდე საჩვენებელი); `current` |
-| `{"cmd":"check_before_arm","system":1}` | `{"ok":true}` ან `{"ok":false,"message":"…"}`, და `warnings`. arm-ს არ აგზავნის |
+| `{"cmd":"check_before_arm","system":1}` | ჯერ პარამეტრები (`Params::checkBeforeArm`, [#178](https://github.com/demna63/DroneHub-GCS/issues/178)), მერე გეგმა. `ok` მხოლოდ მაშინ, როცა ორივე კარგია; `message`, `warnings`; `confirm`: პარამეტრი შეიცვალა და დადასტურება სჭირდება; `params`: პარამეტრების სრული პასუხი. arm-ს არ აგზავნის |
 | `{"cmd":"fence_warning"}` (PR 4) | `{"ok":true,"warning":"…"}` |
 
 - `not_uploaded`-ში „უცნობია“-ც ხვდება; `has` და `message` განასხვავებს. `warning` არის, სანამ გეგმა აპარატში სრული არ გახდება.
