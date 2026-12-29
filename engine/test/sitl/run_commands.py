@@ -158,11 +158,14 @@ def untrue(how, seen, sent):
     return None if how in ('unknown', 'replaced') else f'{how} is no answer'
 
 
-def wrong_orders(orders):
-    """What must never be sent, whatever the scenario"""
+def wrong_orders(orders, vehicle):
+    """What must never be sent, whatever the scenario. Only to PX4, and only as the direction and the place of a takeoff (param4 to
+    param6), NaN is right: from here"""
     problems = []
     for order in orders:
-        if order.component != 1 or order.confirmation != 0 or any(value != value for value in order.params):
+        from_here = range(3, 6) if vehicle == 'px4' and order.command == mavlink.MAV_CMD_NAV_TAKEOFF else ()
+        nan = any(value != value for i, value in enumerate(order.params) if i not in from_here)
+        if order.component != 1 or order.confirmation != 0 or nan:
             problems.append(f'wrongly addressed, counted or NaN: {order}')
         elif order.command == ARM and (order.params[0] not in (0, 1) or any(order.params[1:])):
             problems.append(f'by force, or neither to arm nor to disarm: {order}')
@@ -275,7 +278,7 @@ def scenario(function):
                 raise Failed(f'connect: {answer}')
             judge.ready()
             function(run, judge)
-            run.problems += wrong_orders(judge.orders)
+            run.problems += wrong_orders(judge.orders, run.vehicle.name)
         finally:
             station.close()
     commands.__name__, commands.__doc__ = function.__name__, function.__doc__
