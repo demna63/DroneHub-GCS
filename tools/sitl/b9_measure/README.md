@@ -9,7 +9,7 @@ All of it, one simulator at a time:
 PYTHON=venv/bin/python tools/sitl/b9_measure/all.sh OUT ardupilot/build/sitl/bin/arducopter PX4-Autopilot/build/px4_sitl_sih 8
 ```
 
-One of them (`V` below stands for `--vehicle arducopter --arducopter FILE` or `--vehicle px4 --px4 DIR`, with `--instance N`):
+One of them (`V` below stands for `--vehicle arducopter --arducopter FILE` or `--vehicle px4 --px4 DIR`, with `--instance N`, 8 if not given):
 
 ```bash
 tools/sitl/b9_measure/measure.py V --work DIR silent refused
@@ -34,8 +34,17 @@ Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/READM
 | `measure.py V erase` | one circle in the place of a polygon, five times |
 | `measure.py V slow` | a round trip of 0.2, 0.8 and 2 s, without loss. The first `MISSION_ACK` counts as the end, so for ArduCopter at 2 s see `round-trip` |
 | `rules.py V round-trip` | the rules of the plan at a round trip of 2 s |
-| `rules.py V bad-link` | the rules of the plan with loss, copies, disorder and delay; is what they say true |
+| `rules.py V bad-link` | the rules of the plan with loss, copies, disorder and delay; is what they say true. Compared: command, frame (`_INT` or not), all four parameters, position, altitude |
 
 Every result begins with the date, the version of the autopilot and the commit of the scripts, and ends with a line
 `complete`. Without that line the run was cut off: do not use it. Next to it are `gcs.log` and `other.log`: every mission
 message of the two stations, with its time, written line by line.
+
+`results/` has what the scripts printed for the numbers of the plan (2026-12-29). The first line of each file names the commit of the
+scripts; `-dirty` means that the change was not committed yet: it is the one that came with the file.
+
+| File | Of |
+|---|---|
+| `*-measure.txt` | all experiments of `measure.py` |
+| `*-again.txt` | `empty`, `values` and `erase` after a correction of the scripts; they count instead of the ones in `*-measure.txt` |
+| `*-bad-link.txt`, `*-round-trip.txt` | `rules.py`, with the full comparison |

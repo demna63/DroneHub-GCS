@@ -678,7 +678,7 @@ def options(description, **more):
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
     parser.add_argument('--arducopter', type=pathlib.Path, metavar='FILE', help='built on this computer (tools/sitl/README.md)')
     parser.add_argument('--px4', type=pathlib.Path, metavar='DIR', help='build/px4_sitl_sih, built on this computer')
-    parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9')
+    parser.add_argument('--instance', type=int, default=8, choices=range(10), metavar='0..9')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'), help='is emptied first')
     return parser
 

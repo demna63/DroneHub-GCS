@@ -64,10 +64,8 @@ class Rules:
     def judge(self, items, kind, notes, why):
         d = self.read(kind)
         if 'items' not in d or d.get('error'): return f'unknown ({why}; {d.get("error")})', notes
-        has = compact(d['items'])
-        want = [(c[0], c[3], c[4], round(c[5], 2)) for c in items]
-        if kind == M and not self.px: has, want = has[1:], want[1:]
-        return ('uploaded by read back' if has == want else 'other plan') + f' ({why})', notes
+        there = same(sent_items(items), received(d['items']), kind == M and not self.px)
+        return ('uploaded by read back' if there else 'other plan') + f' ({why})', notes
 
     def read(self, kind, T=1.5):
         """One request at a time; PX4 breaks off: again, 0.3 s later"""
@@ -106,8 +104,19 @@ class Rules:
         return {'error': 'broken off', 'breaks': breaks}
 
 
-def compact(items):
-    return [(m.command, m.x, m.y, round(m.z, 2)) for m in items]
+INT_FRAMES = {5: 0, 6: 3, 11: 10}      # the same frame with and without _INT
+
+
+def item(command, frame, params, x, y, z): return command, INT_FRAMES.get(frame, frame), *params, x, y, z
+def sent_items(items): return [item(*c) for c in items]
+def received(items): return [item(m.command, m.frame, (m.param1, m.param2, m.param3, m.param4), m.x, m.y, m.z) for m in items]
+
+
+def same(a, b, home):
+    """By the limits of the plan: command and frame exactly, parameters 1e-3, position 2e-7 degrees, altitude 0.02 m. home: item 0 is the
+    vehicle's own"""
+    limits = (0, 0, 1e-3, 1e-3, 1e-3, 1e-3, 2, 2, 0.02)
+    return len(a) == len(b) and all(abs(p - q) <= limit for one, two in zip(a[home:], b[home:]) for p, q, limit in zip(one, two, limits))
 
 
 def bad_link(chosen):
@@ -130,7 +139,8 @@ def bad_link(chosen):
         for n in range(chosen.rounds):
             seed = chosen.seed + n
             r = Rules(g, px)
-            plan_ = {M: mission(8 + seed % 7, 30 + seed % 50), F: fence(5 + seed % 4, seed * 10), R: rally(3 + seed % 3, 40 + seed % 50)}
+            waypoints = [(c[0], c[1], (i % 5, 0, 0, 0), *c[3:]) for i, c in enumerate(mission(8 + seed % 7, 30 + seed % 50))]      # each with a delay
+            plan_ = {M: waypoints, F: fence(5 + seed % 4, seed * 10), R: rally(3 + seed % 3, 40 + seed % 50)}
             for kind in (M, F, R):
                 proxy.use(Loss(seed=seed, rate=0.25, messages=['MISSION_COUNT', 'MISSION_REQUEST', 'MISSION_REQUEST_INT', 'MISSION_ITEM_INT', 'MISSION_ACK', 'MISSION_REQUEST_LIST']))
                 proxy.disorder({TO_APP: Disorder(seed=seed, dup=0.4, reorder=4, delay=50, jitter=100), TO_VEHICLE: Disorder(seed=seed + 1000, dup=0.4, reorder=2, delay=50, jitter=100)})
@@ -147,13 +157,12 @@ def bad_link(chosen):
                 for _ in range(8):
                     td = o.download(kind)
                     if not td.get('error'):
-                        truth = compact(td['items'])
+                        truth = received(td['items'])
                         break
                     time.sleep(1)
-                want = [(c[0], c[3], c[4], round(c[5], 2)) for c in plan_[kind]]
-                cut = 1 if kind == M and not px else 0
-                there = truth is not None and truth[cut:] == want[cut:]
-                readright = not d.get('error') and compact(d['items'])[cut:] == (truth or [])[cut:]
+                home = kind == M and not px
+                there = truth is not None and same(sent_items(plan_[kind]), truth, home)
+                readright = not d.get('error') and truth is not None and same(received(d['items']), truth, home)
                 tally[said.split(' (')[0], 'in the vehicle' if there else 'NOT in the vehicle'] += 1
                 tally['read right' if readright else 'read ' + str(d.get('error'))] += 1
                 tally['broken off reads'] += d.get('breaks', 0)

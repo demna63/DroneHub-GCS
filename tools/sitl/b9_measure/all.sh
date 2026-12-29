@@ -1,5 +1,5 @@
 #!/bin/bash
-# All measurements of docs/B9_MISSION_PLAN_ka.md, one simulator at a time: all.sh OUT ARDUCOPTER PX4 [INSTANCE]
+# All measurements of docs/B9_MISSION_PLAN_ka.md, one simulator at a time: all.sh OUT ARDUCOPTER PX4 [INSTANCE, 8 if not given]
 #   OUT         folder for the results; one that has some already is refused
 #   ARDUCOPTER  ardupilot/build/sitl/bin/arducopter
 #   PX4         PX4-Autopilot/build/px4_sitl_sih
@@ -16,7 +16,7 @@ one() {     # name, script, its arguments
 }
 for vehicle in arducopter px4; do
     [ $vehicle = px4 ] && built=$3 || built=$2
-    with=(--vehicle $vehicle --$vehicle "$built" --instance "${4:-0}")
+    with=(--vehicle $vehicle --$vehicle "$built" --instance "${4:-8}")
     one $vehicle-measure measure.py "${with[@]}"
     one $vehicle-round-trip rules.py round-trip "${with[@]}"
     one $vehicle-bad-link rules.py bad-link "${with[@]}"
