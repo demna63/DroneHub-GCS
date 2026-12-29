@@ -122,7 +122,8 @@ bool Px4TakeoffTest::_handled(const mavlink_message_t &message)
         if (command == kArm) {
             mockLink()->setArmed(mavlink_msg_command_long_get_param1(&message) != 0.0f);
         } else {
-            QTimer::singleShot(_takeoffModeAfterMs, this, [this]() { _setModeInVehicle(PX4CustomMode::AUTO_TAKEOFF); });
+            // Precise: a coarse timer of 12 s may end 0.6 s too early
+            QTimer::singleShot(_takeoffModeAfterMs, Qt::PreciseTimer, this, [this]() { _setModeInVehicle(PX4CustomMode::AUTO_TAKEOFF); });
         }
     }
     if (fate.answered) {
@@ -499,7 +500,7 @@ void Px4TakeoffTest::_theUserChoosesAnotherMode()
     QFETCH(bool, arrives);
     _takeoff.answered = false;
     _takeoffModeAfterMs = takeoffModeAfter;
-    _modesToLose = arrives ? 0 : pause ? MavCommandQueue::kMaxRetryCount : 1;
+    _modesToLose = arrives ? 0 : 1;     // the app sends the choice of the user once
     CONNECT_AND_TAKE_OFF();
     QTest::qWait(chosenAfter);
     const qint64 chosen = _clock.elapsed();
@@ -563,7 +564,7 @@ void Px4TakeoffTest::_commandComesLate()
     _takeoffModeAfterMs = late;
     CONNECT_AND_TAKE_OFF();
     QTRY_COMPARE_WITH_TIMEOUT(_sent(kSetMode), 1, late + 2 * kHeartbeat);
-    QVERIFY(_when(kSetMode) >= late);
+    QVERIFY2(_when(kSetMode) >= late, qPrintable(QStringLiteral("Hold after %1 ms").arg(_when(kSetMode))));
     QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), kHeartbeat);
     QTest::qWait(kQuiet);
     EXPECT_SENT(0, 1);
