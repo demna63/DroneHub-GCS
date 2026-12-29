@@ -101,7 +101,10 @@ std::vector<Mode> Commands::modes(uint8_t systemId) const
 
 void Commands::disarm(uint8_t systemId, Done done)
 {
-    _sender.stop(systemId, kSetMode, "a newer command: to disarm");
+    // In the air it is refused, and to return or to land must not end with that
+    if (const Known &known = _known[systemId]; !known.orders.empty() && !known.orders.rbegin()->second.home) {
+        _sender.stop(systemId, kSetMode, "a newer command: to disarm");
+    }
     _send({.systemId = systemId, .command = kDisarm, .params = {0}, .most = 5, .isSo = [](const auto &state) { return !state.armed; },
            .newest = true, .evenIfSilent = true},
           [this, systemId, done = std::move(done)](const Result &result) {

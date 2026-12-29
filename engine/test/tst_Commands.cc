@@ -136,15 +136,6 @@ TEST_CASE("a newer command ends the repetition of the older one at once")
         CHECK(world.vehicle.sent.back().param2 == 17);
         CHECK(world.vehicle.mode == 17);
     }
-    SUBCASE("disarm") {
-        world.disarm();
-        world.run(60s);
-        CHECK(world.count(kMode) == before);
-        REQUIRE(world.told.size() == 2);
-        CHECK(world.told[0].how == How::Done);
-        CHECK(world.told[1].how == How::Replaced);
-        CHECK(world.told[1].why != "");
-    }
 }
 
 TEST_CASE("one that has not gone out yet and is stopped is never sent")
@@ -699,6 +690,21 @@ TEST_CASE("a mode that was not sent does not take the watch for the pilot from t
     world.run(60s);
     CHECK(world.count(kMode) == 1);
     CHECK(world.vehicle.mode == 5);
+}
+
+TEST_CASE("to disarm ends the repetition of any other mode at once")
+{
+    VehicleWorld world;
+    world.loseModes();
+    world.setMode("auto");
+    world.run(1s);
+    world.disarm();
+    world.run(60s);
+    CHECK(world.count(kMode) == 1);
+    REQUIRE(world.told.size() == 2);
+    CHECK(world.told[0].how == How::Done);
+    CHECK(world.told[1].how == How::Replaced);
+    CHECK(world.told[1].why != "");
 }
 
 TEST_CASE("to disarm does not stop a return or a landing that is open: in the air it is refused, and then nothing would be done")
