@@ -27,9 +27,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / 'tools' / '
 from pymavlink.dialects.v20 import ardupilotmega as mavlink  # noqa: E402
 
 from plan import Unreadable  # noqa: E402
-from proxy import TO_APP, TO_VEHICLE, Disorder, Proxy  # noqa: E402
+from proxy import TO_APP, TO_VEHICLE, VEHICLE, Disorder, Loss, Proxy  # noqa: E402
 from run import App  # noqa: E402
-from vehicles import VEHICLES, Failed, Ports  # noqa: E402
+from vehicles import PX4, VEHICLES, Failed, Ports  # noqa: E402
 
 GCS, COMPONENT = 255, mavlink.MAV_COMP_ID_MISSIONPLANNER
 LOST_AFTER = 3.5            # seconds without a heartbeat of the vehicle
@@ -448,7 +448,141 @@ def link_serial(run):
     through(run, SerialBridge(run.ports.app, device), serial=str(device), baud=115200)
 
 
-SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp, link_serial)}
+@contextlib.contextmanager
+def second_channel(run, engine_port):
+    """PX4 gets another MAVLink channel, as with a second radio, that leads to this port of the engine. What it gets on one
+    channel it sends out on the other (-f), as with MAV_0_FORWARD and MAV_1_FORWARD. Gives the proxy of that channel"""
+    local, remote = run.ports.app + 5, run.ports.app + 6        # not taken by Ports
+    program = run.work.parent / 'files' / f'px4-{PX4.version}' / 'bin' / 'px4-mavlink'
+    proxy = Recorder(remote, engine_port)
+    try:
+        with subprocess.Popen([program, '--instance', str(run.ports.instance), 'start', '-x', '-u', str(local), '-o', str(remote), '-r', '4000000', '-f'],
+                              stdout=subprocess.DEVNULL) as client:
+            end = time.monotonic() + 20
+            while client.poll() is None:
+                if time.monotonic() > end:
+                    client.kill()
+                    raise Failed('the second channel of PX4 does not start')
+                time.sleep(1)
+                with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX) as other:       # PX4._still_starting() says why
+                    other.connect(f'/tmp/px4-sock-{run.ports.instance}')
+        if client.returncode:
+            raise Failed(f'the second channel of PX4: exit {client.returncode}')
+        yield proxy
+    finally:
+        proxy.close()
+        write_log(proxy, run.work / 'link-second.log')
+        if proxy.error:
+            run.wrong(f'the second proxy: {proxy.error!r}')
+
+
+def came_back(proxy, start):
+    """Our own heartbeats that the vehicle has sent to us"""
+    return sum((s.name, s.system, s.component) == ('HEARTBEAT', GCS, COMPONENT) for s in proxy.since(start, TO_APP))
+
+
+def of_our_id(state):
+    return [event for event in state['events'] if event['kind'] == 'SameIdOnLink' and event['system'] == GCS]
+
+
+def own_come_back(run, second):
+    """For 12 s the own heartbeats come back on both ways, and that is no other ground station. One that is there is still found"""
+    ways = {'first': run.proxy, 'second': second}
+    end = time.monotonic() + 10
+    while not all(came_back(proxy, 0) for proxy in ways.values()):
+        if time.monotonic() > end:
+            raise Failed('PX4 does not send our heartbeat back on both ways, so this proves nothing')
+        time.sleep(0.1)
+    start = time.monotonic()
+    time.sleep(12)
+    state = run.state()
+    for name, proxy in ways.items():
+        count = came_back(proxy, start)
+        run.check(count >= 11, f'the {name} way: only {count} of our heartbeats came back in 12 s, so this proves too little')
+    run.check(not of_our_id(state), f'our own heartbeat is taken for another ground station: {of_our_id(state)}')
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as twin:
+        sender = mavlink.MAVLink(None, srcSystem=GCS, srcComponent=COMPONENT)
+        sender.seq = 200            # we are not there yet: one a second, and no more than a few requests
+        beat = mavlink.MAVLink_heartbeat_message(mavlink.MAV_TYPE_GCS, mavlink.MAV_AUTOPILOT_INVALID, 0, 0, mavlink.MAV_STATE_ACTIVE, 3)
+        twin.sendto(beat.pack(sender), ('127.0.0.1', run.ports.app))
+        run.wait('another ground station with our id is found', of_our_id, 5)
+    return state
+
+
+def link_forwarded(run):
+    """PX4 on two channels, a port of the engine for each: our heartbeat comes back on the other one"""
+    port = run.ports.app + 7
+    with second_channel(run, port) as second:
+        run.connect()
+        run.connect(udp_port=port)
+        state = own_come_back(run, second)
+        kinds = sorted(event['kind'] for event in state['events'])
+        run.check(kinds == ['LinkOpened', 'LinkOpened', 'VehicleFound'], f'the vehicle should be found once and stay: {kinds}')
+        run.answers('request')
+
+
+link_forwarded.only = 'px4'
+
+
+def link_forwarded_one_port(run):
+    """The same with both channels on one port. That the vehicle itself counts as two there is another matter (#155), and is
+    not judged here"""
+    with second_channel(run, run.ports.app) as second:
+        run.connect()
+        own_come_back(run, second)
+
+
+link_forwarded_one_port.only = 'px4'
+
+
+class LosesThreeOfTen(Loss):
+    """Of what the autopilot sends, by its number. Not the heartbeat: the way itself stays"""
+    count = 0
+
+    def loses(self, message):
+        lost = sender_of(message) == (VEHICLE, 1) and message.get_type() not in ('HEARTBEAT', 'BAD_DATA') and message.get_seq() % 10 in (3, 5, 8)
+        self.count += lost
+        return lost
+
+
+def link_loss_per_way(run):
+    """PX4 on two channels, each with numbers of its own, on one port: what each way loses is counted for itself (#155)"""
+    def ways(state):
+        return sorted(state['vehicles'][0]['ways'], key=lambda way: way['messages_lost'])
+
+    with second_channel(run, run.ports.app) as second:
+        run.connect()
+        run.wait('both ways are known', lambda state: len(ways(state)) == 2, 5)
+        time.sleep(8)
+        state = run.state()
+        for way in ways(state):
+            run.check(way['messages_received'] > 100 and way['messages_lost'] == 0 and way['loss_percent'] == 0, f'nothing is lost: {way}')
+        vehicle = state['vehicles'][0]
+        run.check(vehicle['messages_lost'] == 0 and vehicle['loss_percent'] == 0, f'nothing is lost: {vehicle}')
+
+        rule = LosesThreeOfTen()
+        second.use(rule)
+        time.sleep(8)
+        whole, bad = ways(run.state())
+        run.check(whole['messages_lost'] == 0 and whole['loss_percent'] == 0, f'nothing is lost on this way: {whole}')
+        run.check(25 < bad['loss_percent'] < 35, f'3 of 10 are lost on this way: {bad}')
+        second.use(Loss())
+        run.check(rule.count > 100, f'only {rule.count} messages were lost, so this proves too little')
+        # What is lost shows only with the next one
+        run.wait(f'{rule.count} lost messages are counted', lambda state: [way['messages_lost'] for way in ways(state)] == [0, rule.count], 5)
+
+
+link_loss_per_way.only = 'px4'
+
+
+SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut, link_one_way, link_tcp,
+                                                        link_serial, link_forwarded, link_forwarded_one_port, link_loss_per_way)}
+
+
+def write_log(proxy, path):
+    path.write_text(''.join(f'{s.time:.3f} {d:10} {s.system}/{s.component} {s.name}{" cut" if s.cut else ""}\n'
+                            for s, d in sorted((s, d) for d, all_seen in proxy.seen.items() for s in all_seen)))
 
 
 def run_one(scenario, app_path, vehicle, files, work, ports):
@@ -473,8 +607,7 @@ def run_one(scenario, app_path, vehicle, files, work, ports):
             proxy.close()
             if proxy.error:
                 problems.append(f'proxy: {proxy.error!r}')
-            (work / 'link.log').write_text(''.join(f'{s.time:.3f} {d:10} {s.system}/{s.component} {s.name}{" cut" if s.cut else ""}\n'
-                                                   for s, d in sorted((s, d) for d, all_seen in proxy.seen.items() for s in all_seen)))
+            write_log(proxy, work / 'link.log')
         if simulator:
             simulator.close()
     return problems

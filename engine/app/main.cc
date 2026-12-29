@@ -105,6 +105,8 @@ private:
                 _paramsState(command.at("system").get<uint8_t>());
             } else if (name == "read_param") {
                 _readParam(command);
+            } else if (name == "check_params_before_arm") {
+                _checkParams(command);
             } else if (name == "set_params") {
                 _setParams(command);
             } else if (name == "close_messages") {
@@ -443,6 +445,30 @@ private:
         };
     }
 
+    /// Nothing is armed by it
+    void _checkParams(const Command &command)
+    {
+        const auto result = std::make_shared<std::optional<dh::Params::ArmCheck>>();
+        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &one) { *result = one; });
+        _wait = [result]() -> std::optional<json> {
+            if (!*result) {
+                return {};
+            }
+            const dh::Params::ArmCheck &check = **result;
+            json changed = json::array();
+            for (const auto &one : check.changed) {
+                changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
+                                   {"value", one.now ? _number(*one.now) : json()}});
+            }
+            json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
+                        {"absent", check.absent}};
+            if (!check.ok) {
+                answer["error"] = check.why;
+            }
+            return answer;
+        };
+    }
+
     /// The three lists mean what they do in tools/sitl/README.md. `why` says more: `not_written` is also what may be written
     void _setParams(const Command &command)
     {
@@ -475,10 +501,16 @@ private:
     {
         json vehicles = json::array();
         for (const dh::Engine::Vehicle &vehicle : _engine.vehicles()) {
+            json ways = json::array();
+            for (const dh::Engine::Way &way : vehicle.ways) {
+                ways.push_back({{"link", way.link}, {"peer", way.peer}, {"current", way.current}, {"silent", way.silent},
+                                {"messages_received", way.messagesReceived}, {"messages_lost", way.messagesLost},
+                                {"loss_percent", way.lossPercent ? json(*way.lossPercent) : json()}});
+            }
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
                                 {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
-                                {"messages_lost", vehicle.messagesLost},
+                                {"messages_lost", vehicle.messagesLost}, {"ways", ways},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }
         _answer({{"ok", true}, {"time", _time()}, {"vehicles", vehicles}, {"events", _events}});
