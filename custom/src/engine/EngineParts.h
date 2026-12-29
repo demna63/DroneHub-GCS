@@ -1,0 +1,21 @@
+#pragma once
+
+// Only for the .cc files of this folder (engine.cmake), before the headers of Qt
+#include <asio/io_context.hpp>
+
+#include "Engine.h"
+#include "Missions.h"
+#include "Params.h"
+#include "RoundTrip.h"
+
+/// What lives on the thread of EngineHost. It is made there, used only there, and goes there
+struct EngineParts
+{
+    explicit EngineParts(asio::io_context &loop) : loop(loop) {}
+
+    asio::io_context &loop;             ///< for the transports
+    dh::Engine engine;
+    dh::Params params{engine};
+    dh::RoundTrip roundTrip{engine};
+    dh::Missions missions{engine, roundTrip};
+};

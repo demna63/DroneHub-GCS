@@ -19,6 +19,9 @@
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
 #include "geo/geo_mag_declination.h"
+#ifdef DRONEHUB_ENGINE
+#include "EngineHost.h"
+#endif
 
 #include "AudioOutput.h"
 #include "QGCApplication.h"
@@ -76,6 +79,9 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _fenceCheck(new FenceCheck(this))
     , _linkLoss(new LinkLossMonitor(this))
     , _lostVehicles(new LostVehicles(this))
+#ifdef DRONEHUB_ENGINE
+    , _engineHost(new EngineHost(this))
+#endif
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
     // DhgmSettings/DroneHubCloudSettings extend SettingsGroup, whose ctor calls QGCCorePlugin::instance().
@@ -172,6 +178,12 @@ void CustomPlugin::init()
     _linkLoss->init();
     _lostVehicles->init();
 
+#ifdef DRONEHUB_ENGINE
+    if (EngineHost::switchedOn()) {
+        (void) _engineHost->start();
+    }
+#endif
+
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
     _claudeSettings = new ClaudeSettings(this);
@@ -213,6 +225,10 @@ void CustomPlugin::cleanup()
     if (_mcpServer) {
         _mcpServer->setEnabled(false);
     }
+
+#ifdef DRONEHUB_ENGINE
+    _engineHost->stop();
+#endif
 }
 
 void CustomPlugin::destroyQmlApplicationEngine(QQmlApplicationEngine* qmlEngine)
