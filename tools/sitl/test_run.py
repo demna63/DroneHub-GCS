@@ -4,8 +4,8 @@ import unittest
 from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, check_disorder, check_fence_warning, check_others, check_params, check_sent, \
-    check_set_params, disorder_of
+from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_fence_warning, check_lost, check_others, \
+    check_params, check_sent, check_set_params, disorder_of, judge
 from vehicles import ENGINES, VEHICLES, Failed, scenario_for, scenario_with
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
@@ -25,9 +25,12 @@ def check(answer, after, seen=None, lost=None, **step):
 
 class GroupsTest(unittest.TestCase):
     def test_every_scenario_is_in_one_group(self):
-        """CI runs only groups: a scenario in none would never run there"""
+        """CI runs only groups: a scenario in none would never run there. The only ones that may be missing are those with a
+        fault of the app that is known; when it is corrected and the mark is taken out, they have to be in a group, too"""
+        known = {path.stem for path in SCENARIOS.glob('*.json')
+                 if any(scenario_for(json.loads(path.read_text()), vehicle).get('known_failure') for vehicle in VEHICLES)}
         self.assertEqual(sorted(name for group in GROUPS.values() for name in group),
-                         sorted(path.stem for path in SCENARIOS.glob('*.json')))
+                         sorted({path.stem for path in SCENARIOS.glob('*.json')} - known))
 
     def test_the_workflow_runs_every_group(self):
         workflow = (SCENARIOS.parents[2] / '.github' / 'workflows' / 'sitl.yml').read_text()
@@ -144,6 +147,42 @@ class CheckTest(unittest.TestCase):
         self.assertWrong('PARAM_SET:A', check_sent({'do': 'connect'}, loss))
         loss.seen['PARAM_SET:C'] = 1
         self.assertWrong('PARAM_SET:C', check_sent(STEP, loss))
+
+    def test_how_often_a_command_is_sent(self):
+        arm, takeoff = 'COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM', 'COMMAND_LONG:MAV_CMD_NAV_TAKEOFF'
+        step, loss = {'do': 'act', 'sent': {takeoff: [1, 1], arm: [1, 1]}}, Loss()
+        loss.seen = Counter({arm: 1, takeoff: 1, 'COMMAND_LONG:MAV_CMD_REQUEST_MESSAGE': 5})
+        self.assertEqual(check_commands(step, loss, [takeoff, arm]), [])
+        self.assertEqual(check_commands(step, loss, [arm]), [])         # the other one was lost
+        self.assertWrong('another order', check_commands(step, loss, [arm, takeoff]))
+        self.assertWrong("besides: ['COMMAND_LONG:MAV_CMD_COMP", check_commands({'sent': {takeoff: [1, 1]}}, loss, []))
+        self.assertEqual(check_commands({}, loss, []), [])
+        for count in (0, 2):
+            loss.seen[arm] = count
+            self.assertWrong(f'sent {count} times, not 1 to 1', check_commands(step, loss, []))
+
+    def test_a_loss_that_did_not_happen(self):
+        loss, ack = Loss(), 'COMMAND_ACK:MAV_CMD_NAV_TAKEOFF'
+        for rule, key in (('always', ack), ('once', 'SET_MODE')):
+            self.assertWrong('proves nothing', check_lost({'loss': {rule: [key]}}, loss))
+            loss.lost[key] = 1
+            self.assertEqual(check_lost({'loss': {rule: [key]}}, loss), [])
+        self.assertEqual(check_lost({}, loss), [])
+
+    def test_a_known_failure(self):
+        """Only the fault that is known is expected: nothing else, and not that it is gone"""
+        known = {'issue': 7, 'problems': ['4 act: silent.*', '4 act: the vehicle says .*']}
+        both = ['4 act: silent', '4 act: the vehicle says [], the app {\n}']
+        self.assertEqual(judge([], None), (['passed'], True))
+        self.assertEqual(judge(['x'], None), (['WRONG x', 'FAILED'], False))
+        lines, expected = judge(both, known)
+        self.assertTrue(expected)
+        self.assertEqual(lines[-1], 'KNOWN FAILURE, issue #7')
+        for problems in ([], both[:1], both + ['the app did not end by itself']):
+            lines, expected = judge(problems, known)
+            self.assertFalse(expected)
+            self.assertEqual(lines[-1], 'FAILED')
+            self.assertWrong('WRONG', lines)
 
     def test_the_geofence_warning(self):
         shown, silent = {'ok': True, 'warning': 'gone', 'can_arm': True}, {'ok': True, 'warning': '', 'can_arm': True}

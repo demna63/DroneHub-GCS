@@ -210,6 +210,14 @@ def refusal(app, step, answer, watcher):
     return problems + (['the vehicle was armed'] if watcher.was_armed else [])
 
 
+def untold(app, step, state):
+    """`told`: the user must be able to read this, in a message that comes up by itself or in the menu of the main status"""
+    if 'told' not in step:
+        return []
+    text = '\n'.join(state.get('messages', []) + app.ask('status_menu').get('shown', []))
+    return [] if re.search(step['told'], text) else [f'the user is not told {step["told"]!r}, but: {text[:300]!r}']
+
+
 def too_early(step, watcher, start):
     """A mode that comes before `not_before` seconds has another cause than the one that the step is about"""
     if 'not_before' not in step:
@@ -244,7 +252,7 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
     problems, answer = [], {}
     start, watcher.step_texts = time.monotonic(), len(watcher.texts)
     if step['do'] == 'act':
-        answer = app.ask('act', **{key: step[key] for key in ('action', 'altitude', 'lat', 'lon') if key in step})
+        answer = app.ask('act', **{key: step[key] for key in ('action', 'altitude', 'lat', 'lon', 'mode') if key in step})
         if 'error' in answer:
             return answer, [f'refused: {answer["error"]}']
         if answer['offered'] != step.get('offered', True):
@@ -262,6 +270,7 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
     state, wrong = app_agrees(app, watcher, link_lost, step.get('app_within', APP_AGREES), step.get('status'), units,
                               step.get('message'))
     problems += wrong
+    problems += untold(app, step, state)
     # A message that the step does not name is a fault
     read, expected = state.get('messages', []), step.get('message')
     problems += [f'the user reads: {text!r}' for text in read if not (expected and re.fullmatch(expected, text))]
