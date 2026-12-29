@@ -471,6 +471,38 @@ TEST_CASE("PX4 has landed and goes to Hold by itself: nothing was reverted")
     }
 }
 
+TEST_CASE("who is told something may end it")
+{
+    CommandWorld world;
+    auto commands = std::make_unique<dh::Commands>(world.engine, world.trip, [&world]() { return world.now; });
+    world.tick = [&]() {
+        if (commands) {
+            commands->tick();
+        }
+    };
+    int told = 0;
+    SUBCASE("the result") {
+        world.vehicle.armed = true;
+        world.run(1s);
+        commands->disarm(1, [&](const auto &) { ++told; commands.reset(); });
+        commands->rtl(1, [&](const auto &) { ++told; commands.reset(); });
+    }
+    SUBCASE("at once: not sent") { commands->setMode(1, "no such mode", [&](const auto &) { ++told; commands.reset(); }); }
+    SUBCASE("an event, and there is another one") {
+        world.vehicle.armed = true;
+        world.run(1s);
+        commands->onEvent([&](const Event &) { ++told; commands.reset(); });
+        commands->disarm(1, [](const auto &) {});
+        commands->setMode(1, "loiter", [](const auto &) {});
+        world.run(1200ms);
+        world.vehicle.armed = true;
+        world.vehicle.mode = 4;
+    }
+    world.run(5s);
+    CHECK(!commands);
+    CHECK(told == 1);
+}
+
 TEST_CASE("who is told the result can order the next thing")
 {
     VehicleWorld world;
