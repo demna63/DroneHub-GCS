@@ -410,16 +410,14 @@ private:
     {
         _commands = std::make_unique<dh::Commands>(_engine, _roundTrip);
         _commands->explain();
-        // Who arms has not seen what check_before_arm would show: so what has changed stops it once, and is said
+        // What has changed does not stop it: a PX4 changes some by itself with each flight. It is said with the result
         _commands->checkBy([this](uint8_t system, const std::function<void(bool, const std::string &)> &answer) {
-            _check(system, [answer](const dh::Params::ArmCheck &params, bool ok, std::string message) {
-                if (ok && params.confirm) {
-                    message = "parameters have changed:";
-                    for (const auto &one : params.changed) {
-                        message += " " + one.name;
-                    }
-                    ok = false;
+            _check(system, [this, system, answer](const dh::Params::ArmCheck &params, bool ok, const std::string &message) {
+                json changed = json::array();
+                for (const auto &one : params.changed) {
+                    changed.push_back(one.name);
                 }
+                _checked[system] = {{"confirm", params.confirm}, {"changed", changed}};
                 answer(ok, message);
             });
         });
@@ -436,7 +434,13 @@ private:
             return _refuse(name + ": only with --allow-commands");
         }
         const auto result = std::make_shared<std::optional<json>>();
-        const auto done = [this, system, result](const dh::Commands::Result &one) {
+        const bool waits = command.value("wait", true);
+        const int id = ++_orders;
+        const bool arms = name == "arm" || name == "takeoff";
+        if (arms) {
+            _checked.erase(system);
+        }
+        const auto done = [this, system, result, waits, id, arms](const dh::Commands::Result &one) {
             std::string message = one.why;
             for (const std::string &reason : one.reasons) {
                 message += (message.empty() ? "" : "; ") + reason;
@@ -444,6 +448,14 @@ private:
             *result = json{{"ok", one.how == dh::Commands::How::Done}, {"how", _name(one.how)}, {"sent", one.sent},
                            {"result", one.result ? json(_ackName(*one.result)) : json()}, {"reasons", one.reasons}, {"why", one.why},
                            {"message", message}, {"warnings", _planWarnings(system)}};
+            if (const auto checked = _checked.find(system); arms && checked != _checked.end()) {
+                (*result)->update(checked->second);
+            }
+            if (!waits) {
+                json event = **result;
+                event.update({{"time", _time()}, {"kind", "CommandEnded"}, {"link", 0}, {"system", system}, {"text", message}, {"id", id}});
+                _events.push_back(event);
+            }
         };
         if (name == "arm") {
             _commands->arm(system, done);
@@ -453,6 +465,9 @@ private:
             _commands->takeoff(system, command.at("height").get<float>(), done);
         } else {
             _commands->setMode(system, command.at("mode").get<std::string>(), done);
+        }
+        if (!waits) {                   // its end is an event
+            return _answer({{"ok", true}, {"id", id}});
         }
         _wait = [result]() { return *result; };
     }
@@ -842,6 +857,8 @@ private:
     dh::RoundTrip _roundTrip{_engine};
     std::unique_ptr<dh::MarkFiles> _marks;
     dh::Missions _missions{_engine, _roundTrip, &std::chrono::steady_clock::now, _marks.get()};
+    int _orders = 0;
+    std::map<uint8_t, json> _checked;                   ///< before the last arming: what has changed
     std::unique_ptr<dh::Commands> _commands;            ///< none: not allowed
     std::map<uint8_t, dh::Params::State> _loaded;       ///< what was last said of each in the events
     std::map<uint8_t, dh::Missions::State> _planned;
