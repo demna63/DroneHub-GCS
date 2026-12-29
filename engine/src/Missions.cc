@@ -486,7 +486,7 @@ std::string Missions::confirmGone(uint8_t systemId, Part part)
     mark.print = missionId({});
     mark.recheckFailed = before.recheckFailed;
     if (const std::string why = _save(table); !why.empty()) {
-        mark = before;
+        _takesBack(table, part, before);
         return "it cannot be written down: " + why;
     }
     return {};
@@ -809,7 +809,7 @@ void Missions::_startsPart(uint8_t systemId, Table &table)
             _askCount(systemId, table);
             return;
         }
-        mark = table.sending.before;
+        _takesBack(table, part, table.sending.before);
         why = "it cannot be written down that an upload has begun: " + why;
     }
     Uploaded one;
@@ -1128,6 +1128,15 @@ std::string Missions::_save(Table &table)
     }
     _remembered[table.identity.uid] = table.marks;
     return _store ? _store->save(table.identity.uid, table.marks) : std::string();
+}
+
+/// It could not be written down and does not count: also not when the vehicle comes back after another one
+void Missions::_takesBack(Table &table, Part part, const MissionMark &before)
+{
+    table.mark(part) = before;
+    if (const auto remembered = _remembered.find(table.identity.uid); remembered != _remembered.end()) {
+        remembered->second = table.marks;
+    }
 }
 
 /// A part was read, and not because of an upload: what does that say about one that was broken off?
