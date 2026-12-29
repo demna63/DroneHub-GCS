@@ -676,3 +676,27 @@ TEST_CASE("ways: after a pause of the engine the slower way is not taken for a d
         }
     }
 }
+
+TEST_CASE("ways: both ways are silent for 3 s, then the one that is used is dead towards the vehicle: the other one is used")
+{
+    for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {        // of the silence, to the heartbeats
+        CAPTURE(phase.count());
+        TwoWays world;
+        world.commandsFor(10);
+        world.run(phase);
+        const int used = world.used();
+        Way &dead = used == world.a.id ? world.a : world.b, &alive = used == world.a.id ? world.b : world.a;
+        world.a.up = world.a.down = world.b.up = world.b.down = false;
+        world.run(3s);                                  // the heartbeat is lost, 3.5 s, but the way is not taken for a silent one
+        world.a.down = world.b.up = world.b.down = world.a.up = true;
+        dead.up = false;
+        world.run(10s);
+        CHECK(world.used() == alive.id);
+        const int before = alive.commands;
+        for (int i = 0; i < 10; ++i) {
+            CHECK(world.command() == Why::Sent);
+            world.run(1s);
+        }
+        CHECK(alive.commands == before + 10);
+    }
+}
