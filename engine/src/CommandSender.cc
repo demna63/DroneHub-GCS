@@ -1,6 +1,11 @@
 #include "CommandSender.h"
 
 #include <algorithm>
+#include <deque>
+#include <list>
+#include <map>
+#include <utility>
+#include <vector>
 
 #include "Identity.h"
 
@@ -72,35 +77,6 @@ struct CommandSender::Known
     std::map<uint16_t, Time> doubts;        ///< until then one that is sent only once may still be on its way
 };
 
-CommandSender::CommandSender(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now)
-    : CommandSender(engine, roundTrip, Config(), std::move(now))
-{
-}
-
-CommandSender::CommandSender(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now)
-    : _engine(engine), _roundTrip(roundTrip), _config(config), _now(std::move(now))
-{
-    _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .certain = true},
-                                        [this](const mavlink_message_t &message, Engine::LinkId) { _any(message); }));
-    // Here it is only written down; tick() decides
-    _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = MAVLINK_MSG_ID_HEARTBEAT, .certain = true},
-                                        [this](const mavlink_message_t &message, Engine::LinkId) { _heartbeat(message); }));
-    _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = MAVLINK_MSG_ID_COMMAND_ACK, .certain = true},
-                                        [this](const mavlink_message_t &message, Engine::LinkId) { _ack(message); }));
-}
-
-CommandSender::~CommandSender()
-{
-    for (const int listener : _listeners) {
-        _engine.unlisten(listener);
-    }
-    for (const auto &[systemId, known] : _known) {
-        for (size_t i = 0; i < known.open.size(); ++i) {
-            _roundTrip.end(systemId);
-        }
-    }
-}
-
 bool CommandSender::onlyOnce(const Order &order)
 {
     switch (order.command) {
@@ -116,7 +92,97 @@ bool CommandSender::onlyOnce(const Order &order)
     }
 }
 
-bool CommandSender::open(uint8_t systemId, uint16_t command) const
+struct CommandSender::Work
+{
+    Work(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now)
+        : _engine(engine), _roundTrip(roundTrip), _config(config), _now(std::move(now))
+    {
+        // Here it is only written down; tick() decides
+        const auto listen = [this](std::optional<uint32_t> id, void (Work::*what)(const mavlink_message_t &)) {
+            _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = id, .certain = true},
+                                                [this, what](const mavlink_message_t &message, Engine::LinkId) { (this->*what)(message); }));
+        };
+        listen({}, &Work::_any);
+        listen(MAVLINK_MSG_ID_HEARTBEAT, &Work::_heartbeat);
+        listen(MAVLINK_MSG_ID_COMMAND_ACK, &Work::_ack);
+    }
+
+    /// The engine and the round trip are not touched any more after it, and nobody is told anything
+    void close();
+    void send(Order order, Done done);
+    bool open(uint8_t systemId, uint16_t command) const;
+    void tick();
+
+private:
+    void _heartbeat(const mavlink_message_t &message);
+    void _ack(const mavlink_message_t &message);
+    void _any(const mavlink_message_t &message);
+    void _takeOrders();
+    void _take(Order order, Done done);
+    void _begin(Known &known, Open one);
+    void _transmit(Known &known, Open &one);
+    void _askState(Open &one);
+    std::optional<Result> _judge(Known &known, Open &one);      ///< Empty: it goes on
+    void _judgeAll();
+    void _end(Known &known, Open &one, Result result);
+    void _tell();
+    Duration _arrivesWithin(uint8_t systemId) const;            ///< a command, and what the vehicle says after it
+
+    Engine &_engine;
+    RoundTrip &_roundTrip;
+    const Config _config;
+    const std::function<Time()> _now;
+    std::vector<int> _listeners;
+    std::map<uint8_t, Known> _known;
+    std::deque<std::pair<Order, Done>> _ordered;        ///< not begun yet
+    std::deque<std::pair<Done, Result>> _ended;         ///< nobody knows it yet
+    bool _closed = false;
+    bool _busy = false;                                 ///< _known is being read or changed. The engine may call back in the middle of it
+    bool _telling = false;
+    int _orders = 0;
+};
+
+CommandSender::CommandSender(Engine &engine, RoundTrip &roundTrip, std::function<Time()> now)
+    : CommandSender(engine, roundTrip, Config(), std::move(now))
+{
+}
+
+CommandSender::CommandSender(Engine &engine, RoundTrip &roundTrip, Config config, std::function<Time()> now)
+    : _work(std::make_shared<Work>(engine, roundTrip, config, std::move(now)))
+{
+}
+
+CommandSender::~CommandSender() { _work->close(); }
+
+// Each holds it until it is through
+void CommandSender::send(Order order, Done done)
+{
+    const std::shared_ptr<Work> work = _work;
+    work->send(std::move(order), std::move(done));
+}
+
+void CommandSender::tick()
+{
+    const std::shared_ptr<Work> work = _work;
+    work->tick();
+}
+
+bool CommandSender::open(uint8_t systemId, uint16_t command) const { return _work->open(systemId, command); }
+
+void CommandSender::Work::close()
+{
+    _closed = true;
+    for (const int listener : _listeners) {
+        _engine.unlisten(listener);
+    }
+    for (const auto &[systemId, known] : _known) {
+        for (size_t i = 0; i < known.open.size(); ++i) {
+            _roundTrip.end(systemId);
+        }
+    }
+}
+
+bool CommandSender::Work::open(uint8_t systemId, uint16_t command) const
 {
     const auto known = _known.find(systemId);
     const auto same = [command](const Open &one) { return one.order.command == command; };
@@ -124,12 +190,32 @@ bool CommandSender::open(uint8_t systemId, uint16_t command) const
         && (std::ranges::any_of(known->second.open, same) || std::ranges::any_of(known->second.waiting, same));
 }
 
-void CommandSender::send(Order order, Done done)
+void CommandSender::Work::send(Order order, Done done)
+{
+    _ordered.emplace_back(std::move(order), std::move(done));
+    if (_busy) {
+        return;
+    }
+    _takeOrders();
+    _tell();
+}
+
+void CommandSender::Work::_takeOrders()
+{
+    _busy = true;
+    while (!_closed && !_ordered.empty()) {
+        auto [order, done] = std::move(_ordered.front());
+        _ordered.pop_front();
+        _take(std::move(order), std::move(done));
+    }
+    _busy = false;
+}
+
+void CommandSender::Work::_take(Order order, Done done)
 {
     const Time now = _now();
     const auto notSent = [&](const char *why) {
         _ended.emplace_back(std::move(done), Result{.how = How::NotSent, .why = why});
-        _tell();
     };
     if (order.command == MAV_CMD_COMPONENT_ARM_DISARM && !isPlainArmOrDisarm(order)) {
         return notSent("only to arm or to disarm, and not by force");
@@ -179,10 +265,9 @@ void CommandSender::send(Order order, Done done)
     } else {
         known.waiting.push_back(std::move(one));
     }
-    _tell();
 }
 
-void CommandSender::_begin(Known &known, Open one)
+void CommandSender::Work::_begin(Known &known, Open one)
 {
     const uint8_t systemId = one.order.systemId;
     const Time now = _now();
@@ -192,13 +277,16 @@ void CommandSender::_begin(Known &known, Open one)
     one.number = ++_orders;
     known.open.push_back(std::move(one));
     _transmit(known, known.open.back());
+    if (_closed) {
+        return;
+    }
     if (const auto result = _judge(known, known.open.back())) {
         _end(known, known.open.back(), *result);
         known.open.pop_back();
     }
 }
 
-void CommandSender::_transmit(Known &known, Open &one)
+void CommandSender::Work::_transmit(Known &known, Open &one)
 {
     const Time now = _now();
     one.tried = now;
@@ -215,7 +303,11 @@ void CommandSender::_transmit(Known &known, Open &one)
     values.param7 = one.order.params[6];
     mavlink_message_t message{};
     (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
-    if (!_engine.send(message)) {
+    const bool sent = bool(_engine.send(message));      // the link may close at this, and somebody may end us
+    if (_closed) {
+        return;
+    }
+    if (!sent) {
         ++one.refusedByLink;
         return;
     }
@@ -232,18 +324,18 @@ void CommandSender::_transmit(Known &known, Open &one)
     }
 }
 
-void CommandSender::_askState(Open &one)
+void CommandSender::Work::_askState(Open &one)
 {
     one.asked = _now();
     (void) _engine.send(requestMessage(one.order.systemId, MAVLINK_MSG_ID_HEARTBEAT));
 }
 
-CommandSender::Duration CommandSender::_arrivesWithin(uint8_t systemId) const
+CommandSender::Duration CommandSender::Work::_arrivesWithin(uint8_t systemId) const
 {
     return _roundTrip.measured(systemId).value_or(_roundTrip.wait(systemId));
 }
 
-void CommandSender::_heartbeat(const mavlink_message_t &message)
+void CommandSender::Work::_heartbeat(const mavlink_message_t &message)
 {
     mavlink_heartbeat_t values;
     mavlink_msg_heartbeat_decode(&message, &values);
@@ -266,7 +358,7 @@ void CommandSender::_heartbeat(const mavlink_message_t &message)
 }
 
 /// The answer to REQUEST_MESSAGE is the message
-void CommandSender::_any(const mavlink_message_t &message)
+void CommandSender::Work::_any(const mavlink_message_t &message)
 {
     const auto known = _known.find(message.sysid);
     if (known == _known.end()) {
@@ -277,7 +369,7 @@ void CommandSender::_any(const mavlink_message_t &message)
     }
 }
 
-void CommandSender::_ack(const mavlink_message_t &message)
+void CommandSender::Work::_ack(const mavlink_message_t &message)
 {
     mavlink_command_ack_t values;
     mavlink_msg_command_ack_decode(&message, &values);
@@ -355,7 +447,7 @@ void CommandSender::_ack(const mavlink_message_t &message)
     one.result = values.result;
 }
 
-std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &one)
+std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, Open &one)
 {
     const Time now = _now();
     const uint8_t systemId = one.order.systemId;
@@ -392,7 +484,7 @@ std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &o
     if (one.order.isSo && now - one.asked >= _config.askState) {
         _askState(one);
     }
-    if (one.refused) {
+    if (_closed || one.refused) {
         return {};
     }
     if (one.cancelled) {
@@ -420,7 +512,7 @@ std::optional<CommandSender::Result> CommandSender::_judge(Known &known, Open &o
     return ends(How::NotDone, one.accepted ? "the vehicle has accepted it, but does not do it" : "the vehicle does not answer");
 }
 
-void CommandSender::_end(Known &known, Open &one, Result result)
+void CommandSender::Work::_end(Known &known, Open &one, Result result)
 {
     const uint8_t systemId = one.order.systemId;
     result.result = one.result;
@@ -434,17 +526,34 @@ void CommandSender::_end(Known &known, Open &one, Result result)
     _ended.emplace_back(std::move(one.done), std::move(result));
 }
 
-void CommandSender::tick()
+void CommandSender::Work::tick()
+{
+    if (_busy) {
+        return;
+    }
+    _busy = true;
+    _judgeAll();
+    _busy = false;
+    _takeOrders();
+    _tell();
+}
+
+void CommandSender::Work::_judgeAll()
 {
     const Time now = _now();
     for (auto &[systemId, known] : _known) {
-        std::erase_if(known.open, [&](Open &one) {
-            const auto result = _judge(known, one);
-            if (result) {
-                _end(known, one, *result);
+        for (auto one = known.open.begin(); one != known.open.end();) {
+            const auto result = _judge(known, *one);
+            if (_closed) {
+                return;
             }
-            return result.has_value();
-        });
+            if (result) {
+                _end(known, *one, *result);
+                one = known.open.erase(one);
+            } else {
+                ++one;
+            }
+        }
         while (!known.waiting.empty() && known.open.size() < _config.mostOpen) {
             Open next = std::move(known.waiting.front());
             known.waiting.pop_front();
@@ -453,19 +562,21 @@ void CommandSender::tick()
                 continue;
             }
             _begin(known, std::move(next));
+            if (_closed) {
+                return;
+            }
         }
     }
-    _tell();
 }
 
-/// Who is told may send the next one: then _known changes, so not while it is being read
-void CommandSender::_tell()
+/// Who is told may send the next one, or end us
+void CommandSender::Work::_tell()
 {
     if (_telling) {
         return;
     }
     _telling = true;
-    while (!_ended.empty()) {
+    while (!_closed && !_ended.empty()) {
         const auto [done, result] = std::move(_ended.front());
         _ended.pop_front();
         done(result);

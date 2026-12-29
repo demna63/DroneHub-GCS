@@ -2,14 +2,10 @@
 
 #include <array>
 #include <cstdint>
-#include <deque>
 #include <functional>
-#include <list>
-#include <map>
+#include <memory>
 #include <optional>
 #include <string>
-#include <utility>
-#include <vector>
 
 #include "Engine.h"
 #include "RoundTrip.h"
@@ -88,7 +84,8 @@ public:
     CommandSender &operator=(const CommandSender &) = delete;
 
     /// Now, if it can be. `done` is called once, perhaps before this returns, and may send the next one. Only when the sender
-    /// itself ends before it is not called
+    /// itself ends before it is not called. While another one is being sent (the link may close at that, and who hears of it may
+    /// call this) it begins right after that
     void send(Order order, Done done);
     bool open(uint8_t systemId, uint16_t command) const;
 
@@ -100,27 +97,9 @@ public:
 private:
     struct Open;
     struct Known;
+    struct Work;
 
-    void _heartbeat(const mavlink_message_t &message);
-    void _ack(const mavlink_message_t &message);
-    void _any(const mavlink_message_t &message);
-    void _begin(Known &known, Open one);
-    void _transmit(Known &known, Open &one);
-    void _askState(Open &one);
-    std::optional<Result> _judge(Known &known, Open &one);      ///< Empty: it goes on
-    void _end(Known &known, Open &one, Result result);
-    void _tell();
-    Duration _arrivesWithin(uint8_t systemId) const;            ///< a command, and what the vehicle says after it
-
-    Engine &_engine;
-    RoundTrip &_roundTrip;
-    const Config _config;
-    const std::function<Time()> _now;
-    std::vector<int> _listeners;
-    std::map<uint8_t, Known> _known;
-    std::deque<std::pair<Done, Result>> _ended;         ///< nobody knows it yet
-    bool _telling = false;
-    int _orders = 0;
+    const std::shared_ptr<Work> _work;      ///< who is called from inside may end this object, and what is running goes on to its end
 };
 
 } // namespace dh
