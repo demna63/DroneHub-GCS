@@ -383,6 +383,8 @@ TEST_CASE("to disarm in the air is refused: ArduCopter does not say why, so we d
     world.vehicle.armed = true;
     world.run(1s);
     const auto landed = [&world](uint8_t state) {
+        world.vehicle.state = state == MAV_LANDED_STATE_IN_AIR ? MAV_STATE_ACTIVE : MAV_STATE_STANDBY;
+        world.beat(world.vehicle);
         world.speak([&](mavlink_message_t &message) {
             (void) mavlink_msg_extended_sys_state_pack_status(1, 1, &world.vehicle.status, &message, MAV_VTOL_STATE_UNDEFINED, state);
         });

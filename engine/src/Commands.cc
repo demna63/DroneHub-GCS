@@ -238,6 +238,10 @@ void Commands::_heartbeat(const mavlink_message_t &message)
     Known &known = _known[message.sysid];
     std::erase_if(known.late, [now](const auto &one) { return now >= one.second; });
 
+    if (values.autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA && isMulticopter(values.type) && (values.system_status == MAV_STATE_ACTIVE || values.system_status == MAV_STATE_STANDBY)) {
+        known.flies = values.system_status == MAV_STATE_ACTIVE;         // it says so all the time, and by EXTENDED_SYS_STATE only when asked
+    }
+
     // A mode that nobody here has ordered: the last wish is not ours. Whether the pilot or the vehicle itself has chosen it,
     // the HEARTBEAT does not say
     if (const auto ordered = known.ordered(); ordered && known.mode && mode != *known.mode && mode != *ordered && !known.late.contains(mode)) {
