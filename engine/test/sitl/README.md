@@ -33,6 +33,8 @@ its own, before and after; one that is another then changes by itself.
 | `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
 | `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
 | `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read |
+| `params-cut-change` | as `params-cut`, and another station changes one that had come already: the old value is never called right ([#183](https://github.com/demna63/DroneHub-GCS/issues/183), fails on ArduCopter) |
+| `params-cut-volatile` | PX4: the same with one that its hash does not cover (#183, fails) |
 | `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
 | `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |

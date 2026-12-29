@@ -200,6 +200,44 @@ def params_cut(run):
     check_all(run, before)
 
 
+def cut_change(run, name, value):
+    """The link is gone in the middle of the list, and meanwhile another station changes one that had come already. The old
+    value is never called right: whatever the engine does, when it says `complete` it has what the vehicle has (#183)"""
+    before = independent(run)
+
+    def cut():
+        run.proxy.cut = True
+    run.proxy.at('PARAM_VALUE', 800, cut)
+    state = connect(run, ok=False)
+    run.check(state['state'] == 'incomplete' and 'lost' in state['why'], f'while the link is cut: {state}')
+    had = run.app.ask('params', 10)['values']
+    run.check(had.get(name) == before[name] != value, f'{name}: the engine has {had.get(name)}, the vehicle {before[name]}: the step proves nothing')
+    with run.simulator.connect() as link:
+        set_from_elsewhere(link, name, value)
+        time.sleep(1)
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {name} = {now[name]}: the step proves nothing')
+    run.proxy.cut = False
+    state = wait_complete(run, 90)
+    has = run.app.ask('params', 10)['values'][name]
+    run.check(has == value, f'{name}: the engine says that the list is complete and has {has}, the vehicle {value} ({state["requests"]})')
+    check_all(run, now)
+
+
+def params_cut_change(run):
+    """One that the hash of PX4 covers. ArduPilot has no hash. Not its first name in the alphabet: the engine asks for that one at the
+    end, to know how many there are, and would have its new value by chance"""
+    cut_change(run, *(('BAT_LOW_THR', 0.25) if run.vehicle.name == 'px4' else ('BATT_LOW_TIMER', 12)))
+
+
+def params_cut_volatile(run):
+    """One that PX4 calls volatile: its hash says nothing about it"""
+    cut_change(run, 'CAL_ACC0_XOFF', 0.125)
+
+
+params_cut_volatile.only = 'px4'
+
+
 def writable(run):
     """A parameter that changes nothing else, and two values that it does not have at first"""
     return ('MC_ROLL_P', 6.25, 6.75) if run.vehicle.name == 'px4' else ('WP_ACC', 2.75, 3.25)
@@ -335,7 +373,8 @@ def params_switched(run):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused, params_switched,
-    params_bad_link, params_cut, params_cut_write, params_other_station, params_count)}
+    params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
+    params_cut_change, params_cut_volatile)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)

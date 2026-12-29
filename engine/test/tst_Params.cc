@@ -1611,6 +1611,30 @@ TEST_CASE("the link is cut while the list is read: afterwards only the missing o
     }
 }
 
+TEST_CASE("the link is cut while the list is read, and one that had come changes meanwhile: the old value is never called right (#183)")
+{
+    enum class Case { ArduPilot, Px4InHash, Px4Volatile };     // the hash of PX4 does not cover those that it calls volatile
+    for (const Case which : {Case::ArduPilot, Case::Px4InHash, Case::Px4Volatile}) {
+        CAPTURE(int(which));
+        ParamWorld world(ParamVehicle(which == Case::ArduPilot ? kArduPilot : kPx4, 1000));
+        world.params.load(1);
+        world.run(500ms);
+        cut(world, 10s, [&]() {                                 // it has not started again: another station has written it
+            REQUIRE(world.status().state == State::Incomplete);
+            REQUIRE(world.params.list(1).contains("P0003"));
+            world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+            world.vehicle.hash += which == Case::Px4InHash;
+        });
+        bool wrong = false;                                     // whatever it does instead: read all again, or say why not
+        for (int i = 0; i < 1200; ++i) {
+            world.step();
+            wrong = wrong || (world.status().state == State::Complete && !world.right());
+        }
+        CHECK_FALSE(wrong);
+        CHECK(world.vehicle.sets.empty());
+    }
+}
+
 TEST_CASE("the link is cut again and again while one parameter is asked for: what nobody could answer was no try")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 50));
