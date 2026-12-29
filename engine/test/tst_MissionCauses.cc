@@ -65,8 +65,10 @@ std::string shown(const MissionWorld &world)
 
 TEST_CASE("causes: why a part could not be read")
 {
-    for (const uint8_t autopilot : kBoth) {
-        CAPTURE(int(autopilot));
+    uint8_t autopilot = kPx4;
+    SUBCASE("ArduPilot") { autopilot = kArduPilot; }
+    SUBCASE("PX4") {}
+    {
         const bool px4 = autopilot == kPx4;
         MissionWorld world(with(autopilot));
         const auto cause = [&world]() {
@@ -181,8 +183,10 @@ TEST_CASE("causes: another vehicle with the same id, and two at the same time")
 
 TEST_CASE("causes: why a part was not uploaded")
 {
-    for (const uint8_t autopilot : kBoth) {
-        CAPTURE(int(autopilot));
+    uint8_t autopilot = kPx4;
+    SUBCASE("ArduPilot") { autopilot = kArduPilot; }
+    SUBCASE("PX4") {}
+    {
         const bool px4 = autopilot == kPx4;
         Store store;
         MissionWorld world(with(autopilot), &store);

@@ -376,13 +376,15 @@ private:
         _missions.upload(system, _planFrom(command),
                          _item(MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, home.at(0).get<double>(), home.at(1).get<double>(), home.at(2).get<float>()),
                          _parts(command), [this, system, result](const std::vector<dh::Missions::Uploaded> &all) {
-            json answer{{"uploaded", json::array()}, {"not_uploaded", json::array()}, {"has", json::object()}, {"changed", json::array()}};
+            json answer{{"uploaded", json::array()}, {"not_uploaded", json::array()}, {"has", json::object()}, {"causes", json::object()},
+                        {"changed", json::array()}};
             std::string message;
             for (const dh::Missions::Uploaded &one : all) {
                 const std::string part = dh::missionPartName(one.part);
                 answer[one.uploaded() ? "uploaded" : "not_uploaded"].push_back(part);
                 answer["has"][part] = _name(one.has);
                 if (!one.uploaded()) {
+                    answer["causes"][part] = _cause(one.cause);
                     message += (message.empty() ? "" : "; ") + part + ": " + one.why;
                 }
                 for (const dh::MissionDifference &change : one.changed) {
@@ -427,7 +429,7 @@ private:
                 return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Unverified);
             });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
-                                                 {"progress", status.progress}, {"id", status.id ? json(*status.id) : json()},
+                                                 {"cause", _cause(status.cause)}, {"progress", status.progress}, {"id", status.id ? json(*status.id) : json()},
                                                  {"trusted", status.state == dh::Missions::State::Complete && !doubts},
                                                  {"requests", {{"list", status.lists}, {"item", status.reads}}}};
         }
@@ -657,6 +659,45 @@ private:
         case dh::Missions::State::Outdated: return "outdated";
         }
         return "";
+    }
+
+    static const char *_name(dh::Missions::Cause::Reason reason)
+    {
+        switch (reason) {
+        case dh::Missions::Cause::Reason::None: return "none";
+        case dh::Missions::Cause::Reason::NeverHeard: return "never-heard";
+        case dh::Missions::Cause::Reason::Lost: return "lost";
+        case dh::Missions::Cause::Reason::TwoAddresses: return "two-addresses";
+        case dh::Missions::Cause::Reason::AnotherVehicle: return "another-vehicle";
+        case dh::Missions::Cause::Reason::NotIdentified: return "not-identified";
+        case dh::Missions::Cause::Reason::NoAnswer: return "no-answer";
+        case dh::Missions::Cause::Reason::LinkRefuses: return "link-refuses";
+        case dh::Missions::Cause::Reason::StoppedAsking: return "stopped-asking";
+        case dh::Missions::Cause::Reason::AsksAgain: return "asks-again";
+        case dh::Missions::Cause::Reason::BeginsAgain: return "begins-again";
+        case dh::Missions::Cause::Reason::Refused: return "refused";
+        case dh::Missions::Cause::Reason::Cancelled: return "cancelled";
+        case dh::Missions::Cause::Reason::BreaksOff: return "breaks-off";
+        case dh::Missions::Cause::Reason::OnlyRounded: return "only-rounded";
+        case dh::Missions::Cause::Reason::Armed: return "armed";
+        case dh::Missions::Cause::Reason::MayBeArmed: return "may-be-armed";
+        case dh::Missions::Cause::Reason::WrongPlan: return "wrong-plan";
+        case dh::Missions::Cause::Reason::NotWrittenDown: return "not-written-down";
+        case dh::Missions::Cause::Reason::AnotherUpload: return "another-upload";
+        case dh::Missions::Cause::Reason::AnotherPlan: return "another-plan";
+        case dh::Missions::Cause::Reason::Untrusted: return "untrusted";
+        case dh::Missions::Cause::Reason::Unverified: return "unverified";
+        }
+        return "";
+    }
+
+    /// null: nothing is wrong
+    static json _cause(const dh::Missions::Cause &cause)
+    {
+        if (cause.reason == dh::Missions::Cause::Reason::None) {
+            return nullptr;
+        }
+        return {{"reason", _name(cause.reason)}, {"item", cause.item ? json(*cause.item) : json()}, {"result", cause.result ? json(*cause.result) : json()}};
     }
 
     static const char *_name(dh::Missions::Uploaded::Has has)

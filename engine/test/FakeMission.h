@@ -1,5 +1,7 @@
 #pragma once
 
+#include <doctest.h>
+
 #include <cstring>
 #include <map>
 #include <string>
@@ -586,6 +588,10 @@ struct MissionWorld : World
         engine.tick();
         roundTrip.tick();
         missions.tick();
+        for (const Part part : kParts) {        // whatever fails says why, to people and to programs
+            const auto has = status(part);
+            CHECK(has.why.empty() == (has.cause.reason == dh::Missions::Cause::Reason::None));
+        }
     }
     void run(std::chrono::milliseconds time)
     {
@@ -622,6 +628,12 @@ struct MissionWorld : World
     dh::Missions::Status status(Part part = Part::Mission) const { return missions.status(1, part); }
 
     static dh::MissionItem home() { return {MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, 1, {}, 426600000, 446400000, 1750}; }
+    static void explained(const std::vector<Uploaded> &all)
+    {
+        for (const Uploaded &one : all) {
+            CHECK(one.why.empty() == (one.cause.reason == dh::Missions::Cause::Reason::None));
+        }
+    }
     /// Until it has an answer. Empty: it never had one
     std::vector<Uploaded> upload(const dh::MissionPlan &plan, std::chrono::seconds most = 600s)
     {
@@ -631,6 +643,7 @@ struct MissionWorld : World
             step();
         }
         const auto result = answer.value_or(std::vector<Uploaded>{});
+        explained(result);
         run(100ms + each);
         return result;
     }
@@ -643,6 +656,7 @@ struct MissionWorld : World
             step();
         }
         const auto result = answer.value_or(std::vector<Uploaded>{});
+        explained(result);
         run(100ms + each);
         return result;
     }
@@ -653,7 +667,9 @@ struct MissionWorld : World
         for (auto passed = 0ms; passed < most && !answer; passed += 100ms) {
             step();
         }
-        return answer.value_or(dh::Missions::Checked{false, "no answer"});
+        const auto result = answer.value_or(dh::Missions::Checked{false, "no answer"});
+        CHECK(result.ok == (answer && result.why.empty() && result.causes.empty()));
+        return result;
     }
     /// Which warning there is about a part; of the whole plan: without one
     bool warns(Warning::Kind kind, std::optional<Part> part) const
