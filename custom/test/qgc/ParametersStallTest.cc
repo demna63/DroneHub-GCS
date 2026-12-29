@@ -318,6 +318,43 @@ void ParametersStallTest::_listAgainAfterHighLatencyLink()
     }
 }
 
+/// The high latency link has ended the load without the parameters. When they come on the next usual link, the app must hear that they
+/// are ready once more: what it read before were no values of the vehicle
+void ParametersStallTest::_readyAgainAfterHighLatencyLink()
+{
+    // Another station keeps the first load from its end, see _connectedWithoutTheMissingOne
+    QTimer station;
+    station.setInterval(100);
+    const auto connection = connect(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded, &station, [&station](Vehicle *vehicle) {
+        answerNoQuestion(vehicle, true);
+        (void) connect(&station, &QTimer::timeout, vehicle, [vehicle] { writeAsAnotherStation(vehicle); });
+        station.start();
+    });
+    _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailMissingParamOnInitialRequest);
+    (void) disconnect(connection);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const ParameterManager *const parameters = _vehicle->parameterManager();
+    QVERIFY(!parameters->parametersReady());
+
+    QSignalSpy ready(parameters, &ParameterManager::parametersReadyChanged);
+    setHighLatency(_vehicle, true);
+    station.stop();
+    QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, TestTimeout::longMs());
+    QVERIFY(parameters->missingParameters());
+
+    answerNoQuestion(_vehicle, false);
+    setHighLatency(_vehicle, false);
+    QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 2, TestTimeout::longMs());
+    QVERIFY(ready.at(1).at(0).toBool());
+    QVERIFY(!parameters->missingParameters());
+    QVERIFY(warning(_vehicle).isEmpty());
+    QTest::qWait(6000);     // longer than one period of the tests
+    QCOMPARE(ready.count(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(noOpenRequest(_vehicle), TestTimeout::longMs());
+}
+
 void ParametersStallTest::_noListWhileArmed_data()
 {
     QTest::addColumn<bool>("listCame");

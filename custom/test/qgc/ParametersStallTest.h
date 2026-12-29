@@ -19,6 +19,7 @@ private slots:
     void _noQuestionsOnHighLatencyLink();
     void _listAgainAfterHighLatencyLink_data();
     void _listAgainAfterHighLatencyLink();
+    void _readyAgainAfterHighLatencyLink();
     void _noListWhileArmed_data();
     void _noListWhileArmed();
     void _unansweredListNotAgainWhileArmed_data();
