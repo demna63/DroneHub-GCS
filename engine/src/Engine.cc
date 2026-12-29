@@ -9,6 +9,7 @@ constexpr std::chrono::seconds kSampleEvery{1};
 constexpr std::chrono::seconds kLossOver{5};
 constexpr uint64_t kEnoughToJudge = 10;         ///< messages
 constexpr int kAgainOfTwo = 2;                  ///< One heartbeat may come late from the old address of a vehicle that has moved
+constexpr std::chrono::seconds kOwnComesBack{5};        ///< The own heartbeat from another way, at the latest. Longer would take more numbers for our own
 constexpr std::chrono::seconds kRemember{30};   ///< an address without a heartbeat, to know how rare the next one is
 } // namespace
 
@@ -19,6 +20,7 @@ struct Engine::Station
     Time lastHeard;
     Decoder decoder;
     mavlink_status_t sending{};
+    bool others = false;            ///< Somebody with another id than ours has spoken there: a vehicle, or what passes it on
 };
 
 struct Engine::Link final : Transport::Handler
@@ -192,7 +194,10 @@ void Engine::Link::received(std::span<const uint8_t> data, Transport::Peer from)
     // Held here: a listener may close the link
     const std::shared_ptr<Station> station = engine._stationOf(*this, from);
     if (station) {
-        station->decoder.feed(data, [this, from](const mavlink_message_t &message) { engine._received(*this, message, from); });
+        station->decoder.feed(data, [&](const mavlink_message_t &message) {
+            station->others = station->others || message.sysid != engine._config.systemId;
+            engine._received(*this, message, from);
+        });
     }
 }
 
@@ -386,10 +391,36 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     }
     (void) mavlink_finalize_message_buffer(&message, _config.systemId, _config.componentId, &station->second->sending,
                                            entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
+    if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
+        const Time now = _now();
+        while (!_ownHeartbeats.empty() && now - _ownHeartbeats.front().time > kOwnComesBack) {
+            _ownHeartbeats.pop_front();
+        }
+        _ownHeartbeats.push_back({now, link.id, peer, message});
+    }
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
     return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
                                                      : link.transport->send({data, length}, peer);
+}
+
+bool Engine::_isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const
+{
+    if (message.msgid != MAVLINK_MSG_ID_HEARTBEAT || message.sysid != _config.systemId) {
+        return false;
+    }
+    // Another DroneHub with our id sends the same, and its number may stay just behind ours for ever. But only a vehicle
+    // passes ours on, and that one speaks there itself
+    const auto station = link.stations.find(from);
+    if (station == link.stations.end() || !station->second->others) {
+        return false;
+    }
+    const Time now = _now();
+    return std::any_of(_ownHeartbeats.begin(), _ownHeartbeats.end(), [&](const OwnHeartbeat &own) {
+        return (own.link != link.id || own.peer != from) && now - own.time <= kOwnComesBack && own.message.seq == message.seq
+            && own.message.compid == message.compid && own.message.len == message.len
+            && std::equal(_MAV_PAYLOAD(&message), _MAV_PAYLOAD(&message) + message.len, _MAV_PAYLOAD(&own.message));
+    });
 }
 
 bool Engine::_isVehicle(LinkId link, Transport::Peer peer) const
@@ -428,6 +459,9 @@ std::shared_ptr<Engine::Station> Engine::_stationOf(Link &link, Transport::Peer 
 
 void Engine::_received(Link &link, const mavlink_message_t &message, Transport::Peer from)
 {
+    if (_isOwnHeartbeat(link, message, from)) {
+        return;
+    }
     if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
         const Scope scope(*this);
         _heartbeatOf(link, message, from);
