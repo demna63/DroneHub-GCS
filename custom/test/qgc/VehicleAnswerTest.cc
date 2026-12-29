@@ -2,6 +2,8 @@
 
 #include "Fact.h"
 #include "FactMetaData.h"
+#include "FirmwarePlugin.h"
+#include "LogManager.h"
 #include "MAVLinkProtocol.h"
 #include "MavCommandQueue.h"
 #include "MissionCommandTree.h"
@@ -920,6 +922,75 @@ void VehicleAnswerTest::_secondUploadAsksOnlyForTheNumber()
         QCOMPARE(manager->missionItems().count(), 2);
     }
     QCOMPARE(errors.count(), 0);
+}
+
+void VehicleAnswerTest::_modeOfPx4ThatDoesNotChangeIsSaid_data()
+{
+    QTest::addColumn<bool>("land");
+    QTest::addColumn<int>("lost");
+    QTest::newRow("land, never arrives") << true << 3;
+    QTest::newRow("land, the last try arrives") << true << 2;
+    QTest::newRow("return, never arrives") << false << 3;
+    QTest::newRow("return, the last try arrives") << false << 2;
+}
+
+/// The app sends SET_MODE three times, and nothing answers it. When the mode had not changed after that, the user was told
+/// nothing and thought that the vehicle lands (#225)
+void VehicleAnswerTest::_modeOfPx4ThatDoesNotChangeIsSaid()
+{
+    QFETCH(bool, land);
+    QFETCH(int, lost);
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const QString mode = land ? _vehicle->firmwarePlugin()->landFlightMode() : _vehicle->firmwarePlugin()->rtlFlightMode();
+    QVERIFY(!mode.isEmpty());
+    QVERIFY(_vehicle->flightMode() != mode);
+
+    // From here on this test stands between the app and the simulated vehicle
+    int sent = 0;
+    QVERIFY(QObject::disconnect(mockLink(), &MockLink::writeBytesQueuedSignal, nullptr, nullptr));
+    (void) connect(mockLink(), &MockLink::writeBytesQueuedSignal, this, [this, &sent, lost](const QByteArray &bytes) {
+        mavlink_message_t buffer{};
+        mavlink_status_t parser{};
+        for (const char byte : bytes) {
+            mavlink_message_t message{};
+            mavlink_status_t status{};
+            if ((mavlink_frame_char_buffer(&buffer, &parser, static_cast<uint8_t>(byte), &message, &status) == MAVLINK_FRAMING_OK)
+                && (message.msgid == MAVLINK_MSG_ID_SET_MODE) && (++sent <= lost)) {
+                return;
+            }
+        }
+        if (mockLink()) {
+            (void) QMetaObject::invokeMethod(mockLink(), "_writeBytesQueued", Qt::DirectConnection, Q_ARG(QByteArray, bytes));
+        }
+    }, Qt::QueuedConnection);
+    const auto stopListening = qScopeGuard([this]() {
+        if (mockLink()) {
+            (void) QObject::disconnect(mockLink(), &MockLink::writeBytesQueuedSignal, this, nullptr);
+        }
+    });
+
+    const qsizetype before = LogManager::capturedMessages().size();
+    if (land) {
+        _vehicle->guidedModeLand();
+    } else {
+        _vehicle->guidedModeRTL(false);
+    }
+
+    QStringList said;
+    const auto messages = LogManager::capturedMessages();
+    for (qsizetype i = before; i < messages.size(); ++i) {
+        if (messages[i].category == QStringLiteral("API.QGCApplication.AppMessage")) {
+            said.append(messages[i].message);
+        }
+    }
+    const bool arrives = lost < 3;
+    QCOMPARE(sent, 3);
+    QCOMPARE(_vehicle->flightMode() == mode, arrives);
+    QVERIFY2(said.count() == (arrives ? 0 : 1), qPrintable(QStringLiteral("said to the user: \"%1\"").arg(said.join(QStringLiteral("; ")))));
+    QVERIFY2(arrives || said.first().contains(mode), qPrintable(said.join(QStringLiteral("; "))));
 }
 
 UT_REGISTER_TEST(VehicleAnswerTest, TestLabel::Integration, TestLabel::Vehicle)
