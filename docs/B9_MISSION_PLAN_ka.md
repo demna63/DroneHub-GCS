@@ -189,10 +189,11 @@ tools/sitl/b9_measure/measure.py --vehicle px4 --px4 DIR --instance 8 --work DIR
 
 ### link, დაკარგვა და კონფლიქტი
 
+- წაკითხული გეგმა დაკარგვისას ან ორ მისამართზე `Outdated` ხდება. სხვა აპარატი დაბრუნდა: ძველი გეგმა იშლება. ორივე შემთხვევაში თავისით იკითხება, არმირებულზე კი მხოლოდ განიარაღების შემდეგ (#203).
 - გაწყდა ჩამოტვირთვისას: `Incomplete`. დაბრუნების შემდეგ თავიდან იკითხება (შუიდან გაგრძელება PX4-ს არ შეუძლია).
 - გაწყდა ატვირთვისას: „უცნობია“. დაბრუნების შემდეგ მხოლოდ ვკითხულობთ და შედეგს ვაზუსტებთ (`old`, `new`, `mixed`). თავისით არ იწერება.
 - იგივე დრონია თუ სხვა, `Params`-ის წესით (`uid`, გადატვირთვა). ეს კოდი `Params`-იდან საერთო კლასში გადავა და არ გამეორდება.
-- ორი მისამართი ან `SameIdOnLink`: გადაცემა ჩერდება; მხოლოდ მიმდინარე მისამართის შეტყობინებები მიიღება (`Filter::certain`).
+- ორი მისამართი ან `SameIdOnLink`: გადაცემა მაშინვე მთავრდება, როგორც დაკარგვისას; მხოლოდ მიმდინარე მისამართის შეტყობინებები მიიღება (`Filter::certain`).
 
 ### ცვლილება, რომელიც ჩვენ არ გაგვიკეთებია
 
@@ -495,7 +496,7 @@ public:
 |---|---|---|
 | 1. წაკითხვა | `MissionItem`, ჩამოტვირთვა, `connect`, `download_mission`, `mission_state`; მიმოსვლა და `W`; `link-found`-ის მოლოდინი „სრულდება“-ზე, ახსნით; დრონის იდენტიფიკაცია `Params`-იდან საერთო კლასში, ქცევის შეუცვლელად | 1–11, 43–44, 51–52; `mission-read`; პარამეტრების ყველა სცენარი უცვლელად |
 | 2. ატვირთვა | შემოწმება, ატვირთვა, `ACK`-ის წესები, CRC, უკან წაკითხვა, `has`, `changed`, `untrusted`, უარი არმირებულზე, `check_before_arm`, ArduCopter-ის `MISSION_CURRENT` მოთხოვნით, გაწყვეტა ატვირთვისას, გვიანი ასლები, `MarkStore` და ფაილი (`--state`, lock), `unverified`; `upload_mission` | 12–26, 32–42, 45–50, 53; `mission-clean`, `-loss`, `-never-arrives`, `-refused`, `-ack-lost`, `-reorder`; `mission-values`, `mission-wrong-part`, `mission-while-flying`, `mission-mark-kept`, `mission-cut`, `mission-late-count` |
-| 3. ცუდი link და სხვა სადგური | გაწყვეტა ჩამოტვირთვისას, ორი მისამართი, `Outdated`, `MISSION_CURRENT` | 27–31; `mission-bad-link`, `-other-station`, `-busy` |
+| 3. ცუდი link და სხვა სადგური | `MISSION_CURRENT`: სხვა სადგურის ცვლილება. გაწყვეტა ჩამოტვირთვისას, ორი მისამართი და `Outdated` PR 2-ში გადავიდა (#196-ის review) | 27–31; `mission-bad-link`, `-other-station`, `-busy` |
 | 4. geofence-ის მეთვალყურეობა | `FenceCheck`-ის ქცევა ძრავაში: შედარება `FENCE_TOTAL`-ზე, arm-ზე და მიწაზე 30 წმ-ში ერთხელ; PX4-ზე `fence_id` | `fence-erased`, `fence-lost-later` ძრავის ვარიანტით |
 
 - PR 1 B8-ის PR 3-ის (`feat/b8-params-link`) merge-ის შემდეგ იწყება: იდენტიფიკაციის კოდი იქ იცვლება.

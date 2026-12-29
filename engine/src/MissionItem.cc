@@ -130,7 +130,21 @@ bool near(double a, double b, double tolerance) { return std::abs(a - b) <= tole
 
 double missionPositionScale(uint8_t frame)
 {
-    return frame == MAV_FRAME_MISSION ? 1 : 1e7;
+    switch (plainFrame(frame)) {
+    case MAV_FRAME_MISSION:
+        return 1;
+    case MAV_FRAME_LOCAL_NED:
+    case MAV_FRAME_LOCAL_ENU:
+    case MAV_FRAME_LOCAL_OFFSET_NED:
+    case MAV_FRAME_BODY_NED:
+    case MAV_FRAME_BODY_OFFSET_NED:
+    case MAV_FRAME_BODY_FRD:
+    case MAV_FRAME_LOCAL_FRD:
+    case MAV_FRAME_LOCAL_FLU:
+        return 1e4;
+    default:
+        return 1e7;
+    }
 }
 
 const char *missionPartName(MissionPart part)

@@ -44,6 +44,13 @@ void toAutopilot(Values &values, uint8_t systemId, MissionPart part)
 
 bool isArduPilot(uint8_t autopilot) { return autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA; }
 
+/// Empty: whoever has this id now is the one that had it all the time
+std::string whyNotSure(const Engine::Vehicle &vehicle)
+{
+    return vehicle.lost ? "the vehicle was lost" : vehicle.sameId || vehicle.twoAddresses
+        ? "it is heard at two addresses: there may be two vehicles with this id" : std::string();
+}
+
 std::string text(float value)
 {
     char buffer[32];
@@ -129,7 +136,7 @@ struct Missions::Table
     bool marksLoaded = false;               ///< for this number of the hardware
     Identity identity;                      ///< whose they are
     bool asksIdentity = false;
-    bool rereads = false;                   ///< an upload was broken off: what is there is read as soon as it can be
+    bool rereads = false;                   ///< something was broken off, or is Outdated: what is there is read as soon as it can be
     std::array<std::optional<Late>, kMissionParts.size()> late;
 
     std::optional<Time> heartbeat;
@@ -231,6 +238,7 @@ void Missions::load(uint8_t systemId)
     const std::deque<Part> all(kMissionParts.begin(), kMissionParts.end());
     const auto isLoad = [](const Job &job) { return job.kind == Job::Kind::Load; };
     const auto going = std::find_if(table.jobs.begin(), table.jobs.end(), isLoad);
+    table.rereads = false;
     for (const Part part : all) {
         if (!table.uploads()) {
             table.of(part).status = {};
@@ -648,11 +656,8 @@ std::string Missions::_mayNotSend(uint8_t systemId, const Table &table) const
     if (!vehicle) {
         return "this vehicle was never heard";
     }
-    if (vehicle->lost) {
-        return "the vehicle was lost";
-    }
-    if (vehicle->sameId || vehicle->twoAddresses) {
-        return "it is heard at two addresses: there may be two vehicles with this id";
+    if (std::string why = whyNotSure(*vehicle); !why.empty()) {
+        return why;
     }
     if (table.armed) {
         return "the vehicle is armed";
@@ -1125,6 +1130,17 @@ void Missions::_receivedVersion(const mavlink_message_t &message, Table &table)
         (void) table.identity.received(message);
         table.marks = {};
         table.marksLoaded = false;
+        table.home.reset();
+        for (Table::Read &read : table.parts) {
+            read.items.clear();
+            read.print = missionId({});
+            if (read.status.state != State::Loading) {
+                read.status = {};
+                read.status.state = State::Outdated;
+                read.status.why = "another vehicle with this id has come";
+            }
+        }
+        table.rereads = true;
     }
     if (table.identity.uid.empty() || table.identity.doubt || std::exchange(table.marksLoaded, true)) {
         return;
@@ -1170,8 +1186,15 @@ void Missions::_tickVehicle(uint8_t systemId, Table &table)
     if (!vehicle) {
         return;
     }
-    if (vehicle->lost || vehicle->twoAddresses) {
+    if (const std::string why = whyNotSure(*vehicle); !why.empty()) {
         table.identity.lost();
+        for (Table::Read &read : table.parts) {
+            if (read.status.state == State::Complete) {
+                read.status.state = State::Outdated;
+                read.status.why = why;
+                table.rereads = true;
+            }
+        }
         table.checkedAt.reset();
         table.current.reset();
         table.currentRequest = table.restartRequest = {};
@@ -1226,12 +1249,13 @@ void Missions::_tick(uint8_t systemId, Table &table)
     using Phase = Table::Phase;
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle || vehicle->lost) {
+    if (const std::string why = vehicle ? whyNotSure(*vehicle) : "this vehicle was never heard"; !why.empty()) {
         while (!table.jobs.empty()) {
             if (table.uploads()) {
-                _breaksOff(systemId, table, "the vehicle was lost");
+                _breaksOff(systemId, table, why);
             } else {
-                _ends(systemId, table, State::Incomplete, vehicle ? "the vehicle was lost while its plan was read" : "this vehicle was never heard");
+                _ends(systemId, table, State::Incomplete, vehicle ? why + ", while its plan was read" : why);
+                table.rereads = vehicle.has_value();
             }
         }
         return;

@@ -658,7 +658,7 @@ TEST_CASE("uploads: it is armed in the middle: nothing more is sent, and it is u
         world.meanwhile = [&]() {
             if (!atArming && world.vehicle.items.size() == 3) {
                 world.vehicle.armed = true;
-                world.wire->handler->received(world.vehicle.heartbeat());
+                world.wire->handler->received(world.vehicle.heartbeat(), 1);
                 atArming = world.vehicle.items.size();
             }
         };

@@ -215,7 +215,7 @@ private:
             if (one == State::Loading || one == State::None) {
                 return one;
             }
-            all = one == State::Incomplete ? one : all;
+            all = one == State::Incomplete || all == State::Complete ? one : all;
         }
         return all;
     }
@@ -500,7 +500,8 @@ private:
         for (auto &[system, state] : _planned) {
             const auto now = _planState(system);
             if (std::exchange(state, now) != now && now != dh::Missions::State::Loading) {
-                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete" : "MissionIncomplete"},
+                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete"
+                                    : now == dh::Missions::State::Outdated ? "MissionOutdated" : "MissionIncomplete"},
                                    {"link", 0}, {"system", system}, {"text", _wrongInPlan(system)}});
             }
         }

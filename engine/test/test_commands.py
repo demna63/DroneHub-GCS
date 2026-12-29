@@ -188,6 +188,16 @@ class Plan(Program):
         self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
         self.assertEqual(self.ask('download_mission')['mission'][3]['params'][4:], [12.5, -3, -20])
 
+    def test_the_vehicle_is_lost(self):
+        self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
+        self.vehicle.going = False
+        self.vehicle.join()
+        until = time.monotonic() + 10
+        while (state := self.ask('mission_state', system=1)['mission']['state']) == 'complete' and time.monotonic() < until:
+            time.sleep(0.2)
+        self.assertEqual(state, 'outdated')
+        self.assertIn('MissionOutdated', [event['kind'] for event in self.ask('state')['events']])
+
     def test_connect_promises_the_plan(self):
         self.vehicle.silent = {1}
         answer = self.ask('connect', udp_port=self.port, units='metric')
