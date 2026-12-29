@@ -732,3 +732,200 @@ TEST_CASE("another DroneHub with the own id is found at an address of its own, h
         }
     }
 }
+
+// The loss of each way (#155)
+
+namespace {
+/// Ten messages a second, the first of them a heartbeat; `gets` says whether the message with this place arrives
+struct Channel
+{
+    Vehicle vehicle{};
+    Wire &wire;
+    dh::Transport::Peer from = dh::Transport::kOnly;
+    std::function<bool(int)> gets = [](int) { return true; };
+    int at = 0;
+
+    void speaks()
+    {
+        const Bytes data = at % 10 == 0 ? vehicle.heartbeat() : vehicle.text("telemetry");
+        if (gets(at++)) {
+            wire.handler->received(data, from);
+        }
+    }
+};
+
+bool losesThreeOfTen(int at) { return at % 10 != 3 && at % 10 != 5 && at % 10 != 8; }
+
+void fly(World &world, int seconds, std::initializer_list<Channel *> channels)
+{
+    for (int i = 0; i < seconds * 10; ++i) {
+        for (Channel *const channel : channels) {
+            channel->speaks();
+        }
+        world.pass(100ms);
+    }
+}
+
+dh::Engine::Way wayOf(const World &world, int link, dh::Transport::Peer peer)
+{
+    const auto ways = world.engine.vehicle(1)->ways;
+    const auto found = std::find_if(ways.begin(), ways.end(), [&](const auto &way) { return way.link == link && way.peer == peer; });
+    REQUIRE(found != ways.end());
+    return *found;
+}
+} // namespace
+
+TEST_CASE("a vehicle with numbers of its own for each address loses nothing when nothing is lost")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1}, b{.wire = *world.wire, .from = 2};
+    b.vehicle.status.current_tx_seq = 100;              // PX4 on two channels
+    fly(world, 10, {&a, &b});
+    CHECK(world.engine.vehicle(1)->messagesLost == 0);
+    CHECK(world.engine.vehicle(1)->messagesReceived == 100);
+    REQUIRE(world.engine.vehicle(1)->lossPercent);
+    CHECK(*world.engine.vehicle(1)->lossPercent == doctest::Approx(0));
+
+    b.gets = losesThreeOfTen;
+    fly(world, 10, {&a, &b});
+    CHECK(world.engine.vehicle(1)->ways.size() == 2);
+    const auto one = wayOf(world, world.id, 1), two = wayOf(world, world.id, 2);
+    CHECK(one.current);
+    CHECK_FALSE(two.current);
+    CHECK(one.messagesLost == 0);
+    CHECK(one.messagesReceived == 200);
+    CHECK(*one.lossPercent == doctest::Approx(0));
+    CHECK(two.messagesLost == 30);
+    CHECK(two.messagesReceived == 170);
+    CHECK(*two.lossPercent == doctest::Approx(30).epsilon(0.1));
+    CHECK(*world.engine.vehicle(1)->lossPercent == doctest::Approx(0));
+}
+
+TEST_CASE("the copy at the other address does not hide what one way loses")
+{
+    ManyWorld world;                                    // a router that sends the same on two ways
+    Channel a{.wire = *world.wire, .from = 1, .gets = losesThreeOfTen}, b{.wire = *world.wire, .from = 2};
+    fly(world, 10, {&a, &b});
+    const auto vehicle = *world.engine.vehicle(1);
+    CHECK(vehicle.messagesLost == 30);
+    REQUIRE(vehicle.lossPercent);
+    CHECK(*vehicle.lossPercent == doctest::Approx(30).epsilon(0.1));
+    CHECK(wayOf(world, world.id, 1).messagesLost == 30);
+    CHECK(wayOf(world, world.id, 2).messagesLost == 0);
+    CHECK(wayOf(world, world.id, 2).messagesReceived == 100);
+}
+
+TEST_CASE("the loss of each of two links")
+{
+    World world;
+    const auto [one, first] = world.link();
+    const auto [two, second] = world.link();
+    Channel a{.wire = *one}, b{.wire = *two, .gets = losesThreeOfTen};
+    fly(world, 10, {&a, &b});
+    CHECK(world.engine.vehicle(1)->ways.size() == 2);
+    CHECK(wayOf(world, first, dh::Transport::kOnly).current);
+    CHECK(wayOf(world, first, dh::Transport::kOnly).messagesLost == 0);
+    CHECK_FALSE(wayOf(world, second, dh::Transport::kOnly).current);
+    CHECK(wayOf(world, second, dh::Transport::kOnly).messagesLost == 30);
+}
+
+TEST_CASE("a way that was silent begins again, and the other one goes on")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1}, b{.wire = *world.wire, .from = 2};
+    fly(world, 10, {&a, &b});
+    b.gets = [](int) { return false; };
+    fly(world, 4, {&a, &b});
+    CHECK(wayOf(world, world.id, 2).silent);
+    CHECK_FALSE(wayOf(world, world.id, 2).lossPercent);
+    CHECK_FALSE(wayOf(world, world.id, 1).silent);
+    REQUIRE(wayOf(world, world.id, 1).lossPercent);
+    for (int i = 0; i < 5; ++i) {
+        world.wire->handler->received(b.vehicle.text("no heartbeat yet"), 2);
+    }
+    CHECK(wayOf(world, world.id, 2).messagesReceived == 100);
+    b.gets = [](int) { return true; };
+    fly(world, 4, {&a, &b});
+    CHECK_FALSE(wayOf(world, world.id, 2).silent);
+    CHECK(wayOf(world, world.id, 2).messagesLost == 0); // nobody knows how many there were
+    CHECK(wayOf(world, world.id, 2).messagesReceived == 140);
+    CHECK(wayOf(world, world.id, 1).messagesLost == 0);
+    CHECK(wayOf(world, world.id, 1).messagesReceived == 180);
+}
+
+TEST_CASE("a way where only the heartbeat gets lost still counts, and is not silent")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1}, b{.wire = *world.wire, .from = 2};
+    fly(world, 10, {&a, &b});
+    b.gets = [](int at) { return at % 10 != 0; };
+    fly(world, 40, {&a, &b});                           // longer than an address without a heartbeat is remembered
+    CHECK_FALSE(wayOf(world, world.id, 2).silent);
+    CHECK(wayOf(world, world.id, 2).messagesReceived == 460);
+    CHECK(wayOf(world, world.id, 2).messagesLost == 40);
+    REQUIRE(wayOf(world, world.id, 2).lossPercent);
+    CHECK(*wayOf(world, world.id, 2).lossPercent == doctest::Approx(10).epsilon(0.15));
+    CHECK(wayOf(world, world.id, 1).messagesLost == 0);
+
+    b.gets = [](int) { return false; };
+    fly(world, 4, {&a, &b});
+    CHECK(wayOf(world, world.id, 2).silent);
+    fly(world, 30, {&a, &b});
+    CHECK(world.engine.vehicle(1)->ways.size() == 1);
+}
+
+TEST_CASE("the counts are those of the way that is used, and stay while it is silent")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1, .gets = losesThreeOfTen}, b{.wire = *world.wire, .from = 2};
+    fly(world, 10, {&a});
+    CHECK(world.engine.vehicle(1)->messagesLost == 30);
+    fly(world, 6, {&b});                                // it has moved
+    CHECK(wayOf(world, world.id, 2).current);
+    CHECK(world.engine.vehicle(1)->messagesLost == 0);
+    CHECK(world.engine.vehicle(1)->messagesReceived == 60);
+    fly(world, 31, {&b});
+    CHECK(world.engine.vehicle(1)->ways.size() == 1);   // the old address is forgotten
+    world.pass(60s);
+    CHECK(world.engine.vehicle(1)->lost);
+    REQUIRE(world.engine.vehicle(1)->ways.size() == 1);
+    CHECK(world.engine.vehicle(1)->ways[0].silent);
+    CHECK(world.engine.vehicle(1)->messagesReceived == 370);
+}
+
+TEST_CASE("who only uses the id of a vehicle at another address does not count as its loss")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1};
+    Vehicle other;
+    other.status.current_tx_seq = 60;
+    for (int i = 0; i < 5; ++i) {
+        fly(world, 1, {&a});
+        world.wire->handler->received(other.text("no heartbeat from here"), 2);
+    }
+    CHECK(world.engine.vehicle(1)->messagesLost == 0);
+    CHECK(world.engine.vehicle(1)->messagesReceived == 50);
+    CHECK(world.engine.vehicle(1)->ways.size() == 1);
+}
+
+TEST_CASE("another vehicle at another address has ways and counts of its own")
+{
+    ManyWorld world;
+    Channel a{.wire = *world.wire, .from = 1}, b{.vehicle = {.systemId = 2}, .wire = *world.wire, .from = 2, .gets = losesThreeOfTen};
+    b.vehicle.status.current_tx_seq = 60;
+    fly(world, 10, {&a, &b});
+    REQUIRE(world.engine.vehicles().size() == 2);
+    const auto one = *world.engine.vehicle(1), two = *world.engine.vehicle(2);
+    REQUIRE(one.ways.size() == 1);
+    REQUIRE(two.ways.size() == 1);
+    CHECK(one.ways[0].peer == 1);
+    CHECK(two.ways[0].peer == 2);
+    CHECK(one.ways[0].current);
+    CHECK(two.ways[0].current);
+    CHECK(one.messagesReceived == 100);
+    CHECK(one.messagesLost == 0);
+    CHECK(two.messagesReceived == 70);
+    CHECK(two.messagesLost == 30);
+    CHECK_FALSE(one.twoAddresses);
+    CHECK_FALSE(two.twoAddresses);
+}
