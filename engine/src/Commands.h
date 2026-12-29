@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -71,7 +72,7 @@ public:
     /// Before the first command. Without it a refusal has no reasons. It must live longer than this
     void explainBy(RefusalReasons *reasons) { _reasons = reasons; }
 
-    /// `done` is called once, perhaps before these return, and may order the next thing
+    /// `done` is called once, perhaps before these return, and may order the next thing or end this
     void disarm(uint8_t systemId, Done done);
     void setMode(uint8_t systemId, std::string_view name, Done done);       ///< Mode::name
     void rtl(uint8_t systemId, Done done) { setMode(systemId, "rtl", std::move(done)); }
@@ -100,6 +101,7 @@ private:
     std::vector<int> _listeners;
     std::map<uint8_t, Known> _known;
     std::set<int> _watches;             ///< of `_reasons`
+    std::shared_ptr<bool> _alive = std::make_shared<bool>(true);        ///< who is told something may end this
     std::vector<Event> _happened;       ///< nobody knows it yet
 };
 

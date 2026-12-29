@@ -11,11 +11,9 @@ constexpr uint16_t kSetMode = MAV_CMD_DO_SET_MODE;
 
 bool bringsHome(const Mode &mode) { return mode.name == "rtl" || mode.name == "land"; }
 
-/// A copy that comes late is on the safe side. ArduCopter has no "hold", but these two
-int mostOf(const Mode &mode)
-{
-    return bringsHome(mode) || mode.name == "hold" || mode.name == "brake" || mode.name == "loiter" ? 5 : 3;
-}
+/// A copy that comes late does no harm, so it is sent more often, and does not wait for its turn. ArduCopter has no "hold", but
+/// these two
+bool isSafe(const Mode &mode) { return bringsHome(mode) || mode.name == "hold" || mode.name == "brake" || mode.name == "loiter"; }
 
 } // namespace
 
@@ -51,6 +49,7 @@ Commands::Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> n
 
 Commands::~Commands()
 {
+    *_alive = false;
     for (const int listener : _listeners) {
         _engine.unlisten(listener);
     }
@@ -107,8 +106,8 @@ void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
     known.mode = vehicle->customMode;
     known.changed.reset();
     const int order = ++known.order;
-    _send({.systemId = systemId, .command = kSetMode, .params = {params->base, params->main, params->sub}, .most = mostOf(*mode),
-           .isSo = [number](const auto &state) { return state.mode == number; }, .newest = true, .evenIfSilent = bringsHome(*mode)},
+    _send({.systemId = systemId, .command = kSetMode, .params = {params->base, params->main, params->sub}, .most = isSafe(*mode) ? 5 : 3,
+           .isSo = [number](const auto &state) { return state.mode == number; }, .newest = true, .urgent = isSafe(*mode), .evenIfSilent = bringsHome(*mode)},
           [this, systemId, order, number, done = std::move(done)](const Result &result) {
               Known &now = _known[systemId];
               if (result.sent > 0) {
@@ -206,10 +205,17 @@ void Commands::_heartbeat(const mavlink_message_t &message)
 
 void Commands::tick()
 {
+    const std::shared_ptr<bool> alive = _alive;
     _sender.tick();
+    if (!*alive) {
+        return;
+    }
     for (const Event &event : std::exchange(_happened, {})) {
-        if (_onEvent) {
-            _onEvent(event);
+        if (const auto handler = _onEvent) {
+            handler(event);
+        }
+        if (!*alive) {
+            return;
         }
     }
 }
