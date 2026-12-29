@@ -47,6 +47,11 @@ add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
 target_link_libraries(dh_missions PUBLIC dh_link)
 dh_warnings(dh_missions)
 
+# The commands. Like the parameters
+add_library(dh_commands STATIC src/CommandSender.cc)
+target_link_libraries(dh_commands PUBLIC dh_link)
+dh_warnings(dh_commands)
+
 # The flight modes: a table
 add_library(dh_modes STATIC src/Modes.cc)
 target_link_libraries(dh_modes PUBLIC dh_link)
