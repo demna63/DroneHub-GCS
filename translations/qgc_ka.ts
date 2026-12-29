@@ -14057,8 +14057,8 @@ VTOL</translation>
       <translation>გახსენი შეტყობინება GitHub-ზე: რა გააკეთე, რა მოხდა და აპის რომელ ვერსიაში</translation>
     </message>
     <message>
-      <source>DroneHub Georgia</source>
-      <translation>DroneHub Georgia</translation>
+      <source>Amirant</source>
+      <translation>Amirant</translation>
     </message>
     <message>
       <source>Projects this app is built on</source>

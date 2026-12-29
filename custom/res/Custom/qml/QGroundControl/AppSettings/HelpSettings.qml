@@ -81,9 +81,9 @@ Rectangle {
                     url:            "https://github.com/demna63/DroneHub-GCS/issues"
                 }
                 HelpRow {
-                    title:          qsTr("DroneHub Georgia")
-                    description:    "dronehub.ge"
-                    url:            "https://dronehub.ge"
+                    title:          qsTr("Amirant")
+                    description:    "amirant.com"
+                    url:            "https://amirant.com"
                 }
             }
 
