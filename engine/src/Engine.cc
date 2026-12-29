@@ -15,6 +15,7 @@ constexpr uint64_t kEnoughToJudge = 10;         ///< messages
 constexpr int kAgainOfTwo = 2;                  ///< One heartbeat may come late from the old address of a vehicle that has moved
 constexpr std::chrono::seconds kOwnComesBack{5};        ///< The own heartbeat from another way, at the latest. Longer would take more numbers for our own
 constexpr std::chrono::seconds kRemember{30};   ///< an address without a heartbeat, to know how rare the next one is
+constexpr std::chrono::seconds kHeardLately{2};         ///< a vehicle that is deaf still sends its heartbeat once a second
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -194,6 +195,8 @@ struct Engine::Path
 
 struct Engine::Known
 {
+    explicit Known(bool askOnlyWay) : ways(askOnlyWay) {}
+
     Vehicle vehicle;
     std::map<LinkId, Path> paths;
     Ways ways;                                  ///< the same links
@@ -573,7 +576,7 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     auto &known = _vehicles[message.sysid];
     const bool first = !known;
     if (first) {
-        known = std::make_unique<Known>();
+        known = std::make_unique<Known>(_config.askOnlyWay);
         known->vehicle.systemId = message.sysid;
         known->vehicle.componentId = message.compid;
     }
@@ -666,9 +669,12 @@ void Engine::_judge(Known &known)
         }
         if (better == known.paths.end()) {
             // When there are two nothing is sent at all, and that is said already
-            if (!vehicle.deaf && !known.ways.two() && std::any_of(known.paths.begin(), known.paths.end(), whole)) {
+            // When nothing comes any more it is not deaf but lost, and that is said a moment later
+            const bool other = std::any_of(known.paths.begin(), known.paths.end(), whole);
+            if (!vehicle.deaf && !known.ways.two() && (other || (_config.askOnlyWay && now - current->second.lastHeartbeat < kHeardLately))) {
                 vehicle.deaf = true;
-                _events.push_back({Event::Kind::VehicleDeaf, vehicle.link, vehicle.systemId, "the vehicle does not hear us, and another one may be on the other link"});
+                _events.push_back({Event::Kind::VehicleDeaf, vehicle.link, vehicle.systemId,
+                    other ? "the vehicle does not hear us, and another one may be on the other link" : "the vehicle does not hear us"});
             }
         } else {
             vehicle.deaf = false;
@@ -780,7 +786,8 @@ std::optional<Engine::Vehicle> Engine::vehicle(uint8_t systemId) const
     for (const auto &[link, path] : known->second->paths) {
         for (const auto &[peer, count] : path.counts) {
             const bool current = link == vehicle.link && peer == path.peer;
-            vehicle.ways.push_back({link, peer, current, !count.alive, count.sequence.received(), count.sequence.lost(), count.lossPercent()});
+            vehicle.ways.push_back({link, peer, current, !count.alive, count.sequence.received(), count.sequence.lost(), count.lossPercent(),
+                peer == path.peer ? known->second->ways.answered(link) : std::nullopt});
             if (current) {
                 vehicle.messagesReceived = vehicle.ways.back().messagesReceived;
                 vehicle.messagesLost = vehicle.ways.back().messagesLost;

@@ -46,14 +46,14 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
     const bool paused = _lastRound && now - *_lastRound >= kPause;
     _lastRound = now;
     for (auto &[id, way] : _ways) {
-        if (paused || open.size() < 2 || std::find(open.begin(), open.end(), id) == open.end()) {
+        if (paused || (open.size() < 2 && !_askOnlyWay) || std::find(open.begin(), open.end(), id) == open.end()) {
             way.asking.reset();
         }
         if (paused) {
             way.rounds.clear();
         }
     }
-    if (_ways.size() < 2 && !deaf) {
+    if (_ways.size() < 2 && !deaf && !_askOnlyWay) {
         return questions;
     }
     ++_round;
@@ -72,7 +72,7 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
             ++way.tries;
         }
         std::erase_if(way.asked, [&](const Asked &one) { return now - one.sent > kTooLate; });
-        if (open.size() > 1 || id == deaf) {    // one clock alone says nothing, but that somebody answers
+        if (open.size() > 1 || id == deaf || _askOnlyWay) {    // one clock alone says nothing, but that somebody answers
             question.clock = _ask(way, _round, now);
             way.asking = way.asking.value_or(now);
             way.rounds.push_back({_round, now, false});
@@ -210,10 +210,10 @@ std::string Ways::number(Id way) const
     return found != _ways.end() ? found->second.uid : std::string();
 }
 
-bool Ways::answered(Id way) const
+std::optional<Ways::Time> Ways::answered(Id way) const
 {
     const auto found = _ways.find(way);
-    return found != _ways.end() && found->second.answered;
+    return found != _ways.end() ? found->second.answered : std::nullopt;
 }
 
 void Ways::_judge()

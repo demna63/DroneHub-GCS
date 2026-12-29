@@ -27,13 +27,16 @@ public:
         std::optional<int64_t> clock;           ///< ts1 of the TIMESYNC to be sent
     };
 
+    /// `askOnlyWay`: a vehicle with only one way is asked for the clock too
+    explicit Ways(bool askOnlyWay = false) : _askOnlyWay(askOnlyWay) {}
+
     void add(Id way) { (void) _ways.try_emplace(way); }
     void remove(Id way);
     /// Somebody else may be there now: it is heard again after a silence or after the link was closed, or at another address.
     /// Not before: who was there still counts for who is on the others. That there are two stays until the contrary is shown
     void forget(Id way);
 
-    /// What to ask now, once a second. `open`: the ways on which the vehicle is heard. With only one way: nothing.
+    /// What to ask now, once a second. `open`: the ways on which the vehicle is heard. With only one way: nothing, but for askOnlyWay.
     /// But a way that is `deaf` is asked for the clock also when it is the only one: else nobody would see that it is over
     std::vector<Question> ask(Time now, const std::vector<Id> &open, std::optional<Id> deaf = {});
     /// Between two rounds, as often as wanted: a way whose answers are missing for a while is asked more often, so that a few
@@ -62,8 +65,8 @@ public:
     bool deaf(Id way, Time now) const;
     /// The number that was said there. Empty: not since somebody else may be there, or the vehicle has none
     std::string number(Id way) const;
-    /// Whether anybody has answered a TIMESYNC there since then
-    bool answered(Id way) const;
+    /// When a TIMESYNC was answered there last, since then
+    std::optional<Time> answered(Id way) const;
 
 private:
     using Nanoseconds = std::chrono::nanoseconds;
@@ -96,6 +99,7 @@ private:
     int64_t _ask(Way &way, int round, Time now);            ///< The ts1
     void _judge();
 
+    const bool _askOnlyWay;
     std::map<Id, Way> _ways;
     std::map<std::pair<Id, Id>, Pair> _pairs;   ///< the lower id first
     bool _two = false;
