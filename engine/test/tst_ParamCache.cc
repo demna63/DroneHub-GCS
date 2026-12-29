@@ -1267,3 +1267,47 @@ TEST_CASE("a second vehicle comes while the missing ones are asked for: they do 
         CHECK_MESSAGE(result.why.find("two addresses") != std::string::npos, result.why);
     }
 }
+
+TEST_CASE("the list is cut, and two vehicles with the id come back: the status says nothing of the list that was cut (#182)")
+{
+    TwoWithOneId world(px4());
+    world.step();
+    world.lost = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !isHash(message) && idOf(message) >= "P0100"; };
+    world.params.load(1);
+    world.run(1s);
+    world.firstSpeaks = false;
+    world.run(6s);
+    auto status = world.params.status(1);
+    REQUIRE(status.state == State::Incomplete);
+    REQUIRE_FALSE(status.missing.empty());
+    REQUIRE(status.hash);
+    world.firstSpeaks = world.secondSpeaks = true;
+    world.beat = 0;
+    world.step();
+    REQUIRE(world.engine.vehicle(1)->twoAddresses);
+    status = world.params.status(1);
+    CHECK(status.state == State::Loading);
+    CHECK(status.known == 0);
+    CHECK(status.count == 0);
+    CHECK(status.missing.empty());
+    CHECK_FALSE(status.hash);
+}
+
+TEST_CASE("two vehicles with the id do not go away while the list is read: when it ends the status has no hash (#182)")
+{
+    TwoWithOneId world(px4());
+    world.step();
+    world.lost = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && !isHash(message) && idOf(message) >= "P0100"; };
+    world.params.load(1);
+    world.run(1s);
+    REQUIRE(world.params.status(1).known > 0);
+    world.secondSpeaks = true;
+    world.run(40s);
+    const auto status = world.params.status(1);
+    CHECK(status.state == State::Incomplete);
+    CHECK_MESSAGE(status.why.find("two addresses") != std::string::npos, status.why);
+    CHECK(status.known == 0);
+    CHECK(status.count == 0);
+    CHECK(status.missing.empty());
+    CHECK_FALSE(status.hash);                           // nobody knows of which one it is
+}
