@@ -69,8 +69,8 @@ struct Engine::Count
 {
     struct Sample { Time time; uint64_t received; uint64_t lost; };
 
-    Time lastHeartbeat;
-    bool alive = false;                         ///< only then it counts
+    Time lastHeard;                             ///< anything of the autopilot
+    bool alive = false;                         ///< only then it counts. Begins with a heartbeat
     Sequence sequence;
     std::deque<Sample> samples;
 
@@ -122,7 +122,7 @@ struct Engine::Path
     std::map<Transport::Peer, Address> addresses;   ///< all where the heartbeat of its autopilot came from lately
     int again = 0;                              ///< heartbeats from `peer` since another address is there
     bool sameId = false;                        ///< two vehicles have this id: reported, and not over yet
-    std::map<Transport::Peer, Count> counts;    ///< of `peer`, also when it is silent for long, and of `addresses`
+    std::map<Transport::Peer, Count> counts;    ///< of `peer`, also when it is silent for long, of `addresses`, and where only the heartbeat is missing
 
     int inUse(Time now, Clock::duration silence) const
     {
@@ -153,7 +153,7 @@ struct Engine::Path
         entry->second.gap = isNew ? Clock::duration::zero() : now - entry->second.last;
         entry->second.last = lastHeartbeat = now;
         Count &count = counts[from];
-        count.lastHeartbeat = now;
+        count.lastHeard = now;
         count.alive = true;
         const auto current = addresses.find(peer);
         if (current == addresses.end() || !current->second.inUse(now, silence)) {
@@ -173,15 +173,17 @@ struct Engine::Path
     }
     void sample(Time now, Clock::duration lostAfter)
     {
-        std::erase_if(counts, [&](const auto &entry) { return entry.first != peer && !addresses.contains(entry.first); });
         for (auto &[from, count] : counts) {
-            if (count.alive && now - count.lastHeartbeat >= lostAfter) {
+            if (count.alive && now - count.lastHeard >= lostAfter) {
                 count.breaks();
             }
             if (count.alive) {
                 count.sample(now);
             }
         }
+        std::erase_if(counts, [&](const auto &entry) {
+            return entry.first != peer && !addresses.contains(entry.first) && now - entry.second.lastHeard >= kRemember;
+        });
     }
 };
 
@@ -506,6 +508,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
         if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
             const auto count = path->second.counts.find(from);
             if (count != path->second.counts.end() && count->second.alive) {
+                count->second.lastHeard = _now();
                 count->second.sequence.add(message.seq);
             }
         }

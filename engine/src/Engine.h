@@ -46,7 +46,7 @@ public:
         LinkId link = 0;
         Transport::Peer peer = Transport::kOnly;
         bool current = false;           ///< messages go to it here
-        bool silent = false;            ///< no heartbeat of the autopilot for `lostAfter`
+        bool silent = false;            ///< nothing of the autopilot for `lostAfter`, or no heartbeat on the whole link
         uint64_t messagesReceived = 0;  ///< of the autopilot. Each way has numbers of its own, or a copy of the same ones
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
