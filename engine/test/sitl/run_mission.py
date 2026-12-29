@@ -9,7 +9,7 @@ import time
 
 from run_link import Failed, main, mavlink
 import plan
-from proxy import TO_VEHICLE
+from proxy import TO_VEHICLE, Loss
 from run import PLAN_WRITES, App, wait_for_home
 
 STATION = 241               # another ground station
@@ -456,8 +456,42 @@ def mission_late_count(run):
     run.check(warnings(run) == set(), f'warnings: {warnings(run)}')
 
 
+def mission_before_arm(run):
+    """One check before arming for the plan and the parameters: good after an upload; another station changes a parameter and then the
+    plan, and the engine hears nothing of the parameter. The first has to be confirmed, the second is not ok"""
+    wait_for_home(run.simulator)
+    connect(run)
+    uploads(run, new_plan(6))
+    name, value = ('MC_ROLL_P', 6.25) if run.vehicle.name == 'px4' else ('FENCE_ALT_MAX', 80.0)
+
+    def check(what, **expected):
+        answer = run.app.ask('check_before_arm', 90, system=1)
+        has = {key: answer.get(key) for key in ('ok', 'confirm')}
+        run.check(has == expected, f'{what}: {answer}, expected {expected}')
+        return answer
+    answer = check('nothing has changed', ok=True, confirm=False)
+    run.check(answer['message'] == '' and answer['warnings'] == [], f'nothing has changed: {answer}')
+
+    before = run.app.ask('params', 10)['values'][name]
+    run.proxy.use(Loss(always=[f'PARAM_VALUE:{name}']))
+    with run.simulator.connect() as link:
+        link.sendall(mavlink.MAVLink_param_set_message(1, 1, name.encode(), value, mavlink.MAV_PARAM_TYPE_REAL32).pack(
+            mavlink.MAVLink(None, srcSystem=STATION)))
+        time.sleep(2)
+    run.check(sum(run.proxy.use(Loss()).lost.values()) >= 1, 'the vehicle has said nothing that could be lost, the step proves nothing')
+    run.check(run.app.ask('params', 10)['values'][name] == before != value, f'the engine has {name} = {value} already, the step proves nothing')
+    answer = check('a parameter is another one', ok=True, confirm=True)
+    run.check(answer['params']['changed'] == [{'name': name, 'before': before, 'value': value}], f'a parameter is another one: {answer}')
+    check('once it was said', ok=True, confirm=False)
+
+    upload(run.simulator, SENT)
+    time.sleep(1.5)
+    answer = check('the plan is another one', ok=False, confirm=False)
+    run.check(answer['params']['ok'] and 'mission' in answer['message'] and ('unverified', 'mission') in warnings(run), f'the plan is another one: {answer}')
+
+
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (mission_read, mission_again, mission_values, mission_wrong_part, mission_while_flying,
-                                                       mission_cut, mission_mark_kept, mission_late_count)}
+                                                       mission_cut, mission_mark_kept, mission_late_count, mission_before_arm)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)

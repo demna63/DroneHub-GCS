@@ -29,6 +29,8 @@ class Vehicle(threading.Thread):
         self.refuses = set()
         self.plan = {0: [(16, 0, 0, 0, 1750.0), (16, 3, 426611234, 446400987, 30.5), (177, 2, 0, 0, 0.0)], 1: [], 2: [(5100, 3, 426600000, 446400000, 40.0)]}
         self.silent = set()             # parts for which it does not answer
+        self.mute = set()               # parameters for which it does not answer
+        self.lists = []                 # MISSION_REQUEST_LIST: the part
         self.uploads = []               # MISSION_COUNT: (part, how many)
         self.items = []                 # MISSION_ITEM_INT: (part, number, frame, y)
         self.stops_at = None            # (part, number): it does not ask any further
@@ -66,11 +68,12 @@ class Vehicle(threading.Thread):
         if kind == 'PARAM_REQUEST_LIST':
             for index, name in enumerate(self.values):
                 self.value(name, index)
-        elif kind == 'PARAM_REQUEST_READ' and message.param_id in self.values:
+        elif kind == 'PARAM_REQUEST_READ' and message.param_id in self.values and message.param_id not in self.mute:
             self.value(message.param_id)
         elif kind == 'TIMESYNC' and message.tc1 == 0:
             self.mav.timesync_send(1, message.ts1)
         elif kind == 'MISSION_REQUEST_LIST' and message.mission_type not in self.silent:
+            self.lists.append(message.mission_type)
             self.mav.mission_count_send(255, 190, len(self.plan[message.mission_type]), message.mission_type)
         elif kind == 'MISSION_REQUEST_INT':
             command, frame, x, y, z, *params = self.plan[message.mission_type][message.seq]
@@ -236,6 +239,10 @@ class Upload(Program):
             self.state = folder.name
         super().start('--state', self.state)
 
+    def setUp(self):
+        super().setUp()
+        self.vehicle.values['FENCE_ALT_MAX'] = 100.0            # one of those that are asked for before arming
+
     def connect(self):
         self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
 
@@ -262,8 +269,30 @@ class Upload(Program):
         self.assertEqual(self.vehicle.items[2][2], 2)           # the frame of DO_JUMP
         self.assertEqual(self.warnings(), [])
         self.assertIn('MissionUploaded', [event['kind'] for event in self.ask('state')['events']])
-        self.assertEqual(self.ask('check_before_arm', system=1), {'ok': True, 'message': '', 'warnings': []})
+        answer = self.ask('check_before_arm', system=1)
+        self.assertEqual((answer['ok'], answer['message'], answer['confirm'], answer['warnings']), (True, '', False, []), answer)
         self.assertTrue(self.ask('mission_state', system=1)['mission']['trusted'])
+
+    def test_before_arming_the_parameters_are_checked_too(self):
+        self.connect()
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
+        self.vehicle.values['FENCE_ALT_MAX'] = 80.0             # and it says nothing
+        answer = self.ask('check_before_arm', system=1)
+        self.assertEqual((answer['ok'], answer['message'], answer['confirm']), (True, '', True), answer)
+        self.assertEqual(answer['params']['changed'], [{'name': 'FENCE_ALT_MAX', 'before': 100, 'value': 80}])
+        answer = self.ask('check_before_arm', system=1)
+        self.assertEqual((answer['ok'], answer['confirm'], answer['params']['changed']), (True, False, []), answer)
+
+    def test_before_arming_a_parameter_is_not_answered(self):
+        self.connect()
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
+        self.vehicle.mute.add('FENCE_ALT_MAX')
+        read = len(self.vehicle.lists)
+        answer = self.ask('check_before_arm', system=1)
+        self.assertFalse(answer['ok'], answer)
+        self.assertIn('parameters: could not be checked: FENCE_ALT_MAX', answer['message'])
+        self.assertEqual(answer['params']['not_checked'], ['FENCE_ALT_MAX'])
+        self.assertEqual(self.vehicle.lists[read:], [0, 1, 2])  # the plan is checked all the same, and what is wrong with it is said too
 
     def test_a_wrong_plan_is_not_sent(self):
         self.connect()
@@ -300,6 +329,9 @@ class Upload(Program):
         answer = self.ask('check_before_arm', system=1)
         self.assertFalse(answer['ok'])
         self.assertIn('untrusted', [one['kind'] for one in answer['warnings']])
+        self.assertTrue(answer['params']['ok'], answer)
+        self.assertIn('mission', answer['message'])
+        self.assertNotIn('parameters', answer['message'])
         self.vehicle.stops_at = None
         self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
         self.assertEqual(self.warnings(), [])
