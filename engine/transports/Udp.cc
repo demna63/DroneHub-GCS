@@ -1,5 +1,6 @@
 #include "Udp.h"
 
+#include <algorithm>
 #include <array>
 #include <asio/buffer.hpp>
 #include <utility>
@@ -52,7 +53,7 @@ struct Udp::Socket : std::enable_shared_from_this<Udp::Socket>
     std::array<uint8_t, 65536> data;
 };
 
-Udp::Udp(asio::io_context &loop, uint16_t port) : _loop(loop), _port(port) {}
+Udp::Udp(asio::io_context &loop, uint16_t port, std::vector<Address> targets) : _loop(loop), _port(port), _targets(std::move(targets)) {}
 
 Udp::~Udp()
 {
@@ -62,8 +63,19 @@ Udp::~Udp()
 void Udp::open(Handler &handler)
 {
     close();
-    const auto socket = std::make_shared<Socket>(*this, handler);
     asio::error_code error;
+    _given.clear();
+    for (const Address &target : _targets) {
+        const udp::endpoint address(asio::ip::make_address_v4(target.ip, error), target.port);
+        if (error) {
+            handler.closed("UDP " + std::to_string(_port) + ": \"" + target.ip + "\" is not an IPv4 address");
+            return;
+        }
+        if (std::find(_given.begin(), _given.end(), address) == _given.end()) {
+            _given.push_back(address);
+        }
+    }
+    const auto socket = std::make_shared<Socket>(*this, handler);
     (void) socket->socket.open(udp::v4(), error);
     if (!error) {
         // Without reuse_address: two ground stations on one port would take each other's messages
@@ -86,11 +98,21 @@ bool Udp::send(std::span<const uint8_t> data, Peer to)
     if (!_socket) {
         return false;
     }
+    asio::error_code dropped;           // no route now, or no room: the next one may get through
+    if (to == kOnly) {
+        bool any = false;
+        for (const udp::endpoint &target : _given) {
+            if (!_numbers.contains(target)) {       // else it is a peer, and would get everything twice
+                (void) _socket->socket.send_to(asio::buffer(data.data(), data.size()), target, 0, dropped);
+                any = true;
+            }
+        }
+        return any;
+    }
     const auto address = _addresses.find(to);
     if (address == _addresses.end()) {
         return false;
     }
-    asio::error_code dropped;           // no route now, or no room: the next one may get through
     (void) _socket->socket.send_to(asio::buffer(data.data(), data.size()), address->second, 0, dropped);
     return true;
 }

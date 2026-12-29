@@ -335,8 +335,11 @@ void Engine::tick()
         for (const auto &[systemId, known] : _vehicles) {
             _askWho(systemId, *known, false);
         }
+        const bool pilot = _config.pilotSilentAfter == Clock::duration::zero() || (_pilotSeen && now - *_pilotSeen < _config.pilotSilentAfter);
         for (const auto &[id, link] : _links) {
-            (void) _sendToAll(*link, message);
+            if (pilot) {
+                (void) _sendToAll(*link, message);
+            }
         }
     }
     for (const auto &[systemId, known] : _vehicles) {
@@ -374,6 +377,16 @@ const char *Engine::Sent::text() const
 
 Engine::Sent Engine::send(const mavlink_message_t &message)
 {
+    return _send(message, {});
+}
+
+Engine::Sent Engine::sendOn(LinkId link, const mavlink_message_t &message)
+{
+    return _send(message, link);
+}
+
+Engine::Sent Engine::_send(const mavlink_message_t &message, std::optional<LinkId> only)
+{
     using Why = Sent::Why;
     const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(message.msgid);
     if (!entry) {
@@ -408,6 +421,9 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
     }
     bool sent = false, open = false, anybody = false;
     for (const auto &[id, link] : _links) {
+        if (only && id != *only) {
+            continue;
+        }
         open = open || link->open;
         // The only one of a link where many can speak is not there
         anybody = anybody || (link->open && link->stations.size() > 1);

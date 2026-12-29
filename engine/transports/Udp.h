@@ -5,16 +5,25 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "Transport.h"
 
 namespace dh {
 
-/// Listens on a port, on all interfaces. Vehicles speak first; each address that does is a peer of its own.
+/// Listens on a port, on all interfaces. Each address that speaks is a peer of its own. Mostly vehicles speak first. One that
+/// waits to be spoken to has to be given in `targets`: until it speaks, it gets what is sent to kOnly, and so the heartbeat
 class Udp final : public Transport
 {
 public:
-    Udp(asio::io_context &loop, uint16_t port);
+    struct Address
+    {
+        std::string ip;                     ///< IPv4, in numbers. A name takes time to look up, and nobody may wait here
+        uint16_t port = 0;
+    };
+
+    Udp(asio::io_context &loop, uint16_t port, std::vector<Address> targets = {});
     ~Udp() override;
 
     void open(Handler &handler) override;
@@ -27,7 +36,9 @@ private:
 
     asio::io_context &_loop;
     const uint16_t _port;
+    const std::vector<Address> _targets;
     std::shared_ptr<Socket> _socket;        ///< null: closed
+    std::vector<asio::ip::udp::endpoint> _given;        ///< _targets, once each
     // Over all openings
     Peer _lastPeer = kOnly;
     std::map<asio::ip::udp::endpoint, Peer> _numbers;
