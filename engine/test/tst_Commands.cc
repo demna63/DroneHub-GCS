@@ -416,7 +416,30 @@ TEST_CASE("to disarm in the air is refused: ArduCopter does not say why, so we d
 TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent all the same, for they may arrive")
 {
     VehicleWorld world;
-    world.vehicle.armed = true;
+    // Two ways, and nobody says the number of the vehicle: whether it is the same one on the other way is not known
+    const auto second = world.link().first;
+    Vehicle other = world.vehicle;
+    auto next = world.now;
+    world.tick = [&world, &other, &next, second]() {
+        world.commands.tick();
+        if (world.now >= next) {
+            next = world.now + 1000ms;
+            second->handler->received(other.heartbeat());
+        }
+        for (const mavlink_message_t &message : second->takeSent()) {
+            mavlink_timesync_t values;
+            if (message.msgid == MAVLINK_MSG_ID_TIMESYNC && mavlink_msg_timesync_get_tc1(&message) == 0) {
+                mavlink_msg_timesync_decode(&message, &values);
+                values.tc1 = int64_t(1) << 61;                  // no time that could be compared
+                values.target_system = message.sysid;
+                values.target_component = message.compid;
+                mavlink_message_t answer{};
+                (void) mavlink_msg_timesync_encode_status(1, 1, &other.status, &answer, &values);
+                second->handler->received(Vehicle::bytes(answer));
+            }
+        }
+    };
+    world.vehicle.armed = other.armed = true;
     world.vehicle.saysTime = false;
     world.run(60s);
     REQUIRE(world.engine.vehicle(1)->deaf);

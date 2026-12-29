@@ -591,6 +591,7 @@ TEST_CASE("reasons: what found no room is not lost in silence: the vehicle has s
 TEST_CASE("reasons: what the checks have said is not lost in silence either, when it comes late and finds no room")
 {
     ReasonsWorld world;
+    world.sends();                                      // nobody answers this one, so its texts are kept
     for (int i = 0; i < 200; ++i) {
         world.text("Preflight: " + std::to_string(i));
     }
