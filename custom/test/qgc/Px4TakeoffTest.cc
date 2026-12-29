@@ -2,6 +2,7 @@
 
 #include "Fact.h"
 #include "FirmwarePlugin.h"
+#include "LogManager.h"
 #include "MAVLinkProtocol.h"
 #include "MavCommandQueue.h"
 #include "MockLink.h"
@@ -411,4 +412,53 @@ void Px4TakeoffTest::_holdIsLost()
     QTest::qWait(kTry + kHeartbeat);
     verifyExpectedLogMessage();
     EXPECT_SENT(1, 3);
+}
+
+void Px4TakeoffTest::_whatIsSaidWithLand_data()
+{
+    QTest::addColumn<bool>("land");         // the user presses Land while the takeoff breaks off
+    QTest::addColumn<int>("modesToLose");
+    QTest::addColumn<int>("noLand");        // so often "has not changed to the flight mode" is said (#225)
+    QTest::addColumn<int>("stillTakeoff");  // and this: the next arming makes it take off
+    QTest::newRow("Hold arrives") << false << 0 << 0 << 0;
+    QTest::newRow("Hold never arrives") << false << 100 << 0 << 1;
+    QTest::newRow("Land arrives") << true << 0 << 0 << 0;
+    QTest::newRow("Land arrives with the second try") << true << 1 << 0 << 0;
+    QTest::newRow("Land and Hold never arrive") << true << 100 << 1 << 1;
+}
+
+/// That a mode has not changed is said only about one that the user wants, and only when it is true: not about Hold, which ends a
+/// takeoff that breaks off, and not about a Land that Hold comes together with
+void Px4TakeoffTest::_whatIsSaidWithLand()
+{
+    QFETCH(bool, land);
+    QFETCH(int, modesToLose);
+    QFETCH(int, noLand);
+    QFETCH(int, stillTakeoff);
+    _arm.arrives = false;
+    _modesToLose = modesToLose;
+    CONNECT_AND_TAKE_OFF();
+    const qsizetype before = LogManager::capturedMessages().size();
+    QTRY_COMPARE_WITH_TIMEOUT(_sent(kArm), 1, TestTimeout::shortMs());
+    if (land) {
+        QTest::qWait(kSilence + 300);
+        _vehicle->guidedModeLand();
+    }
+    const int tries = (modesToLose == 100) ? 4 : 1;      // three, and the time to say that none has helped
+    QTest::qWait(kSilence + kWait + kHeartbeat + tries * (kTry + kHeartbeat));
+
+    QStringList said;
+    const auto messages = LogManager::capturedMessages();
+    for (qsizetype i = before; i < messages.size(); ++i) {
+        if (messages[i].category == QStringLiteral("API.QGCApplication.AppMessage")) {
+            said.append(messages[i].message);
+        }
+    }
+    const QByteArray all = said.join(QStringLiteral("; ")).toUtf8();
+    QVERIFY2(said.filter(QStringLiteral("has not changed to the flight mode")).count() == noLand, all.constData());
+    QVERIFY2(said.filter(QStringLiteral("next arming makes it take off")).count() == stillTakeoff, all.constData());
+    const QString mode = (modesToLose == 100) ? _takeoffMode()
+                       : land ? _vehicle->firmwarePlugin()->landFlightMode() : _vehicle->pauseFlightMode();
+    QCOMPARE(_vehicle->flightMode(), mode);
+    QVERIFY(!_vehicle->armed());
 }

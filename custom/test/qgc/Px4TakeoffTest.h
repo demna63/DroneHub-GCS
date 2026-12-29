@@ -34,6 +34,8 @@ private slots:
     void _armedByAnotherBetweenTheTries();
     void _anotherModeBetweenTheTries();
     void _holdIsLost();
+    void _whatIsSaidWithLand_data();
+    void _whatIsSaidWithLand();
 
 private:
     /// What becomes of a command: it arrives or not, and its answer (none: lost)
