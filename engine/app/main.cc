@@ -169,14 +169,21 @@ private:
                 return {};
             }
             if (status.state == dh::Params::State::Complete) {
-                if (withPlan) {
-                    _readPlan(system, [this, system, known = status.known]() {
-                        const std::string wrong = _wrongInPlan(system);
-                        return wrong.empty() ? json{{"ok", true}, {"params", known}} : json{{"ok", false}, {"error", wrong}, {"params", known}};
-                    });
-                    return {};
+                json answer{{"ok", true}, {"params", status.known}};
+                if (!status.why.empty()) {
+                    answer["warning"] = status.why;
                 }
-                return json{{"ok", true}, {"params", status.known}};
+                if (!withPlan) {
+                    return answer;
+                }
+                _readPlan(system, [this, system, answer]() mutable {
+                    if (const std::string wrong = _wrongInPlan(system); !wrong.empty()) {
+                        answer["ok"] = false;
+                        answer["error"] = wrong;
+                    }
+                    return answer;
+                });
+                return {};
             }
             return json{{"ok", false}, {"error", status.why}, {"params", status.known}, {"missing", status.missing.size()}};
         };

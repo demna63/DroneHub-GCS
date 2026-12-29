@@ -33,7 +33,9 @@ its own, before and after; one that is another then changes by itself.
 | `params-back` | the link is gone for 6 s and a parameter changes meanwhile: the vehicle that comes back says by the number of its hardware that it is the same, and its list is read once more, and right |
 | `params-refused` | an unknown name, a fraction or a number too large for a whole parameter, NaN: refused with the reason, and no `PARAM_SET` is sent, also not for what stands beside it and is right |
 | `params-bad-link` | a fifth of the parameters and of the questions is lost, a third comes twice, all 0.3 s late and out of order: every parameter is there, and right |
-| `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read |
+| `params-cut` | the link is gone in the middle of the list: said, and afterwards only the missing ones are read. Then the whole list once, because what had come before may be old |
+| `params-cut-change` | as `params-cut`, and another station changes one that had come already: the old value is never called right ([#183](https://github.com/demna63/DroneHub-GCS/issues/183)) |
+| `params-cut-volatile` | PX4: the same with one that its hash does not cover (#183) |
 | `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
 | `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
@@ -64,7 +66,7 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | as `connect_params`, and then the plan is read too: `{"ok":true,"params":1370}`, or `error` with the parts that are not complete. The units change nothing here |
 | `{"cmd":"download_mission"}` | read from the vehicle now, as in `tools/sitl/README.md`, and `autocontinue`. The home position of ArduPilot is item 0. A part that could not be read is empty, and `message` says why. NaN is `null`. With `"system":1`: of this vehicle, otherwise of the first one |
 | `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`. `warnings`: `kind` (`foreign-items`, `slow-link`), `part`, `text`; they stay as long as their reason |
-| `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not |
+| `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not. With `warning`: read while the vehicle was still starting, what it changes meanwhile may be missing |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
 | `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests` |
@@ -74,7 +76,7 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
 The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle, when
-nobody knows whether something was written, or when the same one was lost, has started or has another number of parameters now: these
+nobody knows whether something was written, when the list was cut while it was read, or when the same one was lost, has started or has another number of parameters now: these
 lists are read again by themselves, but not while the vehicle is armed. `ParamChanged` has the name as `text`, `before` and `value`: another ground station or the vehicle
 itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 

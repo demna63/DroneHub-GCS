@@ -46,8 +46,8 @@ public:
         Complete,
         Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
         Outdated,       ///< It was complete, but something may be wrong now: Status::why. The vehicle was lost or heard at two addresses,
-                        ///< has started since, says that it has another number of parameters, or nobody knows whether it has taken
-                        ///< something that was written. Nothing is written
+                        ///< has started since, says that it has another number of parameters, the list was cut while it was read, or nobody
+                        ///< knows whether the vehicle has taken something that was written. Nothing is written
     };
 
     struct Param
@@ -63,7 +63,7 @@ public:
         size_t known = 0;                   ///< different names, of the list that is being read or was read last
         uint16_t count = 0;                 ///< how many the vehicle says it has
         std::vector<uint16_t> missing;      ///< indexes
-        std::string why;                    ///< Incomplete, Outdated
+        std::string why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting
         std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile
         int lists = 0;                      ///< requests sent since load()
         int reads = 0;
@@ -109,7 +109,8 @@ public:
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
-    /// comes back, has started or has another number of parameters, but not before it is disarmed and nothing is written
+    /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
+    /// cut, but not before it is disarmed and nothing is written
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 
