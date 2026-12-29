@@ -162,6 +162,7 @@ struct Missions::Table
         MissionItems items;                 ///< as the user counts, from the last time that it was complete
         uint32_t print = 0;                 ///< missionId() of them
         int version = 0;                    ///< one more whenever they are set
+        bool known = false;                 ///< it was complete once: that there are no items means that there are none
     };
     /// A part that is uploaded
     struct Sending
@@ -504,7 +505,7 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
         const std::array<uint32_t, kMissionParts.size()> ids{table.current->mission_id, table.current->fence_id, table.current->rally_points_id};
         const bool same = std::all_of(kMissionParts.begin(), kMissionParts.end(), [&](Part part) {
             const Status &status = table.of(part).status;
-            return status.state == State::Complete && status.id.value_or(0) == ids[size_t(part)];
+            return status.state == State::Complete && ids[size_t(part)] != 0 && status.id == ids[size_t(part)];       // 0: not known
         });
         if (same) {
             Checked result{true, {}};
@@ -520,6 +521,26 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
     job.parts.assign(kMissionParts.begin(), kMissionParts.end());
     job.checked = std::move(done);
     _adds(systemId, table, std::move(job));
+}
+
+std::string Missions::confirmGone(uint8_t systemId, Part part)
+{
+    const auto found = _tables.find(systemId);
+    if (found == _tables.end() || !_gone(*found->second, part) || found->second->of(part).status.state != State::Complete) {
+        return std::string("it is not known that the ") + missionPartName(part) + " is gone";
+    }
+    Table &table = *found->second;
+    const MissionMark before = table.mark(part);
+    MissionMark &mark = table.mark(part);
+    mark = {};
+    mark.state = MissionMark::State::Verified;          // that nothing is there
+    mark.print = missionId({});
+    mark.recheckFailed = before.recheckFailed;
+    if (const std::string why = _save(table); !why.empty()) {
+        mark = before;
+        return "it cannot be written down: " + why;
+    }
+    return {};
 }
 
 std::optional<Missions::Current> Missions::current(uint8_t systemId) const
@@ -584,6 +605,8 @@ std::vector<Missions::Warning> Missions::warnings(uint8_t systemId) const
                 warnings.push_back({Warning::Kind::Untrusted, part, mark.state == MissionMark::State::Untrusted
                                     ? the + " in the vehicle is neither the old one nor the new one: upload it again"
                                     : "an upload was broken off, and it is not known what is in the vehicle: " + the});
+            } else if (_gone(table, part)) {
+                warnings.push_back({Warning::Kind::Gone, part, the + " that was uploaded from here is not in the vehicle any more"});
             } else if (_unverified(table, part)) {
                 warnings.push_back({Warning::Kind::Unverified, part, the + " in the vehicle was not uploaded from here, or it was changed since"});
             } else if (mark.changesUnknown) {
@@ -639,6 +662,9 @@ void Missions::_received(const mavlink_message_t &message)
         if (!toUs(values) || values.mission_type != part) {
             return;
         }
+        if (table.uploads() && (table.phase == Phase::Items || (table.phase == Phase::List && table.request.tries > 0))) {
+            table.sending.confirmed = values.opaque_id != 0 && values.opaque_id == table.sending.id;        // also not any more: somebody has sent another plan
+        }
         if (table.phase == Phase::Items && (values.count != table.count || values.opaque_id != table.id)) {
             // The plan is another one now. What is still on its way from before must not be taken for the new one
             table.isAnotherPlan();
@@ -649,9 +675,6 @@ void Missions::_received(const mavlink_message_t &message)
             }
             table.count = values.count;
             table.id = values.opaque_id;
-            if (table.uploads() && table.id != 0 && table.id == table.sending.id) {
-                table.sending.confirmed = true;
-            }
             table.fresh.clear();
             table.enters(Phase::Items, _now());
             if (table.count == 0) {
@@ -744,6 +767,7 @@ void Missions::_complete(uint8_t systemId, Table &table)
     ++read.version;
     read.items = part == Part::Mission ? missionFromVehicle(autopilot, std::move(table.fresh)) : std::move(table.fresh);
     read.print = missionId(read.items);
+    read.known = true;
     read.status.count = int(read.items.size());
     read.status.id = table.id ? std::optional(table.id) : std::nullopt;
     _ends(systemId, table, State::Complete, {});
@@ -826,7 +850,7 @@ void Missions::_startsPart(uint8_t systemId, Table &table)
         table.sending.all = table.sending.items.empty();
 
         const bool verified = mark.state == MissionMark::State::Verified && mark.print == read.print;
-        const bool trusted = known && (verified || mark.state == MissionMark::State::None || mark.state == MissionMark::State::Verified);
+        const bool trusted = known && !_gone(table, part) && (verified || mark.state == MissionMark::State::None || mark.state == MissionMark::State::Verified);
         mark.state = MissionMark::State::Uploading;
         mark.print = trusted ? std::optional(read.print) : std::nullopt;
         mark.wasVerified = trusted && verified;
@@ -1212,6 +1236,20 @@ bool Missions::_untrusted(const Table &table, Part part)
     return mark.state == MissionMark::State::Untrusted || (mark.state == MissionMark::State::Uploading && !now);
 }
 
+/// Something was confirmed there, and now there is nothing
+bool Missions::_gone(const Table &table, Part part)
+{
+    const MissionMark &mark = table.marks[size_t(part)];
+    const Table::Read &read = table.of(part);
+    if (!read.known || !read.items.empty() || mark.state != MissionMark::State::Verified) {
+        return false;
+    }
+    if (mark.changesUnknown) {
+        return read.status.state == State::Complete && !mark.sent.empty();         // it was read since
+    }
+    return mark.print != missionId({});
+}
+
 bool Missions::_unverified(const Table &table, Part part)
 {
     const MissionMark &mark = table.marks[size_t(part)];
@@ -1229,6 +1267,7 @@ Missions::Why Missions::_doubtsAbout(const Table &table, Part part)
 {
     const std::string name = missionPartName(part);
     return _untrusted(table, part) ? Why{name + ": it is not known whether the whole plan is in the vehicle", {Reason::Untrusted, {}, {}}}
+        : _gone(table, part) ? Why{name + ": it was uploaded from here, and is not in the vehicle any more", {Reason::Gone, {}, {}}}
         : _unverified(table, part) ? Why{name + ": it was not uploaded from here, or it was changed since", {Reason::Unverified, {}, {}}} : Why();
 }
 
@@ -1284,6 +1323,7 @@ void Missions::_receivedVersion(const mavlink_message_t &message, Table &table)
             ++read.version;
             read.items.clear();
             read.print = missionId({});
+            read.known = false;
             if (read.status.state != State::Loading) {
                 read.status = {};
                 read.status.state = State::Outdated;

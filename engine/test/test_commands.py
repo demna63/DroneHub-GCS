@@ -298,6 +298,21 @@ class Upload(Program):
             self.assertEqual((answer['ok'], answer['error']), (False, 'there is no part fences'), answer)
         self.assertEqual(self.vehicle.uploads, [(0, 2)])
 
+    def test_a_fence_that_is_gone(self):
+        self.connect()
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
+        self.assertFalse(self.ask('confirm_gone', system=1, part='fence')['ok'])
+        self.vehicle.plan[1] = []
+        answer = self.ask('check_before_arm', system=1)
+        self.assertFalse(answer['ok'], answer)
+        self.assertIn('fence', answer['message'])
+        self.assertEqual([(one['kind'], one['part']) for one in answer['warnings']], [('gone', 'fence')])
+        self.assertFalse(self.ask('mission_state', system=1)['fence']['trusted'])
+        self.assertEqual(self.ask('confirm_gone', system=1, part='fence'), {'ok': True})
+        answer = self.ask('check_before_arm', system=1)
+        self.assertEqual((answer['ok'], answer['warnings']), (True, []), answer)
+        self.assertFalse(self.ask('confirm_gone', system=1, part='anything')['ok'])
+
     def test_before_arming_the_parameters_are_checked_too(self):
         self.connect()
         self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
@@ -328,6 +343,16 @@ class Upload(Program):
         self.assertEqual(answer['causes'], {'mission': {'reason': 'wrong-plan', 'item': 3, 'result': None},
                                             **{part: {'reason': 'wrong-plan', 'item': None, 'result': None} for part in ('fence', 'rally')}})
         self.assertTrue(answer['warning'])
+        self.assertEqual(self.vehicle.uploads, [])
+
+    def test_a_place_that_is_not_on_the_earth_is_not_sent(self):
+        self.connect()
+        for place, name in (({'lat': 90.1}, 'latitude'), ({'lat': 1e300}, 'latitude'), ({'lon': -180.1}, 'longitude'),
+                            ({'lon': 400}, 'longitude')):       # 4e9 does not fit: it would become -29.5 degrees
+            answer = self.ask('upload_mission', **{**PLAN, 'mission': PLAN['mission'][:2] + [dict(PLAN['mission'][2], **place)]})
+            self.assertFalse(answer['ok'], answer)
+            self.assertIn('mission: #3', answer['message'])
+            self.assertIn(name, answer['message'])
         self.assertEqual(self.vehicle.uploads, [])
 
     def test_an_armed_vehicle_gets_nothing(self):

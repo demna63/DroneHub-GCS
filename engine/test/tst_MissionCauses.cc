@@ -299,6 +299,15 @@ TEST_CASE("causes: what is wrong before arming, for each part")
         checked = world.check();
         CHECK(checked.ok);
         CHECK(checked.causes.empty());
+        const auto rally = std::exchange(world.vehicle.has[Part::Rally], {});
+        const uint32_t id = std::exchange(world.vehicle.ids[Part::Rally], 0);
+        checked = world.check();
+        REQUIRE(checked.causes.size() == 1);
+        CHECK(checked.causes[0].first == Part::Rally);
+        is(checked.causes[0].second, Reason::Gone);
+        world.vehicle.has[Part::Rally] = rally;
+        world.vehicle.ids[Part::Rally] = id;
+        CHECK(world.check().ok);
         if (autopilot == kArduPilot) {
             world.toApp = [](const auto &message) { return isItem(message, Part::Fence, 1) ? 0 : 1; };
             checked = world.check();

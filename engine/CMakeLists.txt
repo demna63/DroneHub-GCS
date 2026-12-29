@@ -53,6 +53,11 @@ target_include_directories(dh_files PUBLIC files)
 target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
 dh_warnings(dh_files)
 
+# The flight modes: a table
+add_library(dh_modes STATIC src/Modes.cc)
+target_link_libraries(dh_modes PUBLIC dh_link)
+dh_warnings(dh_modes)
+
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
 target_link_libraries(dh_transports PUBLIC dh_link dh_asio Threads::Threads)

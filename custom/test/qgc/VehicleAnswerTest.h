@@ -52,6 +52,8 @@ private slots:
     void _secondUploadAsksOnlyForTheNumber();
     void _answerThatWaitsInTheAppIsNoSilence();
     void _silenceAfterTheAppWasBusyStillEnds();
+    void _modeOfPx4ThatDoesNotChangeIsSaid_data();
+    void _modeOfPx4ThatDoesNotChangeIsSaid();
 
 private:
     void _sendAndBeBusy(MAV_CMD command);

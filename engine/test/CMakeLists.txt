@@ -26,6 +26,11 @@ target_link_libraries(tst_markfiles PRIVATE dh_files dh_doctest)
 dh_warnings(tst_markfiles)
 add_test(NAME tst_markfiles COMMAND tst_markfiles)
 
+add_executable(tst_modes main.cc tst_Modes.cc)
+target_link_libraries(tst_modes PRIVATE dh_modes dh_doctest)
+dh_warnings(tst_modes)
+add_test(NAME tst_modes COMMAND tst_modes)
+
 # With real sockets and ports
 # Serial needs a pseudo terminal, which some sandboxes refuse. Windows has none: there the suite "cable" needs a pair of
 # virtual ports of com0com, and is run by hand: DH_SERIAL_PAIR=COM10,COM11 tst_serial -ts=cable

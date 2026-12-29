@@ -20088,6 +20088,10 @@ Is this really what you want?</source>
       <translation>Unable to start takeoff: Vehicle not changing to %1 flight mode.</translation>
     </message>
     <message>
+      <source>The vehicle has not changed to the flight mode %1.</source>
+      <translation>აპარატი არ გადავიდა ფრენის რეჟიმში: %1.</translation>
+    </message>
+    <message>
       <location line="+8"/>
       <source>Unable to start mission: Vehicle rejected arming.</source>
       <translation>Unable to start mission: Vehicle rejected arming.</translation>

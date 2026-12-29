@@ -196,6 +196,43 @@ TEST_CASE("mission: is it the plan that was sent?")
     }
 }
 
+TEST_CASE("mission: a place that is not on the earth is not sent")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            CAPTURE(int(part));
+            MissionPlan plan{{waypoint(1), waypoint(2)}, polygon(4), rallyPoints(2)};
+            MissionItem &item = plan[part][1];
+            for (const auto &[x, y] : std::vector<std::pair<int32_t, int32_t>>{{900000000, 1800000000}, {-900000000, -1800000000}, {0, 0}}) {
+                item.x = x;
+                item.y = y;
+                CHECK(dh::missionProblem(autopilot, plan) == "");
+            }
+            for (const int32_t x : {900000001, -900000001, INT32_MAX, INT32_MIN}) {
+                item.x = x;
+                item.y = 446400000;
+                const std::string text = dh::missionProblem(autopilot, plan);
+                CAPTURE(text);
+                CHECK(contains(text, dh::missionPartName(part)));
+                CHECK(contains(text, "#2"));
+                CHECK(contains(text, "latitude"));
+            }
+            for (const int32_t y : {1800000001, -1800000001, INT32_MAX, INT32_MIN}) {
+                item.x = 426600000;
+                item.y = y;
+                const std::string text = dh::missionProblem(autopilot, plan);
+                CAPTURE(text);
+                CHECK(contains(text, "#2"));
+                CHECK(contains(text, "longitude"));
+            }
+        }
+        MissionPlan plan{{waypoint(1), command(MAV_CMD_DO_JUMP, {1, 2})}, {}, {}};
+        plan.mission[1].x = INT32_MAX;                  // it has no place
+        CHECK(dh::missionProblem(autopilot, plan) == "");
+    }
+}
+
 TEST_CASE("mission: what is not sent")
 {
     MissionPlan plan{{waypoint(1), command(MAV_CMD_DO_JUMP, {1, 2}), waypoint(2)}, polygon(4), rallyPoints(2)};
