@@ -10,7 +10,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  QGC_LOGGING_CATEGORY(ParameterManagerLog, "FactSystem.ParameterManager")
  QGC_LOGGING_CATEGORY(ParameterManagerVerbose1Log, "FactSystem.ParameterManager:verbose1")
  QGC_LOGGING_CATEGORY(ParameterManagerVerbose2Log, "FactSystem.ParameterManager:verbose2")
-@@ -62,6 +64,10 @@
+@@ -62,6 +64,13 @@
  
      _waitingParamTimeoutTimer.setSingleShot(true);
      _waitingParamTimeoutTimer.setInterval(QGC::runningUnitTests() ? 500 : 3000);
@@ -18,10 +18,13 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    _noNewParameterTimer.setSingleShot(true);
 +    _noNewParameterTimer.setInterval(QGC::runningUnitTests() ? kTestNoNewParameterTimeoutMs : kNoNewParameterTimeoutMs);
 +    (void) connect(&_noNewParameterTimer, &QTimer::timeout, this, &ParameterManager::_noNewParameterTimeout);
++    if (!_disableAllRetries) {
++        (void) connect(_vehicle->vehicleLinkManager(), &VehicleLinkManager::primaryLinkChanged, this, &ParameterManager::_primaryLinkChanged);
++    }
      if (!_logReplay) {
          (void) connect(&_waitingParamTimeoutTimer, &QTimer::timeout, this, &ParameterManager::_waitingParamTimeout);
      }
-@@ -101,6 +107,13 @@
+@@ -101,6 +110,13 @@
      if (_tryftp && (message.compid == MAV_COMP_ID_AUTOPILOT1) && !_initialLoadComplete)
          return;
  
@@ -35,12 +38,10 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE) {
          mavlink_param_value_t param_value{};
          mavlink_msg_param_value_decode(&message, &param_value);
-@@ -191,6 +204,18 @@
- 
-     if (!_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
+@@ -193,6 +209,18 @@
          qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Unrequested param update" << parameterName;
-+    }
-+
+     }
+ 
 +    // DroneHub: only one that was missing is new. Others come at any time, for other ground stations or because they have changed
 +    const bool wasMissing = _waitingReadParamIndexMap[componentId].contains(parameterIndex) || _failedReadParamIndexMap.value(componentId).contains(parameterIndex);
 +    if (wasMissing) {
@@ -51,10 +52,12 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        if (_noNewParameterTimer.isActive()) {
 +            _noNewParameterTimer.start();
 +        }
-     }
- 
++    }
++
      // Remove this parameter from the waiting lists
-@@ -259,6 +284,7 @@
+     if (_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
+         _waitingReadParamIndexMap[componentId].remove(parameterIndex);
+@@ -259,6 +287,7 @@
      _prevWaitingReadParamIndexCount = waitingReadParamIndexCount;
  
      _checkInitialLoadComplete();
@@ -62,7 +65,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  
      qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "_handleParamValue complete";
  }
-@@ -590,6 +616,10 @@
+@@ -590,6 +619,10 @@
  {
      qCDebug(ParameterManagerVerbose1Log) << "ParameterManager::_ftpDownloadProgress:" << progress;
      _setLoadProgress(static_cast<double>(progress));
@@ -73,7 +76,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (progress > 0.001) {
          _paramRequestListTimer.stop();
      }
-@@ -603,13 +633,19 @@
+@@ -603,13 +636,19 @@
  
  void ParameterManager::refreshAllParameters(uint8_t componentId)
  {
@@ -93,7 +96,18 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      _resetHashCheck();
      _cacheOnlyHashCheck = true;
  
-@@ -887,6 +923,11 @@
+@@ -644,6 +683,10 @@
+ 
+     if (sharedLink->linkConfiguration()->isHighLatency() || _logReplay) {
+         // These links don't load params
++        if (!_logReplay && !_initialLoadComplete) {
++            _loadEndedOnHighLatencyLink = true;
++            _wasOnHighLatencyLink = true;
++        }
+         _parametersReady = true;
+         _missingParameters = true;
+         _initialLoadComplete = true;
+@@ -887,6 +930,11 @@
      }
  
      qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "_waitingParamTimeout after" << _waitingParamTimeoutTimer.interval() << "ms";
@@ -105,15 +119,15 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  
      // Now that we have timed out for possibly the first time we can activate the index batch queue
      _indexBatchQueueActive = true;
-@@ -908,9 +949,109 @@
+@@ -908,9 +956,139 @@
      if (paramsRequested) {
          qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Restarting _waitingParamTimeoutTimer - re-request";
          _waitingParamTimeoutTimer.start();
 +    } else if (_listIncomplete) {
 +        _updateProgressBar();       // no longer shown while nobody waits for an answer
-+    }
-+}
-+
+     }
+ }
+ 
 +/// DroneHub: every parameter that comes puts _waitingParamTimeoutTimer off, also one that is there already. While another ground
 +/// station read the parameters nobody asked for the missing ones, and InitialConnectStateMachine waited for ever
 +void ParameterManager::_noNewParameterTimeout()
@@ -122,7 +136,12 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        if (!_initialLoadComplete) {
 +            _startParameterDownload(MAV_COMP_ID_ALL);   // sends nothing on such a link, and ends the load
 +        }
++        _wasOnHighLatencyLink = true;
 +        _noNewParameterTimer.start();
++        return;
++    }
++    if (_wasOnHighLatencyLink) {
++        _primaryLinkChanged();
 +        return;
 +    }
 +
@@ -150,6 +169,31 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    return sharedLink && sharedLink->linkConfiguration()->isHighLatency();
 +}
 +
++/// Much can have changed while the vehicle had only a high latency link
++void ParameterManager::_primaryLinkChanged()
++{
++    if (_onHighLatencyLink()) {
++        _wasOnHighLatencyLink = _wasOnHighLatencyLink || _listIncomplete;
++        return;
++    }
++    if (!_wasOnHighLatencyLink || _vehicle->vehicleLinkManager()->primaryLink().expired()) {
++        return;
++    }
++    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "A usual link again, requesting the list";
++    _wasOnHighLatencyLink = false;
++    if (_loadEndedOnHighLatencyLink) {
++        // Not a refresh but the first load, with its retries and with parametersReadyChanged at its end
++        _loadEndedOnHighLatencyLink = false;
++        _initialLoadComplete = false;
++        _initialRequestRetryCount = 0;
++        _failedReadParamIndexMap.clear();
++    }
++    _setListIncomplete(true);
++    refreshAllParameters(MAV_COMP_ID_ALL);
++    _periodsWithoutNew = 0;
++    _noNewParameterTimer.start();
++}
++
 +void ParameterManager::_requestMissingParameters()
 +{
 +    if (!_paramCountMap.contains(_vehicle->defaultComponentId())) {
@@ -159,7 +203,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        _initialRequestRetryCount = (_initialRequestRetryCount > _maxInitialRequestListRetry) ? _maxInitialRequestListRetry : 0;
 +        _startParameterDownload(MAV_COMP_ID_ALL);
 +        return;
-     }
++    }
 +
 +    if (_initialLoadComplete) {
 +        // Those that were given up get one more round in each period
@@ -172,8 +216,8 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +    }
 +    _waitingParamTimeoutTimer.stop();
 +    _waitingParamTimeout();
- }
- 
++}
++
 +QString ParameterManager::loadWarning() const
 +{
 +    return _listIncomplete ? tr("The parameters of the vehicle are incomplete. The app keeps asking for the missing ones") : QString();
@@ -215,16 +259,16 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  void ParameterManager::_requestHashCheck(uint8_t componentId)
  {
      const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
-@@ -1367,6 +1508,8 @@
-             qCWarning(ParameterManagerLog) << _logVehiclePrefix(-1) << "The following parameter indices could not be loaded after the maximum number of retries:" << indexList;
+@@ -1368,6 +1546,8 @@
          }
      }
-+
-+    _setListIncomplete(initialLoadFailures);
  
++    _setListIncomplete(initialLoadFailures);
++
      // Signal load complete
      _parametersReady = true;
-@@ -1408,7 +1551,10 @@
+     _vehicle->autopilotPlugin()->parametersReadyPreChecks();
+@@ -1408,7 +1588,10 @@
      }
  
      qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial parameter request list retries exhausted, giving up";
@@ -236,7 +280,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
          const QString errorMsg = tr("Vehicle %1 did not respond to request for parameters. "
                                      "This will cause %2 to be unable to display its full user interface.").arg(_vehicle->id()).arg(QCoreApplication::applicationName());
          qCDebug(ParameterManagerLog) << errorMsg;
-@@ -1562,6 +1708,10 @@
+@@ -1562,6 +1745,10 @@
  
  void ParameterManager::setParameterDownloadSkipped(bool skipped)
  {
@@ -286,29 +330,32 @@ diff --git a/src/FactSystem/ParameterManager.h b/src/FactSystem/ParameterManager
      void pendingWritesChanged(bool pendingWrites);
      void parameterDownloadSkippedChanged();
      void factAdded(int componentId, Fact *fact);
-@@ -148,6 +156,11 @@
+@@ -148,6 +156,12 @@
      void _startParameterDownload(uint8_t componentId);
      void _hashCheckTimeout();
      void _paramRequestListTimeout();
 +    void _noNewParameterTimeout();
 +    void _requestMissingParameters();
 +    bool _onHighLatencyLink() const;
++    void _primaryLinkChanged();
 +    void _setListIncomplete(bool incomplete);
 +    void _checkListComplete();
      /// Translates ParameterManager::defaultComponentId to real component id if needed
      int _actualComponentId(int componentId) const;
      void _mavlinkParamRequestRead(int componentId, const QString &paramName, int paramIndex, bool notifyFailure);
-@@ -200,6 +213,9 @@
+@@ -200,6 +214,11 @@
      bool _waitingForDefaultComponent = false;   ///< true: last chance wait for default component params
      bool _metaDataAddedToFacts = false;         ///< true: FactMetaData has been adde to the default component facts
      bool _logReplay = false;                    ///< true: running with log replay link
 +    bool _loadRequested = false;                ///< DroneHub: the app has asked for the parameters, or has decided to do without them
 +    bool _listIncomplete = false;               ///< DroneHub: parameters are missing, and the user has been told
++    bool _wasOnHighLatencyLink = false;         ///< DroneHub: parameters are missing, and _primaryLinkChanged asks for the list on the next usual link
++    bool _loadEndedOnHighLatencyLink = false;   ///< DroneHub: "complete" without the list
 +    int _periodsWithoutNew = 0;                 ///< DroneHub: how often _noNewParameterTimer has ended since the last new parameter
      bool _hashCheckDone = false;                ///< true: _HASH_CHECK has been attempted, go straight to PARAM_REQUEST_LIST
      bool _cacheOnlyHashCheck = false;           ///< true: current hash check is cache-only, don't fall back to full download
  
-@@ -234,6 +250,7 @@
+@@ -234,6 +253,7 @@
      QTimer _hashCheckTimer;
      QTimer _paramRequestListTimer;
      QTimer _waitingParamTimeoutTimer;
