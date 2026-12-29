@@ -6,7 +6,9 @@ namespace dh {
 
 namespace {
 constexpr std::chrono::milliseconds kSameClock{50};     ///< The clocks of one vehicle on two ways agreed within 21 ms (docs/B11_DUAL_LINK_PLAN_ka.md)
+constexpr std::chrono::milliseconds kDeafAfter{3500};   ///< without an answer; like the heartbeat, Engine::Config::lostAfter
 constexpr std::chrono::seconds kTooLate{10};            ///< an answer
+constexpr std::chrono::seconds kPause{2};               ///< between two rounds, which are a second apart
 constexpr int kMostWait = 10;                           ///< seconds until the number is asked for again: 1, 2, 4, then this
 constexpr int64_t kOurs = int64_t(1) << 62;             ///< Others who ask with TIMESYNC (RoundTrip) count from the time, far below
 constexpr int64_t kNoClock = int64_t(1) << 61;          ///< ns: 73 years since the start
@@ -29,6 +31,14 @@ void Ways::forget(Id way)
 std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open)
 {
     std::vector<Question> questions;
+    // After a pause of the engine nobody was asked meanwhile, and the answer on the fastest way comes first
+    const bool paused = _lastRound && now - *_lastRound >= kPause;
+    _lastRound = now;
+    for (auto &[id, way] : _ways) {
+        if (paused || open.size() < 2 || std::find(open.begin(), open.end(), id) == open.end()) {
+            way.asking.reset();
+        }
+    }
     if (_ways.size() < 2) {
         return questions;
     }
@@ -51,6 +61,7 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open)
             _last = std::max(_last + 1, kOurs + int64_t(Nanoseconds(now.time_since_epoch()).count()));
             way.asked.push_back({_last, _round, now});
             question.clock = _last;
+            way.asking = way.asking.value_or(now);
         }
         if (question.number || question.clock) {
             questions.push_back(question);
@@ -80,6 +91,10 @@ bool Ways::saysTime(Id way, int64_t ts1, int64_t tc1, Time now)
     }
     const Asked was = *question;
     asked.erase(question);
+    if (tc1 != 0 && now - was.sent < kDeafAfter) {
+        found->second.answered = now;
+        _answers = true;
+    }
     auto &clock = found->second.clock;
     if (now - was.sent <= kTooLate && tc1 > 0 && tc1 < kNoClock && (!clock || clock->round < was.round)) {
         const Nanoseconds said{tc1};
@@ -87,6 +102,24 @@ bool Ways::saysTime(Id way, int64_t ts1, int64_t tc1, Time now)
         _judge();
     }
     return true;
+}
+
+bool Ways::works(Id way, Time now) const
+{
+    const auto found = _ways.find(way);
+    return !_answers || (found != _ways.end() && found->second.answered && now - *found->second.answered < kDeafAfter);
+}
+
+bool Ways::deaf(Id way, Time now) const
+{
+    const auto found = _ways.find(way);
+    return found != _ways.end() && found->second.asking && now - *found->second.asking >= kDeafAfter && !works(way, now);
+}
+
+bool Ways::sameVehicle(Id one, Id other) const
+{
+    const auto a = _ways.find(one), b = _ways.find(other);
+    return !_two && a != _ways.end() && b != _ways.end() && !a->second.uid.empty() && a->second.uid == b->second.uid;
 }
 
 void Ways::_judge()

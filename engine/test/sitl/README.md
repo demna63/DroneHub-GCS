@@ -21,6 +21,7 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 | `link-forwarded-one-port` | the same with both channels on one port; that the vehicle counts as two there is not judged ([#155](https://github.com/demna63/DroneHub-GCS/issues/155)) |
 | `link-loss-per-way` | PX4 on two channels on one port: nothing lost is 0 % on both; when one way loses 3 of 10, exactly these are counted there, and none on the other one ([#155](https://github.com/demna63/DroneHub-GCS/issues/155)) |
 | `link-two-ports` | one vehicle on two ports of the engine: found once and never taken for two, though it is asked on both; when the way that is used dies, the other one takes its place, and stays when the first one is back |
+| `link-not-heard` | one vehicle on two ports, and only the way to it dies on the one that is used: within 6 s the other one is used and a request is answered, though the heartbeat goes on on both; not back by itself ([#200](https://github.com/demna63/DroneHub-GCS/issues/200)) |
 | `link-two-vehicles` | two vehicles with one id, a port for each: `SameIdOnLink` within 10 s, and every command is refused, also while the first one is gone ([#199](https://github.com/demna63/DroneHub-GCS/issues/199)). In simulation both have the same number of the hardware, so this is about their clocks. The second one takes the next instance |
 
 Writing is checked by the scenarios of the app, with the same judge: `tools/sitl/run.py engine/build/dh-engine params-clean

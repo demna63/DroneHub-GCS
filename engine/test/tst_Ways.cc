@@ -3,6 +3,7 @@
 #include <random>
 
 #include "Fake.h"
+#include "Identity.h"
 
 using namespace fake;
 using Kind = dh::Engine::Event::Kind;
@@ -509,5 +510,215 @@ TEST_CASE("ways: a silence of 3 s does not make the engine forget the number: th
         CHECK(world.command() == Why::SameId);
         world.run(1s);
         CHECK(b.commands == before);
+    }
+}
+
+// The way to the vehicle may be dead while its heartbeat still comes (#200)
+
+namespace {
+struct TwoWays : WaysWorld
+{
+    Craft &vehicle = craft();
+    Way &a = way(vehicle), &b = way(vehicle);
+    int sent = 0;
+
+    /// A command every second
+    void commandsFor(int seconds)
+    {
+        for (int i = 0; i < seconds; ++i) {
+            run(1s);
+            CHECK(command() == Why::Sent);
+            ++sent;
+        }
+    }
+    int used() const { return engine.vehicle(1)->link; }
+};
+} // namespace
+
+TEST_CASE("ways: when only the way to the vehicle is dead, the other one is used, and that stays so")
+{
+    TwoWays world;
+    SUBCASE("fast") {}
+    SUBCASE("slow") { world.a.there = world.a.back = 300ms; world.b.there = world.b.back = 400ms; }
+    world.run(2s);
+    world.commandsFor(10);
+    REQUIRE(world.used() == world.a.id);
+    world.a.up = false;
+    world.run(2s);
+    CHECK(world.used() == world.a.id);                  // not after the first answer that is missing
+    world.run(2500ms);
+    REQUIRE(world.used() == world.b.id);
+    CHECK(world.count(Kind::LinkChanged) == 1);
+    CHECK(world.events.back().link == world.b.id);
+    CHECK(world.events.back().text == "the vehicle does not hear us on the other link");
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    const int before = world.b.commands;
+    world.commandsFor(10);
+    world.run(1s);
+    CHECK(world.b.commands == before + 10);
+
+    world.a.up = true;                                  // whole again: no reason to change back
+    world.commandsFor(30);
+    CHECK(world.used() == world.b.id);
+    CHECK(world.count(Kind::LinkChanged) == 1);
+
+    world.b.up = false;                                 // but there is, now
+    world.run(4500ms);
+    CHECK(world.used() == world.a.id);
+    CHECK(world.count(Kind::LinkChanged) == 2);
+    CHECK(world.count(Kind::VehicleLost) == 0);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+    world.run(1s);
+    CHECK(world.commands() <= world.sent);              // nothing is sent twice
+}
+
+TEST_CASE("ways: when a way is dead in both directions the other one is used, as before")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    world.a.up = world.a.down = false;
+    world.run(4600ms);
+    CHECK(world.used() == world.b.id);
+    CHECK(world.count(Kind::LinkChanged) == 1);
+    CHECK(world.count(Kind::VehicleLost) == 0);
+    world.a.up = world.a.down = true;
+    world.commandsFor(20);
+    CHECK(world.used() == world.b.id);
+    world.b.up = false;                                 // the first one is known again to lead to the same vehicle
+    world.run(4600ms);
+    CHECK(world.used() == world.a.id);
+}
+
+TEST_CASE("ways: when the vehicle hears us on no way, the one that is used stays, and the first that is whole is taken")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    world.a.up = world.b.up = false;
+    world.commandsFor(30);                              // it still goes out: there is no better way
+    CHECK(world.used() == world.a.id);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    world.b.up = true;
+    world.run(2s);
+    CHECK(world.used() == world.b.id);
+    CHECK(world.count(Kind::LinkChanged) == 1);
+}
+
+TEST_CASE("ways: a vehicle that never answers TIMESYNC is judged by its heartbeat only")
+{
+    TwoWays world;
+    world.vehicle.saysTime = false;
+    world.commandsFor(10);
+    world.a.up = false;
+    world.commandsFor(20);
+    CHECK(world.used() == world.a.id);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+    world.a.down = false;
+    world.run(4600ms);
+    CHECK(world.used() == world.b.id);
+}
+
+TEST_CASE("ways: a way that is deaf is not left for one that may lead to another vehicle")
+{
+    WaysWorld world;
+    Craft &one = world.craft({.number = 1});
+    Craft two{.number = 2};
+    SUBCASE("the first one is deaf before it could say its number") {}
+    SUBCASE("neither has a number") { one.number = two.number = 0; two.clock = one.clock; }
+    Way &a = world.way(one);
+    world.run(3s);
+    if (one.number) {
+        a.up = false;
+    }
+    Way &b = world.way(world.craft(two));
+    world.run(10s);
+    a.up = false;
+    for (int i = 0; i < 30; ++i) {
+        world.run(1s);
+        (void) world.command();
+    }
+    CHECK(world.engine.vehicle(1)->link == a.id);
+    CHECK(b.commands == 0);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+}
+
+TEST_CASE("ways: the second radio comes when the first one is deaf already, and the number is known from before")
+{
+    WaysWorld world;
+    Craft &craft = world.craft();
+    Way &a = world.way(craft);
+    world.run(3s);
+    CHECK(world.engine.send(dh::requestMessage(1, MAVLINK_MSG_ID_AUTOPILOT_VERSION)));     // as Params does
+    world.run(2s);
+    a.up = false;
+    world.run(10s);
+    Way &b = world.way(craft);
+    world.run(6s);
+    CHECK(world.engine.vehicle(1)->link == b.id);
+    CHECK(world.command() == Why::Sent);
+    world.run(1s);
+    CHECK(b.commands == 1);
+}
+
+TEST_CASE("ways: after a pause of the engine no way is taken for a deaf one")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    world.now += 3s;                                    // less than what makes the heartbeat a lost one
+    world.run(20s);
+    CHECK(world.count(Kind::LinkChanged) == 0);
+}
+
+TEST_CASE("ways: after a pause of the engine the slower way is not taken for a deaf one because the other one answers first")
+{
+    for (const auto pause : {3000ms, 10000ms}) {
+        for (auto before = 0ms; before < 1000ms; before += 100ms) {     // since the engine has asked
+            for (const auto slower : {0ms, 100ms}) {
+                CAPTURE(pause.count());
+                CAPTURE(before.count());
+                CAPTURE(slower.count());
+                TwoWays world;
+                world.run(2s);
+                REQUIRE(world.used() == world.a.id);
+                world.a.back = slower;
+                world.commandsFor(5);
+                world.run(before);
+                // The vehicle speaks on, and what it says waits for the engine
+                for (auto passed = 0ms; passed < pause; passed += 1000ms) {
+                    for (Way &way : world.ways) {
+                        way.toEngine.push_back({world.now + passed + way.back, way.speaks.heartbeat()});
+                    }
+                }
+                world.now += pause;
+                world.run(20s);
+                CHECK(world.used() == world.a.id);
+                CHECK(world.count(Kind::LinkChanged) == 0);
+                CHECK(world.count(Kind::VehicleLost) == 0);
+            }
+        }
+    }
+}
+
+TEST_CASE("ways: both ways are silent for 3 s, then the one that is used is dead towards the vehicle: the other one is used")
+{
+    for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {        // of the silence, to the heartbeats
+        CAPTURE(phase.count());
+        TwoWays world;
+        world.commandsFor(10);
+        world.run(phase);
+        const int used = world.used();
+        Way &dead = used == world.a.id ? world.a : world.b, &alive = used == world.a.id ? world.b : world.a;
+        world.a.up = world.a.down = world.b.up = world.b.down = false;
+        world.run(3s);                                  // the heartbeat is lost, 3.5 s, but the way is not taken for a silent one
+        world.a.down = world.b.up = world.b.down = world.a.up = true;
+        dead.up = false;
+        world.run(10s);
+        CHECK(world.used() == alive.id);
+        const int before = alive.commands;
+        for (int i = 0; i < 10; ++i) {
+            CHECK(world.command() == Why::Sent);
+            world.run(1s);
+        }
+        CHECK(alive.commands == before + 10);
     }
 }

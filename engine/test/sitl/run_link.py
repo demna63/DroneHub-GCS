@@ -53,6 +53,7 @@ class Recorder(Proxy):
         self.readers = {direction: self._parser() for direction in self.seen}
         self.seen_lock = threading.Lock()
         self.deaf = False           # what the vehicle sends gets lost, what it is sent does not
+        self.mute = False           # the other way round
         self.moment = None
         super().__init__(*ports)
 
@@ -72,7 +73,7 @@ class Recorder(Proxy):
                 if self.moment[1] <= 0:
                     action, self.moment = self.moment[2], None
                     action()
-        if not (self.deaf and direction == TO_APP):
+        if not (self.deaf and direction == TO_APP or self.mute and direction == TO_VEHICLE):
             super()._take(direction, data)
 
     def since(self, start, direction=None):
@@ -670,6 +671,33 @@ def link_two_ports(run):
         run.answers('request when the first way is back')
 
 
+def link_not_heard(run):
+    """One vehicle on two ports, and only the way to it dies on the one that is used: its heartbeat still comes, and the other way is taken
+    (#200). Twice, so that it goes there and back"""
+    port = run.ports.app + 7                    # not taken by Ports
+    with second_way(run, port) as other:
+        run.connect()
+        proxies = {run.state()['vehicles'][0]['link']: run.proxy}
+        run.connect(udp_port=port)
+        time.sleep(8)
+        for number in (1, 2):
+            used = run.state()['vehicles'][0]['link']
+            proxy = proxies.setdefault(used, other)
+            proxy.mute = True
+            start = time.monotonic()
+            state = run.wait(f'{number}: the other link is used', lambda s: s['vehicles'][0]['link'] != used, 6)
+            took = time.monotonic() - start
+            run.check(took >= 2, f'{number}: changed after {took:.1f} s, at the first answer that was missing')
+            run.answers(f'{number}: request on the other way')
+            beats = [s for s in proxy.since(start, TO_APP) if s.name == 'HEARTBEAT' and s.component == 1]
+            run.check(len(beats) >= 2, f'{number}: {len(beats)} heartbeats on the way that does not reach the vehicle, so this proves nothing')
+            proxy.mute = False
+            time.sleep(8)
+            state = run.state()
+            run.check(kinds_of(state)[3:] == ['LinkChanged'] * number, f'{number}: events: {kinds_of(state)}')
+            run.answers(f'{number}: request when the way is whole again')
+
+
 def link_two_vehicles(run):
     """Two vehicles with one id, each on a port of its own. In simulation they have the same number of the hardware too, so only
     their clocks tell. Nothing is sent to them, also when the first one is gone: the other one must not get its commands (#199)"""
@@ -700,7 +728,7 @@ def link_two_vehicles(run):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut,
                                                         link_one_way, link_tcp, link_serial, link_forwarded, link_forwarded_one_port,
-                                                        link_loss_per_way, link_two_ports, link_two_vehicles)}
+                                                        link_loss_per_way, link_two_ports, link_two_vehicles, link_not_heard)}
 
 
 def write_log(proxy, path):

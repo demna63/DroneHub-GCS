@@ -11,7 +11,7 @@
 
 namespace dh {
 
-/// The links on which one id is heard: is it one vehicle, or are there two? Each way is asked for the number of the hardware
+/// The links on which one id is heard: is it one vehicle, or are there two, and does it hear us there? Each way is asked for the number of the hardware
 /// (AUTOPILOT_VERSION) and for the clock (TIMESYNC). Knows no link and no clock of its own: what is to be asked goes out, and
 /// the answers and the time come in
 class Ways
@@ -44,6 +44,14 @@ public:
     /// is seen to be the same
     bool two() const { return _two; }
 
+    /// Whether the vehicle has answered lately on this way: it hears us there, and we hear it. True for one that has never
+    /// answered a TIMESYNC on any: nothing is known
+    bool works(Id way, Time now) const;
+    /// It answers no more there, though it has been asked long enough
+    bool deaf(Id way, Time now) const;
+    /// Both have said the same number, and nothing speaks against it
+    bool sameVehicle(Id one, Id other) const;
+
 private:
     using Nanoseconds = std::chrono::nanoseconds;
 
@@ -57,6 +65,8 @@ private:
         int wait = 0;                           ///< seconds until the next one
         std::deque<Asked> asked;
         std::optional<Clock> clock;
+        std::optional<Time> asking;             ///< since when, once a second. Empty: not now
+        std::optional<Time> answered;           ///< the last time, and not too late
     };
 
     /// What two ways have shown about each other
@@ -71,6 +81,8 @@ private:
     std::map<Id, Way> _ways;
     std::map<std::pair<Id, Id>, Pair> _pairs;   ///< the lower id first
     bool _two = false;
+    bool _answers = false;                      ///< the vehicle knows TIMESYNC
+    std::optional<Time> _lastRound;
     int _round = 0;
     int64_t _last = 0;                          ///< ts1: never the same twice
 };

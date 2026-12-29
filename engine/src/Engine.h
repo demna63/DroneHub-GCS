@@ -65,7 +65,7 @@ public:
         bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
         bool twoAddresses = false;      ///< heard at two of one link lately: it has moved, or there are two. Nothing is sent to it.
                                         ///< Also whenever sameId is
-        LinkId link = 0;                ///< on which messages go to it
+        LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent or does not hear us there
         uint64_t messagesReceived = 0;  ///< these three: of the way that messages go to it, as in `ways`
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;
@@ -84,7 +84,7 @@ public:
         Kind kind;
         LinkId link = 0;
         uint8_t systemId = 0;           ///< of the vehicle; 0 for a link
-        std::string text;               ///< why a link has closed
+        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged)
     };
 
     /// Whether a message went out, and if not, why
