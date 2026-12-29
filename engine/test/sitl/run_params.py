@@ -514,10 +514,62 @@ def params_armed(run):
     check_all(run, now)
 
 
+def params_before_arm(run):
+    """Another station changes a parameter and the engine hears nothing of it: the check before arming finds it, puts the list
+    right and says that it has to be confirmed. When the vehicle does not answer the check is not ok, and says for which one"""
+    px4 = run.vehicle.name == 'px4'
+    name, value = ('MC_ROLL_P', 6.25) if px4 else ('FENCE_ALT_MAX', 80.0)
+    before = independent(run)
+    run.check(before[name] != value, f'{name} is {value} already, the step proves nothing')
+    connect(run, ok=True, params=len(before))
+    good = {'ok': True, 'confirm': False, 'changed': [], 'not_checked': [], 'absent': []}
+
+    def check(timeout=60):
+        start = time.monotonic()
+        answer = run.app.ask('check_params_before_arm', timeout, system=1)
+        sent = [seen.name for seen in run.proxy.since(start, TO_VEHICLE) if seen.name.startswith('PARAM_')]
+        return answer, sent
+    answer, sent = check()
+    run.check(answer == good, f'nothing has changed: {answer}')
+    run.check(sent == ['PARAM_REQUEST_READ'] * (1 if px4 else 15), f'nothing has changed, and it sends {sent}')
+
+    run.proxy.use(Loss(always=[f'PARAM_VALUE:{name}']))
+    with run.simulator.connect() as link:
+        set_from_elsewhere(link, name, value)
+        time.sleep(2)
+    lost = run.proxy.use(Loss()).lost
+    run.check(sum(lost.values()) >= 1, 'the vehicle has said nothing that could be lost, the step proves nothing')
+    has = run.app.ask('params', 10)['values'][name]
+    run.check(has == before[name], f'the engine has {name} = {has} already, the step proves nothing')
+    answer, sent = check()
+    run.check(answer == {**good, 'confirm': True, 'changed': [{'name': name, 'before': before[name], 'value': value}]},
+              f'{name} has changed: {answer}')
+    lists = sent.count('PARAM_REQUEST_LIST')
+    run.check(lists == (1 if px4 else 0), f'{lists} lists were asked for')
+    events = [(event['before'], event['value']) for event in run.state()['events'] if event['kind'] == 'ParamChanged' and event['text'] == name]
+    run.check(events == [(before[name], value)], f'events of {name}: {events}')
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {name} = {now[name]}: the step proves nothing')
+    check_all(run, now)
+    answer, _ = check()
+    run.check(answer == good, f'it is in the list now: {answer}')
+
+    silent = '_HASH_CHECK' if px4 else 'FS_THR_VALUE'
+    run.proxy.use(Loss(always=[f'PARAM_VALUE:{silent}']))
+    answer, sent = check()
+    run.proxy.use(Loss())
+    run.check(answer['ok'] is False and answer['not_checked'] == [silent] and f'could not be checked: {silent}' in answer.get('error', ''),
+              f'no answer about {silent}: {answer}')
+    run.check(sent == ['PARAM_REQUEST_READ'] * (5 if px4 else 19), f'no answer about {silent}, and it sends {sent}')
+    answer, _ = check()
+    run.check(answer == good, f'it answers again: {answer}')
+
+
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     params_read, params_list_lost, params_lost, params_one_missing, params_back, params_refused, params_switched,
     params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
-    params_cut_change, params_cut_volatile, params_armed, params_cache, params_cache_restart)}
+    params_cut_change, params_cut_volatile, params_armed, params_cache, params_cache_restart,
+    params_before_arm)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)
