@@ -3,7 +3,10 @@
 #include "Messages.h"
 #include "Modes.h"
 
+#include <ostream>
 #include <set>
+#include <string>
+#include <string_view>
 
 using namespace dh;
 
