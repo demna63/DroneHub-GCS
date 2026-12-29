@@ -333,7 +333,7 @@ void Engine::tick()
         mavlink_status_t status{};
         (void) mavlink_msg_heartbeat_encode_status(_config.systemId, _config.componentId, &status, &message, &values);
         for (const auto &[systemId, known] : _vehicles) {
-            _askWho(systemId, *known);
+            _askWho(systemId, *known, false);
         }
         for (const auto &[id, link] : _links) {
             (void) _sendToAll(*link, message);
@@ -354,6 +354,7 @@ void Engine::tick()
             path.sample(now, _config.lostAfter);
         }
         _judge(*known);
+        _askWho(systemId, *known, true);
     }
 }
 
@@ -672,7 +673,7 @@ void Engine::_judge(Known &known)
     }
 }
 
-void Engine::_askWho(uint8_t systemId, Known &known)
+void Engine::_askWho(uint8_t systemId, Known &known, bool again)
 {
     std::vector<LinkId> open;
     for (const auto &[id, path] : known.paths) {
@@ -680,7 +681,9 @@ void Engine::_askWho(uint8_t systemId, Known &known)
             open.push_back(id);
         }
     }
-    for (const Ways::Question &question : known.ways.ask(_now(), open, known.vehicle.deaf ? std::optional(known.vehicle.link) : std::nullopt)) {
+    const std::vector<Ways::Question> questions = again ? known.ways.askAgain(_now(), open)
+        : known.ways.ask(_now(), open, known.vehicle.deaf ? std::optional(known.vehicle.link) : std::nullopt);
+    for (const Ways::Question &question : questions) {
         const auto link = _links.find(question.way);
         if (link == _links.end()) {
             continue;

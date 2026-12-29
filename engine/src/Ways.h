@@ -36,6 +36,9 @@ public:
     /// What to ask now, once a second. `open`: the ways on which the vehicle is heard. With only one way: nothing.
     /// But a way that is `deaf` is asked for the clock also when it is the only one: else nobody would see that it is over
     std::vector<Question> ask(Time now, const std::vector<Id> &open, std::optional<Id> deaf = {});
+    /// Between two rounds, as often as wanted: a way whose answers are missing for a while is asked more often, so that a few
+    /// that are lost by chance do not make it look deaf. Only for the clock, and not to compare it
+    std::vector<Question> askAgain(Time now, const std::vector<Id> &open);
     void saysNumber(Id way, const std::string &uid);
     /// False: it is no answer to one of these questions on this way
     bool saysTime(Id way, int64_t ts1, int64_t tc1, Time now);
@@ -61,10 +64,11 @@ private:
 
     /// How far the clock of the vehicle is ahead of ours. It was read between our question and the answer
     struct Clock { int round; Nanoseconds least, most; };
-    struct Asked { int64_t ts1; int round; Time sent; };
+    struct Asked { int64_t ts1; int round; Time sent; };    ///< round 0: between two of them
     struct Way
     {
         std::string uid;                        ///< empty: not said, or it has none
+        bool had = false;                       ///< it was said before somebody else could have come
         int tries = 0;                          ///< to get it
         int wait = 0;                           ///< seconds until the next one
         std::deque<Asked> asked;
@@ -80,6 +84,7 @@ private:
         Nanoseconds apart{};                    ///< the clocks, at least, when that has shown that there are two
     };
 
+    int64_t _ask(Way &way, int round, Time now);            ///< The ts1
     void _judge();
 
     std::map<Id, Way> _ways;
