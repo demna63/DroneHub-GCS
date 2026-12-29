@@ -8,8 +8,8 @@ python tools/sitl/dual_link_measure/measure.py --vehicle arducopter --arducopter
 python tools/sitl/dual_link_measure/measure.py --vehicle px4 --px4 DIR --instance 4 --engine engine/build/dh-engine --work DIR2 numbers echo
 ```
 
-Without names it does all of them, about eight minutes. Two at the same time need an instance and a `--work` of their own; `two` also uses
-the next instance. Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/README.md`.
+Without names it does all of them, about nine minutes. Two at the same time need an instance and a `--work` of their own; `two` and
+`engine-two-vehicles` also use the next instance. Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/README.md`.
 
 The ways are called `a` and `b`. `channels`: the autopilot has a MAVLink channel for each. `copied`: it has one, and something in between
 sends every message on both ways, as a router does.
@@ -26,6 +26,7 @@ sends every message on both ways, as a router does.
 | `failsafe` | on which way our heartbeat has to come |
 | `engine-one-port` | `dh-engine` now, both ways on one port |
 | `engine-two-ports` | `dh-engine` now, a port for each way |
+| `engine-two-vehicles` | `dh-engine` now, two vehicles with one id, each on a port of its own |
 
 A result begins with the date, the version of the autopilot and the commit of the script, and ends with `complete`. Without that line do not
 use it. `results/` has what was printed for the plan. In simulation ArduPilot takes its serial number from the computer and PX4 from its id,

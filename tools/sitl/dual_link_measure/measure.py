@@ -518,14 +518,14 @@ def failsafe(options):
         for beats in ('ab', 'a', 'b', ''):
             gcs.beats = beats
             start = time.monotonic()
-            time.sleep(14)
+            time.sleep(20)          # PX4 waits 10 s (COM_DL_LOSS_T), after some for the heartbeat itself
             texts = [(round(t - start, 1), m.text) for t, w, m in gcs.since(start, 'STATUSTEXT', way='a') if any(word in m.text.lower() for word in ('gcs', 'ground', 'failsafe', 'data link', 'connection'))]
             more = {}
             if world.name == 'px4':         # it says nothing of it while it is disarmed: its own state
                 said = subprocess.run([options.work / 'files' / f'px4-{PX4.version}' / 'bin' / 'px4-listener', '--instance', str(world.ports.instance), 'vehicle_status', '-n', '1'],
                                       capture_output=True, text=True, timeout=10).stdout
                 more = {'gcs_connection_lost': next((line.split()[-1] for line in said.splitlines() if 'gcs_connection_lost:' in line), None)}
-            out('failsafe', heartbeat_on=beats or 'none', texts=texts[:4], seconds=14, **more)
+            out('failsafe', heartbeat_on=beats or 'none', texts=texts[:4], seconds=20, **more)
 
 
 class Engine:
@@ -639,7 +639,27 @@ def engine_two_ports(options):
         engine.app.close()
 
 
-EXPERIMENTS = {one.__name__.replace('_', '-'): one for one in (numbers, identity, two, echo, answers, twice, switch, failsafe, engine_one_port, engine_two_ports)}
+def engine_two_vehicles(options):
+    """Engine as it is now, two vehicles with one id, each on a port of its own"""
+    with World(options, 'vehicles', True, station=False) as one, World(options, 'vehicles', True, station=False, offset=1) as other:
+        ways = {'a': one.ways['a'], 'b': other.ways['b']}
+        for way in (one.ways['b'], other.ways['a']):
+            way.up = way.down = False
+        engine = Engine(options, one.work)
+        for way in ways.values():
+            engine.connect(way.port, way.name)
+        time.sleep(5)
+        vehicles, events = engine.state()
+        current = engine.goes_to()
+        out('engine-two-vehicles', known=len(vehicles), same_id=vehicles[0]['same_id'], goes_to=current, answer=engine.ask(), events=events)
+        ways[current].up = ways[current].down = False
+        time.sleep(5)
+        vehicles, events = engine.state()
+        out('engine-two-vehicles', then=f'the one on {current} is gone', goes_to=engine.goes_to(), answer=engine.ask(), events=events)
+        engine.app.close()
+
+
+EXPERIMENTS = {one.__name__.replace('_', '-'): one for one in (numbers, identity, two, echo, answers, twice, switch, failsafe, engine_one_port, engine_two_ports, engine_two_vehicles)}
 
 
 def main():
