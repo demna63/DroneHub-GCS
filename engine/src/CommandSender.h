@@ -33,7 +33,8 @@ public:
 
     struct Config
     {
-        size_t mostOpen = 4;            ///< with one vehicle. PX4 has room for 8, also for the ones of others, and loses the rest without a word
+        size_t mostOpen = 4;            ///< with one vehicle. More only for what is urgent. PX4 has room for 8, also for the ones of others,
+                                        ///< and loses the rest without a word
         Duration askState{400};         ///< a HEARTBEAT, while a command is open: by itself it comes once a second
         Duration progress{5000};        ///< at least so long after an IN_PROGRESS, each time from the beginning
         Duration old{3000};             ///< a HEARTBEAT: how the vehicle is now is not known any more

@@ -127,6 +127,7 @@ void CommandSender::send(Order order, Done done)
     }
     Open one{.order = std::move(order), .done = {}};
     one.once = onlyOnce(one.order);
+    one.order.urgent |= one.order.command == MAV_CMD_COMPONENT_ARM_DISARM && !one.once;
     const uint16_t command = one.order.command;
     if (one.once) {
         const auto doubt = known.doubts.find(command);
@@ -156,7 +157,7 @@ void CommandSender::send(Order order, Done done)
         std::erase_if(known.waiting, same);
     }
     one.done = std::move(done);
-    if (known.open.size() < _config.mostOpen) {
+    if (known.open.size() < _config.mostOpen || one.order.urgent) {
         _begin(known, std::move(one));
     } else {
         known.waiting.push_back(std::move(one));
