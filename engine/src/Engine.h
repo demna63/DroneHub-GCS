@@ -165,7 +165,8 @@ private:
     void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
-    void _askWho(uint8_t systemId, Known &known);       ///< With two links: is it one vehicle?
+    /// With two links: is it one vehicle? `again`: only where answers are missing
+    void _askWho(uint8_t systemId, Known &known, bool again);
     bool _saysWho(Known &known, const mavlink_message_t &message, LinkId link);     ///< True: an answer that nobody else has asked for
     void _sameId(Known &known, bool before, LinkId link);   ///< Says when it has changed
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);

@@ -53,10 +53,20 @@ target_include_directories(dh_files PUBLIC files)
 target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
 dh_warnings(dh_files)
 
+# The commands. Like the parameters
+add_library(dh_commands STATIC src/CommandSender.cc)
+target_link_libraries(dh_commands PUBLIC dh_link)
+dh_warnings(dh_commands)
+
 # The flight modes: a table
 add_library(dh_modes STATIC src/Modes.cc)
 target_link_libraries(dh_modes PUBLIC dh_link)
 dh_warnings(dh_modes)
+
+# Why a vehicle has refused a command. Like the parameters
+add_library(dh_reasons STATIC src/Reasons.cc)
+target_link_libraries(dh_reasons PUBLIC dh_link)
+dh_warnings(dh_reasons)
 
 add_library(dh_transports STATIC transports/Udp.cc transports/Tcp.cc transports/Serial.cc)
 target_include_directories(dh_transports PUBLIC transports)
