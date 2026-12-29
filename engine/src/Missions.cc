@@ -482,6 +482,11 @@ std::optional<Missions::Current> Missions::current(uint8_t systemId) const
     return Current{missionItemNumber(vehicle->autopilot, Part::Mission, has.seq), has.total == UINT16_MAX ? std::nullopt : std::optional<int>(int(has.total))};
 }
 
+void Missions::onChange(std::function<void(uint8_t systemId)> changed)
+{
+    _changed = std::move(changed);
+}
+
 Missions::Status Missions::status(uint8_t systemId, Part part) const
 {
     const auto found = _tables.find(systemId);

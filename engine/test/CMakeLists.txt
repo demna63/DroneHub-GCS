@@ -16,7 +16,7 @@ target_link_libraries(tst_params PRIVATE dh_params dh_doctest)
 dh_warnings(tst_params)
 add_test(NAME tst_params COMMAND tst_params)
 
-add_executable(tst_missions main.cc tst_MissionItem.cc tst_RoundTrip.cc tst_Missions.cc tst_Uploads.cc)
+add_executable(tst_missions main.cc tst_MissionItem.cc tst_RoundTrip.cc tst_Missions.cc tst_Uploads.cc tst_MissionCauses.cc)
 target_link_libraries(tst_missions PRIVATE dh_missions dh_doctest)
 dh_warnings(tst_missions)
 add_test(NAME tst_missions COMMAND tst_missions)

@@ -57,10 +57,49 @@ public:
                         ///< nothing when it is another vehicle. It is read again by itself, but not while it is armed
     };
 
+    /// The same as a `why`, for a program that says it in another language
+    struct Cause
+    {
+        enum class Reason {
+            None,
+            // Who it is
+            NeverHeard,
+            Lost,
+            TwoAddresses,       ///< there may be two vehicles with this id
+            AnotherVehicle,     ///< with the same id has come
+            NotIdentified,      ///< it was lost, and has not said its number since
+            // It does not get through
+            NoAnswer,           ///< `item`: to this one
+            LinkRefuses,        ///< nothing could be sent
+            StoppedAsking,      ///< for items, at `item`
+            AsksAgain,          ///< for `item`, too often
+            BeginsAgain,        ///< too often: it is broken off all the time, or the plan changes all the time
+            // The vehicle does not want to
+            Refused,            ///< `result`, and `item` when it is about one
+            Cancelled,          ///< at `item`
+            BreaksOff,          ///< at `item`, again
+            OnlyRounded,        ///< it sends `item` only as a MISSION_ITEM
+            // It may not be sent
+            Armed,
+            MayBeArmed,         ///< the last heartbeat is too old
+            WrongPlan,          ///< something in it is wrong: at `item` of this part, or, without one, in another part
+            NotWrittenDown,     ///< the mark store does not take it
+            AnotherUpload,      ///< is going on
+            // It is there, but
+            AnotherPlan,        ///< not the one that was sent
+            Untrusted,          ///< it is not known whether the whole plan is there
+            Unverified,         ///< it was not uploaded from here, or somebody has changed it
+        };
+        Reason reason = Reason::None;
+        std::optional<int> item;            ///< as the user counts; 0: the home position
+        std::optional<uint8_t> result;      ///< MAV_MISSION_RESULT
+    };
+
     struct Status
     {
         State state = State::None;
         std::string why;                    ///< Incomplete, Outdated
+        Cause cause;
         int count = 0;                      ///< how many the vehicle says it has, without the home position
         std::optional<uint32_t> id;         ///< PX4: opaque_id
         int lists = 0;                      ///< requests sent since load()
@@ -111,6 +150,7 @@ public:
         Has has = Has::Unknown;             ///< what is in the vehicle now
         std::optional<int> item;            ///< the one that was refused, as the user counts
         std::string why;                    ///< empty when it is uploaded
+        Cause cause;
         std::vector<MissionDifference> changed;
 
         bool uploaded() const { return how == How::Uploaded || how == How::Changed; }
@@ -121,6 +161,7 @@ public:
     {
         bool ok = false;
         std::string why;
+        std::vector<std::pair<Part, Cause>> causes = {}; ///< of each part that is not good
     };
     using CheckDone = std::function<void(const Checked &)>;
 
@@ -164,6 +205,10 @@ public:
 
     /// Of the mission. ArduPilot is asked for it only after an upload or a check
     std::optional<Current> current(uint8_t systemId) const;
+
+    /// `changed` is called from tick(), after the answers, at most once for each vehicle: status(), plan(), home(), warnings() or current() say
+    /// something else than at the last tick(). The counters `lists` and `reads` do not count. There is only one; an empty one ends it
+    void onChange(std::function<void(uint8_t systemId)> changed);
 
     void tick();
 
@@ -214,6 +259,7 @@ private:
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<std::string, MissionMarks> _remembered;            ///< by Identity::uid, also what is on the disk
     std::vector<std::function<void()>> _calls;                  ///< for the next tick()
+    std::function<void(uint8_t)> _changed;
 };
 
 } // namespace dh
