@@ -1003,6 +1003,130 @@ TEST_CASE("uploads: before arming PX4 is not read when its ids are the right one
     }
 }
 
+TEST_CASE("uploads: a part that was uploaded from here is gone: not good before arming, until it is uploaded again or the user says that it is right")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const Part part : kParts) {
+            CAPTURE(int(autopilot));
+            CAPTURE(int(part));
+            const MissionPlan plan = another();
+            MissionPlan without = plan;
+            without[part].clear();
+            // Another station has erased it, or the vehicle has lost it
+            const auto vanishes = [part](MissionWorld &world) {
+                world.vehicle.has[part].resize(!world.vehicle.px4() && part == Part::Mission ? 1 : 0);
+                world.vehicle.ids[part] = 0;
+                world.run(2s);
+            };
+            const auto isGone = [part](MissionWorld &world) {
+                const auto checked = world.check();
+                CHECK(!checked.ok);
+                CHECK(contains(checked.why, dh::missionPartName(part)));
+                for (const Part one : kParts) {
+                    CHECK(world.warns(Kind::Gone, one) == (one == part));
+                }
+            };
+            Store store;
+            MissionVehicle vehicle = with(autopilot);
+            vehicle.saysCurrent = true;
+            MissionWorld world(vehicle, &store);
+            world.load();
+            REQUIRE(allUploaded(world.upload(plan)));
+            REQUIRE(world.check().ok);
+            CHECK(!world.missions.confirmGone(1, part).empty());        // it is there
+            vanishes(world);
+            isGone(world);
+            isGone(world);                                              // it does not wear off
+            world.vehicle.armed = true;
+            world.run(2s);
+            world.vehicle.armed = false;
+            world.run(2s);
+            isGone(world);
+            for (const bool uploads : {true, false}) {
+                CAPTURE(uploads);
+                Store same = store;
+                MissionWorld next(world.vehicle, &same);                // the next program
+                next.run(3s);
+                next.load();
+                isGone(next);
+                if (uploads) {
+                    CHECK(allUploaded(next.upload(plan)));
+                } else {
+                    CHECK(next.missions.confirmGone(1, part) == "");
+                }
+                CHECK(next.missions.warnings(1).empty());
+                CHECK(next.check().ok);
+                MissionWorld third(next.vehicle, &same);
+                third.run(3s);
+                third.load();
+                CHECK(third.check().ok);
+                if (!uploads) {                                         // that nothing is there is right, and not anything else
+                    third.vehicle.has[part] = world.vehicle.px4() || part != Part::Mission ? plan[part] : dh::missionToVehicle(autopilot, plan[part], MissionWorld::home());
+                    third.vehicle.ids[part] = 4712;
+                    third.run(2s);
+                    CHECK(!third.check().ok);
+                    CHECK(third.warns(Kind::Unverified, part));
+                }
+            }
+            // An upload that is broken off does not make it good
+            world.vehicle.refuses[{part, 1}] = MAV_MISSION_UNSUPPORTED;
+            CHECK(!allUploaded(world.upload(plan)));
+            CHECK(!world.check().ok);
+        }
+    }
+}
+
+TEST_CASE("uploads: a part is gone, and the upload that should bring it back is cut off: still not good")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        MissionWorld world(with(autopilot));
+        world.load();
+        REQUIRE(allUploaded(world.upload(another())));
+        world.vehicle.has[Part::Mission].resize(world.vehicle.px4() ? 0 : 1);
+        world.vehicle.ids[Part::Mission] = 0;
+        world.load();
+        world.vehicle.items.clear();
+        cutAt(world, another(), 0);
+        world.vehicle.reboots();
+        world.vehicle.has[Part::Mission].resize(world.vehicle.px4() ? 0 : 1);
+        world.off(20s);
+        world.run(60s);
+        REQUIRE(world.status().state == State::Complete);
+        REQUIRE(world.missions.plan(1).mission.empty());
+        CHECK(!world.check().ok);
+    }
+}
+
+TEST_CASE("uploads: what was erased from here is not gone")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool clears : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(clears);
+            Store store;
+            MissionVehicle vehicle = with(autopilot);
+            vehicle.saysCurrent = true;
+            MissionWorld world(vehicle, &store);
+            world.load();
+            REQUIRE(allUploaded(world.upload(another())));
+            if (clears) {
+                world.missions.clear(1, {Part::Mission, Part::Fence, Part::Rally}, {});
+                world.run(20s);
+            } else {
+                CHECK(allUploaded(world.upload({})));
+            }
+            CHECK(world.missions.warnings(1).empty());
+            CHECK(world.check().ok);
+            MissionWorld next(world.vehicle, &store);
+            next.run(3s);
+            next.load();
+            CHECK(next.missions.warnings(1).empty());
+            CHECK(next.check().ok);
+        }
+    }
+}
+
 TEST_CASE("uploads: ArduPilot goes on at the number of the old mission, unless MIS_RESTART is 1")
 {
     MissionWorld world(with(kArduPilot));

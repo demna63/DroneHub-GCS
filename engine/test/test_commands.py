@@ -273,6 +273,21 @@ class Upload(Program):
         self.assertEqual((answer['ok'], answer['message'], answer['confirm'], answer['warnings']), (True, '', False, []), answer)
         self.assertTrue(self.ask('mission_state', system=1)['mission']['trusted'])
 
+    def test_a_fence_that_is_gone(self):
+        self.connect()
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
+        self.assertFalse(self.ask('confirm_gone', system=1, part='fence')['ok'])
+        self.vehicle.plan[1] = []
+        answer = self.ask('check_before_arm', system=1)
+        self.assertFalse(answer['ok'], answer)
+        self.assertIn('fence', answer['message'])
+        self.assertEqual([(one['kind'], one['part']) for one in answer['warnings']], [('gone', 'fence')])
+        self.assertFalse(self.ask('mission_state', system=1)['fence']['trusted'])
+        self.assertEqual(self.ask('confirm_gone', system=1, part='fence'), {'ok': True})
+        answer = self.ask('check_before_arm', system=1)
+        self.assertEqual((answer['ok'], answer['warnings']), (True, []), answer)
+        self.assertFalse(self.ask('confirm_gone', system=1, part='anything')['ok'])
+
     def test_before_arming_the_parameters_are_checked_too(self):
         self.connect()
         self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])

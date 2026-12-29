@@ -418,6 +418,11 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
     _adds(systemId, table, std::move(job));
 }
 
+std::string Missions::confirmGone(uint8_t, Part)
+{
+    return "not yet";
+}
+
 std::optional<Missions::Current> Missions::current(uint8_t systemId) const
 {
     const auto found = _tables.find(systemId);
