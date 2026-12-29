@@ -140,4 +140,4 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-#176-ის review. აპის დახურვის crash (-11) **ღიაა**: სავარაუდოდ `~LogManager` → `QNetworkAccessManager::finished` (stack #188-ის CI-დან, `ArduCopter, link`). გასწორება ცალკე ბრენჩზეა. #185-მა სხვა მიზეზი გაასწორა (`QGCCacheWorker`). #186-ის შემდეგ CI ჩავარდნილი პროგრამის stack-ს ინახავს (`crashes/`, `sitl-logs-*`-ში).
+#176-ის review. აპის დახურვის crash (-11) გასწორდა: #185 (`QGCCacheWorker`-ის ნაკადი) და #191 (`~LogManager` → `QNetworkAccessManager::finished`: რუკის ფილის მოთხოვნა თავის მენეჯერს გადარჩებოდა). #186-ის შემდეგ CI ჩავარდნილი პროგრამის stack-ს ინახავს (`crashes/`, `sitl-logs-*`-ში).
