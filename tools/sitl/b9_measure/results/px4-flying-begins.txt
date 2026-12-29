@@ -1,0 +1,11 @@
+2026-12-29 11:49:07 px4 1.18.0, scripts v1.4.3-264-g8cb5c4f-dirty
+
+=== px4 begins
+MIS_RESTART: {"value": null}
+set to 3 on the ground, then B uploaded: {"before": 1, "ack": "ACCEPTED", "after": 1}
+  set to 3: flown: {"items": [[819, 1]], "now": {"item": 1, "north": 0, "east": 0, "up": 11, "armed": true, "mode": "mission"}, "said": ["Armed by external command\t", "Executing Mission\t", "Climb to 20.0 meters above home\t", "[logger] ./log/2026-12-29/09_49_18.ulg\t", "Takeoff detected\t"]}
+A flown to item 4, landed, disarmed, then B uploaded: {"before": 4, "ack": "ACCEPTED", "after": 1}
+  flown partly: flown: {"items": [[983, 1]], "now": {"item": 1, "north": 67, "east": 0, "up": 9, "armed": true, "mode": "mission"}, "said": ["Armed by external command\t", "Executing Mission\t", "Climb to 20.0 meters above home\t", "[logger] ./log/2026-12-29/09_51_17.ulg\t", "Takeoff detected\t"]}
+took: {"seconds": 179.7}
+
+complete: 1 experiments, 0 broke off

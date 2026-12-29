@@ -37,6 +37,9 @@ Python needs `pymavlink==2.4.50`. How to build the autopilots: `tools/sitl/READM
 | `measure.py V slow` | a round trip of 0.2, 0.8 and 2 s, without loss. The first `MISSION_ACK` counts as the end, so for ArduCopter at 2 s see `round-trip` |
 | `rules.py V round-trip` | the rules of the plan at a round trip of 2 s |
 | `rules.py V bad-link` | the rules of the plan with loss, copies, disorder and delay; is what they say true. Compared: command, frame (`_INT` or not), all four parameters, position, altitude |
+| `flying.py V begins` | where a new mission begins: after the current item was set on the ground, and after a mission that was flown partly; ArduPilot with `MIS_RESTART` 0 and 1 |
+| `flying.py V uploads` | an upload to a vehicle that flies its mission: whole, and stopped after 5 items; in the mode of the mission and in another one |
+| `flying.py V arms` | the vehicle is armed after 5 items of an upload: it goes on, or it stops |
 
 Every result begins with the date, the version of the autopilot and the commit of the scripts, and ends with a line
 `complete`. Without that line the run was cut off: do not use it. Next to it are `gcs.log` and `other.log`: every mission
@@ -50,4 +53,5 @@ scripts; `-dirty` means that the change was not committed yet: it is the one tha
 | `*-measure.txt` | all experiments of `measure.py` |
 | `*-again.txt` | `empty`, `values` and `erase` after a correction of the scripts; they count instead of the ones in `*-measure.txt` |
 | `*-before-reading.txt` | `autocontinue` and `timesync`, measured before the code of the reading |
+| `*-flying-*.txt` | `flying.py`, measured before the uploading. `all.sh` does not run it: 13 minutes for ArduCopter, 9 for PX4 |
 | `*-bad-link.txt`, `*-round-trip.txt` | `rules.py`, with the full comparison |
