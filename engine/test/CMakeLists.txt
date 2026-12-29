@@ -17,14 +17,14 @@ dh_warnings(tst_params)
 add_test(NAME tst_params COMMAND tst_params)
 
 # With real sockets and ports
-set(transports Udp Tcp)
-if(UNIX)
-    list(APPEND transports Serial)      # needs a pseudo terminal, which some sandboxes refuse
-endif()
-foreach(name IN LISTS transports)
+# Serial needs a pseudo terminal, which some sandboxes refuse. Windows has none: there it tests only what needs no cable
+foreach(name IN ITEMS Udp Tcp Serial)
     string(TOLOWER tst_${name} test)
     add_executable(${test} main.cc tst_${name}.cc)
     target_link_libraries(${test} PRIVATE dh_transports dh_doctest)
     dh_warnings(${test})
     add_test(NAME ${test} COMMAND ${test})
 endforeach()
+
+# The program itself, with a vehicle made of pymavlink
+add_test(NAME test_commands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_commands.py $<TARGET_FILE:dh-engine>)

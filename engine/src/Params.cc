@@ -10,6 +10,7 @@ namespace dh {
 namespace {
 
 constexpr uint16_t kNoIndex = 65535;
+constexpr const char *kUnknownEncoding = "it is not known how this autopilot sends whole numbers";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
@@ -181,6 +182,7 @@ struct Params::Table
     bool versionCame = false;
     Request version;
     bool wasComplete = false;                   ///< until it was lost: right again when it is the same
+    std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
 
     std::optional<Time> bootsSince;             ///< the vehicle is still starting
     bool duringBoot = false;                    ///< it was, since load(): values may have changed without a word
@@ -207,12 +209,14 @@ struct Params::Table
     std::optional<Time> booted;                 ///< by our clock, said after a cut
     Request time;                               ///< to say it
 
-    /// Requests for single ones that the vehicle may still have before it
+    /// Requests about single ones, also writes, that the vehicle may still have before it
     size_t outstanding(const Config &config, Time now) const
     {
         const auto open = [&](const Request &one) { return !one.over(config.mostReads) || now - one.sent < config.readAgainAfter; };
         return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return open(gap.second); })
-                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; }));
+                      + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; })
+                      + std::count_if(settled.begin(), settled.end(), [](const auto &one) { return one.second.request && one.second.request->tries > 0; })
+                      + (!writes.empty() && !writes.front().ended && writes.front().request.tries > 0));
     }
     /// The write that has been sent and waits for what the vehicle says about this parameter, or null
     Write *waitsFor(const std::string &name)
@@ -318,6 +322,7 @@ void Params::load(uint8_t systemId)
     table.unsure.clear();
     table.pausedSince.reset();
     table.duringBoot = false;
+    table.countNow.reset();
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -420,6 +425,11 @@ void Params::_received(const mavlink_message_t &message)
         table.checked = values.param_count;
     }
     const auto vehicle = _engine.vehicle(message.sysid);
+    // ArduPilot repeats in the list, which has an index, how many there were when it began. PX4 counts anew every time
+    const bool countsNow = values.param_index == kNoIndex || (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4);
+    if (table.status.state == State::Complete && countsNow && values.param_count != table.status.count) {
+        table.countNow = values.param_count;
+    }
     if (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 && name == kHash) {
         if (loading) {
             table.hashChanged = table.hashChanged || (table.hash && *table.hash != bits);
@@ -557,6 +567,14 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
             return;
         }
     }
+    if (table.countNow && table.status.state == State::Complete) {
+        table.status.state = State::Outdated;
+        table.status.why = "the vehicle has " + std::to_string(*table.countNow) + " parameters now, and not "
+            + std::to_string(table.status.count) + " any more";
+        table.phase = Table::Phase::Idle;
+    } else if (table.countNow && !table.doubt && table.writes.empty() && !(vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED)) {
+        return load(systemId);                  // not in flight: it takes the link for some time
+    }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
         table.status.state = State::Outdated;
@@ -620,6 +638,9 @@ void Params::tick()
 std::string Params::_begin(uint8_t systemId, Table &table)
 {
     Table::Write &write = table.writes.front();
+    if (table.status.state == State::Outdated) {        // since it was asked for: the write before it has switched others on
+        return table.status.why;
+    }
     const ParamEncoding encoding = _encoding(systemId);
     std::set<std::string> names;
     std::vector<Table::Item> items;
@@ -631,6 +652,9 @@ std::string Params::_begin(uint8_t systemId, Table &table)
         }
         if (!names.insert(change.name).second) {
             return "it is there twice";
+        }
+        if (encoding == ParamEncoding::Unknown) {
+            return kUnknownEncoding;
         }
         const auto bits = encodeParam(encoding, known->second.type, change.value);
         const auto value = bits ? decodeParam(encoding, known->second.type, *bits) : std::nullopt;
@@ -677,6 +701,9 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     }
     if (write.request.waits(now, _config.readAgainAfter)) {
         return;
+    }
+    if (write.request.tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+        return;                                 // before the reads that wait too: they are ticked later
     }
     const std::string &name = write.changes[write.at].name;
     const Table::Item &item = write.items[write.at];
@@ -730,6 +757,9 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
                 table.status.why = "it is not known whether " + one.first + " has been written: " + request->reason();
             }
             return true;
+        }
+        if (request->tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+            return false;
         }
         (void) _send(*request, requestRead(systemId, -1, one.first));
         return false;
@@ -837,7 +867,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.status.why.clear();
         table.px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4;
         if (_encoding(systemId) == ParamEncoding::Unknown) {
-            return table.ends(State::Incomplete, "it is not known how this autopilot sends whole numbers");
+            return table.ends(State::Incomplete, kUnknownEncoding);
         }
         table.pausedSince.reset();
         if (table.round >= _config.mostRounds) {
