@@ -10,7 +10,7 @@ import time
 from run_link import Failed, main, mavlink
 import plan
 from proxy import TO_VEHICLE, Loss
-from run import PLAN_WRITES, App, wait_for_home
+from run import PLAN_WRITES, App, read_vehicle, wait_for_home
 
 STATION = 241               # another ground station
 WAYPOINT, FRAME = mavlink.MAV_CMD_NAV_WAYPOINT, mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT
@@ -456,25 +456,43 @@ def mission_late_count(run):
     run.check(warnings(run) == set(), f'warnings: {warnings(run)}')
 
 
+def wrong_check(px4, answer, ok, confirm, changed=None):
+    """Is an answer of check_before_arm another one than expected? PX4 calibrates its barometer by itself when it has GPS:
+    CAL_BARO0_OFF may have another value too, and that one has to be confirmed as any other"""
+    has = answer['params']['changed']
+    baro = [one for one in has if px4 and one['name'] == 'CAL_BARO0_OFF' and None not in (one['before'], one['value'])]
+    return (answer['ok'], answer['confirm']) != (ok, confirm or bool(baro)) \
+        or (changed is not None and [one for one in has if one not in baro] != changed)
+
+
 def mission_before_arm(run):
     """One check before arming for the plan and the parameters: good after an upload; another station changes a parameter and then the
     plan, and the engine hears nothing of the parameter. The first has to be confirmed, the second is not ok"""
     wait_for_home(run.simulator)
+    px4 = run.vehicle.name == 'px4'
+    if px4:
+        # It does that once after its start. Later it would set confirm in the check that is about names only, and hide what is wrong
+        # there; and PX4 would send it by itself, with the new number of names, and the engine would read the list before the check
+        wait_until('the barometer is calibrated', lambda: read_vehicle(run.work, run.simulator)['CAL_BARO0_OFF'] != 0, 30)
     connect(run)
     uploads(run, new_plan(6))
-    name, value = ('MC_ROLL_P', 6.25) if run.vehicle.name == 'px4' else ('FENCE_ALT_MAX', 80.0)
+    name, value = ('MC_ROLL_P', 6.25) if px4 else ('FENCE_ALT_MAX', 80.0)
 
     def check(what, **expected):
         answer = run.app.ask('check_before_arm', 90, system=1)
-        has = {key: answer.get(key) for key in ('ok', 'confirm')}
-        run.check(has == expected, f'{what}: {answer}, expected {expected}')
+        run.check(not wrong_check(px4, answer, **expected), f'{what}: {answer}, expected {expected}')
         return answer
+    # PX4 lists a parameter when something in it has looked for it, and its check of the first plan looks for these. That comes some
+    # time after the MISSION_ACK. Only the whole list shows it: asked by its name, PX4 answers for one that it does not list too
+    new = {'FW_LND_ANG', 'MIS_DIST_1WP', 'MIS_TKO_LAND_REQ'} if px4 else set()
+    if new:
+        wait_until(f'the vehicle lists {sorted(new)}', lambda: new <= set(read_vehicle(run.work, run.simulator)), 20)
     answer = check('nothing has changed', ok=True, confirm=False)
     run.check(answer['message'] == '' and answer['warnings'] == [], f'nothing has changed: {answer}')
-    # PX4 lists a parameter when something in it has looked for it, and the first plan has made it look for these
-    new = {'FW_LND_ANG', 'MIS_DIST_1WP', 'MIS_TKO_LAND_REQ'} if run.vehicle.name == 'px4' else set()
     changed = answer['params']['changed']
-    run.check({one['name'] for one in changed} == new and all(one['before'] is None for one in changed), f'new names: {changed}, expected {new}')
+    names = {one['name'] for one in changed if one['before'] is None}
+    run.check(names == new and not wrong_check(px4, answer, True, False, [one for one in changed if one['name'] in new]),
+              f'new names: {changed}, expected {new}')
 
     before = run.app.ask('params', 10)['values'][name]
     run.proxy.use(Loss(always=[f'PARAM_VALUE:{name}']))
@@ -484,8 +502,7 @@ def mission_before_arm(run):
         time.sleep(2)
     run.check(sum(run.proxy.use(Loss()).lost.values()) >= 1, 'the vehicle has said nothing that could be lost, the step proves nothing')
     run.check(run.app.ask('params', 10)['values'][name] == before != value, f'the engine has {name} = {value} already, the step proves nothing')
-    answer = check('a parameter is another one', ok=True, confirm=True)
-    run.check(answer['params']['changed'] == [{'name': name, 'before': before, 'value': value}], f'a parameter is another one: {answer}')
+    check('a parameter is another one', ok=True, confirm=True, changed=[{'name': name, 'before': before, 'value': value}])
     check('once it was said', ok=True, confirm=False)
 
     upload(run.simulator, SENT)

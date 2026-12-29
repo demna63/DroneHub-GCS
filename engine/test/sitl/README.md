@@ -63,7 +63,7 @@ its own, before and after; one that is another then changes by itself.
 | `mission-cut` | the link is gone after 5 items: unknown. When it is back the plan is only read: ArduCopter has a mixture (`untrusted` until the next upload), PX4 the old one |
 | `mission-mark-kept` | the program is killed after 5 items: the next one with the same `--state` says the same as in `mission-cut`; one with an empty folder says `unverified` |
 | `mission-late-count` | a copy of `MISSION_COUNT` comes after the end and opens the upload again: the vehicle gets the same items, and the plan can be read at once |
-| `mission-before-arm` | `check_before_arm` is good after an upload. Another station changes a parameter and the engine does not hear of it: it has to be confirmed. Then another station uploads a plan: not good |
+| `mission-before-arm` | `check_before_arm` is good after an upload. PX4 lists three more names by its check of the first plan: the scenario waits until the vehicle has calibrated its barometer (30 s at most) and until it has them (20 s), and they need not be confirmed. Another station changes a parameter and the engine does not hear of it: it has to be confirmed. Then another station uploads a plan: not good. On PX4 `CAL_BARO0_OFF` may change too, because it calibrates by itself, and then that has to be confirmed |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
