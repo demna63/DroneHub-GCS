@@ -39,6 +39,7 @@ public:
         std::chrono::milliseconds bootAtMost{10000};        ///< a list waits for the vehicle to start. Longer: something is wrong, perhaps a parameter
         int mostWrites = 5;                                 ///< of one parameter
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
+        std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
     };
 
     enum class State {
@@ -154,7 +155,7 @@ public:
     /// Outdated list, when the same vehicle is back and has not started since: it is first read by its name, and list() has
     /// what came. The list stays Outdated
     ///
-    /// When::OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed. One that was already sent
+    /// When::OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed or its last heartbeat is old. One that was already sent
     /// is then only read
     enum class When { Always, OnlyDisarmed };
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When when = When::Always);
@@ -236,6 +237,7 @@ private:
     std::function<void(const StateChange &)> _onState;
     Store _store;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
+    std::map<uint8_t, Time> _heartbeats;        ///< when the last one came
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };
 

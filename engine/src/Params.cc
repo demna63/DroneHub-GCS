@@ -438,6 +438,8 @@ Params::Params(Engine &engine, Config config, std::function<Time()> now) : _engi
         _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = id, .certain = true},
                                             [this](const mavlink_message_t &message, Engine::LinkId) { _received(message); }));
     }
+    _listeners.push_back(_engine.listen({.componentId = MAV_COMP_ID_AUTOPILOT1, .messageId = uint32_t(MAVLINK_MSG_ID_HEARTBEAT), .certain = true},
+                                        [this](const mavlink_message_t &message, Engine::LinkId) { _heartbeats[message.sysid] = _now(); }));
 }
 
 Params::~Params()
@@ -1023,9 +1025,11 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
         (void) _send(write.request, requestRead(systemId, -1, name));
         return;
     }
-    if (write.when == When::OnlyDisarmed && !write.reading && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED) {
+    const auto heartbeat = _heartbeats.find(systemId);
+    const bool old = heartbeat == _heartbeats.end() || now - heartbeat->second > _config.heartbeatAtMost;
+    if (write.when == When::OnlyDisarmed && !write.reading && (old || vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED)) {
         if (!write.sent) {
-            return write.ends(How::NotSent, "the vehicle is armed");
+            return write.ends(How::NotSent, old ? "its last heartbeat is too old: it may be armed" : "the vehicle is armed");
         }
         write.reading = true;                   // it may have come: that is asked, and not sent again
         write.request = {};
