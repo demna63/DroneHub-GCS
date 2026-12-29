@@ -4,6 +4,7 @@
   engine/test/sitl/run_params.py engine/build/dh-engine --arducopter FILE [--instance 7] [--work DIR] [scenario ...]
 """
 import shutil
+import struct
 import time
 
 from run_link import Failed, main, mavlink
@@ -562,6 +563,11 @@ def params_armed(run):
     check_all(run, now)
 
 
+def as_float(value):
+    """As the vehicle holds it"""
+    return struct.unpack('f', struct.pack('f', value))[0]
+
+
 def fly(run, link, height=5):
     """It hovers, commanded from a link that the engine has no part in"""
     said = {}
@@ -589,7 +595,7 @@ def fly(run, link, height=5):
         return 'HEARTBEAT' in said and said['HEARTBEAT'].custom_mode == mode
 
     def high():
-        return 'GLOBAL_POSITION_INT' in said and said['GLOBAL_POSITION_INT'].relative_alt > height * 700
+        return 'GLOBAL_POSITION_INT' in said and said['GLOBAL_POSITION_INT'].relative_alt > 2000     # mm. PX4 goes to 2.5 m
     parser = mavlink.MAVLink(None)
     parser.robust_parsing = True
     link.settimeout(5)
@@ -612,14 +618,14 @@ def params_in_flight(run):
     first, second = ('MC_ROLLRATE_P', 'MC_PITCHRATE_P') if run.vehicle.name == 'px4' else ('ATC_RAT_RLL_P', 'ATC_RAT_PIT_P')
 
     def tune(name, factor, **shown):
-        value = round(run.app.ask('params', 10)['values'][name] * factor, 4)
+        value = as_float(round(run.app.ask('params', 10)['values'][name] * factor, 4))
         return value, run.app.ask('set_params', 30, system=1, values={name: value}, **shown)
     with run.simulator.connect() as link:
         land = fly(run, link)
         connect(run, ok=True)
         shown = run.app.ask('params', 10)['values']
         run.proxy.cut = True
-        elsewhere = round(shown[second] * 1.04, 4)
+        elsewhere = as_float(round(shown[second] * 1.04, 4))
         set_from_elsewhere(link, second, elsewhere)
         run.wait('the vehicle is lost', is_lost, 15)
         time.sleep(1)
