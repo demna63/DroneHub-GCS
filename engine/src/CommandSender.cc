@@ -89,6 +89,7 @@ bool CommandSender::onlyOnce(const Order &order)
         return order.params[0] != 0;
     case MAV_CMD_NAV_TAKEOFF:
     case MAV_CMD_NAV_VTOL_TAKEOFF:
+    case MAV_CMD_NAV_TAKEOFF_LOCAL:
     case MAV_CMD_MISSION_START:
         return true;
     default:
