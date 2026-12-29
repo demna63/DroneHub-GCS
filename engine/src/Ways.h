@@ -82,6 +82,7 @@ private:
     std::map<std::pair<Id, Id>, Pair> _pairs;   ///< the lower id first
     bool _two = false;
     bool _answers = false;                      ///< the vehicle knows TIMESYNC
+    std::optional<Time> _lastRound;
     int _round = 0;
     int64_t _last = 0;                          ///< ts1: never the same twice
 };

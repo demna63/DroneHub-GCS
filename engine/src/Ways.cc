@@ -8,6 +8,7 @@ namespace {
 constexpr std::chrono::milliseconds kSameClock{50};     ///< The clocks of one vehicle on two ways agreed within 21 ms (docs/B11_DUAL_LINK_PLAN_ka.md)
 constexpr std::chrono::milliseconds kDeafAfter{3500};   ///< without an answer; like the heartbeat, Engine::Config::lostAfter
 constexpr std::chrono::seconds kTooLate{10};            ///< an answer
+constexpr std::chrono::seconds kPause{2};               ///< between two rounds, which are a second apart
 constexpr int kMostWait = 10;                           ///< seconds until the number is asked for again: 1, 2, 4, then this
 constexpr int64_t kOurs = int64_t(1) << 62;             ///< Others who ask with TIMESYNC (RoundTrip) count from the time, far below
 constexpr int64_t kNoClock = int64_t(1) << 61;          ///< ns: 73 years since the start
@@ -30,8 +31,11 @@ void Ways::forget(Id way)
 std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open)
 {
     std::vector<Question> questions;
+    // After a pause of the engine nobody was asked meanwhile, and the answer on the fastest way comes first
+    const bool paused = _lastRound && now - *_lastRound >= kPause;
+    _lastRound = now;
     for (auto &[id, way] : _ways) {
-        if (open.size() < 2 || std::find(open.begin(), open.end(), id) == open.end()) {
+        if (paused || open.size() < 2 || std::find(open.begin(), open.end(), id) == open.end()) {
             way.asking.reset();
         }
     }
