@@ -23,6 +23,8 @@
 namespace {
 
 /// Finds the timer with which the queue looks at the clock: a member of the queue, seen when it fires
+/// Relies on _responseCheckTimer being the only QTimer member of MavCommandQueue: with a second one it could find the
+/// wrong timer
 class TimerOfTheQueue : public QObject
 {
 public:
@@ -377,6 +379,9 @@ void VehicleAnswerTest::_answerThatWaitsInTheAppIsNoSilence()
     _connectAndWait(MAV_AUTOPILOT_ARDUPILOTMEGA);
     QSignalSpy results(_vehicle, &Vehicle::mavCommandResult);
     _sendAndBeBusy(MAV_CMD_COMPONENT_ARM_DISARM);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
     QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, TestTimeout::mediumMs());
     QCOMPARE(results.first().at(2).toInt(), static_cast<int>(MAV_CMD_COMPONENT_ARM_DISARM));
     QCOMPARE(results.first().at(4).toInt(), static_cast<int>(MavCommandQueue::MavCmdResultCommandResultOnly));
@@ -389,6 +394,9 @@ void VehicleAnswerTest::_silenceAfterTheAppWasBusyStillEnds()
     _connectAndWait(MAV_AUTOPILOT_ARDUPILOTMEGA);
     QSignalSpy results(_vehicle, &Vehicle::mavCommandResult);
     _sendAndBeBusy(MockLink::MAV_CMD_MOCKLINK_NO_RESPONSE_NO_RETRY);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
     QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, MavCommandQueue::kTestMaxWaitMs);
     QCOMPARE(results.first().at(4).toInt(), static_cast<int>(MavCommandQueue::MavCmdResultFailureNoResponseToCommand));
 }
