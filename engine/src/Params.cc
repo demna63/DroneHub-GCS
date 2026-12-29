@@ -11,6 +11,7 @@ namespace {
 
 constexpr uint16_t kNoIndex = 65535;
 constexpr const char *kUnknownEncoding = "it is not known how this autopilot sends whole numbers";
+const std::string kNotRight = "not written, because the list of the parameters may be wrong: ";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
@@ -181,8 +182,9 @@ struct Params::Table
     bool another = false;                       ///< it has said that it is
     bool versionCame = false;
     Request version;
-    bool wasComplete = false;                   ///< until it was lost: right again when it is the same
+    bool wasComplete = false;                   ///< until it was lost: read again when it is the same
     std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
+    std::string again;                          ///< why an Outdated list has to be read again, or empty
 
     std::optional<Time> bootsSince;             ///< the vehicle is still starting
     bool duringBoot = false;                    ///< it was, since load(): values may have changed without a word
@@ -323,6 +325,7 @@ void Params::load(uint8_t systemId)
     table.pausedSince.reset();
     table.duringBoot = false;
     table.countNow.reset();
+    table.again.clear();
     table.status = {};
     table.status.state = State::Loading;
     table.phase = Table::Phase::Paused;         // tick() sees whether it can begin
@@ -370,7 +373,8 @@ void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<
     } else if (table.status.state != State::Complete) {
         const State state = table.status.state;
         write.ends(Written::How::NotSent, state == State::None ? "the parameters of the vehicle have not been read"
-                   : state == State::Loading ? "the parameters are being read" : "the parameters are not all known: " + table.status.why);
+                   : state == State::Loading ? "the parameters are being read" : state == State::Outdated ? kNotRight + table.status.why
+                   : "the parameters are not all known: " + table.status.why);
     }
     table.writes.push_back(std::move(write));
 }
@@ -523,8 +527,7 @@ void Params::_receivedVersion(const mavlink_message_t &message)
     } else if (!uid.empty() && uid == table.uid) {
         table.doubt = false;
         if (std::exchange(table.wasComplete, false) && table.status.state == State::Outdated) {
-            table.status.state = State::Complete;
-            table.status.why.clear();
+            table.again = "the vehicle was lost, and its parameters may have changed meanwhile";
         }
     }
 }
@@ -559,21 +562,26 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
     } else {
         table.bootsSince.reset();
         if (table.duringBoot && !table.doubt && table.writes.empty()) {
-            if (table.status.state != State::Complete) {
+            if (table.status.state != State::Complete && table.status.state != State::Outdated) {
                 return load(systemId);
             }
+            table.duringBoot = false;
             table.status.state = State::Outdated;       // seen for one tick
-            table.status.why = "the vehicle has started since the list was read";
+            table.status.why = table.again = "the vehicle has started since the list was read";
             return;
         }
     }
     if (table.countNow && table.status.state == State::Complete) {
         table.status.state = State::Outdated;
-        table.status.why = "the vehicle has " + std::to_string(*table.countNow) + " parameters now, and not "
+        table.status.why = table.again = "the vehicle has " + std::to_string(*table.countNow) + " parameters now, and not "
             + std::to_string(table.status.count) + " any more";
         table.phase = Table::Phase::Idle;
-    } else if (table.countNow && !table.doubt && table.writes.empty() && !(vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED)) {
-        return load(systemId);                  // not in flight: it takes the link for some time
+    } else if (!table.again.empty() && !table.doubt) {
+        const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
+        if (!armed && table.writes.empty()) {
+            return load(systemId);              // not in flight: it takes the link for some time
+        }
+        table.status.why = table.again + (armed ? ". It is armed: the list is read again when it is disarmed" : "");
     }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
@@ -639,7 +647,7 @@ std::string Params::_begin(uint8_t systemId, Table &table)
 {
     Table::Write &write = table.writes.front();
     if (table.status.state == State::Outdated) {        // since it was asked for: the write before it has switched others on
-        return table.status.why;
+        return kNotRight + table.status.why;
     }
     const ParamEncoding encoding = _encoding(systemId);
     std::set<std::string> names;
@@ -736,7 +744,7 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
         table.settled.clear();
         return;
     }
-    if (table.status.state == State::Complete) {
+    if (table.status.state == State::Complete || !table.again.empty()) {        // in flight the list may have to wait, this one not
         for (const std::string &name : table.unsure) {
             if (auto &settled = table.settled[name]; !settled.request) {
                 settled = {now, Request()};
@@ -755,6 +763,8 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
             if (table.unsure.contains(one.first) && table.status.state == State::Complete) {
                 table.status.state = State::Outdated;
                 table.status.why = "it is not known whether " + one.first + " has been written: " + request->reason();
+            } else if (!table.again.empty()) {
+                table.unsure.erase(one.first);          // the whole list will tell
             }
             return true;
         }

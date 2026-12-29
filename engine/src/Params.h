@@ -43,9 +43,9 @@ public:
         Loading,
         Complete,
         Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
-        Outdated,       ///< It was complete, but the vehicle was lost or heard at two addresses and may be another one now,
-                        ///< or nobody knows whether it has taken something that was written, or it says that it has another number
-                        ///< of parameters
+        Outdated,       ///< It was complete, but something may be wrong now: Status::why. The vehicle was lost or heard at two addresses,
+                        ///< has started since, says that it has another number of parameters, or nobody knows whether it has taken
+                        ///< something that was written. Nothing is written
     };
 
     struct Param
@@ -106,8 +106,8 @@ public:
     /// may be another one
     void load(uint8_t systemId);
     Status status(uint8_t systemId) const;
-    /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one
-    /// when it has another number of parameters, but not while it is armed or something is written.
+    /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
+    /// comes back, has started or has another number of parameters, but not before it is disarmed and nothing is written
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
 

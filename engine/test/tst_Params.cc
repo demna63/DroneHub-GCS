@@ -2164,3 +2164,25 @@ TEST_CASE("the vehicle has started and is armed at once: its list is read again 
     CHECK(world.status().state == State::Complete);
     CHECK(world.vehicle.lists == lists + 1);
 }
+
+TEST_CASE("it is back armed, and never answers what was written: it is not asked for ever, and the list is read when it is disarmed")
+{
+    WriteWorld world(kArduPilot);
+    world.vehicle.armed = true;
+    world.toApp = [](const auto &message) { return isValue(message) && idOf(message) == "P0001" ? 0 : 1; };
+    world.write({{"P0001", 9.f}});
+    world.run(300ms);
+    cut(world, 6s);
+    world.vehicle.names.clear();
+    world.run(120s);
+    const auto asked = std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "P0001");
+    CHECK(asked >= 1);
+    CHECK(asked <= 5);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.status().why.find("armed") != std::string::npos);
+    world.toApp = [](const auto &) { return 1; };
+    world.vehicle.armed = false;
+    world.run(10s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
