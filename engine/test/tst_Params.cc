@@ -1658,9 +1658,11 @@ TEST_CASE("the vehicle reboots while the link is cut: its list is read from the 
 
 TEST_CASE("the link is cut while something is written, and the vehicle has taken it: read afterwards, not written again")
 {
-    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+    for (const auto &[autopilot, armed] : {std::pair(kArduPilot, false), {kPx4, false}, {kArduPilot, true}, {kPx4, true}}) {
         CAPTURE(int(autopilot));
+        CAPTURE(armed);
         WriteWorld world(autopilot);
+        world.vehicle.armed = armed;
         world.toApp = [](const auto &message) { return isValue(message) ? 0 : 1; };
         world.write({{"P0001", 9.f}, {"P0002", 9.f}});
         world.run(300ms);
@@ -1672,11 +1674,11 @@ TEST_CASE("the link is cut while something is written, and the vehicle has taken
         CHECK(world.has("P0001") == Number(1.5f));
         world.toApp = [](const auto &) { return 1; };
         world.run(10s);
-        CHECK(world.status().state == State::Complete);
+        CHECK(world.status().state == (armed ? State::Outdated : State::Complete));
         CHECK(world.right());
         CHECK(world.vehicle.sets.size() == 1);
-        CHECK(world.vehicle.lists == 1);
-        CHECK(std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "P0001") == 1);
+        CHECK(world.vehicle.lists == (armed ? 1 : 2));      // the whole list has it too
+        CHECK(std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "P0001") == (armed ? 1 : 0));
     }
 }
 
@@ -1805,6 +1807,7 @@ TEST_CASE("a late old value comes before the vehicle could be asked what was wri
 {
     WriteWorld world(kArduPilot);
     const auto old = world.vehicle.table[1];
+    world.vehicle.armed = true;                         // otherwise the whole list is read
     world.toApp = [](const auto &message) { return isValue(message) ? 0 : 1; };
     world.write({{"P0001", 9.f}});
     world.run(300ms);
@@ -1815,7 +1818,7 @@ TEST_CASE("a late old value comes before the vehicle could be asked what was wri
         return 1;
     };
     world.run(1s);
-    REQUIRE(world.status().state == State::Complete);
+    REQUIRE(world.status().state == State::Outdated);
     world.wire->handler->received(Vehicle::bytes(world.vehicle.value(old, 65535, 5)));
     world.run(1s);
     world.wire->takes = true;
