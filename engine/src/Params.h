@@ -113,7 +113,8 @@ public:
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
     /// cut, but not before it is disarmed and nothing is written.
-    /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on
+    /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on,
+    /// unless another vehicle comes meanwhile: that one is read by itself, and so not while it is armed
     Status status(uint8_t systemId) const;
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
