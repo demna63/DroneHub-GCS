@@ -51,7 +51,8 @@ public:
         uint8_t status = 0;             ///< MAV_STATE
         bool lost = false;
         bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
-        bool twoAddresses = false;      ///< heard at two lately: it has moved, or there are two. Nothing is sent to it
+        bool twoAddresses = false;      ///< heard at two of one link lately: it has moved, or there are two. Nothing is sent to it.
+                                        ///< Also whenever sameId is
         LinkId link = 0;                ///< on which messages go to it
         uint64_t messagesReceived = 0;  ///< of the autopilot on this link
         uint64_t messagesLost = 0;
@@ -60,8 +61,10 @@ public:
 
     struct Event
     {
-        /// SameIdOnLink, with the id of a vehicle: its heartbeat keeps coming from two addresses, so there are most likely
-        /// two vehicles. Until SameIdEnded nothing is sent to that id. With our own id: there is another ground station with
+        /// SameIdOnLink, with the id of a vehicle: its heartbeat keeps coming from two addresses of a link, so there are most
+        /// likely two vehicles; or it comes on two links, and the numbers of the hardware or the clocks there are not the same.
+        /// Until SameIdEnded nothing is sent to that id. On two links that comes only when one of them is removed, or when both
+        /// are seen to lead to the same vehicle, and not when one is silent: the other vehicle must not get its commands. With our own id: there is another ground station with
         /// it. That is said once for a link, changes nothing, and no SameIdEnded follows. Not for our own heartbeat that a
         /// vehicle with two ways passes on from one to the other
         enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
@@ -145,6 +148,9 @@ private:
     void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
+    void _askWho(uint8_t systemId, Known &known);       ///< With two links: is it one vehicle?
+    bool _saysWho(Known &known, const mavlink_message_t &message, LinkId link);     ///< True: an answer that nobody else has asked for
+    void _sameId(Known &known, bool before, LinkId link);   ///< Says when it has changed
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);
     /// Sent from here just before on another way, and passed on by the vehicle (PX4 with forwarding) from its own address
     bool _isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const;
