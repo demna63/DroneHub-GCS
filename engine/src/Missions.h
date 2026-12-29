@@ -145,7 +145,8 @@ public:
     void clear(uint8_t systemId, std::vector<Part> parts, UploadDone done);
 
     /// To be called before the user arms: whether the plan in the vehicle is still the one that was confirmed. ArduPilot does not say when
-    /// another station has changed it, so it is read again; PX4 says the ids all the time. It does not arm. `done`: from tick()
+    /// another station has changed it, so it is read again; PX4 says the ids all the time,
+    /// and is read only when one is 0 (unknown, or there is nothing) or another one. It does not arm. `done`: from tick()
     void checkBeforeArm(uint8_t systemId, CheckDone done);
 
     /// The user has read that this part is Gone, and that is right. Empty when it is done, otherwise why not

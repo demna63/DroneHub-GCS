@@ -399,7 +399,7 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
         const std::array<uint32_t, kMissionParts.size()> ids{table.current->mission_id, table.current->fence_id, table.current->rally_points_id};
         const bool same = std::all_of(kMissionParts.begin(), kMissionParts.end(), [&](Part part) {
             const Status &status = table.of(part).status;
-            return status.state == State::Complete && status.id.value_or(0) == ids[size_t(part)];
+            return status.state == State::Complete && ids[size_t(part)] != 0 && status.id == ids[size_t(part)];       // 0: not known
         });
         if (same) {
             Checked result;
