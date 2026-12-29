@@ -848,3 +848,103 @@ TEST_CASE("ways: a deaf way is over when the vehicle hears us there again, and i
     CHECK(world.count(Kind::VehicleDeaf) == 1);
     CHECK(world.count(Kind::LinkChanged) == 0);
 }
+
+// That nobody is asked any more is no answer: a way stays deaf until the vehicle hears us there (#240)
+
+namespace {
+struct Deaf : Silence
+{
+    int arrived = 0;                            ///< commands on the first way, before it was dead
+
+    /// The first way is used and dead towards the vehicle, and nobody knows who is on the second one
+    Deaf()
+    {
+        vehicle.saysNumber = false;
+        commandsFor(10);
+        a.up = false;
+        run(10s);
+        REQUIRE(used() == a.id);
+        REQUIRE(count(Kind::VehicleDeaf) == 1);
+        REQUIRE(engine.vehicle(1)->deaf);
+        arrived = a.commands;
+    }
+    void staysDeafFor(std::chrono::seconds time)
+    {
+        for (auto passed = 0s; passed < time; ++passed) {
+            CAPTURE(passed.count());
+            CHECK(engine.vehicle(1)->deaf);
+            CHECK(used() == a.id);
+            run(1s);
+        }
+        CHECK(engine.vehicle(1)->deaf);
+        CHECK(count(Kind::VehicleDeaf) == 1);           // once
+        CHECK(count(Kind::VehicleLost) == 0);
+        CHECK(a.commands == arrived);
+    }
+    void isOverWhenItHearsUs()
+    {
+        a.up = true;
+        run(3s);
+        CHECK_FALSE(engine.vehicle(1)->deaf);
+        CHECK(command() == Why::Sent);
+        run(10s);
+        CHECK(a.commands == arrived + 1);
+        CHECK_FALSE(engine.vehicle(1)->deaf);
+        CHECK(count(Kind::VehicleDeaf) == 1);
+    }
+};
+} // namespace
+
+TEST_CASE("ways: a deaf way stays deaf when the other one falls silent")
+{
+    Deaf world;
+    world.b.up = world.b.down = false;
+    world.staysDeafFor(30s);
+    world.isOverWhenItHearsUs();
+    const int asked = world.a.timeAsked;                // with one way again nothing, as before
+    world.run(10s);
+    CHECK(world.a.timeAsked == asked);
+}
+
+TEST_CASE("ways: a deaf way stays deaf when the link of the other one is removed")
+{
+    Deaf world;
+    world.engine.removeLink(world.b.id);
+    world.staysDeafFor(30s);
+    world.isOverWhenItHearsUs();
+}
+
+TEST_CASE("ways: a deaf way stays deaf after a pause of the engine")
+{
+    for (const auto pause : {2000ms, 2500ms, 3000ms}) {
+        for (auto phase = 0ms; phase < 1000ms; phase += 200ms) {
+            CAPTURE(pause.count());
+            CAPTURE(phase.count());
+            Deaf world;
+            world.run(phase);
+            // The vehicle speaks on, and what it says waits for the engine
+            for (auto passed = 0ms; passed < pause; passed += 1000ms) {
+                for (Way &way : world.ways) {
+                    way.toEngine.push_back({world.now + passed, way.speaks.heartbeat()});
+                }
+            }
+            world.now += pause;
+            world.staysDeafFor(15s);
+            world.isOverWhenItHearsUs();
+        }
+    }
+}
+
+TEST_CASE("ways: a vehicle that was deaf and lost is not deaf when it is back")
+{
+    Deaf world;
+    world.a.down = world.b.up = world.b.down = false;
+    world.run(10s);
+    CHECK(world.engine.vehicle(1)->lost);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    world.a.up = world.a.down = true;
+    world.run(10s);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    CHECK(world.count(Kind::VehicleDeaf) == 1);
+}
