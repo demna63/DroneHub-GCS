@@ -12,6 +12,7 @@ namespace {
 constexpr uint16_t kNoIndex = 65535;
 constexpr const char *kUnknownEncoding = "it is not known how this autopilot sends whole numbers";
 const std::string kNotRight = "not written, because the list of the parameters may be wrong: ";
+constexpr const char *kReadWhenDisarmed = ". It is armed: the list is read again when it is disarmed";
 constexpr const char *kStarting = "the vehicle is still starting";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
@@ -186,6 +187,7 @@ struct Params::Table
     bool wasComplete = false;                   ///< until it was lost: read again when it is the same
     std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
     std::string again;                          ///< why an Outdated list has to be read again, or empty
+    std::string byItself;                       ///< why the list is being read again without load(), or empty
 
     std::optional<Time> bootsSince;             ///< the vehicle is still starting
     bool duringBoot = false;                    ///< it was, since load(): values may have changed without a word
@@ -318,7 +320,14 @@ Params::Table &Params::_table(uint8_t systemId)
 
 void Params::load(uint8_t systemId)
 {
+    _load(systemId, {});
+}
+
+/// `byItself`: why, when nobody has asked for it
+void Params::_load(uint8_t systemId, std::string byItself)
+{
     Table &table = _table(systemId);
+    table.byItself = std::move(byItself);
     table.fresh.clear();
     table.have.clear();
     table.hash.reset();
@@ -568,7 +577,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.bootsSince.reset();
         if (table.duringBoot && !table.doubt && table.writes.empty()) {
             if (table.status.state != State::Complete && table.status.state != State::Outdated) {
-                return load(systemId);
+                return _load(systemId, table.byItself);
             }
             table.duringBoot = false;
             table.status.state = State::Outdated;       // seen for one tick
@@ -584,9 +593,9 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
     } else if (!table.again.empty() && !table.doubt) {
         const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
         if (!armed && table.writes.empty()) {
-            return load(systemId);              // not in flight: it takes the link for some time
+            return _load(systemId, table.again);        // not in flight: it takes the link for some time
         }
-        table.status.why = table.again + (armed ? ". It is armed: the list is read again when it is disarmed" : "");
+        table.status.why = table.again + (armed ? kReadWhenDisarmed : "");
     }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
@@ -822,7 +831,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         return;
     }
-    if (vehicle && vehicle->lost && table.phase != Phase::Paused) {
+    if (vehicle && vehicle->lost && (table.phase != Phase::Paused || !table.byItself.empty())) {
         if (table.phase != Phase::Cut) {
             List come = table.fresh;
             table.ends(State::Incomplete, "the vehicle is lost");
@@ -873,7 +882,20 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.lastNew = now;
         }
     }
+    if (!table.byItself.empty() && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED) {
+        // Not in flight: it takes the link for some time. What has come may be old when it lands, so then from the beginning
+        table.phase = Phase::Paused;
+        table.fresh.clear();
+        table.have.clear();
+        table.gaps.clear();
+        table.round = 0;
+        table.status.state = State::Outdated;
+        table.status.known = table.list.size();
+        table.status.why = table.byItself + kReadWhenDisarmed;
+        return;
+    }
     if (table.phase == Phase::Paused) {
+        table.status.state = State::Loading;
         if (!table.writes.empty()) {
             return;                             // they were asked for first
         }

@@ -1761,6 +1761,8 @@ TEST_CASE("armed while its list is read again, and lost in flight: the list is r
         arms(world, true);
         world.run(5s);
         cut(world, 10s, [&]() {
+            CHECK(world.status().state == State::Incomplete);
+            CHECK(world.params.list(1).size() == 1000);         // still the old one, and not the few that had come
             world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
             world.vehicle.armed = !lands;
         });
@@ -1776,6 +1778,26 @@ TEST_CASE("armed while its list is read again, and lost in flight: the list is r
         CHECK(world.right());
         CHECK(world.vehicle.lists == lists + 1);
     }
+}
+
+TEST_CASE("armed while the missing ones of its list are read again: one can be read by its name all the same")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    world.toApp = [](const auto &message) { return isValue(message) && mavlink_msg_param_value_get_param_index(&message) % 10 == 0 ? 0 : 1; };
+    world.vehicle.reads.clear();
+    for (int i = 0; i < 100 && world.vehicle.reads.empty(); ++i) {
+        world.step();
+    }
+    REQUIRE(!world.vehicle.reads.empty());
+    arms(world, true);
+    world.run(1s);
+    REQUIRE(world.status().state == State::Outdated);
+    std::optional<dh::Params::ReadResult> result;
+    world.params.read(1, "P0001", [&](const auto &one) { result = one; });
+    world.run(1s);
+    REQUIRE(result);
+    CHECK(result->param);
 }
 
 TEST_CASE("lost while its list is read again, and back armed: the missing ones wait too")
