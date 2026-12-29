@@ -183,7 +183,7 @@ struct Params::Table
     bool wasComplete = false;                   ///< until it was lost: right again when it is the same
 
     std::optional<Time> bootsSince;             ///< the vehicle is still starting
-    bool duringBoot = false;                    ///< it was, after the list had begun: values may have changed without a word
+    bool duringBoot = false;                    ///< it was, since load(): values may have changed without a word
 
     // The load() that is going on
     Phase phase = Phase::Idle;
@@ -545,7 +545,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
     // Not every PARAM_VALUE arrives while ArduPilot starts: what its calibration changes may be missing
     if (vehicle->status == MAV_STATE_BOOT) {
         table.bootsSince = table.bootsSince.value_or(_now());
-        table.duringBoot = table.duringBoot || table.phase != Table::Phase::Paused;
+        table.duringBoot = true;
     } else {
         table.bootsSince.reset();
         if (table.duringBoot && !table.doubt && table.writes.empty()) {

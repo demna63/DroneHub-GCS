@@ -1851,7 +1851,10 @@ TEST_CASE("the vehicle has started while something is written: that is finished 
     world.toVehicle = [&](const auto &message) { return isSet(message) && ++sent < 3 ? 0 : 1; };
     world.params.write(1, {{"P0001", 9.f}, {"P0002", 9.f}}, [&](const auto &one) { result = one; CHECK(world.vehicle.lists == lists); });
     world.vehicle.state = MAV_STATE_STANDBY;
+    bool meanwhile = true;
+    world.meanwhile = [&]() { meanwhile = meanwhile && (!result.empty() || world.status().state == State::Complete); };
     world.run(20s);
+    CHECK(meanwhile);
     REQUIRE(result.size() == 2);
     CHECK(result[0].how == How::Written);
     CHECK(result[1].how == How::Written);
@@ -1871,4 +1874,19 @@ TEST_CASE("the vehicle starts again so fast that it is never lost: its list is r
     world.run(5s);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
+}
+
+TEST_CASE("the vehicle was lost while it was starting, and it is not known whether it is the same one: its list is not read by itself")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    world.vehicle.uid2 = 0;
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    REQUIRE(world.load(15s).state == State::Complete);
+    const int lists = world.vehicle.lists;
+    cut(world, 6s);
+    world.vehicle.state = MAV_STATE_STANDBY;
+    world.run(20s);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.vehicle.lists == lists);
 }
