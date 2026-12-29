@@ -646,3 +646,33 @@ TEST_CASE("ways: after a pause of the engine no way is taken for a deaf one")
     world.run(20s);
     CHECK(world.count(Kind::LinkChanged) == 0);
 }
+
+TEST_CASE("ways: after a pause of the engine the slower way is not taken for a deaf one because the other one answers first")
+{
+    for (const auto pause : {3000ms, 10000ms}) {
+        for (auto before = 0ms; before < 1000ms; before += 100ms) {     // since the engine has asked
+            for (const auto slower : {0ms, 100ms}) {
+                CAPTURE(pause.count());
+                CAPTURE(before.count());
+                CAPTURE(slower.count());
+                TwoWays world;
+                world.run(2s);
+                REQUIRE(world.used() == world.a.id);
+                world.a.back = slower;
+                world.commandsFor(5);
+                world.run(before);
+                // The vehicle speaks on, and what it says waits for the engine
+                for (auto passed = 0ms; passed < pause; passed += 1000ms) {
+                    for (Way &way : world.ways) {
+                        way.toEngine.push_back({world.now + passed + way.back, way.speaks.heartbeat()});
+                    }
+                }
+                world.now += pause;
+                world.run(20s);
+                CHECK(world.used() == world.a.id);
+                CHECK(world.count(Kind::LinkChanged) == 0);
+                CHECK(world.count(Kind::VehicleLost) == 0);
+            }
+        }
+    }
+}
