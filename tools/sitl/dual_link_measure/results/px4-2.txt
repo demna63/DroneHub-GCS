@@ -1,0 +1,30 @@
+{"what": "begin", "date": "2026-12-29 11:55", "vehicle": "px4", "version": "1.18.0", "commit": "v1.4.3-255-gdbfebbf"}
+{"what": "twice", "sent": "arm on both ways", "answers": [["b", 0], ["a", 0], ["b", 0], ["a", 0]], "armed": true}
+{"what": "twice", "sent": "disarm on both ways", "answers": [["b", 0], ["a", 0], ["b", 0], ["a", 0]], "armed": false}
+{"what": "twice", "sent": "arm on both, then disarm on a", "b_is_late_ms": 100, "disarmed_after_ms": 62, "answers": [0, 0], "armed_at_the_end": true}
+{"what": "twice", "sent": "arm on both, then disarm on a", "b_is_late_ms": 1000, "disarmed_after_ms": 55, "answers": [0, 0], "armed_at_the_end": true}
+{"what": "switch", "a_is_dead": false, "items_from_2_on": "b", "asked": [[0, "a", 0], [1, "a", 1], [1, "a", 2], [301, "a", 2], [594, "a", 2], [911, "a", 2], [1225, "a", 2], [1544, "a", 2], [1840, "a", 2], [2153, "a", 2], [2465, "a", 2], [2766, "a", 2]], "asks": 22, "answer": null, "after_ms": 25888, "texts": [["b", "REJ. MIS ITEM: partner id mismatch\t"], ["a", "Mission sync timeout\t"], ["b", "Mission sync timeout\t"]]}
+{"what": "switch", "a_is_dead": false, "then": "whole upload again on b", "at_once_after_s": 25, "refused": 0, "answer": ["b", 0], "after_ms": 3}
+{"what": "switch", "a_is_dead": true, "items_from_2_on": "b", "asked": [[0, "a", 0], [1, "a", 1], [2, "a", 2]], "asks": 3, "answer": null, "after_ms": 25123, "texts": [["b", "REJ. MIS ITEM: partner id mismatch\t"], ["b", "Mission sync timeout\t"]]}
+{"what": "switch", "a_is_dead": true, "then": "whole upload again on b", "at_once_after_s": 25, "refused": 0, "answer": ["b", 0], "after_ms": 3}
+{"what": "switch", "a_is_dead": true, "items_from_2_on": "b", "asked": [[0, "a", 0], [1, "a", 1], [1, "a", 2]], "asks": 3, "answer": null, "after_ms": 510, "texts": [["b", "REJ. MIS ITEM: partner id mismatch\t"]]}
+{"what": "switch", "a_is_dead": true, "then": "whole upload again on b", "at_once_after_s": 0.5, "refused": 21, "answer": ["b", 0], "after_ms": 5426}
+{"what": "failsafe", "heartbeat_on": "ab", "texts": [], "seconds": 14, "gcs_connection_lost": "False"}
+{"what": "failsafe", "heartbeat_on": "a", "texts": [], "seconds": 14, "gcs_connection_lost": "False"}
+{"what": "failsafe", "heartbeat_on": "b", "texts": [], "seconds": 14, "gcs_connection_lost": "False"}
+{"what": "failsafe", "heartbeat_on": "none", "texts": [], "seconds": 14, "gcs_connection_lost": "False"}
+{"what": "engine-one-port", "kind": "channels", "both_ways": "two vehicles have this id", "events": [[0.0, "LinkOpened", "a and b", 0], [1.0, "VehicleFound", "a and b", 1], [1.0, "SameIdOnLink", "a and b", 255], [3.4, "SameIdOnLink", "a and b", 1]], "lost_percent": 2.807017543859649, "own_messages_came_back": 11}
+{"what": "engine-one-port", "kind": "channels", "then": "b loses 30 %", "lost_percent": 3.0927835051546393}
+{"what": "engine-one-port", "kind": "channels", "then": "a dies", "at": 13.1, "works_again_after_s": 5.1, "meanwhile": {"two vehicles have this id": 47}}
+{"what": "engine-one-port", "kind": "channels", "then": "a is back", "at": 18.2, "blocked_again_after_s": 0.9, "events": [[0.0, "LinkOpened", "a and b", 0], [1.0, "VehicleFound", "a and b", 1], [1.0, "SameIdOnLink", "a and b", 255], [3.4, "SameIdOnLink", "a and b", 1], [18.0, "SameIdEnded", "a and b", 1]]}
+{"what": "engine-one-port", "kind": "copied", "both_ways": "two vehicles have this id", "events": [[0.0, "LinkOpened", "a and b", 0], [1.1, "VehicleFound", "a and b", 1], [3.4, "SameIdOnLink", "a and b", 1]], "lost_percent": 0.0, "own_messages_came_back": 0}
+{"what": "engine-one-port", "kind": "copied", "then": "b loses 30 %", "lost_percent": 0.0}
+{"what": "engine-one-port", "kind": "copied", "then": "a dies", "at": 13.1, "works_again_after_s": 5.1, "meanwhile": {"two vehicles have this id": 47}}
+{"what": "engine-one-port", "kind": "copied", "then": "a is back", "at": 18.2, "blocked_again_after_s": 0.9, "events": [[0.0, "LinkOpened", "a and b", 0], [1.1, "VehicleFound", "a and b", 1], [3.4, "SameIdOnLink", "a and b", 1], [18.0, "SameIdEnded", "a and b", 1]]}
+{"what": "engine-two-ports", "both_ways": "53 ms", "goes_to": "a", "lost_percent": 0.0, "events": [[0.0, "LinkOpened", "a", 0], [0.1, "LinkOpened", "b", 0], [1.0, "SameIdOnLink", "a", 255], [1.1, "VehicleFound", "a", 1], [2.1, "SameIdOnLink", "b", 255]]}
+{"what": "engine-two-ports", "then": "a: both directions die", "changed_after_s": [2.9], "answers": ["no answer in 5 s", "52 ms"], "first_answer_after_s": 5.1}
+{"what": "engine-two-ports", "then": "a is whole again", "goes_to": "b"}
+{"what": "engine-two-ports", "then": "a: only the way to the vehicle dies", "changed_after_s": [], "answers": ["no answer in 5 s", "no answer in 5 s", "no answer in 5 s", "no answer in 5 s"], "first_answer_after_s": null}
+{"what": "engine-two-ports", "then": "a is whole again", "goes_to": "a"}
+{"what": "engine-two-ports", "then": "a loses 60 % in each direction, b nothing", "goes_to": "b", "lost_percent": 0.0, "answered": "6 of 8"}
+{"what": "complete"}

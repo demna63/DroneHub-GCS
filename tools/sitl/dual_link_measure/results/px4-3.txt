@@ -1,0 +1,8 @@
+{"what": "begin", "date": "2026-12-29 12:03", "vehicle": "px4", "version": "1.18.0", "commit": "v1.4.3-256-g0a43897"}
+{"what": "engine-two-vehicles", "known": 1, "same_id": false, "goes_to": "a", "answer": "47 ms", "events": [[0.0, "LinkOpened", "a", 0], [0.1, "LinkOpened", "b", 0], [0.3, "VehicleFound", "a", 1]]}
+{"what": "engine-two-vehicles", "then": "the one on a is gone", "goes_to": "b", "answer": "7 ms", "events": [[0.0, "LinkOpened", "a", 0], [0.1, "LinkOpened", "b", 0], [0.3, "VehicleFound", "a", 1], [8.5, "LinkChanged", "b", 1]]}
+{"what": "failsafe", "heartbeat_on": "ab", "texts": [], "seconds": 20, "gcs_connection_lost": "False"}
+{"what": "failsafe", "heartbeat_on": "a", "texts": [], "seconds": 20, "gcs_connection_lost": "False"}
+{"what": "failsafe", "heartbeat_on": "b", "texts": [], "seconds": 20, "gcs_connection_lost": "False"}
+{"what": "failsafe", "heartbeat_on": "none", "texts": [], "seconds": 20, "gcs_connection_lost": "True"}
+{"what": "complete"}

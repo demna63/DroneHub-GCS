@@ -1,0 +1,30 @@
+{"what": "begin", "date": "2026-12-29 11:58", "vehicle": "arducopter", "version": "4.7.3", "commit": "v1.4.3-255-gdbfebbf"}
+{"what": "twice", "sent": "arm on both ways", "answers": [["a", 0], ["b", 0]], "armed": true}
+{"what": "twice", "sent": "disarm on both ways", "answers": [["a", 0], ["b", 0]], "armed": false}
+{"what": "twice", "sent": "arm on both, then disarm on a", "b_is_late_ms": 100, "disarmed_after_ms": 35, "answers": [0, 0], "armed_at_the_end": true}
+{"what": "twice", "sent": "arm on both, then disarm on a", "b_is_late_ms": 1000, "disarmed_after_ms": 37, "answers": [0, 0], "armed_at_the_end": true}
+{"what": "switch", "a_is_dead": false, "items_from_2_on": "b", "asked": [[8, "a", 0], [16, "a", 1], [23, "a", 2], [29, "a", 3], [37, "a", 4]], "asks": 5, "answer": ["a", 0], "after_ms": 44, "texts": []}
+{"what": "switch", "a_is_dead": false, "then": "whole upload again on b", "at_once_after_s": 25, "refused": 0, "answer": ["b", 0], "after_ms": 45}
+{"what": "switch", "a_is_dead": true, "items_from_2_on": "b", "asked": [[3, "a", 0], [9, "a", 1], [17, "a", 2]], "asks": 3, "answer": null, "after_ms": 25156, "texts": [["b", "EKF3 IMU0 origin set"], ["b", "Field Elevation Set: 1750m"], ["b", "EKF3 IMU1 origin set"]]}
+{"what": "switch", "a_is_dead": true, "then": "whole upload again on b", "at_once_after_s": 25, "refused": 0, "answer": ["b", 0], "after_ms": 40}
+{"what": "switch", "a_is_dead": true, "items_from_2_on": "b", "asked": [[1, "a", 0], [7, "a", 1], [16, "a", 2]], "asks": 3, "answer": null, "after_ms": 526, "texts": []}
+{"what": "switch", "a_is_dead": true, "then": "whole upload again on b", "at_once_after_s": 0.5, "refused": 0, "answer": ["b", 0], "after_ms": 40}
+{"what": "failsafe", "heartbeat_on": "ab", "texts": [], "seconds": 14}
+{"what": "failsafe", "heartbeat_on": "a", "texts": [], "seconds": 14}
+{"what": "failsafe", "heartbeat_on": "b", "texts": [], "seconds": 14}
+{"what": "failsafe", "heartbeat_on": "none", "texts": [[4.8, "GCS Failsafe"], [5.4, "PreArm: GCS failsafe on"]], "seconds": 14}
+{"what": "engine-one-port", "kind": "channels", "both_ways": "two vehicles have this id", "events": [[0.0, "LinkOpened", "a and b", 0], [0.9, "VehicleFound", "a and b", 1], [1.9, "SameIdOnLink", "a and b", 1]], "lost_percent": 0.0, "own_messages_came_back": 0}
+{"what": "engine-one-port", "kind": "channels", "then": "b loses 30 %", "lost_percent": null}
+{"what": "engine-one-port", "kind": "channels", "then": "a dies", "at": 13.1, "works_again_after_s": 5.0, "meanwhile": {"two vehicles have this id": 46}}
+{"what": "engine-one-port", "kind": "channels", "then": "a is back", "at": 18.0, "blocked_again_after_s": 0.9, "events": [[0.0, "LinkOpened", "a and b", 0], [0.9, "VehicleFound", "a and b", 1], [1.9, "SameIdOnLink", "a and b", 1], [17.9, "SameIdEnded", "a and b", 1]]}
+{"what": "engine-one-port", "kind": "copied", "both_ways": "two vehicles have this id", "events": [[0.0, "LinkOpened", "a and b", 0], [0.9, "VehicleFound", "a and b", 1], [1.9, "SameIdOnLink", "a and b", 1]], "lost_percent": 0.0, "own_messages_came_back": 0}
+{"what": "engine-one-port", "kind": "copied", "then": "b loses 30 %", "lost_percent": null}
+{"what": "engine-one-port", "kind": "copied", "then": "a dies", "at": 13.1, "works_again_after_s": 5.0, "meanwhile": {"two vehicles have this id": 46}}
+{"what": "engine-one-port", "kind": "copied", "then": "a is back", "at": 18.0, "blocked_again_after_s": 0.9, "events": [[0.0, "LinkOpened", "a and b", 0], [0.9, "VehicleFound", "a and b", 1], [1.9, "SameIdOnLink", "a and b", 1], [17.9, "SameIdEnded", "a and b", 1]]}
+{"what": "engine-two-ports", "both_ways": "24 ms", "goes_to": "a", "lost_percent": 0.0, "events": [[0.0, "LinkOpened", "a", 0], [0.1, "LinkOpened", "b", 0], [0.9, "VehicleFound", "a", 1]]}
+{"what": "engine-two-ports", "then": "a: both directions die", "changed_after_s": [3.4], "answers": ["no answer in 5 s", "52 ms"], "first_answer_after_s": 5.1}
+{"what": "engine-two-ports", "then": "a is whole again", "goes_to": "b"}
+{"what": "engine-two-ports", "then": "a: only the way to the vehicle dies", "changed_after_s": [], "answers": ["no answer in 5 s", "no answer in 5 s", "no answer in 5 s", "no answer in 5 s"], "first_answer_after_s": null}
+{"what": "engine-two-ports", "then": "a is whole again", "goes_to": "a"}
+{"what": "engine-two-ports", "then": "a loses 60 % in each direction, b nothing", "goes_to": "b", "lost_percent": 0.0, "answered": "7 of 8"}
+{"what": "complete"}
