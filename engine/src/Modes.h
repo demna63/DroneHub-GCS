@@ -14,8 +14,9 @@ struct Mode
     std::string_view name;      ///< of ours, for commands: "rtl". One for each mode of an autopilot
     std::string_view label;     ///< as the autopilot calls it: "Return"
     uint32_t customMode = 0;    ///< of HEARTBEAT
-    bool canBeSet = true;       ///< by MAV_CMD_DO_SET_MODE. Not: Takeoff of PX4, in which the next arming is a takeoff, what only the
-                                ///< vehicle itself goes into, and those of which nobody knows what they do
+    bool canBeSet = true;       ///< by MAV_CMD_DO_SET_MODE. Not: Takeoff of PX4, in which the next arming is a takeoff, Turtle of
+                                ///< ArduCopter, in which the throttle arms, what only the vehicle itself goes into, and those of which
+                                ///< nobody knows what they do
 
     bool operator==(const Mode &other) const { return customMode == other.customMode && name == other.name; }
 };
