@@ -9,7 +9,8 @@ engine/test/sitl/run_link.py engine/build/dh-engine --arducopter ardupilot/build
 
 | Scenario | What must hold |
 |---|---|
-| `link-found` | the vehicle is found once, with the type and mode that it says on another link; a request is answered; nothing but the heartbeat and the request is sent; the plain `connect` is refused |
+| `link-found` | the vehicle is found once, with the type and mode that it says on another link; a request is answered; nothing but the heartbeat and the request is sent |
+| `link-connect` | the `connect` of the app: when it answers, the parameters and the plan are read. Until the engine could read a plan, `link-found` expected that it is refused |
 | `link-heartbeat` | once a second from 255/190, and nothing else |
 | `link-delay` | 300 to 400 ms each way: the vehicle is not lost, a request is answered |
 | `link-disorder` | messages that come twice or behind later ones are counted once and none as lost |
@@ -38,6 +39,12 @@ its own, before and after; one that is another then changes by itself.
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
 | `params-switched` | the vehicle has more parameters than before (ArduCopter: `BTN_ENABLE`; PX4: after its first mission) and one is written: the list is read again by itself, and is right |
 
+`run_mission.py`, with the same arguments, checks the plan: mission, geofence and rally points.
+
+| Scenario | What must hold |
+|---|---|
+| `mission-read` | another ground station has uploaded all three parts: `connect` and `download_mission` give exactly what pymavlink reads on a link of its own, with every item asked for once. Nothing that writes is sent, and the vehicle has the same plan afterwards |
+
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
 CI runs all of them also with ASan + UBSan. `check_logs.py <work>` then looks for a sanitizer in every `app.log`, where the
@@ -54,6 +61,9 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"connect_link","udp_port":14560}` | `{"ok":true,"link":1}`: the port is open. The vehicle comes in `state`. Instead of `udp_port`: `"tcp_port":5760` (and `"host"`), or `"serial":"/dev/cu.usbserial-1"` (and `"baud"`, 57600) |
 | `{"cmd":"state"}` | `time`, `vehicles`, and all `events` since the start with their times |
 | `{"cmd":"request_message","system":1,"message":148}` | `ok` when the vehicle has sent that message, within 5 s |
+| `{"cmd":"connect","udp_port":14560,"units":"metric"}` | as `connect_params`, and then the plan is read too: `{"ok":true,"params":1370}`, or `error` with the parts that are not complete. The units change nothing here |
+| `{"cmd":"download_mission"}` | read from the vehicle now, as in `tools/sitl/README.md`, and `autocontinue`. The home position of ArduPilot is item 0. A part that could not be read is empty, and `message` says why. NaN is `null`. With `"system":1`: of this vehicle, otherwise of the first one |
+| `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`. `warnings`: `kind` (`foreign-items`, `slow-link`), `part`, `text`; they stay as long as their reason |
 | `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
@@ -68,4 +78,4 @@ nobody knows whether something was written, or when the same one was lost, has s
 lists are read again by themselves, but not while the vehicle is armed. `ParamChanged` has the name as `text`, `before` and `value`: another ground station or the vehicle
 itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 
-`connect` promises the parameters and the plan (`tools/sitl/README.md`). The engine cannot read the plan yet and refuses it.
+`MissionComplete` and `MissionIncomplete` are the end of a reading of the plan, of all three parts together.

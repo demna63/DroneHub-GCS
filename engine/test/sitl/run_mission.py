@@ -9,6 +9,7 @@ import time
 from run_link import Failed, main, mavlink
 import plan
 from proxy import TO_VEHICLE
+from run import wait_for_home
 
 STATION = 241               # another ground station
 WAYPOINT, FRAME = mavlink.MAV_CMD_NAV_WAYPOINT, mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT
@@ -87,6 +88,7 @@ def compare(part, wanted, has):
 
 def mission_read(run):
     """Another station has uploaded all three parts: the engine reads exactly these, and writes nothing"""
+    wait_for_home(run.simulator)            # ArduPilot has no room for a plan while it starts (NO_SPACE)
     upload(run.simulator, SENT)
     time.sleep(1.5)                         # until ArduPilot has taken the fence
     before = plan.read(run.simulator)
