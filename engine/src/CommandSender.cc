@@ -519,7 +519,7 @@ void CommandSender::Work::_end(Known &known, Open &one, Result result)
     const uint8_t systemId = one.order.systemId;
     result.result = one.result;
     result.sent = one.tries;
-    if (one.once && one.tries > 0 && (!one.accepted || one.mixed) && !one.refused && (result.how == How::Unknown || result.how == How::Replaced)) {
+    if (one.once && one.tries > 0 && ((!one.accepted && !one.refused) || one.mixed) && (result.how == How::Unknown || result.how == How::Replaced)) {
         known.doubts[one.order.command] = _now() + 2 * _roundTrip.wait(systemId);
     }
     if (std::ranges::any_of(known.open, [&one](const Open &other) { return &other == &one; })) {
