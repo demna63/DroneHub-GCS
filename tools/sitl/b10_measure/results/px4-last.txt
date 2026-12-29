@@ -1,0 +1,12 @@
+2026-12-29 10:17:35 px4 1.18.0, scripts v1.4.3-207-g98bd364-dirty
+
+=== px4 cutoff
+in the air: {"answers": ["ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 9.9, "state": [true, "hold"]}
+disarm by force at 10 m: {"result": "ACCEPTED", "ms": 17, "history": [[104, false, "hold"]], "texts": [[14, 6, "Disarmed by external command\t"], [2598, 2, "Preflight Fail: vertical velocity unstable"]], "altitude": -0.0}
+took: {"seconds": 26.8}
+
+=== px4 nan
+param1 NaN: {"result": "ACCEPTED", "ms": 39, "state": [false, "hold"], "simulator_ended": null}
+took: {"seconds": 4.6}
+
+complete: 2 experiments, 0 broke off

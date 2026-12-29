@@ -1,0 +1,11 @@
+2026-12-29 10:04:55 arducopter 4.7.3, scripts v1.4.3-207-g98bd364-dirty
+
+=== arducopter copies
+arm three times at once: {"answers": [[8, "ACCEPTED"], [12, "ACCEPTED"], [12, "ACCEPTED"]], "state": [true, "guided"]}
+arm, disarm, 0.05 s later a copy of arm: {"disarm": "ACCEPTED", "copy": "ACCEPTED", "state": [true, "guided"]}
+arm, disarm, 0.5 s later a copy of arm: {"disarm": "ACCEPTED", "copy": "ACCEPTED", "state": [true, "guided"]}
+arm, disarm, 2 s later a copy of arm: {"disarm": "ACCEPTED", "copy": "ACCEPTED", "state": [true, "guided"]}
+loiter, alt_hold, then a copy of loiter: {"copy": "ACCEPTED", "state": [false, "loiter"]}
+took: {"seconds": 37.7}
+
+complete: 1 experiments, 0 broke off

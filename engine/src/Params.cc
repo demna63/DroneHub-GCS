@@ -12,6 +12,8 @@ namespace {
 constexpr uint16_t kNoIndex = 65535;
 constexpr const char *kUnknownEncoding = "it is not known how this autopilot sends whole numbers";
 const std::string kNotRight = "not written, because the list of the parameters may be wrong: ";
+constexpr const char *kReadWhenDisarmed = ". It is armed: the list is read again when it is disarmed";
+constexpr const char *kStarting = "the vehicle is still starting";
 constexpr size_t kNameLength = 16;
 const std::string kHash = "_HASH_CHECK";
 
@@ -185,6 +187,7 @@ struct Params::Table
     bool wasComplete = false;                   ///< until it was lost: read again when it is the same
     std::optional<uint16_t> countNow;           ///< the vehicle has said after the list that it has another number of them
     std::string again;                          ///< why an Outdated list has to be read again, or empty
+    std::string byItself;                       ///< why the list is being read again without load(), or empty
 
     std::optional<Time> bootsSince;             ///< the vehicle is still starting
     bool duringBoot = false;                    ///< it was, since load(): values may have changed without a word
@@ -206,6 +209,7 @@ struct Params::Table
     std::string checkName;
     std::optional<uint16_t> checked;            ///< how many there are, said after the list
     bool gapsDone = false;
+    bool resumed = false;                       ///< it was cut, and some of `fresh` had come before
     std::map<uint16_t, Request> gaps;
     Time began;                                 ///< the list
     std::optional<Time> booted;                 ///< by our clock, said after a cut
@@ -258,7 +262,7 @@ struct Params::Table
         have.clear();
         gaps.clear();
         hash.reset();
-        hashChanged = unreadable = tooMany = gapsDone = false;
+        hashChanged = unreadable = tooMany = gapsDone = resumed = false;
         status.count = 0;
         request = {now, 0};
         lastNew = now;
@@ -316,7 +320,14 @@ Params::Table &Params::_table(uint8_t systemId)
 
 void Params::load(uint8_t systemId)
 {
+    _load(systemId, {});
+}
+
+/// `byItself`: why, when nobody has asked for it
+void Params::_load(uint8_t systemId, std::string byItself)
+{
     Table &table = _table(systemId);
+    table.byItself = std::move(byItself);
     table.fresh.clear();
     table.have.clear();
     table.hash.reset();
@@ -340,6 +351,9 @@ Params::Status Params::status(uint8_t systemId) const
     Status status = found->second->status;
     if (status.state == State::Loading) {
         status.known = found->second->fresh.size();
+    }
+    if (status.state == State::Complete && found->second->bootsSince) {
+        status.why = std::string(kStarting) + ": what it changes meanwhile may be missing";
     }
     return status;
 }
@@ -563,7 +577,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.bootsSince.reset();
         if (table.duringBoot && !table.doubt && table.writes.empty()) {
             if (table.status.state != State::Complete && table.status.state != State::Outdated) {
-                return load(systemId);
+                return _load(systemId, table.byItself);
             }
             table.duringBoot = false;
             table.status.state = State::Outdated;       // seen for one tick
@@ -579,9 +593,9 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
     } else if (!table.again.empty() && !table.doubt) {
         const bool armed = vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED;
         if (!armed && table.writes.empty()) {
-            return load(systemId);              // not in flight: it takes the link for some time
+            return _load(systemId, table.again);        // not in flight: it takes the link for some time
         }
-        table.status.why = table.again + (armed ? ". It is armed: the list is read again when it is disarmed" : "");
+        table.status.why = table.again + (armed ? kReadWhenDisarmed : "");
     }
     if (table.doubt && table.status.state == State::Complete) {
         table.wasComplete = true;
@@ -762,8 +776,9 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
         if (request->over(_config.mostReads)) {
             if (table.unsure.contains(one.first) && table.status.state == State::Complete) {
                 table.status.state = State::Outdated;
-                table.status.why = "it is not known whether " + one.first + " has been written: " + request->reason();
-            } else if (!table.again.empty()) {
+                table.status.why = table.again = "it is not known whether " + one.first + " has been written: " + request->reason();
+            }
+            if (!table.again.empty()) {
                 table.unsure.erase(one.first);          // the whole list will tell
             }
             return true;
@@ -816,7 +831,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         return;
     }
-    if (vehicle && vehicle->lost && table.phase != Phase::Paused) {
+    if (vehicle && vehicle->lost && (table.phase != Phase::Paused || !table.byItself.empty())) {
         if (table.phase != Phase::Cut) {
             List come = table.fresh;
             table.ends(State::Incomplete, "the vehicle is lost");
@@ -863,15 +878,29 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.request = {};
             table.gaps.clear();
             table.gapsDone = false;
+            table.resumed = !table.fresh.empty();
             table.lastNew = now;
         }
     }
+    if (!table.byItself.empty() && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED) {
+        // Not in flight: it takes the link for some time. What has come may be old when it lands, so then from the beginning
+        table.phase = Phase::Paused;
+        table.fresh.clear();
+        table.have.clear();
+        table.gaps.clear();
+        table.round = 0;
+        table.status.state = State::Outdated;
+        table.status.known = table.list.size();
+        table.status.why = table.byItself + kReadWhenDisarmed;
+        return;
+    }
     if (table.phase == Phase::Paused) {
+        table.status.state = State::Loading;
         if (!table.writes.empty()) {
             return;                             // they were asked for first
         }
         if (table.bootsSince && now - *table.bootsSince < _config.bootAtMost) {
-            table.status.why = "the vehicle is still starting";
+            table.status.why = kStarting;
             return;
         }
         table.status.why.clear();
@@ -910,6 +939,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             if (now - std::max(table.lastNew, table.request.sent) >= _config.listAgainAfter) {
                 table.have.clear();             // else the new list seems to have reached the place of these
                 table.fresh.clear();
+                table.resumed = false;
                 table.status.lists += _send(table.request, requestList(systemId));
             }
             return;
@@ -975,7 +1005,12 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         return table.ends(State::Incomplete, "there are parameters of a type that is not known");
     }
     if (table.fresh.size() == count && !table.hashChanged) {
-        return table.ends(State::Complete);
+        if (!table.resumed) {
+            return table.ends(State::Complete);
+        }
+        // What changed while it was cut was not heard. The hash of PX4 does not cover all of them, and ArduPilot has none
+        table.again = "the link was cut while the list was read, and what had come before may have changed meanwhile";
+        return table.ends(State::Outdated, table.again);
     }
     if (table.fresh.size() > count || !counted || table.hashChanged || table.missing().empty()) {
         if (table.round >= _config.mostRounds) {

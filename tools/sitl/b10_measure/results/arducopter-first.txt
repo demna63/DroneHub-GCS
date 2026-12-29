@@ -1,0 +1,33 @@
+2026-12-29 10:02:58 arducopter 4.7.3, scripts v1.4.3-207-g98bd364
+
+=== arducopter early
+armed at once: {"result": "FAILED", "ms": 9, "texts": [[9, 2, "Arm: Gyros inconsistent"]]}
+ready: {"after_s": 2.1}
+took: {"seconds": 3.1}
+
+=== arducopter arm
+arm: {"results": ["ACCEPTED"], "ms_answer": {"n": 6, "least": 2, "middle": 4, "most": 7}, "ms_own_heartbeat": {"n": 6, "least": 11, "middle": 442, "most": 609}, "ms_ten_a_second": {"n": 6, "least": 16, "middle": 52, "most": 92}}
+disarm: {"results": ["ACCEPTED"], "ms_answer": {"n": 6, "least": 1, "middle": 4, "most": 6}, "ms_own_heartbeat": {"n": 6, "least": 48, "middle": 298, "most": 859}, "ms_ten_a_second": {"n": 6, "least": 20, "middle": 55, "most": 100}}
+disarm while disarmed: {"result": "ACCEPTED", "ms": 6}
+arm while armed: {"result": "ACCEPTED", "ms": 8, "answer": {"progress": 0, "result_param2": 0, "target": [255, 190]}}
+param1 0.5: {"result": "UNSUPPORTED", "ms": 1, "state": [false, "guided"], "texts": []}
+param1 2: {"result": "UNSUPPORTED", "ms": 9, "state": [false, "guided"], "texts": []}
+took: {"seconds": 60.2}
+
+=== arducopter fresh
+REQUEST_MESSAGE HEARTBEAT: {"result": "ACCEPTED", "ms_until_one": [3, 4, 1, 2, 2, 4]}
+5 a second: {"result": "ACCEPTED", "ms": 7, "in_5_s": 25}
+1 a second: {"result": "ACCEPTED", "ms": 7, "in_5_s": 5}
+took: {"seconds": 15.3}
+
+=== arducopter list
+AVAILABLE_MODES, all: {"result": "ACCEPTED", "ms": 8, "received": 1, "modes": [[1, "Auto RTL", "0x1b", 0, 0, 25]]}
+AVAILABLE_MODES, one by one: {"wanted": 25, "got": 25, "modes": ["Auto RTL 0x1b", "Auto 0x3", "Acro 0x1", "Stabilize 0x0", "Altitude Hold 0x2", "Circle 0x7", "Loiter 0x5", "Guided 0x4", "Land 0x9", "RTL 0x6", "Drift 0xb", "Sport 0xd", "Flip 0xe", "Autotune 0xf", "Position Hold 0x10", "Brake 0x11", "Throw 0x12", "Avoid ADSB 0x13", "Guided No GPS 0x14", "Smart RTL 0x15", "Flow Hold 0x16", "Follow 0x17", "ZigZag 0x18", "SystemID 0x19", "Turtle 0x1c"]}
+CURRENT_MODE: {"result": "FAILED", "ms": 8, "got": []}
+took: {"seconds": 5.2}
+
+=== arducopter idle
+armed, no takeoff: {"history": [[96, true, "guided"], [9996, false, "guided"]], "texts": [[-26398, 6, "Disarming motors"], [6, 6, "Arming motors"], [9921, 6, "Disarming motors"]]}
+took: {"seconds": 11.5}
+
+complete: 5 experiments, 0 broke off

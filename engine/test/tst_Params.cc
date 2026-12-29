@@ -1586,9 +1586,23 @@ void cut(ParamWorld &world, std::chrono::milliseconds time, const std::function<
     world.toApp = toApp;
     world.toVehicle = toVehicle;
 }
+
+/// After a cut. First only the missing ones: no other list than the `lists` before it. All are there then, but what had come before
+/// the cut may be old, so the whole list is read after it (#183). The test looks how often
+void missingThenAll(ParamWorld &world, std::chrono::milliseconds most, int lists)
+{
+    for (auto passed = 0ms; passed < most && world.status().state != State::Outdated; passed += 100ms) {
+        world.step();
+    }
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.status().why.find("cut") != std::string::npos);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == lists);
+    world.run(20s);
+}
 } // namespace
 
-TEST_CASE("the link is cut while the list is read: afterwards only the missing ones are asked for")
+TEST_CASE("the link is cut while the list is read: afterwards only the missing ones are asked for, and then the whole list once")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
         CAPTURE(int(autopilot));
@@ -1603,11 +1617,241 @@ TEST_CASE("the link is cut while the list is read: afterwards only the missing o
         REQUIRE(status.missing.size() < 900);
         world.vehicle.reads.clear();
         world.meanwhile = [&]() { CHECK((world.status().state != State::Loading || world.status().why.empty())); };
-        world.run(120s);
+        missingThenAll(world, 120s, 1);
         CHECK(world.status().state == State::Complete);
         CHECK(world.right());
-        CHECK(world.vehicle.lists == 1);
+        CHECK(world.vehicle.lists == 2);
         CHECK(std::vector<uint16_t>(world.vehicle.reads.begin(), world.vehicle.reads.end()) == status.missing);
+    }
+}
+
+TEST_CASE("the link is cut while the list is read, and one that had come changes meanwhile: the old value is never called right (#183)")
+{
+    enum class Case { ArduPilot, Px4InHash, Px4Volatile };     // the hash of PX4 does not cover those that it calls volatile
+    for (const Case which : {Case::ArduPilot, Case::Px4InHash, Case::Px4Volatile}) {
+        CAPTURE(int(which));
+        ParamWorld world(ParamVehicle(which == Case::ArduPilot ? kArduPilot : kPx4, 1000));
+        world.params.load(1);
+        world.run(500ms);
+        cut(world, 10s, [&]() {                                 // it has not started again: another station has written it
+            REQUIRE(world.status().state == State::Incomplete);
+            REQUIRE(world.params.list(1).contains("P0003"));
+            world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+            world.vehicle.hash += which == Case::Px4InHash;
+        });
+        bool wrong = false;                                     // whatever it does instead: read all again, or say why not
+        for (int i = 0; i < 1200; ++i) {
+            world.step();
+            wrong = wrong || (world.status().state == State::Complete && !world.right());
+        }
+        CHECK_FALSE(wrong);
+        CHECK(world.vehicle.sets.empty());
+    }
+}
+
+TEST_CASE("the list was cut, and the vehicle is back armed: what came before may be old, and the whole list waits until it is disarmed (#183)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        world.vehicle.armed = true;
+        world.params.load(1);
+        world.run(500ms);
+        cut(world, 10s, [&]() { world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f); });
+        world.run(60s);
+        CHECK(world.status().state == State::Outdated);
+        CHECK(world.status().why.find("cut") != std::string::npos);
+        CHECK(world.status().why.find("armed") != std::string::npos);
+        CHECK(world.params.list(1).size() == 1000);             // all of them can be seen
+        CHECK(world.vehicle.lists == 1);
+        world.vehicle.armed = false;
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == 2);
+    }
+}
+
+namespace {
+/// Its list was complete, it was lost, and is back disarmed: the list is being read again, and some of it has come
+void readsAgain(ParamWorld &world)
+{
+    CHECK(world.load().state == State::Complete);
+    cut(world, 6s);
+    const int lists = world.vehicle.lists;
+    for (int i = 0; i < 100 && world.vehicle.lists == lists; ++i) {
+        world.step();
+    }
+    world.run(300ms);
+    REQUIRE(world.vehicle.lists == lists + 1);
+    REQUIRE(world.status().state == State::Loading);
+    REQUIRE(world.status().known > 0);
+    REQUIRE(world.status().known < world.vehicle.table.size());
+}
+void arms(ParamWorld &world, bool armed)
+{
+    world.vehicle.armed = armed;
+    world.beat = 0;                                             // it says so at once
+}
+} // namespace
+
+TEST_CASE("armed while its list is read again: nothing more is asked for, and it is read from the beginning when it is disarmed")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        ParamWorld world(ParamVehicle(autopilot, 1000));
+        readsAgain(world);
+        const int lists = world.vehicle.lists;
+        arms(world, true);
+        world.toApp = [](const auto &message) { return isValue(message) && mavlink_msg_param_value_get_param_index(&message) % 10 == 0 ? 0 : 1; };
+        world.run(200ms);
+        world.vehicle.reads.clear();
+        world.vehicle.names.clear();
+        world.run(60s);
+        CHECK(world.vehicle.lists == lists);
+        CHECK(world.vehicle.reads.empty());                     // every tenth is missing
+        CHECK(world.vehicle.names.empty());
+        CHECK(world.status().state == State::Outdated);
+        CHECK(world.status().why.find("lost") != std::string::npos);
+        CHECK(world.status().why.find("armed") != std::string::npos);
+        CHECK(world.status().known == 1000);
+        CHECK(world.params.list(1).size() == 1000);             // the old one, all of it
+        dh::Params::WriteResult result;
+        world.params.write(1, {{"P0001", 9.f}}, [&](const auto &one) { result = one; });
+        world.run(1s);
+        REQUIRE(result.size() == 1);
+        CHECK(result[0].how == How::NotSent);
+        CHECK(result[0].why.find("disarmed") != std::string::npos);
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);        // had come already, and nobody says it
+        world.toApp = [](const auto &) { return 1; };
+        arms(world, false);
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.status().why.empty());
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == lists + 1);
+        CHECK(world.vehicle.sets.empty());
+    }
+}
+
+TEST_CASE("armed again and again while its list is read again: that is no reason to give up")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    for (int i = 0; i < 6; ++i) {
+        arms(world, true);
+        world.run(3s);
+        CHECK(world.status().state == State::Outdated);
+        arms(world, false);
+        world.run(400ms);
+        CHECK(world.status().state == State::Loading);
+    }
+    world.run(20s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("armed while its list is read again, and lost in flight: the list is read when it is back and disarmed")
+{
+    for (const bool lands : {false, true}) {
+        CAPTURE(lands);
+        ParamWorld world(ParamVehicle(kArduPilot, 1000));
+        readsAgain(world);
+        const int lists = world.vehicle.lists;
+        arms(world, true);
+        world.run(5s);
+        cut(world, 10s, [&]() {
+            CHECK(world.status().state == State::Incomplete);
+            CHECK(world.params.list(1).size() == 1000);         // still the old one, and not the few that had come
+            world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+            world.vehicle.armed = !lands;
+        });
+        world.run(20s);
+        if (!lands) {
+            CHECK(world.status().state == State::Outdated);
+            CHECK(world.status().why.find("armed") != std::string::npos);
+            CHECK(world.vehicle.lists == lists);
+            arms(world, false);
+            world.run(20s);
+        }
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
+        CHECK(world.vehicle.lists == lists + 1);
+    }
+}
+
+TEST_CASE("armed while the missing ones of its list are read again: one can be read by its name all the same")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    world.toApp = [](const auto &message) { return isValue(message) && mavlink_msg_param_value_get_param_index(&message) % 10 == 0 ? 0 : 1; };
+    world.vehicle.reads.clear();
+    for (int i = 0; i < 100 && world.vehicle.reads.empty(); ++i) {
+        world.step();
+    }
+    REQUIRE(!world.vehicle.reads.empty());
+    arms(world, true);
+    world.run(1s);
+    REQUIRE(world.status().state == State::Outdated);
+    std::optional<dh::Params::ReadResult> result;
+    world.params.read(1, "P0001", [&](const auto &one) { result = one; });
+    world.run(1s);
+    REQUIRE(result);
+    CHECK(result->param);
+}
+
+TEST_CASE("lost while its list is read again, and back armed: the missing ones wait too")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    const int lists = world.vehicle.lists;
+    cut(world, 6s, [&]() { world.vehicle.armed = true; });
+    world.vehicle.reads.clear();
+    world.run(30s);
+    CHECK(world.vehicle.reads.empty());
+    CHECK(world.vehicle.lists == lists);
+    CHECK(world.status().state == State::Outdated);
+    arms(world, false);
+    world.run(20s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("the vehicle has started while its list is read again, and is armed: that waits too")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    readsAgain(world);
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.beat = 0;
+    world.run(200ms);
+    world.vehicle.state = MAV_STATE_ACTIVE;
+    arms(world, true);
+    world.run(200ms);
+    const int lists = world.vehicle.lists;
+    world.run(30s);
+    CHECK(world.vehicle.lists == lists);
+    CHECK(world.status().state == State::Outdated);
+    CHECK(world.status().why.find("armed") != std::string::npos);
+    arms(world, false);
+    world.run(20s);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+}
+
+TEST_CASE("armed while a list is read that somebody has asked for: it goes on")
+{
+    for (const bool before : {false, true}) {                   // asked for in flight, or armed meanwhile
+        CAPTURE(before);
+        ParamWorld world(ParamVehicle(kArduPilot, 1000));
+        readsAgain(world);
+        arms(world, before);
+        world.run(1s);
+        world.params.load(1);
+        world.run(300ms);
+        arms(world, true);
+        world.run(20s);
+        CHECK(world.status().state == State::Complete);
+        CHECK(world.right());
     }
 }
 
@@ -1626,10 +1870,10 @@ TEST_CASE("the link is cut again and again while one parameter is asked for: wha
         cut(world, 6s);
     }
     comes = true;
-    world.run(20s);
+    missingThenAll(world, 20s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the vehicle reboots while the link is cut: its list is read from the beginning")
@@ -1685,6 +1929,8 @@ TEST_CASE("the link is cut while something is written, and the vehicle has taken
 TEST_CASE("it stays unknown whether something was written: the list is not called complete")
 {
     WriteWorld world(kArduPilot);
+    world.vehicle.armed = true;                         // else it is read again by itself: the next test
+    world.run(1s);
     world.toApp = [](const auto &message) { return isValue(message) && idOf(message) == "P0001" ? 0 : 1; };
     CHECK(world.written({{"P0001", 9.f}})[0].how == How::Unknown);
     world.run(20s);
@@ -1695,6 +1941,46 @@ TEST_CASE("it stays unknown whether something was written: the list is not calle
     CHECK(world.load().state == State::Complete);
     world.run(10s);
     CHECK(std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "P0001") == 0);
+}
+
+TEST_CASE("it stays unknown whether something was written: the whole list tells, read by itself when the vehicle is disarmed")
+{
+    for (const bool armed : {false, true}) {
+        CAPTURE(armed);
+        WriteWorld world(kArduPilot);
+        world.vehicle.armed = armed;
+        world.run(1s);
+        const int lists = world.vehicle.lists;
+        world.toApp = [&](const auto &message) {                // its answers do not come, the list does
+            return isValue(message) && idOf(message) == "P0001" && mavlink_msg_param_value_get_param_index(&message) == 65535 ? 0 : 1;
+        };
+        CHECK(world.written({{"P0001", 9.f}})[0].how == How::Unknown);
+        std::vector<State> states;
+        std::string why;
+        world.meanwhile = [&]() {
+            if (states.empty() || states.back() != world.status().state) {
+                states.push_back(world.status().state);
+            }
+            why = world.status().state == State::Outdated ? world.status().why : why;
+        };
+        world.run(20s);
+        CHECK(why.find("P0001") != std::string::npos);
+        if (armed) {
+            CHECK(world.status().state == State::Outdated);
+            CHECK(why.find("armed") != std::string::npos);
+            CHECK(world.vehicle.lists == lists);
+            const size_t asked = world.vehicle.names.size();
+            world.run(60s);
+            CHECK(world.vehicle.names.size() == asked);         // not for ever
+            world.vehicle.armed = false;
+            world.run(10s);
+        }
+        CHECK(states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
+        CHECK(world.status().why.empty());
+        CHECK(world.vehicle.lists == lists + 1);
+        CHECK(world.has("P0001") == Number(9.f));
+        CHECK(world.vehicle.sets.size() == 5);                  // nothing is written again
+    }
 }
 
 TEST_CASE("a value that nobody has asked for: it counts, and is said once")
@@ -1839,10 +2125,10 @@ TEST_CASE("the list is cut again after it has begun anew: that start of the vehi
     world.run(500ms);
     REQUIRE(world.status().state == State::Loading);
     cut(world, 6s);
-    world.run(60s);
+    missingThenAll(world, 60s, 2);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 2);
+    CHECK(world.vehicle.lists == 3);
 }
 
 TEST_CASE("the list is cut, and a parameter changes before it goes on: the new value counts")
@@ -1857,10 +2143,10 @@ TEST_CASE("the list is cut, and a parameter changes before it goes on: the new v
     REQUIRE(world.status().state == State::Incomplete);     // it does not know yet whether the vehicle has rebooted
     world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
     says(world, 3);
-    world.run(60s);
+    missingThenAll(world, 60s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the list is cut twice, and the vehicle reboots in the second one: what it said between does not count")
@@ -1890,10 +2176,10 @@ TEST_CASE("the list is cut: the question for the start of the vehicle has all it
     int times = 0;
     world.toApp = [&](const auto &message) { return message.msgid == MAVLINK_MSG_ID_SYSTEM_TIME && ++times < 5 ? 0 : 1; };
     cut(world, 6s);
-    world.run(60s);
+    missingThenAll(world, 60s, 1);
     CHECK(times == 5);
     CHECK(world.status().state == State::Complete);
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the list is cut, and it cannot be known whether it is the same vehicle: from the beginning")
@@ -1909,7 +2195,7 @@ TEST_CASE("the list is cut, and it cannot be known whether it is the same vehicl
     CHECK(world.vehicle.lists == 2);
 }
 
-TEST_CASE("the list is cut, and the vehicle says only afterwards that it has been on since before the list: only the missing ones")
+TEST_CASE("the list is cut, and the vehicle says only afterwards that it has been on since before the list: first only the missing ones")
 {
     ParamWorld world(ParamVehicle(kArduPilot, 1000));
     world.vehicle.saysTime = false;                     // as ArduPilot while it starts
@@ -1920,10 +2206,10 @@ TEST_CASE("the list is cut, and the vehicle says only afterwards that it has bee
     const auto missing = world.status().missing;
     REQUIRE(missing.size() > 100);
     world.vehicle.reads.clear();
-    world.run(120s);
+    missingThenAll(world, 120s, 1);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
     CHECK(std::vector<uint16_t>(world.vehicle.reads.begin(), world.vehicle.reads.end()) == missing);
 }
 
@@ -1959,10 +2245,29 @@ TEST_CASE("the list is cut after one has been asked for in vain: it is asked for
     REQUIRE(world.status().state == State::Loading);
     cut(world, 6s);
     comes = true;
+    missingThenAll(world, 20s, 1);
+    CHECK(world.status().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 2);
+}
+
+TEST_CASE("the link is cut when only a few have come: they are not kept, and the one list after it is enough")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    world.toApp = [](const auto &message) { return isValue(message) && mavlink_msg_param_value_get_param_index(&message) >= 5 ? 0 : 1; };
+    world.run(700ms);                                   // after the heartbeat: it is lost before the list is asked for again
+    world.params.load(1);
+    world.run(200ms);
+    cut(world, 10s, [&]() {
+        REQUIRE(world.params.list(1).size() == 5);
+        world.vehicle.table[3].bits = std::bit_cast<uint32_t>(77.f);
+    });
+    world.toApp = [](const auto &) { return 1; };
+    world.meanwhile = [&]() { CHECK(world.status().state != State::Outdated); };
     world.run(20s);
     CHECK(world.status().state == State::Complete);
     CHECK(world.right());
-    CHECK(world.vehicle.lists == 1);
+    CHECK(world.vehicle.lists == 2);
 }
 
 TEST_CASE("the link is cut before anything of the list has come: it is asked for with all tries again")
@@ -2042,6 +2347,7 @@ TEST_CASE("the vehicle does not finish starting: its list is read all the same, 
     world.wire->handler->received(world.vehicle.heartbeat());
     CHECK(world.load(15s).state == State::Complete);    // it may need another parameter to start
     CHECK(world.right());
+    CHECK(world.status().why.find("starting") != std::string::npos);        // somebody has to be warned: values may be missing
     std::vector<State> states{State::Complete};
     world.meanwhile = [&]() {
         if (states.back() != world.status().state) {
@@ -2055,6 +2361,18 @@ TEST_CASE("the vehicle does not finish starting: its list is read all the same, 
     world.run(5s);
     CHECK(states == std::vector{State::Complete, State::Outdated, State::Loading, State::Complete});
     CHECK(world.right());
+    CHECK(world.status().why.empty());
+}
+
+TEST_CASE("the vehicle does not finish starting, and one parameter never comes: the reason is that one")
+{
+    ParamWorld world(ParamVehicle(kArduPilot, 50));
+    world.vehicle.state = MAV_STATE_BOOT;
+    world.wire->handler->received(world.vehicle.heartbeat());
+    world.toApp = [](const auto &message) { return isValue(message) && idOf(message) == "P0005" ? 0 : 1; };
+    const auto status = world.load(40s);
+    CHECK(status.state == State::Incomplete);
+    CHECK(status.why.find("did not come") != std::string::npos);
 }
 
 TEST_CASE("the vehicle has started while something is written: that is finished before the list is read again")

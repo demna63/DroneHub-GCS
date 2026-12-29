@@ -374,7 +374,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgl1 libopengl0 libegl1 libgl1-mesa-dri libxkbcommon0 \
             libxkbcommon-x11-0 libvulkan1 libpulse0 libpulse-mainloop-glib0 libspeechd2 libflite1 libasound2t64 \
             xvfb xauth libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
-            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 gdb
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -438,11 +438,21 @@ jobs:
         run: |
           pip install 'pymavlink==2.4.50'
           python3 -m unittest discover tools/sitl
+          # What crashes from here on leaves a core dump (the limit holds for this step only). A first crash on purpose:
+          # otherwise nobody would see that the stacks are missing until one is needed
+          mkdir -p sitl-work/crashes
+          ulimit -c unlimited
+          sudo sysctl -q -w "kernel.core_pattern=$PWD/sitl-work/crashes/core.%t.%p.%E"
+          xvfb-run -a tools/sitl/crash_stacks.py sitl-work/crashes --try qgroundcontrol/build/Release/DroneHubGCS
           if [ "${{ matrix.vehicle }}-${{ matrix.group }}" = arducopter-link ]; then      # needs two of them
             xvfb-run -a tools/sitl/exit_two.py qgroundcontrol/build/Release/DroneHubGCS --work sitl-work
           fi
           xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} \
             --group ${{ matrix.group }} --work sitl-work
+
+      - name: The stack of what has crashed
+        if: always()
+        run: if [ -d sitl-work/crashes ]; then tools/sitl/crash_stacks.py sitl-work/crashes; fi
 
       # Only after a run that is all right: a copy that was interrupted has the folder too. One of the four saves
       - name: Save the autopilot
@@ -460,6 +470,7 @@ jobs:
           path: |
             sitl-work/*/*.log
             sitl-work/*/lost.json
+            sitl-work/crashes/*.txt
           if-no-files-found: ignore
 
   # Each run on master saves new entries, and GitHub keeps 10 GB for the whole repository: what is over pushes out others,

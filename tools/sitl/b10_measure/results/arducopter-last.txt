@@ -1,0 +1,12 @@
+2026-12-29 10:10:44 arducopter 4.7.3, scripts v1.4.3-207-g98bd364-dirty
+
+=== arducopter cutoff
+in the air: {"answers": ["ACCEPTED", "ACCEPTED", "ACCEPTED"], "reached": true, "altitude": 10.0, "state": [true, "guided"]}
+disarm by force at 10 m: {"result": "ACCEPTED", "ms": 7, "history": [[99, false, "guided"]], "texts": [[7, 6, "Disarming motors"], [1495, 6, "SIM Hit ground at 12.08052 m/s"]], "altitude": -0.3}
+took: {"seconds": 36.1}
+
+=== arducopter nan
+param1 NaN: {"result": null, "ms": null, "state": null, "simulator_ended": -4}
+took: {"seconds": 8.6}
+
+complete: 2 experiments, 0 broke off
