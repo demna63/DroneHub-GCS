@@ -1131,7 +1131,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.have.clear();
         table.gaps.clear();                     // else these two keep the places of read()
         table.uncovered.clear();
+        table.hash.reset();
         table.status.count = 0;
+        table.status.missing.clear();
+        table.status.hash.reset();
         if (!table.pausedSince) {
             table.pausedSince = now;
         }
