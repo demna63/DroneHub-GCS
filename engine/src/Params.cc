@@ -463,6 +463,7 @@ Params::Status Params::status(uint8_t systemId) const
         return {};
     }
     Status status = found->second->status;
+    status.whole = found->second->whole;
     if (status.state == State::Loading) {
         status.known = found->second->fresh.size();
     }

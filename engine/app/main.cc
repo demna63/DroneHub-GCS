@@ -324,7 +324,7 @@ private:
     void _paramsState(uint8_t system)
     {
         const auto status = _params.status(system);
-        _answer({{"ok", true}, {"state", _name(status.state)}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
+        _answer({{"ok", true}, {"state", _name(status.state)}, {"whole", status.whole}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
                  {"why", status.why}, {"from_cache", status.fromCache}, {"hash", status.hash ? json(*status.hash) : json()},
                  {"requests", {{"list", status.lists}, {"read", status.reads}}}});
     }

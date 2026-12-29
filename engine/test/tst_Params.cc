@@ -2936,6 +2936,7 @@ namespace {
 void loadsAPart(ParamWorld &world)
 {
     REQUIRE(world.load().state == State::Complete);
+    CHECK(world.status().whole);
     world.params.load(1);
     for (int i = 0; i < 100 && world.status().known < 300; ++i) {
         world.step();
@@ -2959,6 +2960,7 @@ TEST_CASE("cut while a whole list is read again: it stays, with the values that 
         cut(world, 6s);
         const auto status = world.status();
         CHECK(status.state == State::Incomplete);
+        CHECK(status.whole);
         CHECK(status.why.find("lost") != std::string::npos);
         CHECK(status.known == 1000);
         CHECK(status.count == 1000);
@@ -2973,6 +2975,7 @@ TEST_CASE("cut while a whole list is read again: it stays, with the values that 
         CHECK(result[0].how == How::NotSent);
         world.run(60s);
         CHECK(world.status().state == State::Complete);
+        CHECK(world.status().whole);
         CHECK(world.right());
         CHECK_FALSE(world.params.list(1).at("P0990").value.value == old);
         CHECK(world.vehicle.sets.empty());
@@ -2988,12 +2991,15 @@ TEST_CASE("the first list is cut: what has come can be seen then, and the status
         world.run(500ms);
         CHECK(world.status().known > 0);
         CHECK(world.params.list(1).empty());                    // not before it has ended
+        CHECK_FALSE(world.status().whole);
         cut(world, 6s);
         CHECK(world.status().state == State::Incomplete);
+        CHECK_FALSE(world.status().whole);
         CHECK(world.params.list(1).size() == world.status().known);
         CHECK(world.params.list(1).size() + world.status().missing.size() == 1000);
         world.run(60s);
         CHECK(world.status().state == State::Complete);
+        CHECK(world.status().whole);
     }
 }
 
@@ -3049,5 +3055,37 @@ TEST_CASE("a whole list, and the vehicle is back with another firmware, armed: t
         world.run(20s);
         CHECK(world.status().state == State::Complete);
         CHECK(world.right());
+    }
+}
+
+TEST_CASE("a whole list, and nobody knows whether the vehicle that is back is the same one: its part does not go into the old list (#194)")
+{
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool says : {false, true}) {                 // who it is, when the list is read
+            CAPTURE(int(autopilot));
+            CAPTURE(says);
+            ParamWorld world(ParamVehicle(autopilot, 1000));
+            REQUIRE(world.load().state == State::Complete);
+            cut(world, 6s);
+            const auto silent = [](const auto &message) { return message.msgid == MAVLINK_MSG_ID_AUTOPILOT_VERSION ? 0 : 1; };
+            world.toApp = silent;
+            world.run(500ms);
+            REQUIRE(world.status().state == State::Outdated);
+            CHECK(world.status().whole);
+            world.params.load(1);
+            world.run(200ms);
+            if (says) {
+                world.toApp = [](const auto &) { return 1; };
+            }
+            for (int i = 0; i < 100 && world.status().known < 600; ++i) {
+                world.step();
+            }
+            REQUIRE(world.status().known < 1000);
+            cut(world, 6s);
+            CHECK(world.status().state == State::Incomplete);
+            CHECK(world.status().whole == says);
+            CHECK((world.params.list(1).size() == 1000) == says);
+            CHECK(world.status().known == world.params.list(1).size());
+        }
     }
 }
