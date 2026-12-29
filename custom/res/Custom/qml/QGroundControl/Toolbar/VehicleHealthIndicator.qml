@@ -65,8 +65,11 @@ Item {
     readonly property string _fenceWarning: _activeVehicle ? QGroundControl.corePlugin.fenceCheck.warning : ""
     /// The last upload brought only a part of the plan to the vehicle. Stays until all of it is there
     readonly property string _planWarning: _activeVehicle ? _activeVehicle.planWarning : ""
+    /// Stays until every parameter is there. The app keeps asking for them
+    readonly property string _parameterWarning: _activeVehicle ? _activeVehicle.parameterManager.loadWarning : ""
     readonly property int _worstLevel:  !_activeVehicle ? _levelIdle
-                                            : _linkLost || _fenceWarning !== "" || _planWarning !== "" ? _levelCrit : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel)
+                                            : _linkLost || _fenceWarning !== "" || _planWarning !== "" ? _levelCrit
+                                            : Math.max(_linkLevel, _batteryLevel, _rcLevel, _gpsLevel, _parameterWarning !== "" ? _levelWarn : _levelOk)
 
     /// What the light stands for, in words; empty when all is well
     readonly property string _reasons: {
@@ -82,6 +85,9 @@ Item {
         }
         if (_fenceWarning !== "") {
             list.push(_fenceWarning)
+        }
+        if (_parameterWarning !== "") {
+            list.push(_parameterWarning)
         }
         if (_batteryLevel !== _levelOk) {
             list.push(qsTr("Battery") + ": " + _batterySummary() + (_batteryMismatch ? "\n" + _batteryMismatch : ""))
@@ -104,6 +110,9 @@ Item {
         }
         if (_showLoss) {
             return qsTr("Loss %1%").arg(Math.round(LinkMonitor.lossPercent))
+        }
+        if (_parameterWarning !== "" && _worstLevel === _levelWarn) {
+            return qsTr("Parameters")
         }
         switch (_worstLevel) {
         case _levelOk:   return qsTr("OK")

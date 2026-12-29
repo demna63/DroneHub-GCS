@@ -1,0 +1,52 @@
+diff --git a/src/Vehicle/InitialConnectStateMachine.cc b/src/Vehicle/InitialConnectStateMachine.cc
+--- a/src/Vehicle/InitialConnectStateMachine.cc
++++ b/src/Vehicle/InitialConnectStateMachine.cc
+@@ -84,7 +84,7 @@
+     // State 3: Request parameters (skippable)
+     // No timeout: download duration varies too much with link speed and param count.
+     // ParameterManager handles all timeouts internally and always terminates via
+-    // parametersReadyChanged or initialParametersRequestFailed.
++    // parametersReadyChanged, initialParametersRequestFailed or (DroneHub) loadStalled.
+     _stateParameters = new SkippableAsyncState(
+         QStringLiteral("RequestParameters"),
+         this,
+@@ -388,6 +388,12 @@
+ {
+     qCDebug(InitialConnectStateMachineLog) << "_stateRequestParameters";
+ 
++    // DroneHub: loaded already, for example by "Refresh". The end of a load is said only once, nobody would say it again
++    if (vehicle()->_parameterManager->parametersReady()) {
++        QMetaObject::invokeMethod(state, [this]() { _onParametersReady(true); }, Qt::QueuedConnection);
++        return;
++    }
++
+     const bool cacheOnly = _shouldSkipForFlying();
+     QMetaObject::Connection cacheFailedConn;
+     if (cacheOnly) {
+@@ -407,6 +413,13 @@
+     const QMetaObject::Connection requestFailedConn = connect(vehicle()->_parameterManager, &ParameterManager::initialParametersRequestFailed,
+             state, [state]() {
+                 qCDebug(InitialConnectStateMachineLog) << "Initial parameter request failed, advancing without parameters";
++                state->complete();
++            });
++
++    // DroneHub: the parameters do not come to an end. Go on to the plan, ParameterManager asks on and warns the user
++    const QMetaObject::Connection stalledConn = connect(vehicle()->_parameterManager, &ParameterManager::loadStalled,
++            state, [state]() {
++                qCDebug(InitialConnectStateMachineLog) << "No new parameters, advancing without the missing ones";
+                 state->complete();
+             });
+ 
+@@ -416,10 +429,11 @@
+         });
+ 
+     // Ensure progress tracking is always cleaned up, including failure/skip paths.
+-    state->setOnExit([this, cacheFailedConn, requestFailedConn]() {
++    state->setOnExit([this, cacheFailedConn, requestFailedConn, stalledConn]() {
+         disconnect(vehicle()->_parameterManager, &ParameterManager::loadProgressChanged,
+                    this, &InitialConnectStateMachine::_onSubProgressUpdate);
+         disconnect(requestFailedConn);
++        disconnect(stalledConn);
+         if (cacheFailedConn) {
+             disconnect(cacheFailedConn);
+         }

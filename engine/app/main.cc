@@ -8,6 +8,8 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <thread>
@@ -89,7 +91,7 @@ private:
             } else if (name == "mission_state") {
                 _missionState(command.at("system").get<uint8_t>());
             } else if (name == "refresh_params") {
-                _load(command.at("system").get<uint8_t>());
+                _load(command.at("system").get<uint8_t>(), command.value("cache", ""));
             } else if (name == "params") {
                 _allParams(command.value("system", uint8_t(1)));
             } else if (name == "params_state") {
@@ -141,15 +143,16 @@ private:
     /// the plan too. It has no units to choose here
     void _connectParams(const Command &command, bool withPlan)
     {
+        const std::string folder = command.value("cache", "");
         _connectLink(command);
         const auto end = std::chrono::steady_clock::now() + 30s;
-        _wait = [this, end, withPlan, opened = _wait]() -> std::optional<json> {
+        _wait = [this, end, folder, withPlan, opened = _wait]() -> std::optional<json> {
             if (const auto link = opened(); link && !link->at("ok")) {
                 return link;
             }
             const auto vehicles = _engine.vehicles();
             if (!vehicles.empty()) {
-                _load(vehicles.front().systemId, withPlan);
+                _load(vehicles.front().systemId, folder, withPlan);
                 return {};
             }
             if (std::chrono::steady_clock::now() > end) {
@@ -159,9 +162,29 @@ private:
         };
     }
 
-    void _load(uint8_t system, bool withPlan = false)
+    /// folder: where the parameters of a PX4 are kept, or empty
+    void _load(uint8_t system, const std::string &folder, bool withPlan = false)
     {
-        _params.load(system);
+        if (!folder.empty()) {
+            _params.useStore({[folder](const std::string &key) -> std::optional<std::string> {
+                                  std::ifstream file(std::filesystem::path(folder) / key, std::ios::binary);
+                                  return file ? std::optional(std::string(std::istreambuf_iterator<char>(file), {})) : std::nullopt;
+                              },
+                              [folder](const std::string &key, const std::string &text) {
+                                  // Under its name only when it is whole
+                                  const auto path = std::filesystem::path(folder) / key;
+                                  auto unfinished = path;
+                                  unfinished += ".new";
+                                  std::ofstream file(unfinished, std::ios::binary);
+                                  file << text;
+                                  file.close();
+                                  std::error_code error;
+                                  if (file) {
+                                      std::filesystem::rename(unfinished, path, error);
+                                  }
+                              }});
+        }
+        _params.load(system, folder.empty() ? dh::Params::From::Vehicle : dh::Params::From::Cache);
         _loaded.insert_or_assign(system, dh::Params::State::Loading);
         _wait = [this, system, withPlan]() -> std::optional<json> {
             const auto status = _params.status(system);
@@ -298,7 +321,7 @@ private:
     {
         const auto status = _params.status(system);
         _answer({{"ok", true}, {"state", _name(status.state)}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
-                 {"why", status.why}, {"hash", status.hash ? json(*status.hash) : json()},
+                 {"why", status.why}, {"from_cache", status.fromCache}, {"hash", status.hash ? json(*status.hash) : json()},
                  {"requests", {{"list", status.lists}, {"read", status.reads}}}});
     }
 

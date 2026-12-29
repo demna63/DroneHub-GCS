@@ -11,12 +11,22 @@ std::string uidOf(const mavlink_autopilot_version_t &values)
 {
     const auto &uid2 = values.uid2;             // takes the place of the old one when it is not zero
     if (std::any_of(std::begin(uid2), std::end(uid2), [](uint8_t byte) { return byte != 0; })) {
-        return "2:" + std::string(std::begin(uid2), std::end(uid2));
+        std::string text = "2-";                // ParamCache makes the name of a file of it
+        for (const uint8_t byte : uid2) {
+            text += hexOf(byte);
+        }
+        return text;
     }
-    return values.uid ? "1:" + std::to_string(values.uid) : std::string();
+    return values.uid ? "1-" + std::to_string(values.uid) : std::string();
 }
 
 } // namespace
+
+std::string hexOf(uint8_t byte)
+{
+    constexpr char digits[] = "0123456789abcdef";
+    return {digits[byte >> 4], digits[byte & 15]};
+}
 
 mavlink_message_t requestMessage(uint8_t systemId, uint32_t id)
 {
