@@ -140,4 +140,30 @@ void VideoStopTest::_stopWithoutStart()
     QCOMPARE(stopped.first().first().value<VideoReceiver::STATUS>(), VideoReceiver::STATUS_INVALID_STATE);
 }
 
+void VideoStopTest::_onlyUdpOnMacIsOpenedOtherwise_data()
+{
+    QTest::addColumn<QString>("uri");
+    QTest::addColumn<QString>("onMac");
+    QTest::newRow("udp") << "udp://0.0.0.0:5600" << "udp://0.0.0.0:5600?fifo_size=0&buffer_size=5390336";
+    QTest::newRow("udp with an option") << "udp://0.0.0.0:5600?reuse=1"
+                                        << "udp://0.0.0.0:5600?reuse=1&fifo_size=0&buffer_size=5390336";
+    QTest::newRow("udp with its own sizes") << "udp://0.0.0.0:5600?fifo_size=9&buffer_size=8"
+                                            << "udp://0.0.0.0:5600?fifo_size=9&buffer_size=8";
+    QTest::newRow("rtsp") << "rtsp://192.168.1.10:554/live?a=1" << "rtsp://192.168.1.10:554/live?a=1";
+    QTest::newRow("tcp") << "tcp://192.168.1.10:5600" << "tcp://192.168.1.10:5600";
+    QTest::newRow("http") << "http://192.168.1.10/video" << "http://192.168.1.10/video";
+}
+
+/// The thread of FFmpeg that could not be ended is there for UDP alone, and was seen to hang on macOS alone (#221)
+void VideoStopTest::_onlyUdpOnMacIsOpenedOtherwise()
+{
+    QFETCH(QString, uri);
+    QFETCH(QString, onMac);
+#ifdef Q_OS_MACOS
+    QCOMPARE(QtMultimediaReceiver::sourceFor(uri).toString(), onMac);
+#else
+    QCOMPARE(QtMultimediaReceiver::sourceFor(uri).toString(), uri);
+#endif
+}
+
 UT_REGISTER_TEST(VideoStopTest, TestLabel::Unit)
