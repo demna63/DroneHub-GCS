@@ -676,4 +676,70 @@ TEST_CASE("who is told the result can order the next thing")
     CHECK(world.vehicle.mode == 9);
 }
 
+TEST_CASE("a mode that was not sent does not take the watch for the pilot from the return that is still open")
+{
+    bool other = false;
+    SUBCASE("control: only the return") {}
+    SUBCASE("with a loiter that was NotSent") { other = true; }
+    VehicleWorld world;
+    world.vehicle.beats = false;
+    world.run(10s);
+    world.loseModes();
+    world.setMode("rtl");
+    CHECK(world.count(kMode) == 1);
+    if (other) {
+        world.setMode("loiter");
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+    }
+    world.run(500ms);
+    world.vehicle.mode = 5;                     // the pilot
+    world.vehicle.beats = true;
+    world.vehicle.loses = {};
+    world.run(60s);
+    CHECK(world.count(kMode) == 1);
+    CHECK(world.vehicle.mode == 5);
+}
+
+TEST_CASE("to disarm does not stop a return or a landing that is open: in the air it is refused, and then nothing would be done")
+{
+    for (const char *name : {"rtl", "land"}) {
+        CAPTURE(name);
+        VehicleWorld world;
+        world.vehicle.armed = true;
+        world.run(1s);
+        world.loseModes();
+        world.setMode(name);
+        world.vehicle.answers = {MAV_RESULT_FAILED};
+        world.disarm();
+        bool pilot = false;
+        SUBCASE("sent on, up to 5 times") {}
+        SUBCASE("until the pilot chooses another mode") {
+            pilot = true;
+            world.run(2s);
+            world.vehicle.mode = 5;
+        }
+        const int before = world.count(kMode);
+        world.run(60s);
+        CHECK(world.count(kMode) == (pilot ? before : 5));
+        REQUIRE(world.told.size() == 2);
+        CHECK(world.told[0].how == How::Refused);               // to disarm
+        CHECK(world.told[1].how == (pilot ? How::Replaced : How::NotDone));
+    }
+}
+
+TEST_CASE("ArduCopter says in its heartbeat that it is in the air, and nothing else by itself")
+{
+    VehicleWorld world;
+    world.vehicle.armed = true;
+    SUBCASE("in the air") { world.vehicle.state = MAV_STATE_ACTIVE; }
+    SUBCASE("on the ground") { world.vehicle.state = MAV_STATE_STANDBY; }
+    world.run(2s);
+    world.vehicle.answers = {MAV_RESULT_FAILED};
+    world.disarm();
+    world.run(5s);
+    REQUIRE(world.told.size() == 1);
+    CHECK((world.told[0].why == "the vehicle is in the air") == (world.vehicle.state == MAV_STATE_ACTIVE));
+}
+
 TEST_SUITE_END();
