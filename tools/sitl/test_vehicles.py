@@ -64,6 +64,14 @@ class CacheTest(unittest.TestCase):
         self.assertNotEqual(Other.cache()[1], ArduCopter.cache()[1])
         self.assertNotEqual(OtherPX4.cache()[1], PX4.cache()[1])
 
+    def test_other_files_of_px4_are_another_cache(self):
+        """Else fetch() would find the old ones in every run, and never save the new ones"""
+        for machine in PX4.trees:
+            class Other(PX4):
+                trees = {**PX4.trees, machine: '0' * 64}
+            with self.subTest(machine):
+                self.assertNotEqual(Other.cache()[1], PX4.cache()[1])
+
     def test_restored_files_need_no_server_and_damaged_ones_are_not_used(self):
         good = b'the program'
 
