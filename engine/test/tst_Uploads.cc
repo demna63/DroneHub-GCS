@@ -640,6 +640,35 @@ TEST_CASE("uploads: something in the plan is wrong: nothing is sent, not even th
     }
 }
 
+TEST_CASE("uploads: more items than MISSION_COUNT can say: nothing is sent. 65536 would be 0, and that erases")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const Part part : kParts) {
+            CAPTURE(int(autopilot));
+            CAPTURE(int(part));
+            MissionWorld world(with(autopilot));
+            world.load();
+            const auto had = world.vehicle.has[part].size();
+            MissionPlan plan = another();
+            const MissionItem one = part == Part::Fence ? MissionItem{MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION, MAV_FRAME_GLOBAL, 1, {50}, 426600000, 446400000, 0} : plan[part][0];
+            const size_t most = homeIsItem0(autopilot, part) ? 65534 : 65535;
+            plan[part].assign(most, one);
+            CHECK(dh::missionProblem(autopilot, plan) == "");
+            plan[part].push_back(one);
+            const auto answer = world.upload(plan);
+            REQUIRE(answer.size() == 3);
+            for (const Uploaded &each : answer) {
+                CHECK(each.how == How::NotSent);
+                CHECK(!each.why.empty());
+            }
+            CHECK(answer[size_t(part)].item == int(most) + 1);
+            CHECK(contains(answer[size_t(part)].why, std::to_string(most)));
+            CHECK(written(world) == 0);
+            CHECK(world.vehicle.has[part].size() == had);
+        }
+    }
+}
+
 TEST_CASE("uploads: the vehicle has changed values: uploaded, and plan() has its values and not ours. Shown until it is armed")
 {
     for (const uint8_t autopilot : kBoth) {
