@@ -177,6 +177,7 @@ private:
     std::string _save(Table &table);
     void _sortsOut(uint8_t systemId, Table &table, Part part);
     static bool _untrusted(const Table &table, Part part);
+    static bool _gone(const Table &table, Part part);
     static bool _unverified(const Table &table, Part part);
     static std::string _doubtsAbout(const Table &table, Part part);
     void _receivedVersion(const mavlink_message_t &message, Table &table);

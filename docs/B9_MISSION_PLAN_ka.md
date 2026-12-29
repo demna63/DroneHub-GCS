@@ -152,12 +152,14 @@ tools/sitl/b9_measure/measure.py --vehicle px4 --px4 DIR --instance 8 --work DIR
 | `changes-unknown`: ატვირთულია, ცვლილებები ვერ შემოწმდა | PX4: CRC სწორია, წაკითხვა ვერ მოხერხდა | როცა წაიკითხა, ან ამ ნაწილის შემდეგ ატვირთვაზე |
 | `untrusted`: ნაწილი **არასანდოა** | აპარატში ნარევია, ან შეწყვეტის შემდეგ უცნობია, რა დარჩა | ნარევი: მხოლოდ ამ ნაწილის დამტკიცებულ ხელახალ ატვირთვაზე (ან წაშლაზე). უცნობი: ასევე, როცა წაკითხვა აჩვენებს, რომ ძველი ან ახალი გეგმა მთლიანია |
 | `unverified`: ნაწილი **გადაუმოწმებელია** | აპარატში გეგმაა, მაგრამ ამ `uid`-ზე არც ნიშანი გვაქვს და არც ჩანაწერი, რომ სწორედ ეს გეგმა დამტკიცებულია | ამ ნაწილის დამტკიცებულ ატვირთვაზე (ან წაშლაზე) |
+| `gone`: ნაწილი **გაქრა** | აპარატში ეს ნაწილი ცარიელია, თუმცა აქედან დადასტურებულად ატვირთული იყო. `check_before_arm` `ok: false`-ს აბრუნებს, მიზეზით. ჩვენივე წაშლა ამას არ იწვევს | ამ ნაწილის დამტკიცებულ ატვირთვაზე (ან წაშლაზე), ან როცა მომხმარებელი გაქრობას თვითონ დაადასტურებს (`confirm_gone`). **არც arm-ზე ქრება, არც პროგრამის გადატვირთვაზე** |
 | `foreign-items`: ნაწილში **სხვისი ელემენტია** (ნომერი და ბრძანება) | წაკითხულ fence-ში, rally-ში ან mission-ში ისეთი ბრძანებაა, რომელიც იქ არ ეკუთვნის | როცა ეს ნაწილი სწორი შინაარსით წაიკითხება: ატვირთვის, წაშლის ან სხვისი გასწორების შემდეგ. **arm-ზე არ ქრება** |
 | `starts-in-the-middle`: მისია პირველი ელემენტიდან **არ დაიწყება** | ArduCopter: ახალი მისიის ატვირთვის შემდეგ `MISSION_CURRENT` პირველ ელემენტს არ უჩვენებს და `MIS_RESTART` 1 არ არის. `flying`-მა დაადასტურა (ნაწილი 3.4) | `MISSION_CURRENT` პირველ ელემენტს უჩვენებს, ან `MIS_RESTART` 1-ია |
 | `recheck-failed`: arm-მდე ხელახლა ვერ წავიკითხეთ | ArduCopter: `check_before_arm` ჩავარდა | მხოლოდ წარმატებულ `check_before_arm`-ზე. **arm-ზე არ ქრება** |
 
 - `untrusted` არ ქრება არც გადატვირთვაზე, არც link-ის დაბრუნებაზე, არც წაკითხვაზე, არც arm-ზე: ArduCopter ნარევ მისიას ინახავს.
-- ერთ ნაწილზე `untrusted` `unverified`-ზე ძლიერია: ორივე ერთად არ ჩანს. ცარიელი ნაწილი გადაუმოწმებელი არ არის.
+- ერთ ნაწილზე `untrusted` `unverified`-ზე ძლიერია: ორივე ერთად არ ჩანს. ცარიელი ნაწილი გადაუმოწმებელი არ არის; თუ ის აქედან ატვირთული იყო, `gone`-ია.
+- `gone`-ის დადასტურება მხოლოდ სიცარიელეს ეხება: მერე იქ გეგმა თუ გაჩნდა, `unverified`-ია. გაქრობის შემდეგ დაწყებული და გაწყვეტილი ატვირთვა ნაწილს კარგად არ თვლის.
 
 **ნიშანი დისკზე ინახება**, აპარატის `uid`-ით, და პროგრამისა და კომპიუტერის გადატვირთვას უძლებს.
 
@@ -167,7 +169,7 @@ tools/sitl/b9_measure/measure.py --vehicle px4 --px4 DIR --instance 8 --work DIR
 | როდის იწერება | `uploading` **პირველ `MISSION_COUNT`-მდე**: თუ პროგრამა ან კომპიუტერი ატვირთვისას გაითიშა, კვალი უკვე დისკზეა. `verified` მხოლოდ დამტკიცების შემდეგ |
 | გაშვებისას `uploading` დაგვხვდა | ვკითხულობთ. მთლიანი ძველი ან ახალი: ნიშანი იხსნება. სხვა ყველაფერი: `untrusted` |
 | გაშვებისას `changed` დაგვხვდა | ისევ ჩანს, თუ აპარატში იგივე ანაბეჭდია; სხვა გეგმაა: მის ადგილს `unverified` იკავებს. arm-ზე დისკიდანაც იშლება |
-| `verified` და აპარატში სხვა ანაბეჭდია | `unverified`: გეგმა სხვამ შეცვალა |
+| `verified` და აპარატში სხვა ანაბეჭდია | `unverified`: გეგმა სხვამ შეცვალა. აპარატში ცარიელია: `gone` |
 | ფაილი არ არის, დაზიანებულია ან უცნობი ვერსიისაა | `unverified`; არასდროს „ყველაფერი რიგზეა“ |
 | `uploading` დისკზე ვერ ჩაიწერა | ატვირთვა უარყოფილია, მიზეზით; არაფერი იგზავნება |
 | `--state` სხვა პროცესს უკავია | ატვირთვა და წაშლა უარყოფილია, მიზეზით; კითხვა და გაფრთხილებები მუშაობს, მაგრამ დისკზე არაფერი იწერება |
@@ -388,7 +390,8 @@ public:
     Plan plan(uint8_t system) const;                                                    // as read from the vehicle, never as sent
     void upload(uint8_t system, Plan, std::array<float, 3> home, Done);                  // one answer for each part
     void clear(uint8_t system, std::vector<Part>, Done);                                // COUNT 0 for each part, then read
-    std::vector<Warning> warnings(uint8_t system) const;                                // before arming: changed, changes-unknown, untrusted, unverified, foreign-items, starts-in-the-middle, recheck-failed
+    std::string confirmGone(uint8_t system, Part);                                      // the user says that it is right that it is gone
+    std::vector<Warning> warnings(uint8_t system) const;                                // before arming: changed, changes-unknown, untrusted, gone, unverified, foreign-items, starts-in-the-middle, recheck-failed
     void checkBeforeArm(uint8_t system, Done);                                          // ArduPilot: reads all three again; PX4: the ids
     std::optional<Current> current(uint8_t system) const;                               // seq, total, state
     void onChanged(Handler);                                                            // by somebody else
@@ -405,6 +408,7 @@ public:
 | `{"cmd":"download_mission"}` | როგორც `tools/sitl/README.md`-ში |
 | `{"cmd":"mission_state","system":1}` | თითო ნაწილზე `state`, `count`, `id`, `why`, `requests`, `trusted`; `warnings` (arm-მდე საჩვენებელი); `current` |
 | `{"cmd":"check_before_arm","system":1}` | ჯერ პარამეტრები (`Params::checkBeforeArm`, [#178](https://github.com/demna63/DroneHub-GCS/issues/178)), მერე გეგმა. `ok` მხოლოდ მაშინ, როცა ორივე კარგია; `message`, `warnings`; `confirm`: პარამეტრი შეიცვალა და დადასტურება სჭირდება; `params`: პარამეტრების სრული პასუხი. arm-ს არ აგზავნის |
+| `{"cmd":"confirm_gone","system":1,"part":"fence"}` | მომხმარებელი ადასტურებს, რომ ამ ნაწილის გაქრობა სწორია. `ok: false`, თუ გამქრალი არ არის |
 | `{"cmd":"fence_warning"}` (PR 4) | `{"ok":true,"warning":"…"}` |
 
 - `not_uploaded`-ში „უცნობია“-ც ხვდება; `has` და `message` განასხვავებს. `warning` არის, სანამ გეგმა აპარატში სრული არ გახდება.
@@ -474,6 +478,7 @@ public:
 39. ცარიელი საცავი და აპარატში გეგმა: `unverified`; ცარიელ აპარატზე გაფრთხილება არ არის; დამტკიცებული ატვირთვა ხსნის
 40. `verified`, მაგრამ აპარატში სხვა გეგმაა (იმავე რაოდენობითაც): `unverified`
 41. დაზიანებული ან ნაწილობრივ ჩაწერილი ფაილი: `unverified`, და პროგრამა არ ვარდება
+    - აქედან ატვირთული ნაწილი აპარატში ცარიელია (სამივე ნაწილი, ორივე ავტოპილოტი): `gone`, `ok: false`; ატვირთვა ან `confirm_gone` ხსნის, ჩვენივე წაშლა არ იწვევს
 42. `uid2` და `uid` ორივე 0: დისკზე არაფერი იწერება; გაფრთხილება არის
 
 **მიმოსვლა, arm-ის წინ შემოწმება, საცავი**

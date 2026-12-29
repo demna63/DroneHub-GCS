@@ -95,6 +95,8 @@ private:
                 _uploadMission(command);
             } else if (name == "check_before_arm") {
                 _checkBeforeArm(command.at("system").get<uint8_t>());
+            } else if (name == "confirm_gone") {
+                _confirmGone(command);
             } else if (name == "mission_state") {
                 _missionState(command.at("system").get<uint8_t>());
             } else if (name == "refresh_params") {
@@ -385,6 +387,19 @@ private:
         _wait = [result]() { return *result; };
     }
 
+    void _confirmGone(const Command &command)
+    {
+        const std::string name = command.at("part").get<std::string>();
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            if (name == dh::missionPartName(part)) {
+                const std::string why = _missions.confirmGone(command.at("system").get<uint8_t>(), part);
+                why.empty() ? _answer({{"ok", true}}) : _refuse(why);
+                return;
+            }
+        }
+        _refuse("there is no part " + name);
+    }
+
     void _missionState(uint8_t system)
     {
         const auto warnings = _missions.warnings(system);
@@ -395,7 +410,8 @@ private:
         for (const dh::MissionPart part : dh::kMissionParts) {
             const auto status = _missions.status(system, part);
             const bool doubts = std::any_of(warnings.begin(), warnings.end(), [part](const dh::Missions::Warning &one) {
-                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Unverified);
+                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Gone
+                                            || one.kind == dh::Missions::Warning::Kind::Unverified);
             });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
                                                  {"id", status.id ? json(*status.id) : json()},
