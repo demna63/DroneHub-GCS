@@ -521,7 +521,7 @@ TEST_CASE("who is told why it was refused may end the commands")
     CHECK(told == 1);
 }
 
-TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent all the same, for they may arrive")
+TEST_CASE("the way to the vehicle seems deaf: to arm, to disarm and to return are sent all the same, for they may arrive")
 {
     VehicleWorld world;
     // Two ways, and nobody says the number of the vehicle: whether it is the same one on the other way is not known
@@ -553,6 +553,14 @@ TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent a
     REQUIRE(world.engine.vehicle(1)->deaf);
     SUBCASE("disarm") { world.disarm(); }
     SUBCASE("return") { world.setMode("rtl"); }
+    SUBCASE("arm") {
+        world.vehicle.armed = other.armed = false;
+        world.run(2s);
+        REQUIRE(world.engine.vehicle(1)->deaf);
+        world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+        world.commands.arm(1, world.done);
+        world.take();
+    }
     world.run(2s);
     REQUIRE(world.told.size() == 1);
     CHECK(world.told[0].how == How::Done);

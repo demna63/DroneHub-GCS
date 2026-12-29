@@ -47,16 +47,16 @@ add_library(dh_missions STATIC src/MissionItem.cc src/Missions.cc)
 target_link_libraries(dh_missions PUBLIC dh_link)
 dh_warnings(dh_missions)
 
-# The commands. Like the parameters
-add_library(dh_commands STATIC src/CommandSender.cc src/Commands.cc)
-target_link_libraries(dh_commands PUBLIC dh_link dh_modes dh_reasons)
-dh_warnings(dh_commands)
-
 # What must outlive the program, in files
 add_library(dh_files STATIC files/MarkFiles.cc)
 target_include_directories(dh_files PUBLIC files)
 target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
 dh_warnings(dh_files)
+
+# The commands. Like the parameters
+add_library(dh_commands STATIC src/CommandSender.cc src/Commands.cc)
+target_link_libraries(dh_commands PUBLIC dh_link dh_modes dh_reasons)
+dh_warnings(dh_commands)
 
 # The flight modes: a table
 add_library(dh_modes STATIC src/Modes.cc)
