@@ -121,6 +121,7 @@ struct Engine::Path
 
     Time lastHeartbeat;
     bool alive = false;
+    bool closed = false;                        ///< the link was, and no heartbeat has come since
     Transport::Peer peer = Transport::kOnly;    ///< of the vehicle: stays as long as its heartbeat still comes from there
     std::map<Transport::Peer, Address> addresses;   ///< all where the heartbeat of its autopilot came from lately
     int again = 0;                              ///< heartbeats from `peer` since another address is there
@@ -561,7 +562,8 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     // Before the event of a new vehicle: its handler may send to it
     const Time now = _now();
     const Transport::Peer peer = path.peer;
-    const bool back = !path.alive || now - path.lastHeartbeat >= _config.silentAfter;      // the link was closed, or it was silent
+    // Only then somebody else may be there. Not after each lost heartbeat: who does not hear us cannot say the number again
+    const bool back = std::exchange(path.closed, false) || now - path.lastHeartbeat >= _config.silentAfter;
     bool before = known->sameId();
     (void) path.settle(now, _config.silentAfter);
     _sameId(*known, before, link.id);
@@ -610,6 +612,7 @@ void Engine::_breakPaths(LinkId link)
         const auto path = known->paths.find(link);
         if (path != known->paths.end()) {
             path->second.breaks();
+            path->second.closed = true;
             _judge(*known);
         }
     }
