@@ -29,5 +29,6 @@ sends every message on both ways, as a router does.
 | `engine-two-vehicles` | `dh-engine` now, two vehicles with one id, each on a port of its own |
 
 A result begins with the date, the version of the autopilot and the commit of the script, and ends with `complete`. Without that line do not
-use it. `results/` has what was printed for the plan. In simulation ArduPilot takes its serial number from the computer and PX4 from its id,
+use it. `results/` has what was printed for the plan. For `failsafe` the files with `-3`
+count: before them the wait was 14 s, too short for PX4. In simulation ArduPilot takes its serial number from the computer and PX4 from its id,
 so the script says only whether it is the same.
