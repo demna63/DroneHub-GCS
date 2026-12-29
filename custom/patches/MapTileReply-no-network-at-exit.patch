@@ -17,19 +17,29 @@ diff --git a/src/QtLocationPlugin/QGeoMapReplyQGC.h b/src/QtLocationPlugin/QGeoM
  class QSslError;
  
  class QGeoTiledMapReplyQGC : public QGeoTiledMapReply
-@@ -31,7 +32,7 @@
+@@ -31,8 +32,9 @@
  private:
      static void _initDataFromResources();
  
 -    QNetworkAccessManager *_networkManager = nullptr;
 +    QPointer<QNetworkAccessManager> _networkManager;    ///< DroneHub: at exit it goes before the last replies
      QNetworkRequest _request;
++    QPointer<QNetworkReply> _networkReply;              ///< DroneHub: the manager owns it, see _cacheError()
      bool m_initialized = false;
  
+     static QByteArray _bingNoTileImage;
 diff --git a/src/QtLocationPlugin/QGeoMapReplyQGC.cpp b/src/QtLocationPlugin/QGeoMapReplyQGC.cpp
 --- a/src/QtLocationPlugin/QGeoMapReplyQGC.cpp
 +++ b/src/QtLocationPlugin/QGeoMapReplyQGC.cpp
-@@ -197,7 +197,8 @@
+@@ -30,6 +30,7 @@
+ 
+ QGeoTiledMapReplyQGC::~QGeoTiledMapReplyQGC()
+ {
++    delete _networkReply;
+     qCDebug(QGeoTiledMapReplyQGCLog) << this;
+ }
+ 
+@@ -197,15 +198,18 @@
  
      Q_ASSERT(type == QGCMapTask::TaskType::taskFetchTile);
  
@@ -39,3 +49,14 @@ diff --git a/src/QtLocationPlugin/QGeoMapReplyQGC.cpp b/src/QtLocationPlugin/QGe
          setError(QGeoTiledMapReply::CommunicationError, tr("Network Not Available"));
          return;
      }
+ 
+     _request.setOriginatingObject(this);
+ 
++    // DroneHub: it stays a child of the manager and goes with it. When finished it calls the manager without asking whether
++    // that is still there, and at exit the manager of the map goes before the last tiles
+     QNetworkReply* const reply = _networkManager->get(_request);
+-    reply->setParent(this);
++    _networkReply = reply;
+     QGCNetworkHelper::ignoreSslErrorsIfNeeded(reply);
+ 
+     (void) connect(reply, &QNetworkReply::finished, this, &QGeoTiledMapReplyQGC::_networkReplyFinished);
