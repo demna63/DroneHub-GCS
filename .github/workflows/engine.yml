@@ -138,7 +138,7 @@ jobs:
         run: |
           ctest --test-dir engine/build -C RelWithDebInfo --no-tests=error --verbose > unit.log 2>&1 || { cat unit.log; exit 1; }
           grep -E 'test cases:|tests passed' unit.log
-          for test in tst_link tst_params tst_missions tst_markfiles tst_udp tst_tcp tst_serial; do
+          for test in tst_link tst_params tst_missions tst_markfiles tst_commands tst_modes tst_reasons tst_udp tst_tcp tst_serial; do
             grep -qE "Test +#[0-9]+: $test .*Passed" unit.log || { echo "::error::$test has not run"; exit 1; }
           done
 
