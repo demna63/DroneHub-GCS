@@ -204,6 +204,122 @@ TEST_CASE("ways: the first vehicle is gone before the second one has said its nu
     CHECK(world.command() == Why::SameId);
 }
 
+TEST_CASE("ways: the link of the first vehicle is closed before the second one has said its number")
+{
+    for (int after = 0; after < 10; ++after) {          // seconds until it says it
+        CAPTURE(after);
+        WaysWorld world;
+        Way &a = world.way(world.craft({.number = 1}));
+        Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+        Way &b = world.way(two);
+        world.run(5s);
+        a.wire->opens = false;                          // the cable is out, and stays out
+        a.wire->breaks();
+        CHECK(world.engine.vehicle(1)->link == b.id);
+        world.run(std::chrono::seconds(after));
+        two.saysNumber = true;
+        world.run(11s);
+        CHECK(world.count(Kind::SameIdOnLink) == 1);
+        const int before = b.commands;
+        CHECK(world.command() == Why::SameId);
+        world.run(1s);
+        CHECK(b.commands == before);
+    }
+}
+
+TEST_CASE("ways: what was known of a link that was closed does not count for who is there when it is open again")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Craft &two = world.craft({.number = 2, .saysNumber = false, .saysTime = false});
+    Way &b = world.way(two);
+    world.run(5s);
+    a.wire->breaks();                                   // the engine opens it again after a second
+    a.craft = &two;                                     // and it leads to the other vehicle now
+    world.run(3s);
+    two.saysNumber = two.saysTime = true;
+    world.run(20s);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+    CHECK(world.command() == Why::Sent);
+    world.run(1s);
+    CHECK(a.commands + b.commands == 1);
+}
+
+TEST_CASE("ways: three links, one to another vehicle: over when that one is removed, whatever the third one does")
+{
+    enum Third { There, Silent, Closed };
+    // The last one is what two real vehicles are like
+    for (const Craft &other : {Craft{.number = 2}, Craft{.number = 1, .clock = 100200ms}, Craft{.number = 2, .clock = 100200ms}}) {
+        for (const Third third : {There, Silent, Closed}) {
+            CAPTURE(int(other.number));
+            CAPTURE(other.clock.count());
+            CAPTURE(int(third));
+            WaysWorld world;
+            Craft &one = world.craft({.number = 1});
+            Way &a = world.way(one);
+            Way &b = world.way(world.craft(other));
+            Way &c = world.way(one);
+            world.run(5s);
+            REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+            c.up = c.down = third != Silent;
+            if (third == Closed) {
+                c.wire->opens = false;
+                c.wire->breaks();
+            }
+            world.run(10s);
+            CHECK(world.command() == Why::SameId);
+            world.engine.removeLink(b.id);
+            world.run(12s);
+            CHECK(world.count(Kind::SameIdEnded) == 1);
+            CHECK(world.engine.vehicle(1)->link == a.id);
+            CHECK(world.command() == Why::Sent);
+            world.run(1s);
+            CHECK(a.commands == 1);
+        }
+    }
+}
+
+TEST_CASE("ways: three links, one to another vehicle: not over while nobody knows who is on the third one")
+{
+    WaysWorld world;
+    (void) world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    Craft &third = world.craft({.number = 1, .saysNumber = false, .saysTime = false});
+    (void) world.way(third);
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    world.engine.removeLink(b.id);
+    world.run(12s);
+    CHECK(world.command() == Why::SameId);
+    third.saysNumber = true;
+    world.run(12s);
+    CHECK(world.count(Kind::SameIdEnded) == 1);
+    CHECK(world.command() == Why::Sent);
+}
+
+TEST_CASE("ways: three links, two of them to other vehicles: not over when only one of these is removed")
+{
+    WaysWorld world;
+    Way &a = world.way(world.craft({.number = 1}));
+    Way &b = world.way(world.craft({.number = 2}));
+    Way &c = world.way(world.craft({.number = 3}));
+    world.run(5s);
+    REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+    SUBCASE("all are there") {}
+    SUBCASE("the third one is silent") { c.up = c.down = false; }
+    SUBCASE("the third one is closed")
+    {
+        c.wire->opens = false;
+        c.wire->breaks();
+    }
+    world.run(10s);
+    world.engine.removeLink(b.id);
+    world.run(12s);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+    CHECK(world.command() == Why::SameId);
+    CHECK(a.commands == 0);
+}
+
 TEST_CASE("ways: two vehicles with one id: over when the link of one of them is removed")
 {
     WaysWorld world;

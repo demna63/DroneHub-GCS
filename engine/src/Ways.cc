@@ -16,6 +16,7 @@ constexpr int64_t kNoClock = int64_t(1) << 61;          ///< ns: 73 years since 
 void Ways::remove(Id way)
 {
     _ways.erase(way);
+    std::erase_if(_pairs, [way](const auto &entry) { return entry.first.first == way || entry.first.second == way; });
     _judge();
 }
 
@@ -119,36 +120,37 @@ bool Ways::sameVehicle(Id one, Id other) const
 
 void Ways::_judge()
 {
-    bool same = true;                           // seen to be, not only not known
+    bool two = false;
+    bool same = true;                           // all are seen to be one, not only not known. Also when only one is left
     for (auto one = _ways.begin(); one != _ways.end(); ++one) {
         for (auto other = std::next(one); other != _ways.end(); ++other) {
             const Way &a = one->second, &b = other->second;
-            if (a.uid.empty() || b.uid.empty()) {
-                same = false;
-            } else if (a.uid != b.uid) {
-                _two = true;
-                same = false;
+            Pair &pair = _pairs[{one->first, other->first}];
+            bool sameHere = !a.uid.empty() && a.uid == b.uid;
+            if (!a.uid.empty() && !b.uid.empty() && a.uid != b.uid) {
+                pair.two = true;
             }
             // Only what was asked at the same time: a vehicle that starts again has another clock afterwards
             if (!a.clock || !b.clock || a.clock->round != b.clock->round) {
-                same = same && _apart == Nanoseconds::zero();
-                continue;
-            }
-            const Nanoseconds apart = std::max(a.clock->least - b.clock->most, b.clock->least - a.clock->most);
-            if (apart > kSameClock) {
-                _two = true;
-                _apart = std::max(_apart, apart);
-                same = false;
-            } else if (_apart != Nanoseconds::zero()) {
+                sameHere = sameHere && pair.apart == Nanoseconds::zero();
+            } else if (const Nanoseconds apart = std::max(a.clock->least - b.clock->most, b.clock->least - a.clock->most); apart > kSameClock) {
+                pair.two = true;
+                pair.apart = std::max(pair.apart, apart);
+                sameHere = false;
+            } else if (pair.apart != Nanoseconds::zero()) {
                 // Slow answers say little: would these have shown the difference that was there?
                 const Nanoseconds unsure = a.clock->most - a.clock->least + b.clock->most - b.clock->least;
-                same = same && _apart - unsure > kSameClock;
+                sameHere = sameHere && pair.apart - unsure > kSameClock;
             }
+            if (sameHere) {
+                pair = {};
+            }
+            two = two || pair.two;
+            same = same && sameHere;
         }
     }
-    if (same) {                                 // also when only one is left
-        _two = false;
-        _apart = {};
+    if (two || same) {                          // else it stays as it was
+        _two = two;
     }
 }
 
