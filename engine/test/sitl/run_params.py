@@ -98,14 +98,21 @@ def params_one_missing(run):
 
 
 def params_back(run):
-    """The link is gone for 6 s. The vehicle that comes back says that it is the same one, so its list is not read again"""
+    """The link is gone for 6 s, and something changes meanwhile. The vehicle that comes back says that it is the same one: its
+    list is read once more, and is right"""
     before = independent(run)
     connect(run, ok=True, params=len(before))
     asked = time.monotonic()
     run.proxy.cut = True
-    time.sleep(6)
+    name, value, _ = writable(run)
+    run.check(before[name] != value, f'{name} is {value} already, the step proves nothing')
+    with run.simulator.connect() as link:
+        set_from_elsewhere(link, name, value)
+        time.sleep(6)
     vehicle = run.app.ask('state', 5)['vehicles'][0]
     run.check(vehicle['lost'], f'not lost after 6 s: {vehicle}')
+    now = independent(run)
+    run.check(now[name] == value, f'the vehicle has {name} = {now[name]}: the step proves nothing')
     run.proxy.cut = False
     end, state = time.monotonic() + 15, None
     while time.monotonic() < end:
@@ -116,8 +123,9 @@ def params_back(run):
         time.sleep(0.2)
     else:
         run.check(False, f'not complete 15 s after the link is there again: {state}')
-    run.check(state['requests'] == {'list': 1, 'read': 1}, f'it was read again: {state["requests"]}')
-    check_all(run, before)
+    lists = sum(s.name == 'PARAM_REQUEST_LIST' for s in run.proxy.since(asked, TO_VEHICLE))
+    run.check(lists == 1, f'the list was asked for {lists} times after the loss, not once')
+    check_all(run, now)
 
 
 def params_refused(run):
