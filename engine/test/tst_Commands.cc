@@ -398,6 +398,8 @@ TEST_CASE("to disarm in the air is refused: ArduCopter does not say why, so we d
     world.vehicle.armed = true;
     world.run(1s);
     const auto landed = [&world](uint8_t state) {
+        world.vehicle.state = state == MAV_LANDED_STATE_IN_AIR ? MAV_STATE_ACTIVE : MAV_STATE_STANDBY;
+        world.beat(world.vehicle);
         world.speak([&](mavlink_message_t &message) {
             (void) mavlink_msg_extended_sys_state_pack_status(1, 1, &world.vehicle.status, &message, MAV_VTOL_STATE_UNDEFINED, state);
         });
@@ -882,12 +884,13 @@ TEST_CASE("takeoff: the pilot chooses another mode before it is armed: it is not
                 world.pilot(pilots(world));
                 world.answer();
             }
-            SUBCASE("after the vehicle has changed the mode for us, seen by nobody yet") {
-                world.vehicle.back = 300ms;
+            SUBCASE("after the vehicle has accepted ours, and before a heartbeat has shown it") {
+                world.vehicle.beats = false;
                 world.takeoff();
                 world.run(100ms);
                 REQUIRE((world.vehicle.mode == kPx4Takeoff || world.vehicle.mode == 4));
                 world.vehicle.mode = pilots(world);
+                world.vehicle.beats = true;
             }
             SUBCASE("in the same moment in which we see it") {
                 const uint32_t ours = world.isPx4() ? kPx4Takeoff : 4;
@@ -957,7 +960,7 @@ TEST_CASE("takeoff of a PX4 that breaks off: it does not stay in the mode Takeof
     SUBCASE("the arming is lost") { world.vehicle.loses = isArming; }
     SUBCASE("the takeoff comes when nobody waits for it any more") {
         world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
-        world.after(9s, [&world]() { world.vehicle.mode = kPx4Takeoff; });
+        world.after(5s, [&world]() { world.vehicle.mode = kPx4Takeoff; });
     }
     world.takeoff();
     world.run(20s);

@@ -110,6 +110,15 @@ private:
 
     void _send(CommandSender::Order order, Done done);
     void _check(uint8_t systemId, Reasons::Ended ended);
+    void _orderMode(uint8_t systemId, std::string_view name, Done done);
+    void _orderArm(uint8_t systemId, Done done);
+    void _begin(uint8_t systemId, bool takesOff, float height, Done done);
+    void _step(uint8_t systemId, int flow);
+    void _next(uint8_t systemId, int flow, const Result &result);
+    void _endFlow(uint8_t systemId, Result result);
+    void _stopFlow(uint8_t systemId, const std::string &why);
+    void _tickFlow(uint8_t systemId);
+    void _height(const mavlink_message_t &message);
     Time _late(uint8_t systemId) const;
     void _heartbeat(const mavlink_message_t &message);
     void _landed(const mavlink_message_t &message);
@@ -127,6 +136,7 @@ private:
     std::unique_ptr<Texts> _texts;      ///< of explain()
     std::map<uint8_t, std::vector<Reasons::Ended>> _checks;     ///< who waits for the checks that run
     std::shared_ptr<bool> _alive = std::make_shared<bool>(true);        ///< who is told something may end this
+    int _flows = 0;
     std::vector<Event> _happened;       ///< nobody knows it yet
 };
 
