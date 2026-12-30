@@ -447,7 +447,7 @@ private:
                 std::vector<std::string> toConfirm;
                 for (const auto &one : params.changed) {
                     changed.push_back(one.name);
-                    if (params.confirm) {
+                    if (one.confirm) {
                         toConfirm.push_back(one.name + ": " + (one.before ? _number(*one.before).dump() : "new") + " -> " +
                                             (one.now ? _number(*one.now).dump() : "gone"));
                     }

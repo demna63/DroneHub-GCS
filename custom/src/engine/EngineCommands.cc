@@ -51,8 +51,8 @@ std::string numberText(const dh::Params::Param &param)
 std::vector<std::string> linesOf(const dh::Params::ArmCheck &check)
 {
     std::vector<std::string> lines;
-    if (check.confirm) {
-        for (const auto &one : check.changed) {
+    for (const auto &one : check.changed) {
+        if (one.confirm) {
             lines.push_back(one.name + ": " + (one.before ? numberText(*one.before) : "new") + " -> " + (one.now ? numberText(*one.now) : "gone"));
         }
     }

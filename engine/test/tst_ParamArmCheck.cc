@@ -524,6 +524,27 @@ TEST_CASE("before arming, PX4: it has counted a flight. That is said, but only w
     }
 }
 
+TEST_CASE("before arming, PX4: which of the changes have to be confirmed is said for each one")
+{
+    auto vehicle = px4();
+    vehicle.table.push_back({"COM_FLIGHT_UUID", kInt, 1});
+    vehicle.notInHash.insert("COM_FLIGHT_UUID");
+    vehicle.table.push_back({"EKF2_SENS_EN", kInt, 1});
+    CheckWorld world(vehicle);
+    world.entry("COM_FLIGHT_UUID").bits = 2;
+    world.entry("EKF2_SENS_EN").bits = 0;
+    world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}, {"RTL_RETURN_ALT", kFloat, bitsOf(30.f)}});   // the second is important
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK(result.confirm);
+    std::vector<std::string> asked, only;
+    for (const auto &one : result.changed) {
+        (one.confirm ? asked : only).push_back(one.name);
+    }
+    CHECK(asked == std::vector<std::string>{"EKF2_SENS_EN", "RTL_RETURN_ALT"});
+    CHECK(only == std::vector<std::string>{"COM_FLIGHT_UUID", "NEW_A"});
+}
+
 TEST_CASE("before arming, PX4: its count of the flights is there no more. That has to be confirmed")
 {
     auto vehicle = px4();

@@ -434,6 +434,8 @@ void EngineCommandsTest::_howManyParametersAreReadIsShown()
 {
     _engineOn();
     CONNECT(copter);
+    // The engine hears what the app has asked for, and would need no list of its own
+    EVENTUALLY(vehicleOf()->parameterManager()->parametersReady());
     copter.set([](Copter &one) { one.listsAtMost = 3; });
     vehicleOf()->setArmedShowError(true);
     EVENTUALLY(_commands->parametersCount() == 5 && _commands->parametersRead() == 3);

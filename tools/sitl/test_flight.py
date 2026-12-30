@@ -156,6 +156,21 @@ class FlightTest(unittest.TestCase):
         self.assertWrong('on the slider', problems(App(), altitude=10))
         self.assertWrong('status', problems(App(), status='readyToFly'))
 
+    def test_a_mode_that_no_heartbeat_has_shown(self):
+        step = {'changes_mode': 'land'}
+        self.assertEqual(flight.not_changed(step, watcher(modes=[(['hold'], 1), (['land'], 5), (['hold'], 9)]), 4), [])
+        for modes in ([], [(['land'], 3)], [(['rtl'], 5)]):          # none, from before the step, another one
+            self.assertWrong('no heartbeat has said', flight.not_changed(step, watcher(modes=modes), 4))
+        self.assertEqual(flight.not_changed({}, watcher(), 4), [])
+
+    def test_the_user_agrees_only_to_what_the_step_names(self):
+        step = {'do': 'act', 'action': 'arm', 'vehicle': {'armed': True}, 'within': 0.1, 'agrees': ['A: 1 -> 2']}
+        for answer, wrong in (({'ok': True, 'lines': ['A: 1 -> 2']}, None), ({'ok': False, 'error': 'other changes: A: 1 -> 2; B: 1 -> 2'}, 'B: 1 -> 2')):
+            app = App()
+            app.answers['agree'] = answer
+            problems = flight.fly(app, step, watcher(), PX4, MISSION, False)[1]
+            self.assertWrong(wrong, problems) if wrong else self.assertEqual(problems, [])
+
     def test_a_command_that_nobody_asked_for(self):
         loss = Loss()
         command = mavlink.MAVLink_command_long_message(1, 1, mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0)
