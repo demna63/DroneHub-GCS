@@ -277,6 +277,14 @@ ApplicationWindow {
 
     property bool _forceClose: false
     property bool suppressCriticalVehicleMessages: false
+    // DroneHub: one message that a page has asked the vehicle for itself, as "Scripting: stopped" after its own order to
+    // restart the scripts. It is not shown as an error of the vehicle, once, and only for a few seconds
+    property var    _expectedVehicleMessage:        null
+    property double _expectedVehicleMessageUntil:   0
+    function expectVehicleMessage(pattern, msecs) {
+        _expectedVehicleMessage = pattern
+        _expectedVehicleMessageUntil = Date.now() + msecs
+    }
 
     function finishCloseProcess() {
         _forceClose = true
@@ -702,6 +710,10 @@ ApplicationWindow {
 
     function showCriticalVehicleMessage(message) {
         if (suppressCriticalVehicleMessages) {
+            return
+        }
+        if (_expectedVehicleMessage && Date.now() < _expectedVehicleMessageUntil && _expectedVehicleMessage.test(message)) {
+            _expectedVehicleMessage = null
             return
         }
         if (criticalVehicleMessagePopup.visible || QGroundControl.videoManager.fullScreen) {

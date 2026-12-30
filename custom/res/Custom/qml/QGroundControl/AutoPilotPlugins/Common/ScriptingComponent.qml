@@ -79,6 +79,9 @@ StagedSetupPage {
                 if (!_vehicle || _armed) {
                     return
                 }
+                // ArduPilot says "Scripting: stopped" as a critical message. Here it is the answer to this button, not an error:
+                // it stays in the list below, and is not shown as an error of the vehicle
+                mainWindow.expectVehicleMessage(/Scripting: stopped/, 5000)
                 _vehicle.sendCommand(1, 42701, true, 3)
                 statusText.text = qsTr("Restart was sent to the vehicle")
             }
