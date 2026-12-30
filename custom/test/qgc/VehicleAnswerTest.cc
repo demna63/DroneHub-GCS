@@ -924,6 +924,98 @@ void VehicleAnswerTest::_secondUploadAsksOnlyForTheNumber()
     QCOMPARE(errors.count(), 0);
 }
 
+/// What the user was told since LogManager had so many messages
+QStringList VehicleAnswerTest::_saidSince(qsizetype before)
+{
+    QStringList said;
+    const auto messages = LogManager::capturedMessages();
+    for (qsizetype i = before; i < messages.size(); ++i) {
+        if (messages[i].category == QStringLiteral("API.QGCApplication.AppMessage")) {
+            said.append(messages[i].message);
+        }
+    }
+    return said;
+}
+
+void VehicleAnswerTest::_answerAfterInProgressIsWaitedFor_data()
+{
+    QTest::addColumn<QList<int>>("inProgressMs");
+    QTest::addColumn<int>("acceptedMs");
+    QTest::newRow("later than a first answer may come") << QList<int>{0} << 1200;
+    QTest::newRow("each one starts the wait again") << QList<int>{0, 1500} << 3000;
+}
+
+/// The vehicle says that it is working on the command. The app waited no longer for the result than for a first answer, and
+/// said that the vehicle does not respond (#227). In the tests it now waits 2 s after each MAV_RESULT_IN_PROGRESS
+void VehicleAnswerTest::_answerAfterInProgressIsWaitedFor()
+{
+    QFETCH(QList<int>, inProgressMs);
+    QFETCH(int, acceptedMs);
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression("Giving up sending command"));
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    // One that is sent again when there is no answer at all
+    constexpr MAV_CMD command = MockLink::MAV_CMD_MOCKLINK_NO_RESPONSE;
+    QSignalSpy results(_vehicle, &Vehicle::mavCommandResult);
+    mockLink()->clearReceivedMavCommandCounts();
+    const qsizetype before = LogManager::capturedMessages().size();
+    _vehicle->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, command, true /* showError */);
+    for (const int ms : inProgressMs) {
+        QTimer::singleShot(ms, Qt::PreciseTimer, mockLink(), [this]() {
+            mockLink()->sendUnexpectedCommandAck(command, MAV_RESULT_IN_PROGRESS);
+        });
+    }
+    QTimer::singleShot(acceptedMs, Qt::PreciseTimer, mockLink(), [this]() {
+        mockLink()->sendUnexpectedCommandAck(command, MAV_RESULT_ACCEPTED);
+    });
+
+    QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, TestTimeout::mediumMs());
+    QCOMPARE(results.first().at(2).toInt(), static_cast<int>(command));
+    QCOMPARE(results.first().at(4).toInt(), static_cast<int>(MavCommandQueue::MavCmdResultCommandResultOnly));
+    QCOMPARE(results.first().at(3).toInt(), static_cast<int>(MAV_RESULT_ACCEPTED));
+    QCOMPARE(_saidSince(before), QStringList());
+    QCOMPARE(mockLink()->receivedMavCommandCount(command), 1);
+}
+
+void VehicleAnswerTest::_silenceAfterInProgressIsSaidAsItIs_data()
+{
+    QTest::addColumn<bool>("inProgress");
+    QTest::addColumn<QString>("text");
+    QTest::newRow("no answer at all") << false << QStringLiteral("Vehicle did not respond to command: ");
+    QTest::newRow("in progress, then silence") << true << QStringLiteral("The vehicle has received the command but has not reported the result: ");
+}
+
+/// The wait still ends. "Did not respond" is only true when there was no answer at all
+void VehicleAnswerTest::_silenceAfterInProgressIsSaidAsItIs()
+{
+    QFETCH(bool, inProgress);
+    QFETCH(QString, text);
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression("Giving up sending command"));
+    _connectAndWait(MAV_AUTOPILOT_PX4);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    constexpr MAV_CMD command = MockLink::MAV_CMD_MOCKLINK_NO_RESPONSE_NO_RETRY;
+    QSignalSpy results(_vehicle, &Vehicle::mavCommandResult);
+    const qsizetype before = LogManager::capturedMessages().size();
+    QElapsedTimer clock;
+    clock.start();
+    _vehicle->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, command, true /* showError */);
+    if (inProgress) {
+        mockLink()->sendUnexpectedCommandAck(command, MAV_RESULT_IN_PROGRESS);
+    }
+
+    QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, TestTimeout::mediumMs());
+    const qint64 took = clock.elapsed();
+    QCOMPARE(results.first().at(4).toInt(), static_cast<int>(MavCommandQueue::MavCmdResultFailureNoResponseToCommand));
+    QVERIFY2((took >= 2000) == inProgress, qPrintable(QStringLiteral("%1 ms").arg(took)));
+    const QStringList said = _saidSince(before);
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.first().contains(text), qPrintable(said.first()));
+}
+
 void VehicleAnswerTest::_modeOfPx4ThatDoesNotChangeIsSaid_data()
 {
     QTest::addColumn<bool>("land");
@@ -979,13 +1071,7 @@ void VehicleAnswerTest::_modeOfPx4ThatDoesNotChangeIsSaid()
         _vehicle->guidedModeRTL(false);
     }
 
-    QStringList said;
-    const auto messages = LogManager::capturedMessages();
-    for (qsizetype i = before; i < messages.size(); ++i) {
-        if (messages[i].category == QStringLiteral("API.QGCApplication.AppMessage")) {
-            said.append(messages[i].message);
-        }
-    }
+    const QStringList said = _saidSince(before);
     const bool arrives = lost < 3;
     QCOMPARE(sent, 3);
     QCOMPARE(_vehicle->flightMode() == mode, arrives);

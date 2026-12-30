@@ -17492,6 +17492,11 @@ VTOL</translation>
       <translation>აპარატმა არ უპასუხა ბრძანებას: %1</translation>
     </message>
     <message>
+      <location line="+1"/>
+      <source>The vehicle has received the command but has not reported the result: %1</source>
+      <translation>აპარატმა ბრძანება მიიღო, მაგრამ შედეგი არ შეატყობინა: %1</translation>
+    </message>
+    <message>
       <location line="+100"/>
       <source>%1 command temporarily rejected</source>
       <translation>%1 ბრძანება დროებით უარყოფილია</translation>
