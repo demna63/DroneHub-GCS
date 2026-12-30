@@ -82,7 +82,12 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   numbers the messages, sends the heartbeat and opens again; QGC gets the same bytes (`EngineTap`). A new kind of link: `EngineTransport`.
 - The heartbeat needs the thread of the screen: `EngineHost` posts `pilotIsThere()` every second, and 3 s after the last one it ends.
   Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
-- Not for a real vehicle before E1.5 (error of the engine, emergency stop).
+- What the engine does not send, the pilot reads (`EngineUnsent`): each command, by name and with the reason; streams and what the app
+  asks by itself once. A new command that the app sends by itself belongs into `isAsked()` in `EngineLink.cc`.
+- After an error of the engine nothing goes to the vehicle, no heartbeat and no emergency stop either (decision of the user, 2026-12-30):
+  the vehicle starts its own failsafe, if it has one. SITL: `engine-fails`, `with_engine` in the scenario.
+- Whether the engine has the links is decided once, when `EngineLinks` is made: also for a link that is opened before `start()`.
+- Not for a real vehicle before E1.5.
 - After an exception it is `Failed` for good, with `error()`. Whoever uses it shows that and never goes back to the QGC way by itself.
 - One copy of MAVLink: the headers that QGC generates. `engine/cmake/Dependencies.cmake` stops the configure when commit or dialect differ.
 - New file: `src/engine/<Name>.{cc,h}`, new test: `test/qgc/engine/<Name>Test.{cc,h}`. Both are found by themselves; a test that CI
