@@ -3726,3 +3726,215 @@ TEST_CASE("the last hash of PX4 does not come: the list is complete, with a warn
         CHECK(world.status().why.empty());
     }
 }
+
+// PX4: a parameter that no module has used yet is not in its list, but it answers for it by the name and takes a value
+
+namespace {
+struct Unlisted : WriteWorld
+{
+    using Reason = dh::Params::Reason;
+
+    explicit Unlisted(uint8_t autopilot = kPx4) : WriteWorld(autopilot)
+    {
+        vehicle.unused = {{"HIDDEN", MAV_PARAM_TYPE_INT32, 3}, {"HIDDEN_F", MAV_PARAM_TYPE_REAL32, std::bit_cast<uint32_t>(1.5f)}};
+        vehicle.names.clear();
+    }
+    uint32_t hidden(size_t at = 0) const { return vehicle.unused[at].bits; }
+    /// The list is the same as before and is still right: nothing was read again, and nothing was said
+    void listStays()
+    {
+        run(8s);
+        CHECK(status().state == State::Complete);
+        CHECK(status().why.empty());
+        CHECK(vehicle.lists == 1);
+        CHECK(params.list(1).size() == 5);
+        CHECK_FALSE(params.param(1, "HIDDEN"));
+        CHECK(right());
+    }
+};
+const auto isAbout = [](const mavlink_message_t &message, const std::string &name) { return isValue(message) && idOf(message) == name; };
+} // namespace
+
+TEST_CASE("PX4, not in the list: read by its name, written, confirmed, and the result says that it is not in the list")
+{
+    Unlisted world;
+    std::vector<uint32_t> order;
+    world.toVehicle = [&](const auto &message) {
+        if (isSet(message) || isRead(message)) {
+            order.push_back(message.msgid);
+        }
+        return 1;
+    };
+    const auto result = world.written({{"P0001", 9.f}, {"HIDDEN", int64_t(16777217)}, {"HIDDEN_F", 2.5f}}, 5s);
+    for (const auto &one : result) {
+        CHECK(one.how == How::Written);
+        CHECK(one.why.empty());
+    }
+    CHECK_FALSE(result[0].unlisted);
+    CHECK(result[1].unlisted);
+    CHECK(result[2].unlisted);
+    CHECK(world.hidden() == 16777217);
+    CHECK(world.hidden(1) == std::bit_cast<uint32_t>(2.5f));
+    CHECK(world.vehicle.names == std::vector<std::string>{"HIDDEN", "HIDDEN_F"});
+    CHECK(world.vehicle.sets == std::vector<std::string>{"P0001", "HIDDEN", "HIDDEN_F"});
+    REQUIRE(order.size() == 5);                     // everything is known before anything is written
+    CHECK(order[1] == MAVLINK_MSG_ID_PARAM_REQUEST_READ);
+    CHECK(order[2] == MAVLINK_MSG_ID_PARAM_SET);
+    world.listStays();
+}
+
+TEST_CASE("PX4, not in the list and no answer to the reading: refused with the reason, and nothing at all is sent")
+{
+    Unlisted world;
+    world.toApp = [](const auto &message) { return isAbout(message, "HIDDEN") ? 0 : 1; };
+    const auto result = world.written({{"P0001", 9.f}, {"HIDDEN", int64_t(4)}});
+    CHECK(result[0].how == How::NotSent);
+    CHECK(result[0].why.empty());
+    CHECK(result[1].how == How::NotSent);
+    CHECK(result[1].why.reason == dh::Params::Reason::NoAnswer);
+    CHECK(world.vehicle.names.size() == 5);
+    CHECK(world.vehicle.sets.empty());
+    world.listStays();
+}
+
+TEST_CASE("PX4, not in the list: what cannot be right is refused after the reading, and nothing is sent")
+{
+    using Reason = dh::Params::Reason;
+    Unlisted world;
+    const auto refused = [&](dh::Params::Change change, Reason why) {
+        CAPTURE(change.name);
+        const auto result = world.written({{"P0001", 9.f}, std::move(change), {"HIDDEN_F", 7.f}}, 2s);
+        CHECK(result[1].how == How::NotSent);
+        CHECK(result[1].why.reason == why);
+        CHECK(result[0].why.empty());
+        CHECK(result[2].why.empty());
+        CHECK(world.vehicle.sets.empty());
+    };
+    refused({"HIDDEN", 1.5f}, Reason::CannotHold);
+    refused({"HIDDEN", int64_t(1) << 31}, Reason::CannotHold);
+    refused({"HIDDEN", int64_t(4), int64_t(2)}, Reason::OtherThanShown);
+    refused({"NO_SUCH", 1.f}, Reason::NoSuchParameter);
+    world.vehicle.names.clear();
+    refused({"_HASH_CHECK", int64_t(1)}, Reason::NoSuchParameter);      // PX4 does something else then
+    refused({"HIDDEN_AND_TOO_LONG", 1.f}, Reason::NoSuchParameter);     // cut off it would be another one
+    CHECK(std::set<std::string>(world.vehicle.names.begin(), world.vehicle.names.end()) == std::set<std::string>{"HIDDEN_F"});
+    CHECK(world.written({{"HIDDEN", int64_t(4), int64_t(3)}})[0].how == How::Written);
+    CHECK(world.hidden() == 4);
+}
+
+TEST_CASE("PX4, not in the list and armed: refused with the reason, whatever `when` says, and not even read")
+{
+    Unlisted world;
+    arms(world, true);
+    world.run(1s);
+    auto result = world.written({{"P0001", 9.f}, {"HIDDEN", int64_t(4)}}, 1s);
+    CHECK(result[1].how == How::NotSent);
+    CHECK(result[1].why.reason == dh::Params::Reason::Armed);
+    CHECK(world.vehicle.names.empty());
+    CHECK(world.vehicle.sets.empty());
+    CHECK(world.written({{"P0001", 9.f}})[0].how == How::Written);      // the others as before
+
+    arms(world, false);
+    world.run(1s);
+    world.beats = false;                            // nobody knows any more
+    world.run(2200ms);                              // the last one came 0.9 s before
+    result = world.written({{"HIDDEN", int64_t(4)}}, 1s);
+    CHECK(result[0].why.reason == dh::Params::Reason::MayBeArmed);
+    CHECK(world.hidden() == 3);
+}
+
+TEST_CASE("PX4, not in the list, and armed meanwhile: not sent after that")
+{
+    for (const bool sent : {false, true}) {
+        CAPTURE(sent);
+        Unlisted world;
+        world.toApp = [&](const auto &message) { return isAbout(message, "HIDDEN") && !sent ? 0 : 1; };     // else it is still being read
+        int sets = 0;
+        world.toVehicle = [&](const auto &message) { sets += isSet(message); return isSet(message) ? 0 : 1; };
+        world.write({{"HIDDEN", int64_t(4)}});
+        world.run(1s);
+        CHECK(sets == int(sent));
+        arms(world, true);
+        world.toApp = [](const auto &) { return 1; };
+        world.run(20s);
+        REQUIRE(world.results.size() == 1);
+        CHECK(sets == int(sent));
+        CHECK(world.results[0][0].how == (sent ? How::OldValue : How::NotSent));
+        CHECK_FALSE(world.results[0][0].why.empty());
+        CHECK(world.hidden() == 3);
+    }
+}
+
+TEST_CASE("PX4, not in the list: the vehicle refuses, makes another value of it, or its answers are lost")
+{
+    Unlisted world;
+    world.vehicle.refuses["HIDDEN"] = MAV_PARAM_ERROR_READ_ONLY;
+    CHECK(world.written({{"HIDDEN", int64_t(4)}})[0].how == How::Refused);
+    world.vehicle.refuses.clear();
+    world.vehicle.insists["HIDDEN"] = 8;
+    CHECK(world.written({{"HIDDEN", int64_t(4)}})[0].how == How::OtherValue);
+    world.vehicle.insists.clear();
+
+    world.vehicle.sets.clear();
+    world.toApp = [&](const auto &message) { return isAbout(message, "HIDDEN") && !world.vehicle.sets.empty() ? 0 : 1; };
+    const auto result = world.written({{"HIDDEN", int64_t(4)}});
+    CHECK(result[0].how == How::Unknown);
+    CHECK_FALSE(result[0].why.empty());
+    CHECK(world.vehicle.sets.size() == 5);
+    world.toApp = [](const auto &) { return 1; };
+    world.listStays();                              // it says nothing about this one, and so it is still right
+}
+
+TEST_CASE("PX4, not in the list, and the vehicle is lost while it is read: refused, and never sent by itself")
+{
+    Unlisted world;
+    world.toApp = [](const auto &message) { return isAbout(message, "HIDDEN") ? 0 : 1; };
+    world.write({{"HIDDEN", int64_t(4)}});
+    world.run(500ms);
+    cut(world, 6s);
+    world.toApp = [](const auto &) { return 1; };
+    world.run(20s);
+    REQUIRE(world.results.size() == 1);
+    CHECK(world.results[0][0].how == How::NotSent);
+    CHECK_FALSE(world.results[0][0].why.empty());
+    CHECK(world.vehicle.sets.empty());
+}
+
+TEST_CASE("PX4, many that are not in the list: some are asked for at once, never more than there is room for")
+{
+    Unlisted world;
+    world.vehicle.unused.clear();
+    std::vector<dh::Params::Change> changes;
+    for (int i = 0; i < 40; ++i) {
+        const std::string name = "H" + std::to_string(i);
+        world.vehicle.unused.push_back({name, MAV_PARAM_TYPE_INT32, 1});
+        changes.push_back({name, int64_t(i)});
+    }
+    world.mostAtOnce = 0;
+    const auto result = world.written(changes, 20s);
+    CHECK(std::all_of(result.begin(), result.end(), [](const auto &one) { return one.how == How::Written && one.unlisted; }));
+    CHECK(world.mostAtOnce > 1);
+    CHECK(world.mostAtOnce <= 10);
+}
+
+TEST_CASE("PX4 says something about one that is not in its list while the list is read: it does not get into it")
+{
+    Unlisted world;
+    world.params.load(1);
+    world.meanwhile = [&]() { world.wire->handler->received(Vehicle::bytes(world.vehicle.value(world.vehicle.unused[0], 65535, 5))); };
+    const auto status = world.load();
+    CHECK(status.state == State::Complete);
+    CHECK(status.why.empty());
+    CHECK_FALSE(world.params.param(1, "HIDDEN"));
+    CHECK(world.right());
+}
+
+TEST_CASE("ArduPilot, not in the list: refused as before, without a question")
+{
+    Unlisted world(kArduPilot);
+    const auto result = world.written({{"P0001", 9.f}, {"HIDDEN", int64_t(4)}}, 1s);
+    CHECK(result[1].how == How::NotSent);
+    CHECK(result[1].why.reason == dh::Params::Reason::NoSuchParameter);
+    CHECK(world.vehicle.names.empty());
+    CHECK(world.vehicle.sets.empty());
+}

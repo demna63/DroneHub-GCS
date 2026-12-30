@@ -66,11 +66,11 @@ jobs:
               - custom/src/StagedParameters.*
               - custom/src/CustomPlugin.*
               - custom/src/engine/**
-              # How the engine is built into the app. What is in its .cc files changes nothing in it before it has a link there
+              # The app talks to vehicles through the engine when it is switched on
               - engine/CMakeLists.txt
               - engine/cmake/**
-              - engine/src/*.h
-              - engine/transports/*.h
+              - engine/src/**
+              - engine/transports/**
               - custom/src/FenceCheck.*
               - custom/res/Custom/qml/QGroundControl/Controls/FlyViewToolBar.qml
               - custom/res/Custom/qml/QGroundControl/Controls/SliderSwitch.qml
@@ -341,7 +341,7 @@ jobs:
         run: |
           mkdir -p unit-logs
           bad=0
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest FlyActionsUITest EngineHostTest EnginePlansTest EnginePlansErrorsTest; do
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest; do
             timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
               || { echo "::error::$test has failed"; bad=1; }
             grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true

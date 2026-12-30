@@ -276,3 +276,17 @@ TEST_CASE("an address that is none is said, and the port is not opened")
         CHECK(heard.openings == 0);
     }
 }
+
+TEST_CASE("an address with port 0 is said, and the port is not opened: nothing would ever arrive there")
+{
+    asio::io_context loop;
+    const uint16_t port = freePort(loop);
+    Heard heard;
+    dh::Udp transport(loop, port, {{"127.0.0.1", 14550}, {"127.0.0.2", 0}});
+    transport.open(heard);
+    REQUIRE(heard.closings.size() == 1);
+    CHECK(heard.closings[0].find("127.0.0.2") != std::string::npos);
+    CHECK(heard.closings[0].find("port") != std::string::npos);
+    CHECK(heard.openings == 0);
+    CHECK_FALSE(transport.send(std::array<uint8_t, 1>{1}, dh::Transport::kOnly));
+}

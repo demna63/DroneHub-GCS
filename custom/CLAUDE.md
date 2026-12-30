@@ -77,7 +77,12 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 ## Engine in the app (`src/engine`)
 - `EngineHost`: `engine/` of this repository as libraries inside the app, on a thread of its own, tick every 50 ms. Off by default.
   The switch is the setting `DroneHub/engine` (bool), read once at the start: it never changes while the app runs. No UI for it.
-- It has no link yet (E0): switched on it sends nothing to the vehicle, not even a heartbeat.
+- Switched on, every link to a vehicle is an `EngineLink` (`EngineLinks::create`, asked by `LinkManager`) or none: Bluetooth, USB of
+  Android, high latency, signing and serial ports other than 8N1 are refused with a text. The engine has the socket, chooses the way,
+  numbers the messages, sends the heartbeat and opens again; QGC gets the same bytes (`EngineTap`). A new kind of link: `EngineTransport`.
+- The heartbeat needs the thread of the screen: `EngineHost` posts `pilotIsThere()` every second, and 3 s after the last one it ends.
+  Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
+- Not for a real vehicle before E1.5 (error of the engine, emergency stop).
 - After an exception it is `Failed` for good, with `error()`. Whoever uses it shows that and never goes back to the QGC way by itself.
 - One copy of MAVLink: the headers that QGC generates. `engine/cmake/Dependencies.cmake` stops the configure when commit or dialect differ.
 - New file: `src/engine/<Name>.{cc,h}`, new test: `test/qgc/engine/<Name>Test.{cc,h}`. Both are found by themselves; a test that CI
@@ -87,7 +92,7 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
 - `EnginePlans` (E3): while it exists, the engine reads mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
   (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
-  **The app does not create it yet**, also not with the switch on: the engine has no link (E1) and cannot upload (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
+  **The app does not create it yet**, also not with the switch on: it cannot upload from here (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
   Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`.
 - `tools/sitl/run.py --engine`: the scenarios with the switch on.
 

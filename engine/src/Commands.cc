@@ -1,5 +1,6 @@
 #include "Commands.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -11,6 +12,8 @@ constexpr uint16_t kDisarm = MAV_CMD_COMPONENT_ARM_DISARM;
 constexpr uint16_t kSetMode = MAV_CMD_DO_SET_MODE;
 constexpr uint32_t kPx4Takeoff = 4 << 16 | 2 << 24;
 constexpr std::chrono::seconds kOldHeight{3};
+constexpr std::chrono::seconds kChecks{60};            ///< the check before arming: over a slow radio the whole list of a PX4 takes its time
+constexpr std::chrono::seconds kLooksAfter{30};        ///< a takeoff that has broken off, as the app does (Px4Takeoff)
 constexpr std::chrono::seconds kRises{15};             ///< from the arming until it has left the ground: the motors start slowly
 
 constexpr const char *kWouldTakeOff = "the vehicle is in the mode Takeoff: armed, it would take off. Choose another mode first";
@@ -67,8 +70,11 @@ struct Commands::Known
         bool reached = false;               ///< has been in that one
         int sent = 0;
         std::optional<Time> until{};        ///< to leave the ground
+        Time checked{};                     ///< until then the check has to answer
     };
     std::optional<Flow> flow;
+    bool goesBack = false;                  ///< Hold is ordered because of `back`
+    std::vector<std::string> toConfirm;     ///< what the checks have said, until the user has agreed to all of it
     std::optional<Time> back;               ///< a PX4 that may still go into the mode Takeoff: not to be left there. Until then at least
 };
 
@@ -166,12 +172,18 @@ void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
     _orderMode(systemId, name, std::move(done));
 }
 
-void Commands::arm(uint8_t systemId, Done done) { _begin(systemId, false, 0, std::move(done)); }
+void Commands::arm(uint8_t systemId, Done done, std::vector<std::string> agreed)
+{
+    _begin(systemId, false, 0, std::move(done), std::move(agreed));
+}
 
-void Commands::takeoff(uint8_t systemId, float height, Done done) { _begin(systemId, true, height, std::move(done)); }
+void Commands::takeoff(uint8_t systemId, float height, Done done, std::vector<std::string> agreed)
+{
+    _begin(systemId, true, height, std::move(done), std::move(agreed));
+}
 
 /// What the vehicle said before the check is known again after it: in _step()
-void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done)
+void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, std::vector<std::string> agreed)
 {
     const auto no = [&done](const std::string &why) { done({.why = why}); };
     const auto vehicle = _engine.vehicle(systemId);
@@ -205,25 +217,41 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done)
         flow.reached = flow.before == flow.ours;
     }
     flow.done = std::move(done);
+    flow.checked = _now() + kChecks;
     known.flow = std::move(flow);
     known.flies = known.flies && !takesOff;         // it stands disarmed
     const int id = known.flow->id;
     // A copy: who checks may set another one, or end us
     const BeforeArm check = _beforeArm;
-    check(systemId, [this, alive = std::weak_ptr(_alive), systemId, id](bool ok, const std::string &why) {
+    check(systemId, Answer([this, alive = std::weak_ptr(_alive), systemId, id, agreed = std::move(agreed)](bool ok, const std::string &why, const std::vector<std::string> &toConfirm) {
         const auto lives = alive.lock();
         if (!lives || !*lives) {
             return;
+        }
+        // Also when nobody waits for this answer any more: the next check does not say it again
+        std::vector<std::string> &open = _known[systemId].toConfirm;
+        for (const std::string &one : toConfirm) {
+            if (std::ranges::find(open, one) == open.end()) {
+                open.push_back(one);
+            }
         }
         const std::optional<Known::Flow> &now = _known[systemId].flow;
         if (!now || now->id != id || now->step != Known::Flow::Step::Check) {
             return;
         }
         if (!ok) {
-            return _endFlow(systemId, {.why = why.empty() ? "the check before arming has failed" : why});
+            return _endFlow(systemId, {.why = why.empty() ? "the check before arming has failed" : why, .toConfirm = open});
         }
+        if (!std::ranges::all_of(open, [&agreed](const auto &one) { return std::ranges::find(agreed, one) != agreed.end(); })) {
+            std::string all;
+            for (const std::string &one : open) {
+                all += (all.empty() ? "" : "; ") + one;
+            }
+            return _endFlow(systemId, {.why = "to be confirmed first, it has changed: " + all, .toConfirm = open});
+        }
+        open.clear();
         _step(systemId, id);
-    });
+    }));
 }
 
 /// The next one. Not when somebody has chosen another mode since the last one, or the vehicle is armed by somebody else
@@ -317,7 +345,7 @@ void Commands::_endFlow(uint8_t systemId, Result result)
     const Known::Flow flow = std::move(*known.flow);
     known.flow.reset();
     if (flow.takesOff && flow.px4 && flow.sent > 0 && result.how != How::Done) {
-        known.back = _late(systemId);
+        known.back = std::max(_late(systemId), _now() + kLooksAfter);
     }
     flow.done(result);
 }
@@ -343,6 +371,9 @@ void Commands::_tickFlow(uint8_t systemId)
 {
     using Step = Known::Flow::Step;
     Known &known = _known[systemId];
+    if (known.flow && known.flow->step == Step::Check && _now() >= known.flow->checked) {
+        return _endFlow(systemId, {.why = "the check before arming does not answer"});
+    }
     if (known.flow && known.flow->takesOff) {
         const Known::Flow &flow = *known.flow;
         const bool begun = flow.step != Step::Check;
@@ -360,6 +391,10 @@ void Commands::_tickFlow(uint8_t systemId)
         }
         return;
     }
+    if (known.goesBack && known.armed == true) {
+        known.goesBack = false;
+        return _sender.stop(systemId, kSetMode, "somebody has armed the vehicle");
+    }
     if (!known.back || known.flow || !known.orders.empty()) {
         return;
     }
@@ -370,8 +405,10 @@ void Commands::_tickFlow(uint8_t systemId)
         return;
     }
     known.back.reset();
+    known.goesBack = true;
     _orderMode(systemId, "hold", [this, systemId](const Result &result) {
-        const Known &now = _known[systemId];
+        Known &now = _known[systemId];
+        now.goesBack = false;
         if (result.how != How::Done && now.mode == kPx4Takeoff && now.armed == false) {
             _happened.push_back({.kind = Event::Kind::StaysInTakeoff, .systemId = systemId});
         }

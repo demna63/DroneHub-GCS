@@ -1,0 +1,227 @@
+"""python -m unittest discover engine/test/sitl"""
+import re
+import threading
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from run_commands import ARM, MODE, MODES, SCENARIOS, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
+
+
+def long(command, param1=0.0, system=1, component=1, **other):
+    values = {f'param{i}': 0.0 for i in range(1, 8)} | {'param1': param1} | other
+    return mavlink.MAVLink_command_long_message(system, component, command, 0, *values.values())
+
+
+class UntrueTest(unittest.TestCase):
+    def test_right(self):
+        for how, seen, sent in (('done', [False, True], 1), ('refused', [False, False], 1), ('not_done', [False], 5), ('not_sent', [True], 0),
+                                ('unknown', [True], 1), ('unknown', [False], 1), ('replaced', [True], 1)):
+            with self.subTest(how):
+                self.assertIsNone(untrue(how, seen, sent))
+
+    def test_wrong(self):
+        for how, seen, sent in (('done', [False, False], 1), ('done', [], 1), ('refused', [False, True], 1), ('not_done', [True, False], 1),
+                                ('not_sent', [False], 1), ('accepted', [True], 1), (None, [True], 1)):
+            with self.subTest(how):
+                self.assertTrue(untrue(how, seen, sent))
+
+
+class RuleTest(unittest.TestCase):
+    def test_writes_down_what_is_ordered_also_when_it_is_lost(self):
+        orders = []
+        rule = Rule(orders, once=['COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM'])
+        self.assertEqual([rule.loses(long(ARM, 1)), rule.loses(long(ARM, 0)), rule.loses(long(MODE, 1))], [True, False, False])
+        self.assertFalse(rule.loses(long(ARM, 1, system=255)))           # not to the vehicle
+        self.assertEqual([(order.command, order.params[0]) for order in orders], [(ARM, 1), (ARM, 0), (MODE, 1)])
+        self.assertEqual((len(sent_of(orders, ARM)), len(sent_of(orders, ARM, 1)), len(sent_of(orders, MODE))), (2, 1, 1))
+
+    def test_what_the_vehicle_tells_itself_is_no_order_of_the_engine(self):
+        orders = []
+        own = long(1001, component=0)
+        own.pack(mavlink.MAVLink(None, srcSystem=1))
+        self.assertFalse(Rule(orders).loses(own))
+        self.assertEqual(orders, [])
+
+    def test_keeps_the_order_to_arm_and_not_the_one_to_disarm(self):
+        rule = Rule([])
+        arm = long(ARM, 1)
+        rule.loses(arm)
+        rule.loses(long(ARM, 0))
+        self.assertIs(rule.kept, arm)
+
+    def test_does_something_with_the_first_order_only(self):
+        done = []
+        rule = Rule([], then=lambda: done.append(1))
+        rule.loses(long(mavlink.MAV_CMD_REQUEST_MESSAGE))
+        self.assertEqual(done, [])
+        rule.loses(long(MODE, 1))
+        rule.loses(long(ARM, 1))
+        self.assertEqual(done, [1])
+
+    def test_loses_its_share_each_time_anew(self):
+        rule = Rule([], share=0.25, seed=1)
+        lost = [rule.loses(long(MODE, 1)) for _ in range(2000)]
+        self.assertTrue(400 < sum(lost) < 600, sum(lost))
+        self.assertEqual(sum(rule.lost.values()), sum(lost))
+        again = Rule([], share=0.25, seed=1)
+        self.assertEqual([again.loses(long(MODE, 1)) for _ in range(2000)], lost)
+        self.assertFalse(any(Rule([]).loses(long(MODE, 1)) for _ in range(100)))
+
+
+class WrongOrdersTest(unittest.TestCase):
+    right = Order(0, ARM, (1.0, 0, 0, 0, 0, 0, 0), 1, 0)
+
+    def test_right(self):
+        self.assertEqual(wrong_orders([self.right, Order(0, MODE, (1.0, 4.0, 3.0, 0, 0, 0, 0), 1, 0)], 'px4'), [])
+
+    def test_wrong(self):
+        force = (1.0, 2989.0, 0, 0, 0, 0, 0)
+        for other in ({'component': 190}, {'confirmation': 1}, {'params': force}, {'params': (0.5, 0, 0, 0, 0, 0, 0)},
+                      {'params': (float('nan'), 0, 0, 0, 0, 0, 0)}):
+            with self.subTest(other):
+                self.assertEqual(len(wrong_orders([self.right._replace(**other)], 'px4')), 1)
+
+    def test_nan_is_only_the_place_of_a_takeoff_of_px4(self):
+        """There it means: from here. Everywhere else it is wrong, above all as the height"""
+        nan = float('nan')
+        takeoff = Order(0, mavlink.MAV_CMD_NAV_TAKEOFF, (0, 0, 0, nan, nan, nan, 500.0), 1, 0)
+        self.assertEqual(wrong_orders([takeoff], 'px4'), [])
+        self.assertEqual(len(wrong_orders([takeoff], 'arducopter')), 1)
+        for command in (mavlink.MAV_CMD_NAV_TAKEOFF, ARM, MODE, mavlink.MAV_CMD_NAV_LAND):
+            for vehicle in ('px4', 'arducopter'):
+                for i in range(7):
+                    with self.subTest(command=command, vehicle=vehicle, param=i + 1):
+                        params = tuple(nan if k == i else float(k == 0) for k in range(7))
+                        right = command == mavlink.MAV_CMD_NAV_TAKEOFF and vehicle == 'px4' and i + 1 in (4, 5, 6)
+                        problems = wrong_orders([takeoff._replace(command=command, params=params)], vehicle)
+                        self.assertEqual(any('NaN' in text for text in problems), not right)
+
+
+class JudgeTest(unittest.TestCase):
+    """The judge against an engine that is wrong in one way"""
+
+    def problems(self, answer, armed, orders=1, expected=None, command='arm'):
+        problems = []
+        station = SimpleNamespace(states=[], changed=threading.Condition())
+        station.fresh = lambda: station.states.append(State(time.monotonic(), armed, 0))
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), problems=problems, wrong=problems.append,
+                              check=lambda right, text: right or problems.append(text), proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, station)
+
+        def ask(name, timeout, **arguments):
+            for _ in range(orders):
+                judge.orders.append(Order(time.monotonic(), ARM, (float(command == 'arm'), 0, 0, 0, 0, 0, 0), 1, 0))
+            return answer
+        run.app = SimpleNamespace(ask=ask)
+        judge.ask(command, expected)
+        return problems
+
+    def test_right(self):
+        self.assertEqual(self.problems({'ok': True, 'how': 'done', 'sent': 1}, True, expected='done'), [])
+        self.assertEqual(self.problems({'ok': False, 'how': 'refused', 'sent': 1}, False), [])
+        self.assertEqual(self.problems({'ok': True, 'how': 'done', 'sent': 3}, False, 3, command='disarm'), [])
+
+    def test_wrong(self):
+        done = {'ok': True, 'how': 'done', 'sent': 1}
+        for what, arguments in {'untrue': (done, False), 'ok': ({**done, 'ok': False}, True), 'the number': ({**done, 'sent': 2}, True),
+                                'armed twice': ({**done, 'sent': 2}, True, 2), 'another answer': (done, True, 1, 'refused'),
+                                'disarmed too often': ({**done, 'sent': 6}, False, 6, None, 'disarm')}.items():
+            with self.subTest(what):
+                self.assertEqual(len(self.problems(*arguments)), 1)
+
+    def armed(self, *answers, own=('A',)):
+        """Judge.arm() against an engine that gives these answers: (what is wrong, what it was asked)"""
+        problems, asked, answers = [], [], list(answers)
+        station = SimpleNamespace(states=[], changed=threading.Condition())
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), problems=problems, wrong=problems.append,
+                              check=lambda right, text: right or problems.append(text), proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, station)
+        station.fresh = lambda: station.states.append(State(time.monotonic(), any(order.command == ARM for order in judge.orders), 0))
+
+        def ask(name, timeout, system, **arguments):
+            asked.append(arguments)
+            answer = answers.pop(0)
+            if answer['sent']:
+                judge.orders.append(Order(time.monotonic(), ARM, (1.0, 0, 0, 0, 0, 0, 0), 1, 0))
+            return answer
+        run.app = SimpleNamespace(ask=ask)
+        judge.arm(own)
+        return problems, asked
+
+    def test_agrees_only_to_what_the_vehicle_changes_by_itself(self):
+        done = {'ok': True, 'how': 'done', 'sent': 1}
+        waits = {'ok': False, 'how': 'not_sent', 'sent': 0, 'to_confirm': ['A: 1 -> 2']}
+        self.assertEqual(self.armed(done), ([], [{}]))                                      # an engine that asks nothing
+        self.assertEqual(self.armed({**done, 'to_confirm': []}), ([], [{}]))
+        self.assertEqual(self.armed(waits, {**done, 'to_confirm': []}), ([], [{}, {'agreed': ['A: 1 -> 2']}]))
+        for what, answers, own, times in (('another parameter', [{**waits, 'to_confirm': ['A: 1 -> 2', 'B: 0 -> 1']}], ('A',), 1),
+                                          ('nothing may change', [waits], (), 1),
+                                          ('not sent, and no change named', [{**waits, 'to_confirm': []}], ('A',), 1),
+                                          ('sent before it is agreed to', [{**done, 'to_confirm': ['A: 1 -> 2']}, done], ('A',), 2),
+                                          ('not sent although agreed to', [waits, waits], ('A',), 2)):
+            with self.subTest(what):
+                problems, asked = self.armed(*answers, own=own)
+                self.assertTrue(problems)
+                self.assertEqual(len(asked), times)
+
+    def down(self, takes, armed):
+        """Judge.down() with a vehicle that takes the order to disarm or not: (what was done, what is wrong)"""
+        done, problems = [], []
+        station = SimpleNamespace(now={'armed': True, 'landed': True}, disarm=lambda: done.append('disarm') or takes, set_mode=done.append,
+                                  fresh=lambda: State(time.monotonic(), armed, 0))
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), check=lambda right, text: right or problems.append(text),
+                              proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, station)
+        judge.on_ground = lambda: done.append('on the ground')
+        judge.down()
+        return done, len(problems)
+
+    def test_lands_when_the_vehicle_does_not_disarm(self):
+        self.assertEqual(self.down(True, False), (['disarm'], 0))
+        self.assertEqual(self.down(True, True), (['disarm'], 1))
+        self.assertEqual(self.down(False, True), (['disarm', MODES['px4']['land'], 'on the ground'], 0))
+
+    def test_the_reason_has_to_be_the_one_of_the_vehicle(self):
+        problems = []
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), check=lambda right, text: right or problems.append(text),
+                              proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, None)
+        judge.refused({'result': 'FAILED', 'reasons': ['Arm: Battery 1 low']}, 'FAILED', 'Battery 1')
+        self.assertEqual(problems, [])
+        for answer in ({'result': 'DENIED', 'reasons': ['Battery 1']}, {'result': 'FAILED', 'reasons': []}, {'result': 'FAILED', 'reasons': ['no']}):
+            problems.clear()
+            judge.refused(answer, 'FAILED', *(['Battery 1'] if answer['reasons'] else []))
+            self.assertEqual(len(problems), 1, answer)
+
+    def test_the_engine_says_why_when_the_vehicle_does_not(self):
+        problems = []
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='arducopter'), check=lambda right, text: right or problems.append(text),
+                              proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, None)
+        right = {'result': 'FAILED', 'reasons': [], 'why': 'the vehicle is in the air'}
+        judge.refused_without_a_word(right, 'FAILED', 'in the air')
+        self.assertEqual(problems, [])
+        for wrong in ({'result': 'DENIED'}, {'why': ''}, {'why': None}, {'reasons': ['the vehicle is in the air']}):
+            problems.clear()
+            judge.refused_without_a_word({**right, **wrong}, 'FAILED', 'in the air')
+            self.assertEqual(len(problems), 1, wrong)
+
+
+class ScenariosTest(unittest.TestCase):
+    def test_each_one_allows_commands_and_says_what_it_is(self):
+        self.assertEqual(len(SCENARIOS), 14)
+        for name, function in SCENARIOS.items():
+            with self.subTest(name):
+                self.assertEqual(function.arguments, ('--allow-commands',))
+                self.assertTrue(function.__doc__)
+
+    def test_ci_runs_each_one_once(self):
+        workflow = Path(__file__).parents[3] / '.github/workflows/engine.yml'
+        runs = re.findall(r'run_commands\.py \./dh-engine (.*?) --vehicle', workflow.read_text(encoding='utf-8'))
+        self.assertEqual(sorted(' '.join(runs).split()), sorted(SCENARIOS))
+
+
+if __name__ == '__main__':
+    unittest.main()
