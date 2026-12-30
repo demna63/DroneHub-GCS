@@ -240,7 +240,8 @@ struct Params::Table
     Why saidWhy;
     List list;
     /// `list` as it was when the vehicle was lost. What comes after that has been seen by nobody, whoever has the list read again:
-    /// checkBeforeArm() compares with this one, until it has been able to say what is another one
+    /// checkBeforeArm() compares with this one, until it has been able to say what is another one.
+    /// Empty when the link was cut before a whole list had come for the first time: there is nothing to compare with
     std::optional<List> beforeLoss;
     Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
     bool whole = false;                         ///< all have come for `list` once. A part that comes later is put into it

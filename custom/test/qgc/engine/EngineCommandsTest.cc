@@ -16,6 +16,7 @@
 #include "QmlObjectListModel.h"
 #include "UDPLink.h"
 #include "Vehicle.h"
+#include "VehicleLinkManager.h"
 
 #include <QtCore/QRegularExpression>
 #include <QtNetwork/QUdpSocket>
@@ -92,6 +93,7 @@ public:
     bool armed = false;
     uint32_t mode = kStabilize;
     bool answersParams = true;
+    bool silent = false;                    ///< the link is cut: it says nothing, and nothing arrives
     int wholeLists = INT_MAX;               ///< after so many lists only three parameters of a list are sent, and none by its index
     int lists = 0;                          ///< so many were asked for
     std::map<uint16_t, int> loses;          ///< so many of these do not arrive
@@ -112,7 +114,9 @@ private:
             if (Clock::now() >= next) {
                 next += 200ms;
                 const std::lock_guard lock(_mutex);
-                _beat();
+                if (!silent) {
+                    _beat();
+                }
             }
             (void) socket.waitForReadyRead(5);
             while (socket.hasPendingDatagrams()) {
@@ -120,7 +124,9 @@ private:
                 (void) socket.readDatagram(data.data(), data.size());
                 decoder.feed({reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())}, [this](const mavlink_message_t &message) {
                     const std::lock_guard lock(_mutex);
-                    _hears(message);
+                    if (!silent) {
+                        _hears(message);
+                    }
                 });
             }
         }
@@ -435,6 +441,40 @@ void EngineCommandsTest::_whatHasChangedIsAgreedToFirst()
     EVENTUALLY(vehicleOf()->armed());
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
     EVENTUALLY(_commands->vehicleId() == 0);
+}
+
+/// The engine compares with the values from before the loss only once. The question has to stay until the user agrees
+void EngineCommandsTest::_whatHasChangedDuringALossIsAskedUntilAgreed()
+{
+    _engineOn();
+    CONNECT(copter);
+    vehicleOf()->setArmedShowError(true);       // so the engine knows the parameters
+    EVENTUALLY(vehicleOf()->armed());
+    vehicleOf()->setArmedShowError(false);
+    EVENTUALLY(!vehicleOf()->armed());
+    const int before = copter.count(MAV_CMD_COMPONENT_ARM_DISARM);
+
+    copter.set([](Copter &one) { one.silent = true; });
+    EVENTUALLY(vehicleOf()->vehicleLinkManager()->communicationLost());
+    copter.set([](Copter &one) { one.params["RTL_ALT"] = 1000; one.silent = false; });
+    EVENTUALLY(!vehicleOf()->vehicleLinkManager()->communicationLost());
+
+    const QStringList asked{QStringLiteral("RTL_ALT: 1500 -> 1000")};
+    for (int times = 0; times < 3; ++times) {   // put away without an answer, and ordered again
+        vehicleOf()->setArmedShowError(true);
+        EVENTUALLY(_commands->vehicleId() == kVehicle && !_commands->checking());
+        QCOMPARE(_commands->toConfirm(), asked);
+        _commands->cancel();
+        QCOMPARE(_commands->vehicleId(), 0);
+        QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before);
+    }
+
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(_commands->vehicleId() == kVehicle && !_commands->checking());
+    QCOMPARE(_commands->toConfirm(), asked);
+    _commands->confirm();
+    EVENTUALLY(vehicleOf()->armed());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
 }
 
 void EngineCommandsTest::_howManyParametersAreReadIsShown()

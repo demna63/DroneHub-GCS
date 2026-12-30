@@ -24,6 +24,7 @@ private slots:
     void _disarmIsRepeated();
     void _refusalIsSaid();
     void _whatHasChangedIsAgreedToFirst();
+    void _whatHasChangedDuringALossIsAskedUntilAgreed();
     void _howManyParametersAreReadIsShown();
     void _cancelledIsNotArmed();
     void _disarmEndsTheCheck();
