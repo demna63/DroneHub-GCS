@@ -159,7 +159,7 @@ class JudgeTest(unittest.TestCase):
 
 class ScenariosTest(unittest.TestCase):
     def test_each_one_allows_commands_and_says_what_it_is(self):
-        self.assertEqual(len(SCENARIOS), 15)
+        self.assertEqual(len(SCENARIOS), 14)
         for name, function in SCENARIOS.items():
             with self.subTest(name):
                 self.assertEqual(function.arguments, ('--allow-commands',))

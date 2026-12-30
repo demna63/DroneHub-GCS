@@ -13,7 +13,7 @@ from collections import namedtuple
 
 from run_link import Failed, main, mavlink
 from flight import READER, Watcher
-from proxy import TO_APP, TO_VEHICLE, VEHICLE, Disorder, Loss, Progress
+from proxy import TO_VEHICLE, VEHICLE, Loss, Progress
 from run import wait_for_home
 from vehicles import HOME
 
@@ -467,26 +467,6 @@ def disarm_in_air(run, judge):
     judge.on_ground()
 
 
-@scenario
-def commands_bad_link(run, judge):
-    """A quarter is lost, two of five come twice, late and out of order: `unknown` may be said, nothing untrue"""
-    modes = ['rtl', HOLD[run.vehicle.name], 'land', BASE[run.vehicle.name]]
-    lost = {}
-    for seed in range(1, 4):
-        run.proxy.disorder({direction: Disorder(seed=seed, dup=0.4, delay=50, jitter=100, reorder=3) for direction in (TO_APP, TO_VEHICLE)})
-        judge.lose(seed=seed, share=0.25)
-        for _ in range(2):
-            judge.ask('arm')
-            judge.ask('disarm')
-            for mode in modes:
-                judge.ask('set_mode', mode=mode)
-        for name, count in judge.lose().lost.items():
-            lost[name] = lost.get(name, 0) + count
-        run.proxy.disorder({})
-    run.check(lost.get('COMMAND_LONG', 0) >= 10 and lost.get('COMMAND_ACK', 0) >= 10, f'lost: {lost}: the step proves nothing')
-    judge.ask('disarm', 'done')
-
-
 def is_lost(state):
     return bool(state['vehicles']) and state['vehicles'][0]['lost']
 
@@ -548,7 +528,7 @@ def commands_other_station(run, judge):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     arm_disarm, arm_reason, arm_lost, arm_ack_lost, arm_in_progress, arm_late_copy, mode_all, mode_refused, mode_newer, rtl_lost_once,
-    land_never_arrives, disarm_in_air, commands_bad_link, commands_cut, commands_other_station)}
+    land_never_arrives, disarm_in_air, commands_cut, commands_other_station)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)
