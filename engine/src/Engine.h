@@ -38,6 +38,7 @@ public:
         std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
                                                                 ///< Never the last address of a vehicle: it may still hear us
         size_t mostPeers = 16;          ///< on one link
+        std::chrono::milliseconds pilotSilentAfter{0};  ///< without pilotIsThere() no heartbeat goes out. 0: nobody has to say it
     };
 
     /// One address of one link where a vehicle is heard
@@ -133,12 +134,17 @@ public:
     /// To be called some times a second. The heartbeat comes from here: when the engine hangs it ends, and the vehicle
     /// knows that nobody is flying it
     void tick();
+    /// To be called about once a second from where the pilot is, the thread of the screen, when Config::pilotSilentAfter is
+    /// set. Else the heartbeat of the engine would say for a screen that hangs that somebody is flying
+    void pilotIsThere() { _pilotSeen = _now(); }
 
     /// To the target_system in the message, only to its address. A new address counts when the old one is silent, and until
     /// then nothing is sent to that id on any link: it may be another vehicle (SameIdOnLink), and nobody knows which one
     /// would do it. Without a target or with 0 to everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here
     Sent send(const mavlink_message_t &message);
+    /// The same, but what is for everybody goes out on this link only: for one who sends it on each link himself
+    Sent sendOn(LinkId link, const mavlink_message_t &message);
 
     const Config &config() const { return _config; }
     std::vector<Vehicle> vehicles() const;
@@ -163,6 +169,7 @@ private:
     void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
+    Sent _send(const mavlink_message_t &message, std::optional<LinkId> only);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
     /// With two links: is it one vehicle? `again`: only where answers are missing
@@ -188,6 +195,7 @@ private:
     bool _reporting = false;
     int _lastId = 0;
     Time _nextHeartbeat;
+    std::optional<Time> _pilotSeen;
 };
 
 } // namespace dh
