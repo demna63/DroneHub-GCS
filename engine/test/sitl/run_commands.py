@@ -203,6 +203,21 @@ class Judge:
             check(answer.get('how') == expected, f'{what}: {answer}, expected {expected}')
         return answer
 
+    def arm(self, own=()):
+        """Armed. own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
+        names is agreed to, and only if nothing else is in it"""
+        answer = self.ask('arm')
+        waits = answer.get('to_confirm') or []
+        if waits:
+            self.run.check(answer.get('how') == 'not_sent', f'arm: {answer}, but nobody has agreed to the change')
+            if others := {change.split(':')[0] for change in waits} - set(own):
+                self.run.wrong(f'arm: {sorted(others)} changed, and nobody has done it: {answer}')
+                return answer
+            answer = self.ask('arm', agreed=waits)
+            self.run.check(not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
+        self.run.check(answer.get('how') == 'done', f'arm: {answer}, expected done')
+        return answer
+
     def refused(self, answer, result, *words):
         """The reason is the one of the vehicle, not only that there is one"""
         said = ' / '.join(answer.get('reasons', []))
@@ -339,10 +354,13 @@ def arm_ack_lost(run, judge):
 @scenario
 def arm_in_progress(run, judge):
     """The vehicle says first that it has begun, and what it has really said 1 s and 4 s later: it is not asked again"""
-    for ms in (1000, 4000):
+    # What PX4 changes by itself once it was armed: it counts the flights, and writes down which sensors its estimator has on
+    # (it knows one GNSS, not two: 8191 becomes 8189). Before the first arming nothing may have changed
+    own = {'COM_FLIGHT_UUID', 'EKF2_SENS_EN'} if run.vehicle.name == 'px4' else ()
+    for ms, changed in ((1000, ()), (4000, own)):
         rule = Progress('MAV_CMD_COMPONENT_ARM_DISARM', ms)
         run.proxy.in_progress(rule)
-        judge.ask('arm', 'done')
+        judge.arm(changed)
         time.sleep(ms / 1000 + 0.5)             # the late answer must not count for the next command
         run.proxy.in_progress(None)
         run.check(rule.answered == 1, f'{rule.answered} answers were held back: the step proves nothing')

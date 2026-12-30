@@ -131,6 +131,41 @@ class JudgeTest(unittest.TestCase):
             with self.subTest(what):
                 self.assertEqual(len(self.problems(*arguments)), 1)
 
+    def armed(self, *answers, own=('A',)):
+        """Judge.arm() against an engine that gives these answers: (what is wrong, what it was asked)"""
+        problems, asked, answers = [], [], list(answers)
+        station = SimpleNamespace(states=[], changed=threading.Condition())
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), problems=problems, wrong=problems.append,
+                              check=lambda right, text: right or problems.append(text), proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, station)
+        station.fresh = lambda: station.states.append(State(time.monotonic(), any(order.command == ARM for order in judge.orders), 0))
+
+        def ask(name, timeout, system, **arguments):
+            asked.append(arguments)
+            answer = answers.pop(0)
+            if answer['sent']:
+                judge.orders.append(Order(time.monotonic(), ARM, (1.0, 0, 0, 0, 0, 0, 0), 1, 0))
+            return answer
+        run.app = SimpleNamespace(ask=ask)
+        judge.arm(own)
+        return problems, asked
+
+    def test_agrees_only_to_what_the_vehicle_changes_by_itself(self):
+        done = {'ok': True, 'how': 'done', 'sent': 1}
+        waits = {'ok': False, 'how': 'not_sent', 'sent': 0, 'to_confirm': ['A: 1 -> 2']}
+        self.assertEqual(self.armed(done), ([], [{}]))                                      # an engine that asks nothing
+        self.assertEqual(self.armed({**done, 'to_confirm': []}), ([], [{}]))
+        self.assertEqual(self.armed(waits, {**done, 'to_confirm': []}), ([], [{}, {'agreed': ['A: 1 -> 2']}]))
+        for what, answers, own, times in (('another parameter', [{**waits, 'to_confirm': ['A: 1 -> 2', 'B: 0 -> 1']}], ('A',), 1),
+                                          ('nothing may change', [waits], (), 1),
+                                          ('not sent, and no change named', [{**waits, 'to_confirm': []}], ('A',), 1),
+                                          ('sent before it is agreed to', [{**done, 'to_confirm': ['A: 1 -> 2']}, done], ('A',), 2),
+                                          ('not sent although agreed to', [waits, waits], ('A',), 2)):
+            with self.subTest(what):
+                problems, asked = self.armed(*answers, own=own)
+                self.assertTrue(problems)
+                self.assertEqual(len(asked), times)
+
     def test_the_reason_has_to_be_the_one_of_the_vehicle(self):
         problems = []
         run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), check=lambda right, text: right or problems.append(text),

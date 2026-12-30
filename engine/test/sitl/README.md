@@ -80,7 +80,7 @@ the engine is compared with it, `sent` with what the proxy has seen, and to arm 
 | `arm-reason` | the battery is under its limit (ArduCopter), there are no satellites (PX4): refused with the reason of the vehicle |
 | `arm-lost` | the order to arm is lost: `unknown`, never sent again. The user can arm again only when the first one cannot arrive any more |
 | `arm-ack-lost` | only the answers are lost: done, because the heartbeat shows it |
-| `arm-in-progress` | the answer comes 1 s and 4 s after an `IN_PROGRESS` (made up by the proxy): sent once |
+| `arm-in-progress` | the answer comes 1 s and 4 s after an `IN_PROGRESS` (made up by the proxy): sent once. After the first arming PX4 has changed `COM_FLIGHT_UUID` and `EKF2_SENS_EN` by itself: if the engine waits because of that, exactly these are agreed to; any other change is an error |
 | `arm-late-copy` | a copy of the order to arm comes after the vehicle is disarmed: `ArmedAgain`, and nothing is sent |
 | `mode-all` | every mode, disarmed and armed on the ground: what the engine says is what the other station sees, and a refusal has a reason |
 | `mode-refused` | in the air, to a mission that is not there: refused with the reason, and the vehicle stays where it is |
