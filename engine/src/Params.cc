@@ -35,6 +35,10 @@ const std::set<std::string> kImportantInPx4{
     "NAV_RCL_ACT", "RC_FAILS_THR", "NAV_DLL_ACT", "COM_POS_FS_EPH", "COM_LOW_BAT_ACT", "BAT_LOW_THR", "BAT_CRIT_THR", "BAT_EMERGEN_THR",
     "GF_ACTION", "GF_MAX_HOR_DIST", "GF_MAX_VER_DIST", "RTL_RETURN_ALT", "COM_ARM_WO_GPS", "CBRK_SUPPLY_CHK"};
 
+/// A PX4 counts its flights in it, and says so to nobody. Another count decides nothing. The others that its hash leaves out are
+/// calibrations and the like (px4Volatile()): those have to be confirmed
+const std::string kFlightCountInPx4 = "COM_FLIGHT_UUID";
+
 /// No zero at the end of one that fills the field
 template <size_t N>
 std::string nameOf(const char (&field)[N])
@@ -1338,12 +1342,13 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
             if (now == table.list.end()) {
                 if (whole) {
                     result.changed.push_back({name, before, {}});
+                    result.confirm = true;
                 }
             } else if (!(now->second.value.value == before.value.value)) {
                 result.changed.push_back({name, before, now->second});
+                result.confirm = result.confirm || !table.px4 || name != kFlightCountInPx4;
             }
         }
-        result.confirm = !result.changed.empty();
         // A PX4 lists a parameter when something in it has looked for it, as its check of a plan does. No value is another one
         // by that, so nobody has to confirm it, unless it is an important one
         if (table.px4 && !check.before.empty()) {
