@@ -166,12 +166,18 @@ void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
     _orderMode(systemId, name, std::move(done));
 }
 
-void Commands::arm(uint8_t systemId, Done done) { _begin(systemId, false, 0, std::move(done)); }
+void Commands::arm(uint8_t systemId, Done done, std::vector<std::string> agreed)
+{
+    _begin(systemId, false, 0, std::move(done), std::move(agreed));
+}
 
-void Commands::takeoff(uint8_t systemId, float height, Done done) { _begin(systemId, true, height, std::move(done)); }
+void Commands::takeoff(uint8_t systemId, float height, Done done, std::vector<std::string> agreed)
+{
+    _begin(systemId, true, height, std::move(done), std::move(agreed));
+}
 
 /// What the vehicle said before the check is known again after it: in _step()
-void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done)
+void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, [[maybe_unused]] std::vector<std::string> agreed)
 {
     const auto no = [&done](const std::string &why) { done({.why = why}); };
     const auto vehicle = _engine.vehicle(systemId);
@@ -210,7 +216,7 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done)
     const int id = known.flow->id;
     // A copy: who checks may set another one, or end us
     const BeforeArm check = _beforeArm;
-    check(systemId, [this, alive = std::weak_ptr(_alive), systemId, id](bool ok, const std::string &why) {
+    check(systemId, Answer([this, alive = std::weak_ptr(_alive), systemId, id](bool ok, const std::string &why, const std::vector<std::string> &) {
         const auto lives = alive.lock();
         if (!lives || !*lives) {
             return;
@@ -223,7 +229,7 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done)
             return _endFlow(systemId, {.why = why.empty() ? "the check before arming has failed" : why});
         }
         _step(systemId, id);
-    });
+    }));
 }
 
 /// The next one. Not when somebody has chosen another mode since the last one, or the vehicle is armed by somebody else
