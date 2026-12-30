@@ -15,13 +15,13 @@ Item {
         property bool flyEngineerPanelExpanded: false
     }
 
-    /// Brand mark: the "D" of the app icon in glass. The small one has wider cuts, for ~30 px.
-    readonly property string logoSource:           "qrc:/custom/img/dronehub-mark-glass-small.svg"
-    readonly property real   logoAspectRatio:      556 / 570   // viewBox of the mark
-    readonly property string videoPlaceholderLogo: "qrc:/custom/img/dronehub-mark-glass.svg"
+    /// Brand mark of Amirant, as in the app icon (tools/make-brand-icons.py).
+    readonly property string logoSource:           "qrc:/custom/img/amirant-mark-white.svg"
+    readonly property real   logoAspectRatio:      290 / 265   // viewBox of the mark
+    readonly property string videoPlaceholderLogo: "qrc:/custom/img/amirant-mark-white.svg"
     /// Teal of the brand mark; only for brand artwork companions (video placeholder dots).
     readonly property color  brandLogoAccent:      "#20B2AA"
-    readonly property string appName:       "DRONEHUB GCS"
+    readonly property string appName:       "AMIRANT"
 
     /// Fly View მარცხენა tool strip — ლოგოზე დაჭერით იკეცება/იშლება (persisted).
     property alias flyToolStripExpanded:     _flyViewUi.flyToolStripExpanded

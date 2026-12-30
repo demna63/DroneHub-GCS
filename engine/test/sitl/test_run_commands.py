@@ -5,8 +5,9 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
-from run_commands import ARM, MODE, MODES, SCENARIOS, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
+from run_commands import ARM, MODE, MODES, SCENARIOS, Failed, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
 
 
 def long(command, param1=0.0, system=1, component=1, **other):
@@ -123,6 +124,43 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.problems({'ok': False, 'how': 'refused', 'sent': 1}, False), [])
         self.assertEqual(self.problems({'ok': True, 'how': 'done', 'sent': 3}, False, 3, command='disarm'), [])
 
+    def test_with_a_bad_link_refused_is_wrong_when_the_vehicle_has_armed(self):
+        refused = {'ok': False, 'how': 'refused', 'sent': 1}
+        self.assertEqual(self.problems(refused, False), [])
+        self.assertEqual(len(self.problems(refused, True)), 1)
+
+    def test_more_than_30_s_only_because_of_the_parameters(self):
+        for took, reading in ((29.9, 0), (30.1, 26), (61, 60), (64, 40)):
+            self.assertIsNone(Judge.too_slow(took, reading), (took, reading))
+        for took, reading in ((30.1, 0), (31, 2), (40, 20), (64, 33)):
+            self.assertIn('only', Judge.too_slow(took, reading), (took, reading))
+
+    def slow(self, *states, most=65, ends=True):
+        """Judge.reads() with a clock of its own: 5 s between two questions. The parameters are in these states, one after the other"""
+        problems, states, done = [], list(states), {'kind': 'CommandEnded', 'id': 7, 'how': 'done'}
+        now = [0.0]
+
+        def ask(name, timeout, **arguments):
+            if name == 'arm':
+                self.assertEqual(arguments, {'system': 1, 'wait': False, 'agreed': ['A']})
+                return {'ok': True, 'id': 7}
+            return {'state': states.pop(0)}
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), wrong=problems.append, proxy=SimpleNamespace(use=lambda rule: rule),
+                              app=SimpleNamespace(ask=ask), state=lambda: {'events': [{**done, 'id': 6}] + [done] * (ends and not states)})
+        clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda _: now.append(now.pop() + 5))
+        with mock.patch('run_commands.time', clock):
+            self.assertEqual(Judge(run, None).reads('arm', most, agreed=['A']), done)
+        return problems
+
+    def test_asks_meanwhile_whether_parameters_are_read(self):
+        self.assertEqual(self.slow('complete'), [])                                     # 5 s
+        self.assertEqual(self.slow(*['complete'] * 6), [])                              # 30 s
+        self.assertEqual(self.slow('complete', *['loading'] * 8, 'complete'), [])       # 50 s, 35 s of them
+        self.assertEqual(len(self.slow(*['complete'] * 7)), 1)                          # 35 s
+        self.assertEqual(len(self.slow('loading', 'loading', *['complete'] * 6)), 1)    # 40 s, 5 s of them
+        with self.assertRaisesRegex(Failed, 'no answer in 65 s, 65.0 s of them'):
+            self.slow(*['loading'] * 20, ends=False)
+
     def test_wrong(self):
         done = {'ok': True, 'how': 'done', 'sent': 1}
         for what, arguments in {'untrue': (done, False), 'ok': ({**done, 'ok': False}, True), 'the number': ({**done, 'sent': 2}, True),
@@ -131,7 +169,7 @@ class JudgeTest(unittest.TestCase):
             with self.subTest(what):
                 self.assertEqual(len(self.problems(*arguments)), 1)
 
-    def armed(self, *answers, own=('A',)):
+    def armed(self, *answers, own=('A',), expected='done'):
         """Judge.arm() against an engine that gives these answers: (what is wrong, what it was asked)"""
         problems, asked, answers = [], [], list(answers)
         station = SimpleNamespace(states=[], changed=threading.Condition())
@@ -147,7 +185,7 @@ class JudgeTest(unittest.TestCase):
                 judge.orders.append(Order(time.monotonic(), ARM, (1.0, 0, 0, 0, 0, 0, 0), 1, 0))
             return answer
         run.app = SimpleNamespace(ask=ask)
-        judge.arm(own)
+        judge.arm(own, expected)
         return problems, asked
 
     def test_agrees_only_to_what_the_vehicle_changes_by_itself(self):
@@ -165,6 +203,19 @@ class JudgeTest(unittest.TestCase):
                 problems, asked = self.armed(*answers, own=own)
                 self.assertTrue(problems)
                 self.assertEqual(len(asked), times)
+
+    def test_with_a_bad_link_it_may_be_unknown_and_nothing_else_is_allowed(self):
+        unknown = {'ok': False, 'how': 'unknown', 'sent': 1}
+        waits = {'ok': False, 'how': 'not_sent', 'sent': 0, 'to_confirm': ['A: 1 -> 2']}
+        self.assertEqual(len(self.armed(unknown)[0]), 1)
+        self.assertEqual(self.armed(waits, unknown, expected=None), ([], [{}, {'agreed': ['A: 1 -> 2']}]))
+        self.assertTrue(self.armed(waits, own=(), expected=None)[0])
+        # The check before arming failed. Without a reason it is wrong
+        self.assertEqual(self.armed(waits, {**waits, 'why': 'the vehicle is lost'}, expected=None)[0], [])
+        self.assertEqual(self.armed({**waits, 'to_confirm': [], 'why': 'the vehicle is lost'}, expected=None)[0], [])
+        self.assertEqual(len(self.armed(waits, waits, expected=None)[0]), 1)
+        self.assertEqual(len(self.armed(waits, {**unknown, 'to_confirm': ['A: 1 -> 2']}, expected=None)[0]), 1)
+        self.assertTrue(self.armed({**unknown, 'sent': 2}, expected=None)[0])
 
     def down(self, takes, armed):
         """Judge.down() with a vehicle that takes the order to disarm or not: (what was done, what is wrong)"""
@@ -211,7 +262,7 @@ class JudgeTest(unittest.TestCase):
 
 class ScenariosTest(unittest.TestCase):
     def test_each_one_allows_commands_and_says_what_it_is(self):
-        self.assertEqual(len(SCENARIOS), 14)
+        self.assertEqual(len(SCENARIOS), 15)
         for name, function in SCENARIOS.items():
             with self.subTest(name):
                 self.assertEqual(function.arguments, ('--allow-commands',))

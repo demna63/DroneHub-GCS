@@ -1,0 +1,132 @@
+{
+  "about": "An error in the engine of the app in flight: the app sends nothing more, no heartbeat either, and says so. The vehicle notices that its ground station is gone and returns by itself.",
+  "with_engine": true,
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "set_params",
+      "values": {
+        "RTL_ALT_M": 12,
+        "FS_GCS_ENABLE": 1
+      },
+      "on": {
+        "px4": {
+          "why": "their names in PX4; 2 is Return",
+          "values": {
+            "RTL_RETURN_ALT": 12,
+            "NAV_DLL_ACT": 2
+          }
+        }
+      }
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "arm",
+      "vehicle": {
+        "armed": true,
+        "landed": true
+      },
+      "within": 5
+    },
+    {
+      "do": "act",
+      "action": "takeoff",
+      "altitude": 10,
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "steady": 3,
+      "highest": 11.5
+    },
+    {
+      "do": "act",
+      "action": "goto",
+      "lat": 42.6604,
+      "lon": 44.64,
+      "vehicle": {
+        "mode": "goto",
+        "near": [
+          42.6604,
+          44.64,
+          2
+        ],
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "steady": 2
+    },
+    {
+      "do": "break_engine",
+      "vehicle": {
+        "armed": true,
+        "mode": "rtl",
+        "says": "^GCS Failsafe"
+      },
+      "within": 15,
+      "not_before": 3.8,
+      "on": {
+        "px4": {
+          "why": "COM_DL_LOSS_T is 10 s, and it holds for COM_FAIL_ACT_T (5 s) before it acts; ArduPilot acts 5 s after the last heartbeat. The last heartbeat can be 1 s old at the cut. PX4 says the reason in an event and not as text: the app reads it in the next step",
+          "within": 25,
+          "not_before": 14,
+          "vehicle": {
+            "armed": true,
+            "mode": "rtl"
+          }
+        }
+      },
+      "message": "(ძრავა შეცდომის გამო გაჩერდა: broken by the test\\. აპარატს აღარაფერი ეგზავნება\\. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება\\.|The engine has stopped because of an error: broken by the test\\. Nothing is sent to the vehicle any more\\. Restart the app when the vehicle is safe\\.)"
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "home": 3
+      },
+      "within": 120,
+      "highest": 13.5
+    }
+  ]
+}

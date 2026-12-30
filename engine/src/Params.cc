@@ -35,6 +35,10 @@ const std::set<std::string> kImportantInPx4{
     "NAV_RCL_ACT", "RC_FAILS_THR", "NAV_DLL_ACT", "COM_POS_FS_EPH", "COM_LOW_BAT_ACT", "BAT_LOW_THR", "BAT_CRIT_THR", "BAT_EMERGEN_THR",
     "GF_ACTION", "GF_MAX_HOR_DIST", "GF_MAX_VER_DIST", "RTL_RETURN_ALT", "COM_ARM_WO_GPS", "CBRK_SUPPLY_CHK"};
 
+/// A PX4 counts its flights in it, and says so to nobody. Another count decides nothing. The others that its hash leaves out are
+/// calibrations and the like (px4Volatile()): those have to be confirmed
+const std::string kFlightCountInPx4 = "COM_FLIGHT_UUID";
+
 /// No zero at the end of one that fills the field
 template <size_t N>
 std::string nameOf(const char (&field)[N])
@@ -235,6 +239,9 @@ struct Params::Table
     State saidState = State::None;              ///< by onState()
     Why saidWhy;
     List list;
+    /// `list` as it was when the vehicle was lost. What comes after that has been seen by nobody, whoever has the list read again:
+    /// checkBeforeArm() compares with this one, until it has been able to say what is another one
+    std::optional<List> beforeLoss;
     Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
     bool whole = false;                         ///< all have come for `list` once. A part that comes later is put into it
     bool ours = false;                          ///< `list` is of the vehicle that is there, and nobody doubts it
@@ -271,6 +278,11 @@ struct Params::Table
     bool unreadable = false;                    ///< one has come whose type is not known
     bool tooMany = false;
     Time lastNew;                               ///< index, or the beginning of the phase
+    int listsMore = 0;                          ///< so often the same list was asked for again
+    int listsCame = 0;                          ///< and has come, or a part of it
+    int listsSilent = 0;                        ///< the last ones without any answer
+    Time heard;                                 ///< when the last one with an index came, also when it is not new
+    bool endCame = false;                       ///< the last one of the list, since it was asked for again
     std::optional<Time> pausedSince;            ///< two vehicles have the id
     Request request;                            ///< the one of the list, or of the check
     bool asked = false;                         ///< the check has an answer to wait for
@@ -280,7 +292,50 @@ struct Params::Table
     bool resumed = false;                       ///< it was cut, and some of `fresh` had come before
     bool away = false;                          ///< the vehicle is lost now
     int cuts = 0;                               ///< so often it was lost since load() without a whole list
-    std::map<uint16_t, Request> gaps;
+    struct Gap : Request { Time first; };       ///< when it was asked for first
+    std::map<uint16_t, Gap> gaps;
+    std::optional<std::chrono::duration<double>> answerTime;        ///< PX4: how long the answer to a request for a missing one takes
+    std::chrono::duration<double> answerSpread{};
+    int notFirst = 0;                           ///< so many answers in a row came only after a second request
+
+    /// How long one is waited for before it is lost. A PX4 answers at once and keeps no queue, so that the time says it. ArduPilot has a
+    /// queue: a second request would only take another place in it
+    std::chrono::milliseconds lostAfter(const Config &config, const Gap &gap) const
+    {
+        if (!answerTime || gap.refused > 0) {
+            return config.readAgainAfter;
+        }
+        const auto soon = std::chrono::duration_cast<std::chrono::milliseconds>(*answerTime + 4 * answerSpread);
+        return std::min(std::max(soon, config.soonestAgain) * (1 << std::clamp(gap.tries - 1, 0, 8)), config.readAgainAfter);
+    }
+    /// Not asked for again. The last answer is waited for as long as if there had been the whole time between the requests
+    bool gaveUp(const Config &config, const Gap &gap, Time now) const
+    {
+        return gap.over(config.mostReads) && now - gap.sent >= config.readAgainAfter
+            && (gap.refused > 0 || now - gap.first >= config.readAgainAfter * config.mostReads);
+    }
+    void answered(const Gap &gap, Time now)
+    {
+        if (!px4 || gap.tries == 0) {
+            return;
+        }
+        if (gap.tries > 1) {                    // nobody knows to which request. Again and again: the link has become slower
+            if (++notFirst >= 10) {
+                answerTime.reset();
+            }
+            return;
+        }
+        notFirst = 0;
+        const std::chrono::duration<double> took = now - gap.sent;
+        if (!answerTime) {
+            answerTime = took;
+            answerSpread = took / 2;
+        } else {                                // as TCP does (RFC 6298)
+            const auto off = took > *answerTime ? took - *answerTime : *answerTime - took;
+            answerSpread += (off - answerSpread) / 4;
+            *answerTime += (took - *answerTime) / 8;
+        }
+    }
     Time began;                                 ///< the list
     Time listBegan;                             ///< `began` of `list`
     std::optional<Time> booted;                 ///< by our clock, said after a cut
@@ -301,7 +356,9 @@ struct Params::Table
     size_t outstanding(const Config &config, Time now) const
     {
         const auto open = [&](const Request &one) { return !one.over(config.mostReads) || now - one.sent < config.readAgainAfter; };
-        return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return open(gap.second); })
+        // Of a PX4 only those whose answer may still come: the others wait to be asked for again, and it knows nothing of them
+        const auto openGap = [&](const Gap &one) { return px4 ? now - one.sent < lostAfter(config, one) : open(one); };
+        return size_t(std::count_if(gaps.begin(), gaps.end(), [&](const auto &gap) { return openGap(gap.second); })
                       + std::count_if(uncovered.begin(), uncovered.end(), [](const auto &one) { return one.second.tries > 0; })
                       + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; })
                       + std::count_if(settled.begin(), settled.end(), [](const auto &one) { return one.second.request && one.second.request->tries > 0; })
@@ -398,6 +455,7 @@ struct Params::Table
     void dropsList()
     {
         list.clear();
+        beforeLoss.reset();
         ofList = {};
         whole = ours = false;
         listUid.clear();
@@ -469,6 +527,8 @@ struct Params::Table
     }
     void begins(Time now)
     {
+        answerTime.reset();
+        notFirst = listsMore = listsCame = listsSilent = 0;
         fresh.clear();
         outside.clear();
         have.clear();
@@ -750,6 +810,9 @@ void Params::_received(const mavlink_message_t &message)
         if (Table::Write *const write = table.waitsFor(name)) {
             if (write->hears(param->value.value)) {
                 ours = true;
+                if (table.beforeLoss) {         // whoever has written it knows it
+                    table.beforeLoss->insert_or_assign(name, *param);
+                }
                 table.unsure.erase(name);
                 table.settled[name] = {_now() + _config.lateAnswers, {}};
             }
@@ -806,10 +869,15 @@ void Params::_received(const mavlink_message_t &message)
     }
     if (values.param_index != kNoIndex) {
         table.status.count = values.param_count;
+        table.heard = _now();
+        table.endCame = table.endCame || values.param_index + 1 == values.param_count;
         if (table.have.insert(values.param_index).second) {
             table.lastNew = _now();
         }
-        table.gaps.erase(values.param_index);
+        if (const auto gap = table.gaps.find(values.param_index); gap != table.gaps.end()) {
+            table.answered(gap->second, _now());
+            table.gaps.erase(gap);
+        }
     }
 }
 
@@ -856,6 +924,9 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         return;
     }
     if (vehicle->lost || vehicle->twoAddresses) {
+        if (table.whole && !table.beforeLoss) {
+            table.beforeLoss = table.list;
+        }
         table.identity.lost();
         return;
     }
@@ -1274,6 +1345,9 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
     const auto ends = [&](Why why) {
         check.ended = true;
         result.ok = why.empty();
+        if (result.ok) {
+            table.beforeLoss.reset();           // all of it is said now
+        }
         result.why = std::move(why);
         const bool whole = table.status.state == State::Complete;       // what is missing in another one may be there
         for (const auto &[name, before] : check.before) {
@@ -1281,12 +1355,13 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
             if (now == table.list.end()) {
                 if (whole) {
                     result.changed.push_back({name, before, {}});
+                    result.confirm = true;
                 }
             } else if (!(now->second.value.value == before.value.value)) {
                 result.changed.push_back({name, before, now->second});
+                result.confirm = result.confirm || !table.px4 || name != kFlightCountInPx4;
             }
         }
-        result.confirm = !result.changed.empty();
         // A PX4 lists a parameter when something in it has looked for it, as its check of a plan does. No value is another one
         // by that, so nobody has to confirm it, unless it is an important one
         if (table.px4 && !check.before.empty()) {
@@ -1376,7 +1451,21 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
         if (check.names.empty()) {
             return ends(Why(Reason::NothingToCheck, "the vehicle has none of the parameters that are important before arming"));
         }
-        for (const auto &[name, param] : table.list) {
+        const auto &before = table.beforeLoss ? *table.beforeLoss : table.list;
+        for (const auto &names : kBeforeArm) {          // there now, or before the vehicle was lost, and not both times
+            const auto in = [&](const auto &all) {
+                return std::find_if(names.begin(), names.end(), [&](const auto &name) { return all.contains(name); });
+            };
+            if (px4 || !table.beforeLoss) {
+                break;
+            }
+            if (in(before) != names.end() && in(table.list) == names.end()) {
+                check.before[*in(before)] = before.at(*in(before));
+            } else if (in(before) == names.end() && in(table.list) != names.end()) {
+                result.absent.push_back(names.front());         // ends() sees that it is there
+            }
+        }
+        for (const auto &[name, param] : before) {
             if (px4 || std::find(check.names.begin(), check.names.end(), name) != check.names.end()) {
                 check.before[name] = param;             // the others of ArduPilot change by themselves, as its counters do
             }
@@ -1636,7 +1725,32 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             }
             return;
         }
-        if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
+        if (table.listsMore == 0) {
+            if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
+                return;
+            }
+        } else if (table.heard <= table.request.sent) {
+            if (now - table.request.sent < _config.readAgainAfter) {
+                return;
+            }
+        } else if (!table.endCame && now - table.heard < _config.quietAfter) {
+            return;
+        }
+        // A PX4 sends its list much faster than it can be asked for each one, and most of what is missing comes with it. It sends
+        // its hash before every list: what has changed since the first one shows. When a link loses so much, five requests are
+        // not always enough for each of many: so it goes on until only few are missing. After a cut the whole one is read later
+        // all the same
+        const size_t missing = table.missing().size(), count = table.status.count;
+        const bool many = table.listsMore == 0 ? missing * 5 > count : missing * 50 > count;
+        if (table.listsMore > 0) {
+            const bool came = table.heard > table.request.sent;
+            table.listsCame += came;
+            table.listsSilent = came ? 0 : table.listsSilent + 1;
+        }
+        if (table.px4 && !table.resumed && many && table.listsCame < _config.mostListsMore && table.listsSilent < _config.mostListsMore) {
+            ++table.listsMore;
+            table.endCame = false;
+            table.status.lists += _send(table.request, requestList(systemId));
             return;
         }
         table.beginCheck();
@@ -1645,9 +1759,6 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (table.phase == Phase::Gaps) {
         const std::vector<uint16_t> missing = table.missing();
         std::erase_if(table.gaps, [&](const auto &gap) { return gap.first >= table.status.count; });
-        const auto over = [&](const Request &request) {
-            return request.over(_config.mostReads) && now - request.sent >= _config.readAgainAfter;
-        };
         const size_t waiting = table.outstanding(_config, now);
         // Not every one of hundreds has to fail five times when the vehicle has fallen silent
         const bool silent = now - table.lastNew >= _config.readAgainAfter * _config.mostReads;
@@ -1655,15 +1766,24 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         bool open = false;
         for (const uint16_t index : missing) {
             const auto gap = table.gaps.find(index);
-            if (silent || (gap != table.gaps.end() && over(gap->second))) {
+            if (silent || (gap != table.gaps.end() && table.gaveUp(_config, gap->second, now))) {
                 continue;
             }
             open = true;
-            if (gap == table.gaps.end() ? room == 0 : now - gap->second.sent < _config.readAgainAfter) {
+            const bool isNew = gap == table.gaps.end();
+            if (!isNew && (gap->second.over(_config.mostReads) || now - gap->second.sent < table.lostAfter(_config, gap->second))) {
                 continue;
             }
-            room -= gap == table.gaps.end();
-            table.status.reads += _send(table.gaps[index], requestRead(systemId, int16_t(index)));
+            const bool takesRoom = isNew || table.px4;      // else it has kept its place
+            if (takesRoom && room == 0) {
+                continue;
+            }
+            room -= takesRoom;
+            Table::Gap &one = table.gaps[index];
+            if (isNew) {
+                one.first = now;
+            }
+            table.status.reads += _send(one, requestRead(systemId, int16_t(index)));
         }
         if (open) {
             return;

@@ -72,7 +72,8 @@ public:
                                         ///< Also whenever sameId is
         bool deaf = false;              ///< see VehicleDeaf: what is sent to it gets lost
         LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent, does not hear us
-                                        ///< there or hears us much better on another one
+                                        ///< there or hears us much better on another one; and while its heartbeat comes
+                                        ///< there, not within 6 s after the last change
         uint64_t messagesReceived = 0;  ///< these three: of the way that messages go to it, as in `ways`
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;

@@ -52,6 +52,10 @@ jobs:
       - name: MAVLink actions semantic lint
         run: python3 tools/check-mavlink-actions.py
 
+      # A Qt test that CI runs in parts: every test function is in exactly one of them
+      - name: Parts of the long unit tests
+        run: python3 tools/check-unit-test-parts.py && python3 tools/test_check_unit_test_parts.py
+
       - name: Conflict copies (iCloud/Finder "name 2.ext")
         run: bash tools/check-conflict-copies.sh
 

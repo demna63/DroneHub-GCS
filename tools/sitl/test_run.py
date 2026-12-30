@@ -5,8 +5,8 @@ from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
 from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_lost, check_others, \
-    check_params, check_sent, check_set_params, disorder_of, judge
-from vehicles import ENGINES, VEHICLES, Failed, scenario_for, scenario_with
+    check_params, check_sent, check_set_params, check_silence, disorder_of, judge
+from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_with
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -40,6 +40,14 @@ class GroupsTest(unittest.TestCase):
 class CheckTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_broken_engine(self):
+        once = [float(second) for second in range(10)]
+        self.assertEqual(check_engine(True, 'Failed', once, True), [])
+        self.assertWrong('not \'Failed\'', check_engine(True, 'Running', once, True))
+        self.assertWrong('not \'Running\'', check_engine(True, 'Failed', once))
+        self.assertEqual(check_silence(100.0, 99.2) + check_silence(100.0, 100.3), [])
+        self.assertWrong('still wrote to the vehicle 4.0 s after', check_silence(100.0, 104.0))
 
     def test_engine_in_the_app(self):
         once, twice = [n * 1.0 for n in range(10)], [n * 0.5 for n in range(20)]
@@ -223,6 +231,19 @@ class CheckTest(unittest.TestCase):
             self.assertWrong('MIS_TOTAL changed', others({'MIS_TOTAL': a}, {'MIS_TOTAL': b}))
         self.assertWrong('C changed', others({'C': 0.0}, {'C': 1.0}))
         self.assertWrong('C changed', others({'C': 0.0}, {}))
+
+    def test_the_declination_that_px4_keeps_by_itself(self):
+        """#264: only this change, and to the value of the place where the simulation is"""
+        scenario = scenario_for({'may_change': '^$', 'steps': []}, 'px4')
+        kept = PX4.by_itself['EKF2_MAG_DECL'][1]
+
+        def others(a, b):
+            return check_others(scenario, set(), {'EKF2_MAG_DECL': a}, {'EKF2_MAG_DECL': b})
+        self.assertEqual(others(0.0, kept) + others(kept, kept) + others(0.0, 0.0), [])
+        for a, b in ((0.0, 7.5), (0.0, -kept), (kept, 0.0), (1.0, kept)):
+            self.assertWrong('EKF2_MAG_DECL changed', others(a, b))
+        again = scenario_for({'may_change': '^$', 'steps': []}, 'arducopter')
+        self.assertWrong('EKF2_MAG_DECL changed', check_others(again, set(), {'EKF2_MAG_DECL': 0.0}, {'EKF2_MAG_DECL': kept}))
 
 
 if __name__ == '__main__':

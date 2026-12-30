@@ -13,13 +13,16 @@ from collections import namedtuple
 
 from run_link import Failed, main, mavlink
 from flight import READER, Watcher
-from proxy import TO_VEHICLE, VEHICLE, Loss, Progress
+from proxy import TO_APP, TO_VEHICLE, VEHICLE, Disorder, Loss, Progress
 from run import wait_for_home
 from vehicles import HOME
 
 ARM, MODE = mavlink.MAV_CMD_COMPONENT_ARM_DISARM, mavlink.MAV_CMD_DO_SET_MODE
 ARM_KEY, MODE_KEY = 'COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM', 'COMMAND_LONG:MAV_CMD_DO_SET_MODE'
 OPEN = 30                   # seconds for the answer to a command: 5 times at most 6 s
+# Only commands-bad-link, only to arm, and only PX4: before that the engine reads its whole list again, and its check may take 60 s as
+# long as parameters come (Commands.cc: kChecks, kNoParam). Measured: 1 of 82 answers took more than 30 s. See Judge.too_slow()
+OPEN_READING = 65
 MOST = 5                    # how often disarm, RTL, Land and Hold are sent in all; to arm: once
 AIR = 10                    # m, where the other station takes the vehicle
 
@@ -39,6 +42,9 @@ MODES = {
 HOLD = {'arducopter': 'brake', 'px4': 'hold'}
 BASE = {'arducopter': 'guided', 'px4': 'hold'}          # it can be armed in this one
 MISSION = {'arducopter': 'auto', 'px4': 'mission'}
+# What PX4 changes by itself once it was armed: it counts the flights, and writes down which sensors its estimator has on
+# (it knows one GNSS, not two: 8191 becomes 8189). Before the first arming nothing may have changed
+OWN = {'arducopter': (), 'px4': ('COM_FLIGHT_UUID', 'EKF2_SENS_EN')}
 
 Order = namedtuple('Order', 'time command params component confirmation')
 State = namedtuple('State', 'time armed mode')
@@ -189,12 +195,42 @@ class Judge:
         """From now on; returns the rule that ends"""
         return self.run.proxy.use(Rule(self.orders, **loss))
 
-    def ask(self, command, expected=None, **arguments):
+    def reads(self, command, most, **arguments):
+        """As App.ask(), and meanwhile the engine is asked whether it reads parameters: its answer comes as an event"""
+        start = last = time.monotonic()
+        first = self.run.app.ask(command, 5, system=1, wait=False, **arguments)
+        if 'id' not in first:
+            raise Failed(f'{command}: {first}')
+        reading, was = 0.0, False
+        while True:
+            answer = next((event for event in self.run.state()['events'] if event['kind'] == 'CommandEnded' and event.get('id') == first['id']), None)
+            now = time.monotonic()
+            if answer:
+                if problem := self.too_slow(now - start, reading):
+                    self.run.wrong(f'{command}: {problem}: {answer}')
+                return answer
+            if now - start > most:
+                raise Failed(f'{command}: no answer in {most} s, {reading:.1f} s of them parameters were read')
+            reads = self.run.app.ask('params_state', 5, system=1)['state'] == 'loading'
+            reading += now - last if reads and was else 0
+            last, was = now, reads
+            time.sleep(0.1)
+
+    @staticmethod
+    def too_slow(took, reading):
+        """More than OPEN is right only because of the parameters: most of the time they were read, and all else took no longer than OPEN"""
+        if took > OPEN and (reading <= took / 2 or took - reading > OPEN):
+            return f'the answer took {took:.1f} s, and only {reading:.1f} s of them parameters were read'
+
+    def ask(self, command, expected=None, most=OPEN, **arguments):
         """The engine commands, and what it says is compared with what the other station sees"""
         name = arguments.get('mode')
         number, first = (MODE, None) if command == 'set_mode' else (ARM, int(command == 'arm'))
         before, start = len(self.orders), time.monotonic()
-        answer = self.run.app.ask(command, OPEN, system=1, **arguments)
+        if most > OPEN:
+            answer = self.reads(command, most, **arguments)
+        else:
+            answer = self.run.app.ask(command, most, system=1, **arguments)
         self.station.fresh()
         what = f'{command} {name or ""}'.strip()
         seen = [state.mode == self.modes[name] if command == 'set_mode' else state.armed == bool(first)
@@ -210,19 +246,25 @@ class Judge:
             check(answer.get('how') == expected, f'{what}: {answer}, expected {expected}')
         return answer
 
-    def arm(self, own=()):
-        """Armed. own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
-        names is agreed to, and only if nothing else is in it"""
-        answer = self.ask('arm')
+    def arm(self, own=(), expected='done', most=OPEN):
+        """own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
+        names is agreed to, and only if nothing else is in it. expected None: with a bad link it may also end otherwise, but an
+        order that is not sent has a reason"""
+        answer = self.ask('arm', most=most)
         waits = answer.get('to_confirm') or []
         if waits:
             self.run.check(answer.get('how') == 'not_sent', f'arm: {answer}, but nobody has agreed to the change')
             if others := {change.split(':')[0] for change in waits} - set(own):
                 self.run.wrong(f'arm: {sorted(others)} changed, and nobody has done it: {answer}')
                 return answer
-            answer = self.ask('arm', agreed=waits)
-            self.run.check(not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
-        self.run.check(answer.get('how') == 'done', f'arm: {answer}, expected done')
+            answer = self.ask('arm', most=most, agreed=waits)
+            # With a bad link the check before arming may also fail, and then what was agreed to is named again
+            failed = expected is None and answer.get('how') == 'not_sent'
+            self.run.check(failed or not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
+        if expected:
+            self.run.check(answer.get('how') == expected, f'arm: {answer}, expected {expected}')
+        elif answer.get('how') == 'not_sent':
+            self.run.check(bool(answer.get('why')), f'arm: not sent, and no reason is said: {answer}')
         return answer
 
     def refused(self, answer, result, *words):
@@ -372,10 +414,7 @@ def arm_ack_lost(run, judge):
 @scenario
 def arm_in_progress(run, judge):
     """The vehicle says first that it has begun, and what it has really said 1 s and 4 s later: it is not asked again"""
-    # What PX4 changes by itself once it was armed: it counts the flights, and writes down which sensors its estimator has on
-    # (it knows one GNSS, not two: 8191 becomes 8189). Before the first arming nothing may have changed
-    own = {'COM_FLIGHT_UUID', 'EKF2_SENS_EN'} if run.vehicle.name == 'px4' else ()
-    for ms, changed in ((1000, ()), (4000, own)):
+    for ms, changed in ((1000, ()), (4000, OWN[run.vehicle.name])):
         rule = Progress('MAV_CMD_COMPONENT_ARM_DISARM', ms)
         run.proxy.in_progress(rule)
         judge.arm(changed)
@@ -499,6 +538,29 @@ def disarm_in_air(run, judge):
     judge.on_ground()
 
 
+@scenario
+def commands_bad_link(run, judge):
+    """A quarter is lost, two of five come twice, late and out of order: `unknown` may be said, nothing untrue"""
+    modes = ['rtl', HOLD[run.vehicle.name], 'land', BASE[run.vehicle.name]]
+    lost, arms, most = {}, [], OPEN_READING if run.vehicle.name == 'px4' else OPEN
+    for seed in range(1, 4):
+        run.proxy.disorder({direction: Disorder(seed=seed, dup=0.4, delay=50, jitter=100, reorder=3) for direction in (TO_APP, TO_VEHICLE)})
+        judge.lose(seed=seed, share=0.25)
+        for _ in range(2):
+            arms.append(judge.arm(OWN[run.vehicle.name] if arms else (), expected=None, most=most))
+            judge.ask('disarm')
+            for mode in modes:
+                judge.ask('set_mode', mode=mode)
+        for name, count in judge.lose().lost.items():
+            lost[name] = lost.get(name, 0) + count
+        run.proxy.disorder({})
+    run.check(lost.get('COMMAND_LONG', 0) >= 10 and lost.get('COMMAND_ACK', 0) >= 10, f'lost: {lost}: the step proves nothing')
+    # Not all of them: three heartbeats lost in a row, and the vehicle counts as lost (3.5 s). The parameters and the plan are then
+    # read again, and until they are there the engine does not arm
+    run.check(any(answer.get('sent') for answer in arms), f'no order to arm was sent: the step proves nothing: {arms}')
+    judge.ask('disarm', 'done')
+
+
 def is_lost(state):
     return bool(state['vehicles']) and state['vehicles'][0]['lost']
 
@@ -560,7 +622,7 @@ def commands_other_station(run, judge):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     arm_disarm, arm_reason, arm_lost, arm_ack_lost, arm_in_progress, arm_late_copy, mode_all, mode_refused, mode_newer, rtl_lost_once,
-    land_never_arrives, disarm_in_air, commands_cut, commands_other_station)}
+    land_never_arrives, disarm_in_air, commands_bad_link, commands_cut, commands_other_station)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)

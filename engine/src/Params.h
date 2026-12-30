@@ -31,8 +31,10 @@ public:
         std::chrono::milliseconds listAgainAfter{3000};     ///< without any parameter
         int mostListsUnanswered = 4;
         std::chrono::milliseconds quietAfter{1000};         ///< without a new parameter the list has ended
+        int mostListsMore = 3;                              ///< PX4: so often the same list comes again when more than a fifth of it is missing
         std::chrono::milliseconds readAgainAfter{1500};
         int mostReads = 5;                                  ///< of one parameter
+        std::chrono::milliseconds soonestAgain{300};        ///< a PX4 is asked for a missing one again, however fast it answers
         size_t mostOutstanding = 10;                        ///< ArduPilot keeps 20 requests of all ground stations and drops the others
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
         size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
@@ -222,7 +224,9 @@ public:
 
     /// Has the vehicle what list() says? ArduPilot says nothing when it has no room for the message of a changed value. So those
     /// that decide what happens when something goes wrong in flight are asked for by their names; PX4 has a hash of (nearly) all
-    /// of them, and when it is another one the whole list is read. What is wrong in list() is put right, and onChanged() says so
+    /// of them, and when it is another one the whole list is read. What is wrong in list() is put right, and onChanged() says so.
+    /// While a vehicle is lost somebody else may change it, and then its list is read again: the first check after that, which is ok,
+    /// says what is another one than before the loss, also when list() has it already. Not for another vehicle or firmware
     ///
     /// Only with ok, and with confirm only after somebody has agreed to `changed`, is there nothing against arming
     struct ArmCheck
@@ -230,12 +234,12 @@ public:
         struct Difference
         {
             std::string name;
-            std::optional<Param> before;    ///< in list() when the check began. Empty: it was not there
+            std::optional<Param> before;    ///< in list() when the check began, or before the vehicle was lost. Empty: it was not there
             std::optional<Param> now;       ///< Empty: it is there no more
         };
         bool ok = false;                        ///< the vehicle has answered for all of them
         Why why;                        ///< when it is not ok
-        bool confirm = false;                   ///< a value is another one or is there no more, or an important one is new
+        bool confirm = false;                   ///< a value is another one (not only how many flights a PX4 has counted) or is there no more, or an important one is new
         std::vector<Difference> changed;
         std::vector<std::string> notChecked;    ///< names, _HASH_CHECK for a PX4. Empty also when nothing could be asked: `why`
         std::vector<std::string> absent;        ///< ArduPilot: this vehicle has no such parameter (no battery monitor, no fence)

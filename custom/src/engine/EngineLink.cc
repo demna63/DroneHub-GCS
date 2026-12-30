@@ -9,6 +9,7 @@
 #include "EngineHost.h"
 #include "EngineLink.h"
 #include "EngineLinks.h"
+#include "EngineUnsent.h"
 #include "QGCLoggingCategory.h"
 #include "QGCNetworkHelper.h"
 #ifndef QGC_NO_SERIAL_LINK
@@ -19,6 +20,7 @@
 #include <QtNetwork/QHostInfo>
 
 #include <algorithm>
+#include <map>
 #include <optional>
 
 QGC_LOGGING_CATEGORY(EngineLinkLog, "DroneHub.EngineLink")
@@ -28,8 +30,103 @@ struct EngineLink::OnEngine
 {
     std::optional<dh::Engine::LinkId> id;
     dh::Decoder decoder;                    ///< of what QGC sends. Its messages are laid out in memory another way than ours
-    dh::Engine::Sent::Why why = dh::Engine::Sent::Why::Sent;        ///< of the last message: said when it changes
+    std::map<int, dh::Engine::Sent::Why> refused;       ///< by vehicle, 0: to all; why the last one to it was not sent
 };
+
+namespace {
+
+/// The app asks for these by itself, or sends them again and again
+bool isAsked(int command)
+{
+    switch (command) {
+    case MAV_CMD_DO_MOUNT_CONTROL:
+    case MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW:
+    case MAV_CMD_GET_HOME_POSITION:
+    case MAV_CMD_SET_MESSAGE_INTERVAL:
+    case MAV_CMD_REQUEST_MESSAGE:
+    case MAV_CMD_REQUEST_PROTOCOL_VERSION:
+    case MAV_CMD_REQUEST_AUTOPILOT_CAPABILITIES:
+    case MAV_CMD_REQUEST_CAMERA_INFORMATION:
+    case MAV_CMD_REQUEST_CAMERA_SETTINGS:
+    case MAV_CMD_REQUEST_STORAGE_INFORMATION:
+    case MAV_CMD_REQUEST_CAMERA_CAPTURE_STATUS:
+    case MAV_CMD_REQUEST_VIDEO_STREAM_INFORMATION:
+    case MAV_CMD_REQUEST_VIDEO_STREAM_STATUS:
+        return false;
+    default:
+        return true;
+    }
+}
+
+int targetOf(const mavlink_message_t &message)
+{
+    const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(message.msgid);
+    // Zeros at the end are cut off
+    return entry && (entry->flags & MAV_MSG_ENTRY_FLAG_HAVE_TARGET_SYSTEM) && entry->target_system_ofs < message.len
+        ? static_cast<uint8_t>(_MAV_PAYLOAD(&message)[entry->target_system_ofs]) : 0;
+}
+
+EngineUnsent unsentOf(const mavlink_message_t &message, EngineUnsent::Why why)
+{
+    EngineUnsent unsent {.why = why, .vehicle = targetOf(message), .message = message.msgid};
+    switch (message.msgid) {
+    case MAVLINK_MSG_ID_COMMAND_LONG: {
+        mavlink_command_long_t command;
+        mavlink_msg_command_long_decode(&message, &command);
+        unsent.command = command.command;
+        unsent.asked = isAsked(command.command);
+        unsent.emergencyStop = command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 0.0f && command.param2 == 21196.0f;
+        break;
+    }
+    case MAVLINK_MSG_ID_COMMAND_INT:
+        unsent.command = mavlink_msg_command_int_get_command(&message);
+        unsent.asked = isAsked(unsent.command);
+        break;
+    case MAVLINK_MSG_ID_SET_MODE:
+    case MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED:
+    case MAVLINK_MSG_ID_SET_POSITION_TARGET_GLOBAL_INT:
+        unsent.asked = true;
+        break;
+    // 2: go there now, 3: at this height. Else it is one of a plan, whose upload says itself that it has failed
+    case MAVLINK_MSG_ID_MISSION_ITEM:
+        unsent.asked = mavlink_msg_mission_item_get_current(&message) > 1;
+        break;
+    case MAVLINK_MSG_ID_MISSION_ITEM_INT:
+        unsent.asked = mavlink_msg_mission_item_int_get_current(&message) > 1;
+        break;
+    default:
+        break;
+    }
+    return unsent;
+}
+
+EngineUnsent::Why whyOf(dh::Engine::Sent::Why why)
+{
+    using Why = dh::Engine::Sent::Why;
+    switch (why) {
+    case Why::TwoAddresses:
+        return EngineUnsent::Why::TwoAddresses;
+    case Why::SameId:
+        return EngineUnsent::Why::SameId;
+    case Why::NoVehicle:
+        return EngineUnsent::Why::NoVehicle;
+    case Why::LinkClosed:
+        return EngineUnsent::Why::LinkClosed;
+    case Why::UnknownMessage:
+        return EngineUnsent::Why::UnknownMessage;
+    case Why::Sent:
+    case Why::Refused:
+        break;
+    }
+    return EngineUnsent::Why::Refused;
+}
+
+std::span<const uint8_t> spanOf(const QByteArray &bytes)
+{
+    return {reinterpret_cast<const uint8_t *>(bytes.constData()), static_cast<size_t>(bytes.size())};
+}
+
+}  // namespace
 
 EngineLink::EngineLink(SharedLinkConfigurationPtr &config, EngineLinks &links)
     : LinkInterface(config)
@@ -200,17 +297,45 @@ void EngineLink::_writeBytes(const QByteArray &bytes)
     if (!_connected) {
         return;
     }
-    (void) _post([on = _onEngine, bytes, name = _config->name()](EngineParts &parts) {
-        const std::span data(reinterpret_cast<const uint8_t *>(bytes.constData()), static_cast<size_t>(bytes.size()));
-        on->decoder.feed(data, [&on, &parts, &name](const mavlink_message_t &message) {
+    const bool posted = _post([on = _onEngine, links = _links.data(), ticket = _ticket, bytes, name = _config->name()](EngineParts &parts) {
+        const auto tell = [links, ticket](const EngineUnsent &unsent) {
+            links->_tell(ticket, [links, unsent](EngineLink &) { links->_unsent.say(unsent); });
+        };
+        const uint64_t skipped = on->decoder.skippedBytes();
+        on->decoder.feed(spanOf(bytes), [&on, &parts, &name, &tell](const mavlink_message_t &message) {
             if (!on->id) {
                 return;
             }
             const dh::Engine::Sent sent = parts.engine.sendOn(*on->id, message);
-            if (sent.why != on->why && !sent) {
+            const int target = targetOf(message);
+            if (sent) {
+                (void) on->refused.erase(target);
+                return;
+            }
+            const auto [last, first] = on->refused.try_emplace(target, sent.why);
+            const bool isNew = first || last->second != sent.why;
+            last->second = sent.why;
+            if (isNew) {
                 qCWarning(EngineLinkLog) << name << "message" << message.msgid << "was not sent:" << sent.text();
             }
-            on->why = sent.why;
+            if (const EngineUnsent unsent = unsentOf(message, whyOf(sent.why)); isNew || unsent.asked) {
+                tell(unsent);
+            }
         });
+        if (on->decoder.skippedBytes() != skipped) {
+            // QGC writes whole messages, so it is one that this decoder does not know. MAVLink 2: the number is in bytes 7 to 9
+            EngineUnsent unsent {.why = EngineUnsent::Why::UnknownMessage};
+            if (const auto data = spanOf(bytes); data.size() > 9 && data[0] == MAVLINK_STX) {
+                unsent.message = data[7] | data[8] << 8 | data[9] << 16;
+            }
+            qCWarning(EngineLinkLog) << name << "message" << unsent.message << "was not sent: it is not known";
+            tell(unsent);
+        }
     });
+    if (!posted && _links) {
+        dh::Decoder decoder;            // the other one belongs to the thread of the engine
+        decoder.feed(spanOf(bytes), [this](const mavlink_message_t &message) {
+            _links->_unsent.say(unsentOf(message, EngineUnsent::Why::NotRunning));
+        });
+    }
 }

@@ -4,6 +4,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QSet>
 
+#include "EngineUnsent.h"
 #include "LinkConfiguration.h"
 #include "LinkInterface.h"
 
@@ -39,7 +40,12 @@ private:
     void _watchSigning();
     void _hostChanged();
 
+    /// Whether the engine has the links of this run of the app. A link that is opened before the engine starts is one of it too
+    bool _isOn() const;
+
     EngineHost &_host;
+    const bool _switchedOn;             ///< at the start. Who changes the setting in a flight must not cut the vehicle off
+    EngineUnsentTexts _unsent;
     QHash<quint64, EngineLink *> _links;
     quint64 _lastTicket = 0;
     QSet<QString> _refused;             ///< names of what is tried again and again: said once

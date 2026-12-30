@@ -5,7 +5,7 @@
     "version": "@DRONEHUB_VERSION@",
     "description": "Lets Claude read the state, parameters, messages and mission of the drone connected to DroneHub GCS on this computer, suggest parameter values and draft missions.",
     "long_description": "Needs the DroneHub GCS app, running on this computer, with Application Settings > Claude > \"Connect to Claude\" switched on. Claude can read, suggest parameter values and draft missions; only you send them to the vehicle, in the app. It cannot arm or fly. What Claude reads, position included, is sent to Claude.",
-    "author": { "name": "DroneHub Georgia", "url": "https://dronehub.ge" },
+    "author": { "name": "Amirant", "url": "https://amirant.com" },
     "icon": "icon.png",
     "server": {
         "type": "node",

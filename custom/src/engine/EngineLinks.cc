@@ -19,15 +19,21 @@ QGC_LOGGING_CATEGORY(EngineLinksLog, "DroneHub.EngineLinks")
 EngineLinks::EngineLinks(EngineHost &host, QObject *parent)
     : QObject(parent)
     , _host(host)
+    , _switchedOn(EngineHost::switchedOn())
 {
     (void) connect(&_host, &EngineHost::stateChanged, this, &EngineLinks::_hostChanged);
 }
 
 EngineLinks::~EngineLinks() = default;
 
+bool EngineLinks::_isOn() const
+{
+    return _switchedOn || _host.state() != EngineHost::State::Off;
+}
+
 bool EngineLinks::create(SharedLinkConfigurationPtr &config, SharedLinkInterfacePtr &link)
 {
-    if (_host.state() == EngineHost::State::Off || !EngineTransport::forVehicles(*config)) {
+    if (!_isOn() || !EngineTransport::forVehicles(*config)) {
         return false;
     }
     if (const QString why = EngineTransport::refusal(*config); !why.isEmpty()) {
@@ -46,7 +52,7 @@ bool EngineLinks::create(SharedLinkConfigurationPtr &config, SharedLinkInterface
 
 bool EngineLinks::carriesVehicles(const LinkInterface &link) const
 {
-    if (_host.state() == EngineHost::State::Off || link.isEngineLink()) {
+    if (!_isOn() || link.isEngineLink()) {
         return true;
     }
     // What is left are logs and the mock, and forwarding to another computer: a vehicle that is heard back from there would

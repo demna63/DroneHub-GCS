@@ -1,0 +1,13 @@
+diff --git a/test/UnitTestFramework/UnitTest.cc b/test/UnitTestFramework/UnitTest.cc
+--- a/test/UnitTestFramework/UnitTest.cc
++++ b/test/UnitTestFramework/UnitTest.cc
+@@ -617,6 +617,9 @@ int UnitTest::run(QStringView singleTest, const QString& outputFile, TestLabels
+ 
+         QStringList args;
+         args << "*" << "-maxwarnings" << QString::number(maxWarnings);
++        // DroneHub: QGC_TEST_FUNCTIONS, names with spaces between them: only these test functions, as `tst_some name name`. For a test
++        // that is run in parts (tools/unit-test-parts.json). A name that the test does not have ends it with an error
++        args << qEnvironmentVariable("QGC_TEST_FUNCTIONS").split(QLatin1Char(' '), Qt::SkipEmptyParts);
+ 
+         // Add JUnit XML output if configured
+         if (!_outputFile().isEmpty()) {

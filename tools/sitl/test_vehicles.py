@@ -172,10 +172,23 @@ class ScenarioTest(unittest.TestCase):
         scenario = {'may_change': 'a', 'on': {'px4': {'why': 'x', 'may_change': 'b'}}, 'steps': [
             {'do': 'upload_mission', 'not_uploaded': ['fence'], 'on': {'px4': {'why': 'x', 'not_uploaded': []}},
              'mission': [{'command': 'A', 'lat': 1, 'on': {'px4': {'why': 'x', 'command': 'B'}}}, {'command': 'C'}]}]}
-        self.assertEqual(scenario_for(scenario, 'px4'), {'may_change': 'b', 'steps': [
+        self.assertEqual(scenario_for(scenario, 'px4'), {'may_change': 'b', 'may_become': PX4.by_itself, 'steps': [
             {'do': 'upload_mission', 'not_uploaded': [], 'mission': [{'command': 'B', 'lat': 1}, {'command': 'C'}]}]})
         self.assertEqual(scenario_for(scenario, 'arducopter'), {'may_change': 'a', 'steps': [
             {'do': 'upload_mission', 'not_uploaded': ['fence'], 'mission': [{'command': 'A', 'lat': 1}, {'command': 'C'}]}]})
+
+    def test_what_a_vehicle_writes_by_itself_may_become_so_in_every_scenario(self):
+        """#264: PX4 keeps the declination once after a start, in the middle of any scenario"""
+        scenario = {'may_change': '', 'may_become': {'MIS_TOTAL': [0, 1]}, 'steps': []}
+        self.assertEqual(scenario_for(scenario, 'px4')['may_become'], {'MIS_TOTAL': [0, 1], **PX4.by_itself})
+        self.assertEqual(scenario_for(scenario, 'arducopter')['may_become'], {'MIS_TOTAL': [0, 1]})
+        self.assertNotIn('may_become', scenario_for({'may_change': '', 'steps': []}, 'arducopter'))
+        # What a scenario says of the same parameter counts
+        own = {'may_change': '', 'on': {'px4': {'why': 'x', 'may_become': {'EKF2_MAG_DECL': [0, 1]}}}, 'steps': []}
+        self.assertEqual(scenario_for(own, 'px4')['may_become'], {'EKF2_MAG_DECL': [0, 1]})
+        for path in SCENARIOS:
+            self.assertEqual(scenario_for(json.loads(path.read_text()), 'px4')['may_become']['EKF2_MAG_DECL'],
+                             PX4.by_itself['EKF2_MAG_DECL'], path.name)
 
     def test_a_reason_and_a_known_vehicle(self):
         for other in ({'px4': {'expected': False}}, {'px5': {'why': 'x'}}):
