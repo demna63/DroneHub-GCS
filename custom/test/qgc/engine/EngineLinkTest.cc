@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -92,7 +93,17 @@ public:
     }
 
     /// Only this many of its addresses go on
-    void speakOn(size_t ways) { _speaking = ways; }
+    void speakOn(size_t ways)
+    {
+        _first = 0;
+        _speaking = ways;
+    }
+    /// Only this one goes on, as when a vehicle has moved
+    void moveTo(size_t way)
+    {
+        _speaking = way + 1;
+        _first = way;
+    }
     /// False: what is sent to it gets lost, but it goes on speaking
     void hears(bool hears) { _hearing = hears; }
 
@@ -131,7 +142,7 @@ private:
                 mavlink_message_t message;
                 (void) mavlink_msg_heartbeat_pack_status(_systemId, MAV_COMP_ID_AUTOPILOT1, &_status, &message, MAV_TYPE_QUADROTOR,
                                                          MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 0, MAV_STATE_STANDBY);
-                for (size_t i = 0; i < _speaking; ++i) {
+                for (size_t i = _first; i < _speaking; ++i) {
                     _send(ways[i], message);
                 }
             }
@@ -192,6 +203,7 @@ private:
     const uint8_t _systemId;
     const bool _signed;
     std::atomic<size_t> _speaking;
+    std::atomic<size_t> _first = 0;
     std::atomic<bool> _hearing = true;
     mavlink_status_t _status{};
     mutable std::mutex _mutex;
@@ -237,6 +249,19 @@ bool noVehicleIsLeft()
         const Vehicle *const offline = MultiVehicleManager::instance()->offlineEditingVehicle();       // always there
         return std::all_of(vehicles.begin(), vehicles.end(), [offline](const Vehicle *vehicle) { return vehicle == offline; });
     }, kWaitMsecs);
+}
+
+/// The engine hears the vehicle at two addresses. sameId: and knows that these are two vehicles, which takes it a moment longer
+bool isInDoubt(EngineHost &host, bool sameId)
+{
+    std::promise<bool> result;
+    if (!host.post([&result, sameId](EngineParts &parts) {
+            const auto vehicle = parts.engine.vehicle(kVehicle);
+            result.set_value(vehicle && vehicle->twoAddresses && vehicle->sameId == sameId);
+        })) {
+        return false;
+    }
+    return result.get_future().get();
 }
 
 /// How often the user has read it since clearCapturedMessages()
@@ -727,7 +752,7 @@ void EngineLinkTest::_commandThatIsNotSentIsSaid()
     QVERIFY(LinkManager::instance()->createConnectedLink(config));
     Drone drone(port, 2);
     QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
-    QTest::qWait(1000);
+    QTRY_VERIFY_WITH_TIMEOUT(isInDoubt(*_host, true), kWaitMsecs);
     LogManager::clearCapturedMessages();
     vehicleOf()->emergencyStop();
     QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("NOT SENT to vehicle %1: Emergency stop. Two vehicles have this number").arg(kVehicle)),
@@ -755,7 +780,7 @@ void EngineLinkTest::_commandThatIsNotSentIsSaid()
     QCOMPARE(timesRead(QStringLiteral("NOT SENT")), 0);
 }
 
-/// The sticks come 25 times a second: one text for all of them, and another when it happens again later
+/// The sticks come 25 times a second: one text for all of them, and one more when the reason is another
 void EngineLinkTest::_streamThatIsNotSentIsSaidOnce()
 {
     ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
@@ -763,21 +788,35 @@ void EngineLinkTest::_streamThatIsNotSentIsSaidOnce()
     const quint16 port = freePort();
     SharedLinkConfigurationPtr config = udp(port);
     QVERIFY(LinkManager::instance()->createConnectedLink(config));
-    const Drone drone(port, 2);
-    LogManager::clearCapturedMessages();
+    Drone drone(port, 2);
+    drone.speakOn(1);
     QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
-    QTest::qWait(1000);
-    for (int i = 0; i < 50; ++i) {
-        mavlink_message_t sticks;
-        (void) mavlink_msg_manual_control_pack(255, MAV_COMP_ID_MISSIONPLANNER, &sticks, kVehicle, 0, 0, 500, 0, 0, 0, 0, 0, 0,
-                                               0, 0, 0, 0, 0, 0);
-        write(config, sticks);
-        QTest::qWait(40);
-    }
+    const auto moveSticks = [&config](int times) {
+        for (int i = 0; i < times; ++i) {
+            mavlink_message_t sticks;
+            (void) mavlink_msg_manual_control_pack(255, MAV_COMP_ID_MISSIONPLANNER, &sticks, kVehicle, 0, 0, 500, 0, 0, 0, 0, 0, 0,
+                                                   0, 0, 0, 0, 0, 0);
+            write(config, sticks);
+            QTest::qWait(40);
+        }
+    };
+    const QString two = QStringLiteral("Nothing is sent to vehicle %1 now. It is heard at two addresses").arg(kVehicle);
+    const QString same = QStringLiteral("Nothing is sent to vehicle %1 now. Two vehicles have this number").arg(kVehicle);
+
+    // Silent at the first address, so it is not said that two vehicles are there; that takes heartbeats from both
+    LogManager::clearCapturedMessages();
+    drone.moveTo(1);
+    QTRY_VERIFY_WITH_TIMEOUT(isInDoubt(*_host, false), kWaitMsecs);
+    moveSticks(25);
+    QCOMPARE(timesRead(two), 1);
+    QCOMPARE(timesRead(same), 0);
+
+    drone.speakOn(2);
+    QTRY_VERIFY_WITH_TIMEOUT(isInDoubt(*_host, true), kWaitMsecs);
+    moveSticks(25);
+    QCOMPARE(timesRead(two), 1);
+    QCOMPARE(timesRead(same), 1);
     QVERIFY(drone.heard(MAVLINK_MSG_ID_MANUAL_CONTROL).empty());
-    // First the engine only knows that there are two addresses, and soon that two vehicles are there
-    QCOMPARE(timesRead(QStringLiteral("Nothing is sent to vehicle %1 now. It is heard at two addresses").arg(kVehicle)), 1);
-    QCOMPARE(timesRead(QStringLiteral("Nothing is sent to vehicle %1 now. Two vehicles have this number").arg(kVehicle)), 1);
 }
 
 void EngineLinkTest::_afterAnErrorTheEmergencyStopSaysThatItIsNotSent()
