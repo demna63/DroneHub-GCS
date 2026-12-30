@@ -22,6 +22,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QXmlStreamReader>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>

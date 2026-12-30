@@ -116,23 +116,54 @@ void EnginePlansTest::_readsTheSameAsTheOldWay()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
-/// A check of the geofence is cancelled by an upload of the user. Its answer comes all the same, later, when something else is asked for
+/// A check of the geofence is cancelled by the user, who reads it. The answer to the check comes all the same, before the one to the user
 void EnginePlansTest::_anOldAnswerEndsNothing()
 {
-    _startEngine();
+    /// Keeps what it is asked, and the test answers
+    struct Kept final : PlanTransfer
+    {
+        void load(int, MAV_MISSION_TYPE, QObject *receiver, Reply reply) override
+        {
+            if (atOnce) {
+                (void) QMetaObject::invokeMethod(receiver, [reply]() { reply.ended(QString(), {}); }, Qt::QueuedConnection);
+            } else {
+                replies.push_back(std::move(reply));
+            }
+        }
+        void write(int, MAV_MISSION_TYPE, const QList<MissionItem *> &, QObject *, Reply) override { }
+        void clear(int, MAV_MISSION_TYPE, QObject *, Reply) override { }
+        void watch(int, MAV_MISSION_TYPE, QObject *, std::function<bool(Items)>) override { }
+        bool atOnce = true;                             // while the vehicle connects
+        std::vector<Reply> replies;
+    } transfer;
+    const auto circles = [](int count) {
+        PlanTransfer::Items items;
+        for (int i = 0; i < count; ++i) {
+            items.push_back(std::make_unique<MissionItem>(i, MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION, MAV_FRAME_GLOBAL, 10 + i, 0, 0, 0, 42.66, 44.64, 0, true, false));
+        }
+        return items;
+    };
+    PlanTransfer::setInstance(&transfer);
+    const auto after = qScopeGuard([]() { PlanTransfer::setInstance(nullptr); });
     _connect(MAV_AUTOPILOT_PX4);
-    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
     GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->PlanManager::inProgress(), kWaitMsecs);
+    transfer.atOnce = false;
+
     QSignalSpy loaded(manager, &GeoFenceManager::loadComplete);
     QVERIFY(manager->checkVehicle(false));
-    manager->loadFromVehicle();                         // cancels it
+    manager->loadFromVehicle();
+    QCOMPARE(transfer.replies.size(), size_t(2));
+    transfer.replies[0].ended(QString(), circles(1));
     QCOMPARE(loaded.count(), 0);
-    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
-    QCOMPARE(manager->missionItems().count(), 6);
-    QCOMPARE(manager->polygons().count(), 1);
-    QCOMPARE(manager->circles().count(), 1);
-    QTest::qWait(1000);
+    QVERIFY(manager->inProgress());
+    transfer.replies[1].ended(QString(), circles(3));
     QCOMPARE(loaded.count(), 1);
+    QCOMPARE(manager->circles().count(), 3);
+    transfer.replies[1].ended(QString(), circles(2));    // and not twice
+    QCOMPARE(loaded.count(), 1);
+    QCOMPARE(manager->circles().count(), 3);
+    QCOMPARE(_bridge->byApp(), 0);
 }
 
 /// While the vehicle was away somebody has uploaded another mission. The engine reads it by itself, and the app has it without a question
