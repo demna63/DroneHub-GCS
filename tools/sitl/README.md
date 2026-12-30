@@ -63,7 +63,7 @@ Checked are
   must not have all of it, and the app must give a reason, for each part that the scenario expects to fail;
 - the app sends no plan in a step that does not ask for an upload, and no command to arm, fly or land in a step that does
   not ask for an action;
-- the engine of DroneHub inside the app (`custom/src/engine`) is off. With `--engine` the app starts with it switched on, and
+- the engine of DroneHub inside the app (`custom/src/engine`) is off, except in a scenario with `with_engine`. With `--engine` the app starts with it switched on, and
   then the same is expected: the links are those of the engine, and the vehicle gets one heartbeat a second, not two.
 
 ## Scenarios (`scenarios/*.json`)
@@ -133,6 +133,7 @@ A flight is the end of a scenario: the parameters are compared after it.
 |---|---|
 | `act` | The user presses a button of the Fly view and slides to confirm. `action`: `arm`, `takeoff` (`altitude`: the number on the slider, in the units of the user), `goto` (`lat`, `lon`), `start_mission`, `rtl`, `land`, `disarm`, `pause`, `set_mode` (`mode`: `hold`, `mission`, `rtl` or `land`, chosen in the menu of the toolbar). `offered: false`: the app must not offer it. `reason`: the vehicle must refuse, stay disarmed for `steady` seconds, and the user must read this |
 | `wait` | Only waits for `vehicle` |
+| `break_engine` | An error in the engine of the app (`with_engine`), as a fault in its code would be: from then on the app must write nothing to the vehicle, and say so |
 | `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
 
 `vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
@@ -201,6 +202,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
 | `{"cmd":"act","action":"set_mode","mode":"rtl"}` | the same: the mode is set as the menu of the toolbar does it. The menu is not opened |
 | `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"messages":[…]}`. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
+| `{"cmd":"break_engine"}` | `{"ok":true}`: the engine of the app has got an error to stumble over. Refused when it does not run |
 | `{"cmd":"status_menu"}` | `{"ok":true,"shown":[…]}`: all texts after the user has opened the main status |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: the user has read the messages |
 | `{"cmd":"connect_another","udp_port":14570}` | as `connect`, for a second vehicle; the first one stays in use |

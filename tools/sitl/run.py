@@ -177,17 +177,29 @@ def check_commands(step, loss, log):
 ENOUGH_HEARTBEATS = 7
 
 
-def check_engine(on, state, heartbeats):
+def check_engine(on, state, heartbeats, broken=False):
     """The engine of DroneHub in the app (EngineHost) runs only when it was switched on, and nothing of it reaches the vehicle:
     the heartbeat comes from the app alone, once a second. heartbeats: when each has come.
+    broken: the scenario has broken it (break_engine).
     The app sends one more at once when it finds the vehicle, at any point of its second: with few of them the rate says nothing"""
-    expected = 'Running' if on else 'Off'
+    expected = 'Failed' if broken else 'Running' if on else 'Off'
     problems = [] if state == expected else [f'the engine in the app is {state!r}, not {expected!r}']
     if len(heartbeats) < ENOUGH_HEARTBEATS:
         return problems + [f'{len(heartbeats)} heartbeats of the app say nothing about how often they come']
     rate = (len(heartbeats) - 1) / (heartbeats[-1] - heartbeats[0])
     when = [round(beat - heartbeats[0], 2) for beat in heartbeats[:20]]
     return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s'] if rate > 1.3 else [])
+
+
+# seconds: what the engine had in hand when it broke is on its way through two sockets
+LAST_WORD = 1
+
+
+def check_silence(broke, app_wrote):
+    """After an error of the engine nothing more goes to the vehicle, not even a heartbeat: the vehicle has to notice that nobody
+    flies it. broke: when it was broken; app_wrote: when the last bytes came from the app"""
+    after = app_wrote - broke
+    return [f'the app still wrote to the vehicle {after:.1f} s after its engine broke'] if after > LAST_WORD else []
 
 
 def check_lost(step, loss):
@@ -326,7 +338,8 @@ def check_others(scenario, asked, before, after):
 
 
 def run(scenario, app_path, vehicle, files, work, ports, engine=False):
-    simulator = proxy = app = watcher = None
+    simulator = proxy = app = watcher = broke = None
+    engine = engine or scenario.get('with_engine', False)
     problems, lost, mission, uploaded = [], {}, [], None
     units = scenario.get('units', 'metric')
     try:
@@ -385,7 +398,13 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 answer = app.ask('arm_dialog')
             elif step['do'] in flight.STEPS:
                 proxy.cut = {'cut_link': True, 'restore_link': False}.get(step['do'], proxy.cut)
-                answer, wrong = flight.fly(app, step, watcher, vehicle, mission, proxy.cut, units)
+                if step['do'] == 'break_engine':
+                    broke = time.monotonic()
+                    answer = app.ask('break_engine')
+                    if not answer['ok']:
+                        raise Failed(f'break_engine: {answer}')
+                # A broken engine reads nothing either: for the app the link is lost
+                answer, wrong = flight.fly(app, step, watcher, vehicle, mission, proxy.cut or broke is not None, units)
                 problems += [f'{number} {step["do"]}: {p}' for p in wrong]
             else:
                 raise Failed(f'unknown step {step["do"]}')
@@ -434,7 +453,9 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             end = time.monotonic() + 10
             while len(proxy.heartbeats) < ENOUGH_HEARTBEATS and time.monotonic() < end:     # a short scenario
                 time.sleep(0.1)
-            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats)
+            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats, broke is not None)
+        if broke is not None:
+            problems += check_silence(broke, proxy.app_wrote)
         if watcher:
             watcher.close()
             watcher = None

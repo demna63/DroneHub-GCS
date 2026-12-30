@@ -29030,4 +29030,59 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>ძრავა შეცდომის გამო გაჩერდა: %1. აპარატს აღარაფერი ეგზავნება. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება.</translation>
     </message>
   </context>
+<context>
+    <name>EngineUnsent</name>
+    <message>
+      <source>It is heard at two addresses: nothing is sent until only one of them is left.</source>
+      <translation>ის ორი მისამართიდან ისმის: არაფერი იგზავნება, სანამ ერთი არ დარჩება.</translation>
+    </message>
+    <message>
+      <source>Two vehicles have this number: nothing is sent to either. Disconnect one of them.</source>
+      <translation>ეს ნომერი ორ აპარატს აქვს: არცერთს არაფერი ეგზავნება. გათიშეთ ერთი.</translation>
+    </message>
+    <message>
+      <source>The engine does not hear its autopilot.</source>
+      <translation>ძრავას მისი ავტოპილოტი არ ესმის.</translation>
+    </message>
+    <message>
+      <source>The link is closed.</source>
+      <translation>კავშირი დახურულია.</translation>
+    </message>
+    <message>
+      <source>The engine does not know it.</source>
+      <translation>ძრავა მას არ იცნობს.</translation>
+    </message>
+    <message>
+      <source>The link did not take it.</source>
+      <translation>კავშირმა ის არ მიიღო.</translation>
+    </message>
+    <message>
+      <source>The engine has stopped. Restart the app when the vehicle is safe.</source>
+      <translation>ძრავა გაჩერდა. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება.</translation>
+    </message>
+    <message>
+      <source>The message %1 was not sent. %2</source>
+      <translation>შეტყობინება %1 არ გაიგზავნა. %2</translation>
+    </message>
+    <message>
+      <source>Nothing is sent to vehicle %1 now. %2</source>
+      <translation>აპარატ %1-ს ახლა არაფერი ეგზავნება. %2</translation>
+    </message>
+    <message>
+      <source>Emergency stop</source>
+      <translation>ავარიული გათიშვა</translation>
+    </message>
+    <message>
+      <source>Flight mode</source>
+      <translation>ფრენის რეჟიმი</translation>
+    </message>
+    <message>
+      <source>Go to a point or height</source>
+      <translation>წერტილზე ან სიმაღლეზე გადასვლა</translation>
+    </message>
+    <message>
+      <source>NOT SENT to vehicle %1: %2. %3</source>
+      <translation>აპარატ %1-ს არ გაეგზავნა: %2. %3</translation>
+    </message>
+</context>
 </TS>

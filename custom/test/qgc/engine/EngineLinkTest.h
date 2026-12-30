@@ -36,6 +36,12 @@ private slots:
     void _signingCannotBeSwitchedOn();
     void _changedSystemIdNeedsARestart();
     void _errorIsSaidAndNothingGoesTheOldWay();
+    void _commandThatIsNotSentIsSaid();
+    void _streamThatIsNotSentIsSaidOnce();
+    void _afterAnErrorTheEmergencyStopSaysThatItIsNotSent();
+    void _everyMessageOfTheAppIsKnown();
+    void _unknownMessageIsSaid();
+    void _openedBeforeTheStartIsNoLinkOfQgc();
 
 private:
     void _engineOn();
