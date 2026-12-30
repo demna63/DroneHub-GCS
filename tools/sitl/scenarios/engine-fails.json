@@ -116,7 +116,7 @@
           }
         }
       },
-      "message": "The engine has stopped because of an error: broken by the test\\. Nothing is sent to the vehicle any more\\. Restart the app when the vehicle is safe\\."
+      "message": "(ძრავა შეცდომის გამო გაჩერდა: broken by the test\\. აპარატს აღარაფერი ეგზავნება\\. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება\\.|The engine has stopped because of an error: broken by the test\\. Nothing is sent to the vehicle any more\\. Restart the app when the vehicle is safe\\.)"
     },
     {
       "do": "wait",
