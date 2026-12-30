@@ -4,6 +4,7 @@
 
 using namespace fake;
 using Kind = dh::Engine::Event::Kind;
+using Why = dh::Engine::Sent::Why;
 
 namespace {
 
@@ -234,4 +235,72 @@ TEST_CASE("a listener may stop listening, and stop others, while it is called")
     wire->handler->received(vehicle.heartbeat());
     CHECK(first == 1);
     CHECK(second == 0);
+}
+
+// The engine has a thread of its own: it must not say for a screen that hangs that the pilot is there (E1)
+
+TEST_CASE("the heartbeat ends 3 s after the last sign of the pilot's side, and comes back with the next one")
+{
+    World world({.pilotSilentAfter = 3s});
+    const auto [wire, id] = world.link();
+    Vehicle vehicle;
+    const auto heartbeats = [&](std::chrono::milliseconds time, bool pilot) {
+        (void) wire->takeSent();
+        world.pass(time, [&]() {
+            wire->handler->received(vehicle.heartbeat());
+            if (pilot) {
+                world.engine.pilotIsThere();
+            }
+        });
+        return heartbeatsIn(wire->takeSent());
+    };
+    CHECK(heartbeats(5s, false) == 0);                  // not before the first one
+    CHECK(heartbeats(10s, true) >= 9);
+    const int after = heartbeats(10s, false);           // of the last sign, less than 3 s
+    CHECK(after >= 2);
+    CHECK(after <= 3);
+    CHECK(world.engine.send(commandTo(1)));             // whoever sends decides that for himself
+    CHECK(heartbeats(5s, true) >= 4);
+    CHECK(world.count(Kind::VehicleLost) == 0);
+}
+
+TEST_CASE("without a limit nobody has to say that the pilot is there")
+{
+    World world;
+    const auto [wire, id] = world.link();
+    world.pass(20s);
+    CHECK(heartbeatsIn(wire->takeSent()) == 20);
+}
+
+TEST_CASE("what goes to everybody can be sent on one link only, and what has a target goes its own way")
+{
+    World world;
+    const auto [one, first] = world.link();
+    const auto [two, second] = world.link();
+    Vehicle a{.systemId = 1}, b{.systemId = 2};
+    one->handler->received(a.heartbeat());
+    two->handler->received(b.heartbeat());
+    mavlink_message_t all{};
+    mavlink_gps_rtcm_data_t values{};
+    (void) mavlink_msg_gps_rtcm_data_encode(0, 0, &all, &values);
+
+    CHECK(world.engine.sendOn(second, all));
+    CHECK(one->takeSent().empty());
+    const auto came = two->takeSent();
+    REQUIRE(came.size() == 1);
+    CHECK(came[0].msgid == MAVLINK_MSG_ID_GPS_RTCM_DATA);
+    CHECK(came[0].sysid == 255);
+
+    CHECK(world.engine.sendOn(second, commandTo(1)));   // its vehicle is on the other one
+    CHECK(one->takeSent().size() == 1);
+    CHECK(two->takeSent().empty());
+
+    CHECK(world.engine.sendOn(77, all).why == Why::LinkClosed);
+    two->breaks();
+    CHECK(world.engine.sendOn(second, all).why == Why::LinkClosed);
+    CHECK(one->takeSent().empty());
+    CHECK(world.engine.sendOn(first, all));
+    mavlink_message_t unknown = all;
+    unknown.msgid = 0xFFFFFE;
+    CHECK(world.engine.sendOn(first, unknown).why == Why::UnknownMessage);
 }

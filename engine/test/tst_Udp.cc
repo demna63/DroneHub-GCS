@@ -189,3 +189,90 @@ TEST_CASE("two vehicles on one port: both hear the heartbeat, and each only its 
     CHECK(messages(one) == std::vector<uint32_t>{MAVLINK_MSG_ID_HEARTBEAT});
     CHECK(messages(two) == std::vector<uint32_t>{MAVLINK_MSG_ID_HEARTBEAT, MAVLINK_MSG_ID_COMMAND_LONG});
 }
+
+// The vehicle may wait until somebody speaks to it: then its address has to be given (E1)
+
+TEST_CASE("an address that was given is written to first, and once it speaks it is one peer and not two")
+{
+    asio::io_context loop;
+    const uint16_t port = freePort(loop);
+    Remote vehicle(loop, port), other(loop, port);
+    const uint16_t itsPort = vehicle.socket.local_endpoint().port();
+    dh::Engine engine;
+    // The same one twice counts once
+    engine.addLink(std::make_unique<dh::Udp>(loop, port, std::vector<dh::Udp::Address>{{"127.0.0.1", itsPort}, {"127.0.0.1", itsPort}}));
+    REQUIRE(runs(loop, [&]() { return engine.linkOpen(1); }));
+    engine.tick();
+    settles(loop);
+    int heartbeats = 0, commands = 0;
+    const auto hears = [&]() {
+        heartbeats = commands = 0;
+        dh::Decoder().feed(vehicle.hears(), [&](const mavlink_message_t &message) {
+            ++(message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? heartbeats : commands);
+        });
+    };
+    hears();
+    CHECK(heartbeats == 1);
+    CHECK(engine.send(commandTo(1)).why == dh::Engine::Sent::Why::NoVehicle);
+    settles(loop);
+    hears();
+    CHECK(commands == 0);                                       // nobody knows yet that it is there
+
+    Vehicle speaks;
+    vehicle.says(speaks.heartbeat());
+    REQUIRE(runs(loop, [&]() { return engine.vehicles().size() == 1; }));
+    CHECK(engine.send(commandTo(1)));
+    mavlink_message_t all{};
+    mavlink_gps_rtcm_data_t values{};
+    (void) mavlink_msg_gps_rtcm_data_encode(0, 0, &all, &values);
+    CHECK(engine.send(all));
+    settles(loop);
+    hears();
+    CHECK(commands == 2);                                       // each of them once
+    CHECK_FALSE(engine.vehicle(1)->twoAddresses);
+    CHECK(other.hears().empty());
+}
+
+TEST_CASE("an address that was given is written to again when it is forgotten, and after the port was closed")
+{
+    asio::io_context loop;
+    const uint16_t port = freePort(loop);
+    Remote vehicle(loop, port);
+    Heard heard;
+    dh::Udp transport(loop, port, {{"127.0.0.1", vehicle.socket.local_endpoint().port()}});
+    CHECK_FALSE(transport.send(Bytes{1}, dh::Transport::kOnly));            // not open yet
+    transport.open(heard);
+    REQUIRE(runs(loop, [&]() { return heard.openings == 1; }));
+    const auto comes = [&]() {
+        (void) vehicle.hears();
+        const bool sent = transport.send(Bytes{5}, dh::Transport::kOnly);
+        settles(loop);
+        CHECK(sent == (vehicle.hears() == Bytes{5}));
+        return sent;
+    };
+    CHECK(comes());
+    vehicle.says({1});
+    REQUIRE(runs(loop, [&]() { return heard.data.size() == 1; }));
+    CHECK_FALSE(comes());
+    transport.forget(heard.data[0].first);
+    CHECK(comes());
+    transport.close();
+    CHECK_FALSE(comes());
+    transport.open(heard);
+    REQUIRE(runs(loop, [&]() { return heard.openings == 2; }));
+    CHECK(comes());
+}
+
+TEST_CASE("an address that is none is said, and the port is not opened")
+{
+    asio::io_context loop;
+    for (const char *const wrong : {"", "drone.local", "::1", "10.0.0.300"}) {
+        CAPTURE(wrong);
+        Heard heard;
+        dh::Udp transport(loop, freePort(loop), {{"127.0.0.1", 1}, {wrong, 14550}});
+        transport.open(heard);
+        REQUIRE(heard.closings.size() == 1);
+        CHECK(heard.closings[0].find("address") != std::string::npos);
+        CHECK(heard.openings == 0);
+    }
+}
