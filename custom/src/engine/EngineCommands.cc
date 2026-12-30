@@ -427,6 +427,7 @@ void EngineCommands::_armEnded(int vehicleId, int number, const Result &result)
     if (result.checked && result.how == How::NotSent && !result.toConfirm.empty()) {
         open->checking = false;
         open->toConfirm = result.toConfirm;
+        qCInfo(EngineCommandsLog) << "not armed before the user agrees:" << toConfirm();
         emit changed();
         return;
     }

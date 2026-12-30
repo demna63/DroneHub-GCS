@@ -302,6 +302,7 @@ void EngineCommandsTest::init()
     // At the first takeoff QGC reads the barometer of the computer (Vehicle.cc), and most have none
     ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("[Pp]ressure")));
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression(QStringLiteral("showAppMessage")));
+    ignoreLogMessage("DroneHub.EngineCommands", QtInfoMsg, QRegularExpression(QStringLiteral("before the user agrees")));
     ignoreLogMessage("DroneHub.EngineHost", QtInfoMsg, QRegularExpression(QStringLiteral("the engine")));
     ignoreLogMessage("default", QtInfoMsg, kAny);
     _linksOfApp = plugin()->engineLinks();
