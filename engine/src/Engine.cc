@@ -92,6 +92,7 @@ struct Engine::Count
         uint32_t id;
         uint8_t number;
         uint16_t sum;
+        bool certain = false;                   ///< it was given to those who want to be sure whose message it is
         bool same(const Print &other) const
         {
             const auto apart = time < other.time ? other.time - time : time - other.time;
@@ -113,20 +114,22 @@ struct Engine::Count
         // Not the prints: an address that is silent for a moment is still the other way of the same vehicle, and they get old
         // by themselves (kCopiesFor)
     }
-    void heard(const mavlink_message_t &message, Time now)
+    void heard(const mavlink_message_t &message, Time now, bool certain)
     {
         if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
             return;
         }
-        prints.push_back({now, message.msgid, message.seq, message.checksum});
+        prints.push_back({now, message.msgid, message.seq, message.checksum, certain});
         if (prints.size() > kPrintsKept) {
             prints.pop_front();
         }
     }
-    bool has(const Print &print) const
+    const Print *find(const Print &print) const
     {
-        return std::any_of(prints.rbegin(), prints.rend(), [&](const Print &own) { return own.same(print); });
+        const auto found = std::find_if(prints.rbegin(), prints.rend(), [&](const Print &own) { return own.same(print); });
+        return found == prints.rend() ? nullptr : &*found;
     }
+    bool has(const Print &print) const { return find(print) != nullptr; }
     /// Its last messages have come here too, or were on their way here when they were looked for
     bool copiedBy(const Count &other, Time now) const
     {
@@ -611,6 +614,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
     }
     bool certain = false;
     bool one = false;                           // one vehicle at several addresses of this link
+    bool again = false;                         // heard before from another address, but not by those who want to be sure
     const auto known = _vehicles.find(message.sysid);
     if (known != _vehicles.end()) {
         auto path = known->second->paths.find(link.id);
@@ -621,17 +625,33 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
             // this one has brought is not lost. Also before it is known that it is one: the same bytes say nothing new, whoever
             // has sent them. Its heartbeat is taken from the address that messages go to
             one = path->second.oneStream(now, _config.silentAfter);
-            bool copy = one && from != path->second.peer;
-            if (message.msgid != MAVLINK_MSG_ID_HEARTBEAT) {
+            // Whether this one is for those who want to be sure whose message it is, as far as it is known before _saysWho
+            const bool sure = (path->second.peer == from || one) && !known->second->sameId()
+                && !known->second->twoAddresses(now, _config.silentAfter);
+            const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
+            bool copy = heartbeat && one && from != path->second.peer;
+            if (!heartbeat) {
                 const Count::Print print{now, message.msgid, message.seq, message.checksum};
-                copy = std::any_of(path->second.counts.begin(), path->second.counts.end(), [&](const auto &entry) {
-                    return entry.first != from && path->second.addresses.contains(entry.first) && entry.second.has(print);
-                });
+                for (const auto &[peer, other] : path->second.counts) {
+                    if (peer == from || !path->second.addresses.contains(peer)) {
+                        continue;
+                    }
+                    if (const Count::Print *before = other.find(print)) {
+                        // It has come from an address that messages do not go to, while it was not known that this is one
+                        // vehicle: then only those have heard it who do not ask whose it is. The answer to what was sent
+                        // must not be lost by that: the others get it now, and only they
+                        if (before->certain || !sure) {
+                            copy = true;
+                        } else {
+                            again = true;
+                        }
+                    }
+                }
             }
             if (count != path->second.counts.end() && count->second.alive) {
                 count->second.lastHeard = now;
                 count->second.sequence.add(message.seq);
-                count->second.heard(message, now);
+                count->second.heard(message, now, sure);
             }
             if (copy) {
                 return;
@@ -646,8 +666,11 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
         if (known->second->vehicle.link != link.id) {
             return;                             // the same comes on the other link
         }
+        if (again && !certain) {
+            return;                             // nobody is left who has not heard it
+        }
     }
-    _deliver(message, link.id, certain);
+    _deliver(message, link.id, certain, again);
 }
 
 void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from)
@@ -705,14 +728,14 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     }
 }
 
-void Engine::_deliver(const mavlink_message_t &message, LinkId link, bool certain)
+void Engine::_deliver(const mavlink_message_t &message, LinkId link, bool certain, bool onlyCertain)
 {
     // A listener may add and remove listeners, itself too
     for (auto it = _listeners.begin(); it != _listeners.end();) {
         const int id = it->first;
         const std::shared_ptr<const Entry> entry = it->second;
         const Filter &filter = entry->first;
-        if ((!filter.certain || certain) && (!filter.systemId || *filter.systemId == message.sysid)
+        if ((filter.certain ? certain : !onlyCertain) && (!filter.systemId || *filter.systemId == message.sysid)
             && (!filter.componentId || *filter.componentId == message.compid)
             && (!filter.messageId || *filter.messageId == message.msgid)) {
             entry->second(message, link);
