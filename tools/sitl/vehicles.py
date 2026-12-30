@@ -229,6 +229,7 @@ class PX4(Simulator):
 VEHICLES = {vehicle.name: vehicle for vehicle in (ArduCopter, PX4)}
 
 
+APP_WITH_ENGINE = 'app with engine'      # DroneHub/engine is switched on (run.py --engine)
 ENGINES = {'dh-engine'}       # what `ready` says of each; the app has no expectation of its own, the common one is its
 
 
@@ -240,7 +241,7 @@ def scenario_for(scenario, name):
 def scenario_with(scenario, engine):
     """The scenario for what answers the commands: what stands in `with` for it takes the place of the values of the app.
     After scenario_for."""
-    return _own(scenario, 'with', engine, ENGINES, 'engine')
+    return _own(scenario, 'with', engine, ENGINES | {APP_WITH_ENGINE}, 'engine')
 
 
 def _own(scenario, key, name, known, what):

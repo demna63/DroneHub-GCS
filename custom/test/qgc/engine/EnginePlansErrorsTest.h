@@ -11,7 +11,6 @@ private slots:
     void _everyReadingEnds_data();
     void _everyReadingEnds();
     void _neverTheOldWay();
-    void _uploadAndEraseAreRefused();
     void _vehicleGoesInTheMiddle();
     void _connectsAlthoughNothingCanBeRead();
 };

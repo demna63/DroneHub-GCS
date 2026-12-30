@@ -109,9 +109,14 @@ expectation, next to the common one and with the reason. It is possible for the 
 {"do": "arm_dialog", "expected": true, "on": {"px4": {"why": "PX4 keeps the circle", "expected": false}}}
 ```
 
-`with` does the same for another engine than the app, by the name in its `ready`. It may only be about the way to the result; what
+`with` does the same for another engine than the app, by the name in its `ready`, and for the app itself with its engine switched on
+(`--engine`): `app with engine`. It may only be about the way to the result; what
 must be written and compared is the same for all (`test_run.py`). `connect_params` is a step of `dh-engine` alone: the vehicle is
 found and its parameters are read, but no plan.
+
+`app_killed` begins to upload the plan of the step, kills the app when the item that must never arrive (`loss.always`) is lost, and starts
+it again with the same home folder. `resume_mission` names the mission that must be there afterwards, and the geofence and the rally points
+that must stay. `plan_warning` says whether the Fly view warns about the plan (`expected`).
 
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
@@ -198,6 +203,8 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"download_mission"}` | `{"ok":…,"message":…,"mission":[{"seq":0,"command":16,"frame":3,"params":[…]}],"fence":[…],"rally":[…]}`: read from the vehicle now |
 | `{"cmd":"fence_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the geofence now, empty when all is well |
 | `{"cmd":"arm_dialog"}` | `{"ok":true,"warning":"…","can_arm":true}`: the user has asked to arm but not confirmed; the vehicle is never armed |
+| `{"cmd":"plan_warning"}` | `{"ok":true,"warning":"…"}`: what the Fly view shows about the plan in the vehicle, empty when all is well |
+| `{"cmd":"resume_mission","item":3}` | `{"ok":true}` when the shorter mission is in the vehicle. `item` as the user counts |
 | `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
 | `{"cmd":"act","action":"set_mode","mode":"rtl"}` | the same: the mode is set as the menu of the toolbar does it. The menu is not opened |
 | `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"messages":[…]}`. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |

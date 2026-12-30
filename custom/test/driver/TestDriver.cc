@@ -165,6 +165,10 @@ private:
             _downloadMission();
         } else if (name == QStringLiteral("fence_warning")) {
             _fenceWarning();
+        } else if (name == QStringLiteral("plan_warning")) {
+            _answer({{QStringLiteral("ok"), true}, {QStringLiteral("warning"), _shownPlanWarning()}});
+        } else if (name == QStringLiteral("resume_mission")) {
+            _resumeMission(command[QStringLiteral("item")].toInt());
         } else if (name == QStringLiteral("arm_dialog")) {
             _armDialog();
         } else if (name == QStringLiteral("act")) {
@@ -542,6 +546,31 @@ private:
         }, Qt::QueuedConnection);
         plan->sendToVehicle();
         if (!plan->uploading()) {
+            context->deleteLater();
+            _busy = false;
+            _refuse(QStringLiteral("the app did not start the upload"));
+        }
+    }
+
+    /// As "Resume Mission" of the Fly view does it. `item` as the user counts
+    void _resumeMission(int item)
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        MissionManager *const manager = vehicle->missionManager();
+        auto *const context = new QObject(this);
+        const auto ends = [this, context](bool ok) {
+            context->deleteLater();
+            _busy = false;
+            _answer({{QStringLiteral("ok"), ok}});
+        };
+        _busy = true;
+        (void) connect(manager, &MissionManager::resumeMissionReady, context, [ends]() { ends(true); }, Qt::QueuedConnection);
+        (void) connect(manager, &MissionManager::resumeMissionUploadFail, context, [ends]() { ends(false); }, Qt::QueuedConnection);
+        manager->generateResumeMission(vehicle->apmFirmware() ? item : item - 1);
+        if (!manager->inProgress()) {
             context->deleteLater();
             _busy = false;
             _refuse(QStringLiteral("the app did not start the upload"));
