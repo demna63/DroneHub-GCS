@@ -24,6 +24,7 @@
 #include <chrono>
 #include <map>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -119,6 +120,20 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
         }
     }
 
+    /// Whether the parameters are being read. `tell` is called when that is another number than before
+    std::optional<dh::Commands::Reading> reading(uint8_t systemId, const std::function<void(int id, int number, int read, int count)> &tell)
+    {
+        std::optional<dh::Commands::Reading> now;
+        if (const auto status = parts.params.status(systemId); status.state == dh::Params::State::Loading) {
+            now = {.known = status.known, .count = status.count};
+        }
+        const std::tuple shown{numbers[systemId], now ? int(now->known) : 0, now ? int(now->count) : 0};
+        if (std::exchange(told[systemId], shown) != shown) {
+            std::apply(tell, std::tuple_cat(std::tuple(int(systemId)), shown));
+        }
+        return now;
+    }
+
     void look()
     {
         std::vector<Check> ready;
@@ -169,6 +184,8 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     asio::steady_timer timer;
     std::vector<Check> waiting;             ///< until the parameters are read
     std::map<uint8_t, bool> failed;         ///< the last check
+    std::map<uint8_t, int> numbers;         ///< Request::number of the last order
+    std::map<uint8_t, std::tuple<int, int, int>> told;      ///< the last number, and what was read of how many
 };
 
 EngineCommands::EngineCommands(EngineHost &host, QObject *parent)
@@ -198,6 +215,9 @@ void EngineCommands::_hostChanged()
         parts.commands.explain();
         // The only one who holds it in the end is `parts`, so it goes on this thread
         parts.commands.checkBy([onEngine](uint8_t systemId, dh::Commands::Answer answer) { onEngine->check(systemId, std::move(answer)); });
+        parts.commands.readingBy([this, onEngine](uint8_t systemId) { return onEngine->reading(systemId, [this](int id, int number, int read, int count) {
+            (void) QMetaObject::invokeMethod(this, [this, id, number, read, count]() { _reads(id, number, read, count); }, Qt::QueuedConnection);
+        }); });
         parts.commands.onEvent([this](const dh::Commands::Event &event) {
             using Kind = dh::Commands::Event::Kind;
             if (event.kind == Kind::ArmedChanged || event.kind == Kind::ModeChanged) {
@@ -370,6 +390,9 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
             // Who has armed it could not bring it back
             return ends({.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.")});
         }
+        if (const auto onEngine = _onEngine.lock()) {
+            onEngine->numbers[id] = number;
+        }
         const auto done = [this, id, what, ends, &parts](const dh::Commands::Result &ended) {
             Result result = Result::of(ended);
             const auto onEngine = _onEngine.lock();
@@ -413,9 +436,20 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         }
     });
     if (posted) {
-        _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, {}};
+        _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, 0, 0, {}};
         emit changed();
     }
+}
+
+void EngineCommands::_reads(int vehicleId, int number, int read, int count)
+{
+    const auto open = _requests.find(vehicleId);
+    if (open == _requests.end() || open->number != number || !open->checking) {
+        return;
+    }
+    open->parametersRead = read;
+    open->parametersCount = count;
+    emit changed();
 }
 
 void EngineCommands::_armEnded(int vehicleId, int number, const Result &result)
@@ -519,6 +553,18 @@ QString EngineCommands::title() const
         return {};
     }
     return one->what == What::Arm ? tr("Arming") : one->what == What::TakeOff ? tr("Takeoff") : tr("Start of the mission");
+}
+
+int EngineCommands::parametersRead() const
+{
+    const Request *const one = _shown();
+    return one && one->checking ? one->parametersRead : 0;
+}
+
+int EngineCommands::parametersCount() const
+{
+    const Request *const one = _shown();
+    return one && one->checking ? one->parametersCount : 0;
 }
 
 QStringList EngineCommands::toConfirm() const

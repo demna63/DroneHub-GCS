@@ -87,6 +87,7 @@ public:
     bool armed = false;
     uint32_t mode = kStabilize;
     bool answersParams = true;
+    size_t listsAtMost = SIZE_MAX;          ///< so many parameters of its list are sent, and none by its index
     std::map<uint16_t, int> loses;          ///< so many of these do not arrive
     bool refusesToArm = false;
     int setModes = 0;                       ///< SET_MODE, the old message
@@ -141,7 +142,7 @@ private:
             }
             break;
         case MAVLINK_MSG_ID_PARAM_REQUEST_LIST:
-            for (auto one = params.begin(); answersParams && one != params.end(); ++one) {
+            for (auto one = params.begin(); answersParams && one != params.end() && size_t(std::distance(params.begin(), one)) < listsAtMost; ++one) {
                 _param(*one, uint16_t(std::distance(params.begin(), one)));
             }
             break;
@@ -150,7 +151,7 @@ private:
             (void) mavlink_msg_param_request_read_get_param_id(&message, name);
             const int index = mavlink_msg_param_request_read_get_param_index(&message);
             const auto one = index < 0 ? params.find(name) : index < int(params.size()) ? std::next(params.begin(), index) : params.end();
-            if (answersParams && one != params.end()) {
+            if (answersParams && one != params.end() && (index < 0 || listsAtMost == SIZE_MAX)) {
                 _param(*one, index < 0 ? UINT16_MAX : uint16_t(index));
             }
             break;
@@ -427,6 +428,21 @@ void EngineCommandsTest::_whatHasChangedIsAgreedToFirst()
     EVENTUALLY(vehicleOf()->armed());
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
     EVENTUALLY(_commands->vehicleId() == 0);
+}
+
+void EngineCommandsTest::_howManyParametersAreReadIsShown()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.listsAtMost = 3; });
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(_commands->parametersCount() == 5 && _commands->parametersRead() == 3);
+    QVERIFY(_commands->checking());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    copter.set([](Copter &one) { one.listsAtMost = SIZE_MAX; });
+    EVENTUALLY(copter.get(&Copter::armed));
+    EVENTUALLY(_commands->vehicleId() == 0);
+    QCOMPARE(_commands->parametersCount(), 0);
 }
 
 void EngineCommandsTest::_cancelledIsNotArmed()

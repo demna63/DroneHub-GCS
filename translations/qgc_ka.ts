@@ -87,6 +87,10 @@
       <translation>დრონის ეს პარამეტრები შეიცვალა. დაიქოქება მხოლოდ მაშინ, თუ ყველას დაეთანხმებით.</translation>
     </message>
     <message>
+      <source>The parameters of the vehicle are being read: %1 of %2.</source>
+      <translation>იკითხება დრონის პარამეტრები: %1, სულ %2.</translation>
+    </message>
+    <message>
       <source>The parameters and the plan of the vehicle are being checked.</source>
       <translation>მოწმდება დრონის პარამეტრები და გეგმა.</translation>
     </message>

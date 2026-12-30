@@ -30,6 +30,8 @@ class EngineCommands : public QObject
     Q_PROPERTY(int          vehicleId   READ vehicleId      NOTIFY changed)
     Q_PROPERTY(bool         checking    READ checking       NOTIFY changed)     ///< the vehicle is being asked; else the user is
     Q_PROPERTY(QString      title       READ title          NOTIFY changed)
+    Q_PROPERTY(int          parametersRead  READ parametersRead     NOTIFY changed)     ///< while `checking`
+    Q_PROPERTY(int          parametersCount READ parametersCount    NOTIFY changed)     ///< 0: they are not being read, or it is not known
     Q_PROPERTY(QStringList  toConfirm   READ toConfirm      NOTIFY changed)     ///< "RTL_ALT: 30 -> 10"
 
 public:
@@ -49,6 +51,8 @@ public:
     int vehicleId() const;
     bool checking() const;
     QString title() const;
+    int parametersRead() const;
+    int parametersCount() const;
     QStringList toConfirm() const;
 
     /// The user agrees to toConfirm(), to all of it and to nothing else
@@ -71,12 +75,15 @@ private:
         double height = 0;
         int number = 0;
         bool checking = true;
+        int parametersRead = 0;
+        int parametersCount = 0;
         std::vector<std::string> toConfirm;     ///< as they came: the engine compares them letter by letter
     };
 
     void _hostChanged();
     void _watch(Vehicle *vehicle);
     void _begin(Vehicle *vehicle, What what, double height, std::vector<std::string> agreed);
+    void _reads(int vehicleId, int number, int read, int count);
     void _armEnded(int vehicleId, int number, const Result &result);
     void _disarm(Vehicle *vehicle);
     void _newer(int vehicleId, const char *why);

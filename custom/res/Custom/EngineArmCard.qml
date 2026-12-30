@@ -60,7 +60,9 @@ Popup {
         }
         Line {
             text: card._asks ? qsTr("These parameters of the vehicle have changed. It is armed only when you agree to all of them.")
-                             : qsTr("The parameters and the plan of the vehicle are being checked.")
+                : card._waits && card.commands.parametersCount > 0
+                    ? qsTr("The parameters of the vehicle are being read: %1 of %2.").arg(card.commands.parametersRead).arg(card.commands.parametersCount)
+                    : qsTr("The parameters and the plan of the vehicle are being checked.")
         }
         // All of them can be reached, however many there are, and the buttons stay in sight
         ListView {

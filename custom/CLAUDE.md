@@ -86,7 +86,7 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   (`Vehicle-orders-through-the-engine.patch`: `sendWorker`, `setFlightMode`, takeoff, mission, pause) and sends none of these itself, also not
   after an error. Only the emergency stop goes the way of QGC. Force arm is refused. New code orders through `Vehicle`, never past it.
 - Before arming the parameters and the plan are checked. What has changed is shown in `EngineArmCard.qml`; `confirm()` gives the lines back to the
-  engine as they came (`std::string`, never made anew). Until E2 the engine reads the parameters itself, a second time after the app.
+  engine as they came (`std::string`, never made anew). While the parameters are read the card says how many. Until E2 the engine reads the parameters itself, a second time after the app.
 - What changes the mode and goes the way of QGC (go to, orbit, mission start) has to call `Commands::newer()`: the list is in `orderCommand()`.
 - A vehicle whose modes the engine does not know (plane, VTOL, rover) is not armed: it could not be brought back.
 - Not for a real vehicle before E1.5 (error of the engine, emergency stop).
