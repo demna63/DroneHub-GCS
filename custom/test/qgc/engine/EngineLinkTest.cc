@@ -29,6 +29,8 @@
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSettings>
+#include <QtCore/QSet>
 #include <QtCore/QThread>
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
@@ -224,6 +226,22 @@ Vehicle *vehicleOf(int id = kVehicle)
 int countSince(const std::vector<Drone::Heard> &all, Clock::time_point from)
 {
     return static_cast<int>(std::count_if(all.begin(), all.end(), [from](const Drone::Heard &one) { return one.when >= from; }));
+}
+
+/// How often the user has read it since clearCapturedMessages()
+int timesRead(const QString &text)
+{
+    const auto messages = LogManager::capturedMessages();
+    return static_cast<int>(std::count_if(messages.begin(), messages.end(), [&text](const LogEntry &one) {
+        return one.message.contains(QStringLiteral("showAppMessage")) && one.message.contains(text);
+    }));
+}
+
+void write(const SharedLinkConfigurationPtr &config, const mavlink_message_t &message)
+{
+    uint8_t data[MAVLINK_MAX_PACKET_LEN];
+    const int size = mavlink_msg_to_send_buffer(data, &message);
+    config->link()->writeBytesThreadSafe(reinterpret_cast<const char *>(data), size);
 }
 
 }  // namespace
@@ -685,6 +703,163 @@ void EngineLinkTest::_errorIsSaidAndNothingGoesTheOldWay()
     QTest::qWait(200);
     verifyExpectedLogMessage();
     QVERIFY(!other->link()->isConnected());
+}
+
+/// The pilot thinks that the motors stop, and nothing has left the computer
+void EngineLinkTest::_commandThatIsNotSentIsSaid()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    Drone drone(port, 2);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QTest::qWait(1000);
+    LogManager::clearCapturedMessages();
+    vehicleOf()->emergencyStop();
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("NOT SENT to vehicle %1: Emergency stop. It is heard at two addresses").arg(kVehicle)),
+                              1, 1000);
+    QCOMPARE(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+
+    // Other words for another command, and a mode, which is no command here
+    vehicleOf()->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, MAV_CMD_NAV_RETURN_TO_LAUNCH, false);
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("NOT SENT")), 2, 1000);
+    mavlink_message_t mode;
+    (void) mavlink_msg_set_mode_pack(255, MAV_COMP_ID_MISSIONPLANNER, &mode, kVehicle, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 4);
+    write(config, mode);
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("Flight mode")), 1, 1000);
+
+    // QGC repeats what is not answered: the same text again and again would hide what is new
+    QTest::qWait(4000);
+    QCOMPARE(timesRead(QStringLiteral("Emergency stop")), 1);
+
+    // It is certain again where the vehicle is: the command goes out, and nobody is told that it does not
+    drone.speakOn(1);
+    QTest::qWait(8000);
+    LogManager::clearCapturedMessages();
+    vehicleOf()->emergencyStop();
+    QTRY_VERIFY_WITH_TIMEOUT(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM) > 0, kWaitMsecs);
+    QCOMPARE(timesRead(QStringLiteral("NOT SENT")), 0);
+}
+
+/// The sticks come 25 times a second: one text for all of them, and another when it happens again later
+void EngineLinkTest::_streamThatIsNotSentIsSaidOnce()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port, 2);
+    LogManager::clearCapturedMessages();
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QTest::qWait(1000);
+    for (int i = 0; i < 50; ++i) {
+        mavlink_message_t sticks;
+        (void) mavlink_msg_manual_control_pack(255, MAV_COMP_ID_MISSIONPLANNER, &sticks, kVehicle, 0, 0, 500, 0, 0, 0, 0, 0, 0,
+                                               0, 0, 0, 0, 0, 0);
+        write(config, sticks);
+        QTest::qWait(40);
+    }
+    QVERIFY(drone.heard(MAVLINK_MSG_ID_MANUAL_CONTROL).empty());
+    QCOMPARE(timesRead(QStringLiteral("Nothing is sent to vehicle %1 now. It is heard at two addresses").arg(kVehicle)), 1);
+}
+
+void EngineLinkTest::_afterAnErrorTheEmergencyStopSaysThatItIsNotSent()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    ignoreLogMessage("DroneHub.EngineHost", QtCriticalMsg, QRegularExpression(QStringLiteral("broken on purpose")));
+    QVERIFY(_host->post([](EngineParts &) { throw std::runtime_error("broken on purpose"); }));
+    QTRY_COMPARE_WITH_TIMEOUT(_host->state(), EngineHost::State::Failed, kWaitMsecs);
+    LogManager::clearCapturedMessages();
+    vehicleOf()->emergencyStop();
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("NOT SENT to vehicle %1: Emergency stop. The engine has stopped").arg(kVehicle)),
+                              1, 1000);
+    QTest::qWait(500);
+    QCOMPARE(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+}
+
+/// Each one that QGC could send, by its own table: were one of them not known to the engine, it would never leave the computer
+void EngineLinkTest::_everyMessageOfTheAppIsKnown()
+{
+    static constexpr mavlink_msg_entry_t kAll[] = MAVLINK_MESSAGE_CRCS;
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QSet<uint32_t> wanted;
+    for (const mavlink_msg_entry_t &entry : kAll) {
+        mavlink_message_t message {};
+        message.msgid = entry.msgid;
+        (void) mavlink_finalize_message(&message, 255, MAV_COMP_ID_MISSIONPLANNER, entry.min_msg_len, entry.max_msg_len, entry.crc_extra);
+        write(config, message);
+        wanted.insert(entry.msgid);
+        QTest::qWait(2);
+    }
+    QVERIFY(wanted.size() > 300);
+    const auto missing = [&drone, &wanted]() {
+        QSet<uint32_t> left = wanted;
+        for (const Drone::Heard &one : drone.heard()) {
+            (void) left.remove(one.message);
+        }
+        return left;
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(missing(), QSet<uint32_t>(), kWaitMsecs);
+}
+
+/// Should a later QGC send one that the engine does not know
+void EngineLinkTest::_unknownMessageIsSaid()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    LogManager::clearCapturedMessages();
+    mavlink_message_t message {};
+    message.msgid = 0xFFFFF0;
+    (void) mavlink_finalize_message(&message, 255, MAV_COMP_ID_MISSIONPLANNER, 4, 4, 0);
+    write(config, message);
+    write(config, message);
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("message 16777200 was not sent. The engine does not know it")), 1, 1000);
+}
+
+/// It is on, only not yet there: a link of QGC would go past it for as long as the app runs
+void EngineLinkTest::_openedBeforeTheStartIsNoLinkOfQgc()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("not running")));
+    const QString key = QString::fromLatin1(EngineHost::kSetting);
+    const QVariant before = QSettings().value(key);
+    const auto restore = qScopeGuard([&key, &before]() {
+        before.isValid() ? QSettings().setValue(key, before) : QSettings().remove(key);
+    });
+    QSettings().setValue(key, true);
+    _host = std::make_unique<EngineHost>();
+    _links = std::make_unique<EngineLinks>(*_host);
+    plugin()->setEngineLinks(_links.get());
+    SharedLinkConfigurationPtr config = udp(freePort());
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    QVERIFY(qobject_cast<EngineLink *>(config->link()));
+    UDPConfiguration ofQgc(QStringLiteral("made past the engine"));
+    SharedLinkConfigurationPtr shared = std::make_shared<UDPConfiguration>(&ofQgc);
+    const UDPLink old(shared);
+    QVERIFY(!plugin()->carriesVehicles(&old));
+
+    // Whoever switches it on while the app runs changes nothing before the next start, and in a flight least of all
+    _links = std::make_unique<EngineLinks>(*_host);
+    plugin()->setEngineLinks(_links.get());
+    QSettings().setValue(key, false);
+    QVERIFY(!plugin()->carriesVehicles(&old));
 }
 
 UT_REGISTER_TEST(EngineLinkTest, TestLabel::Unit)
