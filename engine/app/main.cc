@@ -441,15 +441,19 @@ private:
     {
         _commands = std::make_unique<dh::Commands>(_engine, _roundTrip);
         _commands->explain();
-        // What has changed does not stop it: a PX4 changes some by itself with each flight. It is said with the result
-        _commands->checkBy([this](uint8_t system, const std::function<void(bool, const std::string &)> &answer) {
+        _commands->checkBy([this](uint8_t system, const dh::Commands::Answer &answer) {
             _check(system, [this, system, answer](const dh::Params::ArmCheck &params, bool ok, const std::string &message) {
                 json changed = json::array();
+                std::vector<std::string> toConfirm;
                 for (const auto &one : params.changed) {
                     changed.push_back(one.name);
+                    if (params.confirm) {
+                        toConfirm.push_back(one.name + ": " + (one.before ? _number(*one.before).dump() : "new") + " -> " +
+                                            (one.now ? _number(*one.now).dump() : "gone"));
+                    }
                 }
                 _checked[system] = {{"confirm", params.confirm}, {"changed", changed}};
-                answer(ok, message);
+                answer(ok, message, toConfirm);
             });
         });
         _commands->onEvent([this](const dh::Commands::Event &event) {
@@ -479,6 +483,9 @@ private:
             *result = json{{"ok", one.how == dh::Commands::How::Done}, {"how", _name(one.how)}, {"sent", one.sent},
                            {"result", one.result ? json(_ackName(*one.result)) : json()}, {"reasons", one.reasons}, {"why", one.why},
                            {"message", message}, {"warnings", _planWarnings(system)}};
+            if (arms) {
+                (**result)["to_confirm"] = one.toConfirm;
+            }
             if (const auto checked = _checked.find(system); arms && checked != _checked.end()) {
                 (*result)->update(checked->second);
             }
@@ -488,12 +495,13 @@ private:
                 _events.push_back(event);
             }
         };
+        const auto agreed = command.value("agreed", std::vector<std::string>());
         if (name == "arm") {
-            _commands->arm(system, done);
+            _commands->arm(system, done, agreed);
         } else if (name == "disarm") {
             _commands->disarm(system, done);
         } else if (name == "takeoff") {
-            _commands->takeoff(system, command.at("height").get<float>(), done);
+            _commands->takeoff(system, command.at("height").get<float>(), done, agreed);
         } else {
             _commands->setMode(system, command.at("mode").get<std::string>(), done);
         }

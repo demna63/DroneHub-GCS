@@ -50,6 +50,7 @@ public:
         std::vector<std::string> reasons{};     ///< of the vehicle, as it wrote them
         std::string why{};                      ///< in our words
         int sent = 0;
+        std::vector<std::string> toConfirm{};   ///< to arm: what the user has to agree to first, all of it. See BeforeArm
     };
     using Done = std::function<void(const Result &)>;
 
@@ -86,16 +87,28 @@ public:
     void rtl(uint8_t systemId, Done done) { setMode(systemId, "rtl", std::move(done)); }
     void land(uint8_t systemId, Done done) { setMode(systemId, "land", std::move(done)); }
 
+    /// What a check says. `toConfirm`: what has changed and nobody has seen, such as "RTL_ALT: 30 -> 10"
+    class Answer
+    {
+    public:
+        using Say = std::function<void(bool ok, const std::string &why, const std::vector<std::string> &toConfirm)>;
+        explicit Answer(Say say) : _say(std::move(say)) {}
+        void operator()(bool ok, const std::string &why, const std::vector<std::string> &toConfirm = {}) const { _say(ok, why, toConfirm); }
+
+    private:
+        Say _say;
+    };
     /// Whether it may be armed: the plan and the parameters in it are the ones that the user knows. `answer` once, perhaps at once
-    using BeforeArm = std::function<void(uint8_t systemId, std::function<void(bool ok, const std::string &why)> answer)>;
+    using BeforeArm = std::function<void(uint8_t systemId, Answer answer)>;
     /// Without it nothing is armed
     void checkBy(BeforeArm check) { _beforeArm = std::move(check); }
-    /// Sent once, and only when checkBy() allows it
-    void arm(uint8_t systemId, Done done);
+    /// Sent once, and only when checkBy() allows it and all that has to be confirmed is in `agreed`. It is remembered until then: the
+    /// check says it only once, for what it has read is what is known from then on
+    void arm(uint8_t systemId, Done done, std::vector<std::string> agreed = {});
     /// Of a multicopter that is disarmed: arms it, and takes off to so many metres above where it stands. Done when it has left
     /// the ground. Each step only while the vehicle is in the mode of the step before: when somebody chooses another mode, or
     /// the user orders something else, no further step follows. A PX4 that is left disarmed in the mode Takeoff is brought back to Hold
-    void takeoff(uint8_t systemId, float height, Done done);
+    void takeoff(uint8_t systemId, float height, Done done, std::vector<std::string> agreed = {});
 
     /// That can be set. Empty also when nobody knows the modes of such a vehicle
     std::vector<Mode> modes(uint8_t systemId) const;
@@ -112,7 +125,7 @@ private:
     void _check(uint8_t systemId, Reasons::Ended ended);
     void _orderMode(uint8_t systemId, std::string_view name, Done done);
     void _orderArm(uint8_t systemId, Done done);
-    void _begin(uint8_t systemId, bool takesOff, float height, Done done);
+    void _begin(uint8_t systemId, bool takesOff, float height, Done done, std::vector<std::string> agreed);
     void _step(uint8_t systemId, int flow);
     void _next(uint8_t systemId, int flow, const Result &result);
     void _endFlow(uint8_t systemId, Result result);

@@ -507,12 +507,17 @@ class Commands(Program):
         self.assertIn('parameters', answer['message'])
         self.assertEqual(self.vehicle.orders, [])
 
-    def test_what_has_changed_is_said_and_does_not_stop_it(self):
-        """A PX4 changes some by itself with each flight"""
+    def test_what_has_changed_is_confirmed_first(self):
         self.vehicle.values['FENCE_ALT_MAX'] = 80.0             # and it says nothing
-        answer = self.ask('arm', system=1)
-        self.assertEqual((answer['ok'], answer['how'], answer['confirm']), (True, 'done', True), answer)
-        self.assertEqual(answer['changed'], ['FENCE_ALT_MAX'])
+        for changed in ['FENCE_ALT_MAX'], []:                   # the check finds it only once
+            answer = self.ask('arm', system=1)
+            self.assertEqual((answer['ok'], answer['how'], answer['sent']), (False, 'not_sent', 0), answer)
+            self.assertEqual(answer['changed'], changed)
+            self.assertEqual(len(answer['to_confirm']), 1, answer)
+            self.assertRegex(answer['to_confirm'][0], r'^FENCE_ALT_MAX: .* -> 80(\.0)?$')
+        self.assertEqual(self.vehicle.orders, [])
+        answer = self.ask('arm', system=1, agreed=answer['to_confirm'])
+        self.assertEqual((answer['ok'], answer['how'], answer['to_confirm']), (True, 'done', []), answer)
 
     def test_not_waited_for(self):
         self.vehicle.result = None                              # it does not answer
