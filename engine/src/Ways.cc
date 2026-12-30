@@ -9,6 +9,9 @@ constexpr std::chrono::milliseconds kSameClock{50};     ///< The clocks of one v
 constexpr std::chrono::milliseconds kDeafAfter{3500};   ///< without an answer; like the heartbeat, Engine::Config::lostAfter
 constexpr std::chrono::milliseconds kDoubt{1500};       ///< without an answer: from here on the way is asked more often
 constexpr std::chrono::milliseconds kAgain{250};        ///< that often, until it answers or is deaf
+constexpr std::chrono::milliseconds kSureClock{200};    ///< so far apart two clocks may be at most to be surely the same: slow answers say little
+constexpr size_t kRounds = 10;                          ///< that are compared
+constexpr int kMoreMissing = 4;                         ///< of them, and twice as many as on the other way, for one that is worse
 constexpr std::chrono::seconds kTooLate{10};            ///< an answer
 constexpr std::chrono::seconds kPause{2};               ///< between two rounds, which are a second apart
 constexpr int kMostWait = 10;                           ///< seconds until the number is asked for again: 1, 2, 4, then this
@@ -27,9 +30,12 @@ void Ways::remove(Id way)
 void Ways::forget(Id way)
 {
     if (const auto found = _ways.find(way); found != _ways.end()) {
-        const bool had = found->second.had || !found->second.uid.empty();
+        const std::string old = found->second.uid.empty() ? found->second.old : found->second.uid;
         found->second = {};
-        found->second.had = had;
+        found->second.old = old;
+        for (auto &[ways, pair] : _pairs) {
+            pair.sameClock = pair.sameClock && ways.first != way && ways.second != way;
+        }
     }
 }
 
@@ -40,11 +46,11 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
     const bool paused = _lastRound && now - *_lastRound >= kPause;
     _lastRound = now;
     for (auto &[id, way] : _ways) {
-        if (paused || open.size() < 2 || std::find(open.begin(), open.end(), id) == open.end()) {
+        if (paused || (open.size() < 2 && !_askOnlyWay) || std::find(open.begin(), open.end(), id) == open.end()) {
             way.asking.reset();
         }
     }
-    if (_ways.size() < 2 && !deaf) {
+    if (_ways.size() < 2 && !deaf && !_askOnlyWay) {
         return questions;
     }
     ++_round;
@@ -59,13 +65,17 @@ std::vector<Ways::Question> Ways::ask(Time now, const std::vector<Id> &open, std
         if (_ways.size() > 1 && (way.uid.empty() || _two) && --way.wait <= 0) {
             question.number = true;
             // One that has a number can say it: until then a deaf way cannot be left, nor this one be taken instead of one
-            way.wait = way.had && way.tries < kMostTries ? 1 : way.tries < 3 ? 1 << way.tries : kMostWait;
+            way.wait = !way.old.empty() && way.tries < kMostTries ? 1 : way.tries < 3 ? 1 << way.tries : kMostWait;
             ++way.tries;
         }
         std::erase_if(way.asked, [&](const Asked &one) { return now - one.sent > kTooLate; });
-        if (open.size() > 1 || id == deaf) {    // one clock alone says nothing, but that somebody answers
+        if (open.size() > 1 || id == deaf || _askOnlyWay) {    // one clock alone says nothing, but that somebody answers
             question.clock = _ask(way, _round, now);
             way.asking = way.asking.value_or(now);
+            way.rounds.push_back({_round, now, false});
+            if (way.rounds.size() > kRounds + 2) {      // the last two may still be answered
+                way.rounds.pop_front();
+            }
         }
         if (question.number || question.clock) {
             questions.push_back(question);
@@ -101,10 +111,16 @@ int64_t Ways::_ask(Way &way, int round, Time now)
 
 void Ways::saysNumber(Id way, const std::string &uid)
 {
-    if (const auto found = _ways.find(way); found != _ways.end() && !uid.empty()) {
-        found->second.uid = uid;
-        _judge();
+    const auto found = _ways.find(way);
+    if (found == _ways.end()) {
+        return;
     }
+    if (uid.empty()) {
+        found->second.old.clear();              // somebody else, or it was never one to go by
+        return;
+    }
+    found->second.uid = uid;
+    _judge();
 }
 
 bool Ways::saysTime(Id way, int64_t ts1, int64_t tc1, Time now)
@@ -121,6 +137,12 @@ bool Ways::saysTime(Id way, int64_t ts1, int64_t tc1, Time now)
     const Asked was = *question;
     asked.erase(question);
     if (tc1 != 0 && now - was.sent < kDeafAfter) {
+        if (!found->second.answered || now - *found->second.answered >= kDeafAfter) {
+            found->second.tries = found->second.wait = 0;       // it may not have heard the question for its number
+        }
+        for (Round &one : found->second.rounds) {
+            one.answered = one.answered || one.round == was.round;
+        }
         found->second.answered = now;
         _answers = true;
     }
@@ -131,6 +153,40 @@ bool Ways::saysTime(Id way, int64_t ts1, int64_t tc1, Time now)
         _judge();
     }
     return true;
+}
+
+bool Ways::same(Id one, Id other) const
+{
+    const auto a = _ways.find(one), b = _ways.find(other);
+    if (a == _ways.end() || b == _ways.end()) {
+        return false;
+    }
+    if (!a->second.uid.empty() && !b->second.uid.empty()) {
+        return a->second.uid == b->second.uid;
+    }
+    const auto said = [](const Way &way) { return way.uid.empty() ? way.old : way.uid; };
+    const auto pair = _pairs.find(std::minmax(one, other));
+    return !said(a->second).empty() && said(a->second) == said(b->second) && pair != _pairs.end() && pair->second.sameClock && !pair->second.two;
+}
+
+bool Ways::worse(Id way, Id other, Time now) const
+{
+    const auto a = _ways.find(way), b = _ways.find(other);
+    if (a == _ways.end() || b == _ways.end()) {
+        return false;
+    }
+    size_t rounds = 0;
+    int missing = 0, missingThere = 0;
+    for (auto one = a->second.rounds.rbegin(); one != a->second.rounds.rend() && rounds < kRounds; ++one) {
+        const auto there = std::find_if(b->second.rounds.begin(), b->second.rounds.end(), [&](const Round &round) { return round.round == one->round; });
+        if (there == b->second.rounds.end() || now - one->sent < kDoubt) {
+            continue;
+        }
+        ++rounds;
+        missing += !one->answered;
+        missingThere += !there->answered;
+    }
+    return missing >= kMoreMissing + 2 * missingThere;
 }
 
 bool Ways::works(Id way, Time now) const
@@ -151,10 +207,10 @@ std::string Ways::number(Id way) const
     return found != _ways.end() ? found->second.uid : std::string();
 }
 
-bool Ways::answered(Id way) const
+std::optional<Ways::Time> Ways::answered(Id way) const
 {
     const auto found = _ways.find(way);
-    return found != _ways.end() && found->second.answered;
+    return found != _ways.end() ? found->second.answered : std::nullopt;
 }
 
 void Ways::_judge()
@@ -181,9 +237,13 @@ void Ways::_judge()
                 const Nanoseconds unsure = a.clock->most - a.clock->least + b.clock->most - b.clock->least;
                 sameHere = sameHere && pair.apart - unsure > kSameClock;
             }
+            const bool sameRound = a.clock && b.clock && a.clock->round == b.clock->round;
+            const bool sure = sameRound && std::max(a.clock->most - b.clock->least, b.clock->most - a.clock->least) <= kSureClock;
+            const bool sameClock = !pair.two && (pair.sameClock || sure);
             if (sameHere) {
                 pair = {};
             }
+            pair.sameClock = sameClock;
             two = two || pair.two;
             same = same && sameHere;
         }

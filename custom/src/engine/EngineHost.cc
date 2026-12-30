@@ -4,7 +4,10 @@
 #include "EngineParts.h"
 
 #include "EngineHost.h"
+#include "Fact.h"
+#include "MavlinkSettings.h"
 #include "QGCLoggingCategory.h"
+#include "SettingsManager.h"
 
 #include <QtCore/QMetaObject>
 #include <QtCore/QSettings>
@@ -18,6 +21,8 @@ QGC_LOGGING_CATEGORY(EngineHostLog, "DroneHub.EngineHost")
 
 namespace {
 
+constexpr auto kPilotSilentAfter = std::chrono::seconds(3);
+constexpr auto kSignEvery = std::chrono::seconds(1);
 constexpr auto kTick = std::chrono::milliseconds(50);       // as dh-engine, the program that the engine is tested with
 
 void tick(asio::steady_timer &timer, EngineParts &parts)
@@ -49,6 +54,8 @@ EngineHost::EngineHost(QObject *parent)
     : QObject(parent)
     , _thread(std::make_unique<Thread>())
 {
+    _sign.setInterval(kSignEvery);
+    (void) connect(&_sign, &QTimer::timeout, this, &EngineHost::_pilotIsThere);
 }
 
 EngineHost::~EngineHost()
@@ -61,13 +68,15 @@ bool EngineHost::switchedOn()
     return QSettings().value(QLatin1StringView(kSetting), false).toBool();
 }
 
-bool EngineHost::start()
+bool EngineHost::start(uint8_t systemId)
 {
     if (_state != State::Off) {
         return false;
     }
     _state = State::Running;
-    _thread->thread = std::thread([this]() { _run(); });
+    _thread->thread = std::thread([this, systemId]() { _run(systemId); });
+    _pilotIsThere();
+    _sign.start();
     qCInfo(EngineHostLog) << "the engine runs";
     emit stateChanged();
     return true;
@@ -78,6 +87,7 @@ void EngineHost::stop()
     if (!_thread->thread.joinable()) {
         return;
     }
+    _sign.stop();
     asio::post(_thread->loop, [this]() { _thread->loop.stop(); });
     _thread->thread.join();
     State running = State::Running;
@@ -102,10 +112,22 @@ bool EngineHost::post(std::function<void(EngineParts &)> work)
     return true;
 }
 
-void EngineHost::_run()
+/// From the thread of the screen, and that is the point: when it hangs, nobody is flying, and the vehicle has to notice it
+void EngineHost::_pilotIsThere()
+{
+    if (SettingsManager::instance()->mavlinkSettings()->sendGCSHeartbeat()->rawValue().toBool()) {
+        (void) post([](EngineParts &parts) { parts.engine.pilotIsThere(); });
+    }
+}
+
+void EngineHost::_run(uint8_t systemId)
 {
     try {
-        EngineParts parts(_thread->loop);
+        dh::Engine::Config config;
+        config.systemId = systemId;
+        config.askOnlyWay = true;
+        config.pilotSilentAfter = kPilotSilentAfter;
+        EngineParts parts(_thread->loop, config);
         asio::steady_timer timer(_thread->loop);
         _thread->parts = &parts;
         tick(timer, parts);

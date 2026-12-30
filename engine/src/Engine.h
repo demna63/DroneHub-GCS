@@ -38,6 +38,7 @@ public:
         std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
                                                                 ///< Never the last address of a vehicle: it may still hear us
         size_t mostPeers = 16;          ///< on one link
+        bool askOnlyWay = false;        ///< TIMESYNC once a second also to a vehicle with one way: else nobody sees that it does not hear us there
         std::chrono::milliseconds pilotSilentAfter{0};  ///< without pilotIsThere() no heartbeat goes out. 0: nobody has to say it
     };
 
@@ -51,6 +52,9 @@ public:
         uint64_t messagesReceived = 0;  ///< of the autopilot. Each way has numbers of its own, or a copy of the same ones
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
+        /// When the vehicle has last answered a question of ours here: it hears us. Empty: not since it is heard here, or nobody has
+        /// asked (Config::askOnlyWay)
+        std::optional<Clock::time_point> lastAnswer;
     };
 
     struct Vehicle
@@ -67,7 +71,8 @@ public:
         bool twoAddresses = false;      ///< heard at two of one link lately: it has moved, or there are two. Nothing is sent to it.
                                         ///< Also whenever sameId is
         bool deaf = false;              ///< see VehicleDeaf: what is sent to it gets lost
-        LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent or does not hear us there
+        LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent, does not hear us
+                                        ///< there or hears us much better on another one
         uint64_t messagesReceived = 0;  ///< these three: of the way that messages go to it, as in `ways`
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;
@@ -83,7 +88,8 @@ public:
         /// it. That is said once for a link, changes nothing, and no SameIdEnded follows. Not for our own heartbeat that a
         /// vehicle with two ways passes on from one to the other
         /// VehicleDeaf: the heartbeat comes on the link that is used, but the vehicle does not hear us there. Somebody answers on
-        /// another one, but may be another vehicle, so that one is not used. `Vehicle::deaf` says when it is over
+        /// another one, but may be another vehicle, so that one is not used. With Config::askOnlyWay also when nobody answers
+        /// anywhere. `Vehicle::deaf` says when it is over: that it is false does not say that the vehicle hears us, `Way::lastAnswer` does
         enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded, VehicleDeaf };
         Kind kind;
         LinkId link = 0;
@@ -134,8 +140,9 @@ public:
     /// To be called some times a second. The heartbeat comes from here: when the engine hangs it ends, and the vehicle
     /// knows that nobody is flying it
     void tick();
-    /// To be called about once a second from where the pilot is, the thread of the screen, when Config::pilotSilentAfter is
-    /// set. Else the heartbeat of the engine would say for a screen that hangs that somebody is flying
+    /// Says that the thread of the screen, where the pilot is, does not hang. Wanted about once a second when
+    /// Config::pilotSilentAfter is set: else the heartbeat of the engine would say for a screen that hangs that somebody is
+    /// flying. As everything here only on the thread of the engine: the screen has it called there (EngineHost::post)
     void pilotIsThere() { _pilotSeen = _now(); }
 
     /// To the target_system in the message, only to its address. A new address counts when the old one is silent, and until
