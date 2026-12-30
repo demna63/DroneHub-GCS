@@ -1115,3 +1115,86 @@ TEST_CASE("the way that is not in use is the faster one, and only its heartbeats
     CHECK(certain >= said - 6);                         // ... and it has to hear the answers
     CHECK(certain <= said);
 }
+
+// Found by sitl with two PX4 on one port, and shown without a simulator in the review of #277 (b7): half of what two vehicles
+// say is the same, byte for byte, and that was enough to call them one
+TEST_CASE("two vehicles with one id that were switched on together, and half of what they say is the same in both: they are two")
+{
+    ManyWorld world;
+    Vehicle one, two;                                   // the same numbers in both
+    int said = 0;
+    bool sent = false;
+    const auto run = [&](std::chrono::milliseconds time) {
+        for (auto passed = 0ms; passed < time; passed += 50ms) {
+            world.now += 50ms;
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+                world.wire->handler->received(one.heartbeat(), 1);
+                world.wire->handler->received(two.heartbeat(), 2);
+            }
+            ++said;
+            // As SYS_STATUS or BATTERY_STATUS of two that stand still: no time in it. The others have their own
+            const bool same = said % 2 == 0;
+            world.wire->handler->received(one.text(((same ? "s" : "a") + std::to_string(said)).c_str()), 1);
+            world.wire->handler->received(two.text(((same ? "s" : "b") + std::to_string(said)).c_str()), 2);
+            world.engine.tick();
+            sent = sent || (passed >= 5s && world.engine.send(commandTo(1)));
+        }
+    };
+    run(30s);
+    CHECK_FALSE(sent);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+}
+
+TEST_CASE("two vehicles with one id: nearly all of what they say is the same, and one message in twenty is not. They are two")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    int said = 0;
+    bool sent = false;
+    for (auto passed = 0ms; passed < 60s; passed += 50ms) {
+        world.now += 50ms;
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+            world.wire->handler->received(one.heartbeat(), 1);
+            world.wire->handler->received(two.heartbeat(), 2);
+        }
+        const bool same = ++said % 20 != 0;
+        world.wire->handler->received(one.text(((same ? "s" : "a") + std::to_string(said)).c_str()), 1);
+        world.wire->handler->received(two.text(((same ? "s" : "b") + std::to_string(said)).c_str()), 2);
+        world.engine.tick();
+        sent = sent || (passed >= 5s && world.engine.send(commandTo(1)));
+    }
+    CHECK_FALSE(sent);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+}
+
+TEST_CASE("one vehicle on two ways, and both lose messages: what one way has lost does not make two of it")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    int said = 0, refused = 0;
+    world.wire->handler->received(vehicle.heartbeat(), 1);
+    for (auto passed = 0ms; passed < 60s; passed += 50ms) {
+        world.now += 50ms;
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+            const Bytes beat = vehicle.heartbeat();
+            world.wire->handler->received(beat, 2);
+            slow.push_back({world.now + 300ms, beat});
+        }
+        const Bytes text = vehicle.text(std::to_string(++said).c_str());
+        if (said % 5 != 0) {
+            world.wire->handler->received(text, 2);     // the faster way loses every fifth ...
+        }
+        if (said % 7 != 0) {
+            slow.push_back({world.now + 300ms, text});  // ... and the slower one every seventh
+        }
+        while (!slow.empty() && slow.front().first <= world.now) {
+            world.wire->handler->received(slow.front().second, 1);
+            slow.pop_front();
+        }
+        world.engine.tick();
+        refused += passed >= 15s && !world.engine.send(commandTo(1));
+    }
+    CHECK(refused == 0);
+}
