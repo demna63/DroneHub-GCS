@@ -145,7 +145,7 @@ public:
         std::string name;
         How how = How::NotSent;
         Why why;
-        bool unlisted = false;      ///< it is not in list(), and was asked for by its name
+        bool unlisted = false;      ///< PX4: it is not in list(), and has answered for it by its name. False when nothing could be sent
     };
     using WriteResult = std::vector<Written>;       ///< in the order of the changes
 
@@ -201,6 +201,10 @@ public:
     ///
     /// When::OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed or its last heartbeat is old. One that was already sent
     /// is then only read
+    ///
+    /// A PX4 leaves the parameters that no module has used yet out of its list, but it has them. One that is not in list() is asked for by its name before
+    /// anything is sent, and written only as with When::OnlyDisarmed. Without an answer nothing is sent. Written::unlisted says that it
+    /// was so; list() stays without it. Any other vehicle has no such parameter
     enum class When { Always, OnlyDisarmed };
     void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When when = When::Always);
 
@@ -272,6 +276,8 @@ private:
     Why _begin(uint8_t systemId, Table &table);
     bool _mayReadFirst(uint8_t systemId, const Table &table, const std::vector<Change> &changes) const;
     bool _readFirst(uint8_t systemId, Table &table);
+    bool _readUnlisted(uint8_t systemId, Table &table);
+    Why _mayBeArmed(uint8_t systemId) const;        ///< or empty: it is surely disarmed
 
     Engine &_engine;
     const Config _config;

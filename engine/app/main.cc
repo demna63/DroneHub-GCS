@@ -639,9 +639,12 @@ private:
                 return {};
             }
             using How = dh::Params::Written::How;
-            json written = json::array(), notWritten = json::array(), notSent = json::array(), why = json::object();
+            json written = json::array(), notWritten = json::array(), notSent = json::array(), why = json::object(), unlisted = json::array();
             std::string message;
             for (const dh::Params::Written &one : **result) {
+                if (one.unlisted) {
+                    unlisted.push_back(one.name);
+                }
                 (one.how == How::Written ? written : one.how == How::NotSent ? notSent : notWritten).push_back(one.name);
                 if (!one.why.empty()) {
                     why[one.name] = _name(one.how);
@@ -649,7 +652,7 @@ private:
                 }
             }
             return json{{"ok", notWritten.empty() && notSent.empty()}, {"written", written}, {"not_written", notWritten},
-                        {"not_sent", notSent}, {"message", message}, {"why", why}};
+                        {"not_sent", notSent}, {"message", message}, {"why", why}, {"unlisted", unlisted}};
         };
     }
 

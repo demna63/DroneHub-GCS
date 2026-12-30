@@ -3837,7 +3837,7 @@ TEST_CASE("PX4, not in the list and armed: refused with the reason, whatever `wh
     arms(world, false);
     world.run(1s);
     world.beats = false;                            // nobody knows any more
-    world.run(3500ms);
+    world.run(2200ms);                              // the last one came 0.9 s before
     result = world.written({{"HIDDEN", int64_t(4)}}, 1s);
     CHECK(result[0].why.reason == dh::Params::Reason::MayBeArmed);
     CHECK(world.hidden() == 3);
