@@ -352,7 +352,8 @@ void ParameterTransferTest::_nothingIsSent()
 
     _mockLink->setInt32ParamValue(kAutopilot, "SYS_AUTOSTART", 6001);
     mavlink_message_t message{};
-    (void) mavlink_msg_param_request_read_pack_chan(200, 1, _mockLink->mavlinkChannel(), &message, uint8_t(_vehicle->id()), kAutopilot, "SYS_AUTOSTART", -1);
+    const char name[MAVLINK_MSG_PARAM_REQUEST_READ_FIELD_PARAM_ID_LEN] = "SYS_AUTOSTART";       // all 16 are read
+    (void) mavlink_msg_param_request_read_pack_chan(200, 1, _mockLink->mavlinkChannel(), &message, uint8_t(_vehicle->id()), kAutopilot, name, -1);
     (void) _vehicle->sendMessageOnLinkThreadSafe(_mockLink, message);
     QTest::qWait(500);
     QCOMPARE(manager->getParameter(kAutopilot, "SYS_AUTOSTART")->rawValue().toInt(), 4001);
