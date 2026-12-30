@@ -1322,4 +1322,30 @@ TEST_CASE("takeoff of a PX4 that breaks off: it is looked after for 30 s, as the
     CHECK(world.arms() == 0);
 }
 
+TEST_CASE("takeoff of a PX4 that breaks off: what the user orders while it is brought back is repeated as always")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    world.vehicle.loses = [](const auto &command) { return command.command == kMode || command.command == kArm; };
+    world.takeoff();
+    while (world.count(kMode) == 0 && world.now < dh::Engine::Time{1000s} + 10min) {
+        world.run(10ms);
+    }
+    REQUIRE(world.count(kMode) == 1);
+    const auto armed = [&world]() {
+        world.vehicle.armed = true;
+        world.beat(world.vehicle);
+        world.run(50ms);
+    };
+    SUBCASE("before it is armed") {
+        world.setMode("rtl");
+        armed();
+    }
+    SUBCASE("after it is armed") {
+        armed();
+        world.setMode("rtl");
+    }
+    world.run(60s);
+    CHECK(world.count(kMode) == 1 + 5);
+}
+
 TEST_SUITE_END();

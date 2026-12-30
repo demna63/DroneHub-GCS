@@ -72,6 +72,7 @@ struct Commands::Known
         Time checked{};                     ///< until then the check has to answer
     };
     std::optional<Flow> flow;
+    bool goesBack = false;                  ///< Hold is ordered because of `back`
     std::vector<std::string> toConfirm;     ///< what the checks have said, until the user has agreed to all of it
     std::optional<Time> back;               ///< a PX4 that may still go into the mode Takeoff: not to be left there. Until then at least
 };
@@ -389,6 +390,10 @@ void Commands::_tickFlow(uint8_t systemId)
         }
         return;
     }
+    if (known.goesBack && known.armed == true) {
+        known.goesBack = false;
+        return _sender.stop(systemId, kSetMode, "somebody has armed the vehicle");
+    }
     if (!known.back || known.flow || !known.orders.empty()) {
         return;
     }
@@ -399,8 +404,10 @@ void Commands::_tickFlow(uint8_t systemId)
         return;
     }
     known.back.reset();
+    known.goesBack = true;
     _orderMode(systemId, "hold", [this, systemId](const Result &result) {
-        const Known &now = _known[systemId];
+        Known &now = _known[systemId];
+        now.goesBack = false;
         if (result.how != How::Done && now.mode == kPx4Takeoff && now.armed == false) {
             _happened.push_back({.kind = Event::Kind::StaysInTakeoff, .systemId = systemId});
         }
