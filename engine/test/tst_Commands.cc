@@ -1,5 +1,7 @@
 #include <doctest.h>
 
+#include <cmath>
+
 #include "Commands.h"
 #include "FakeCommands.h"
 
@@ -34,13 +36,17 @@ struct VehicleWorld : CommandWorld
 {
     dh::Commands commands{engine, trip, [this]() { return now; }};
     std::vector<dh::Commands::Result> told;
-    std::vector<Event> happened;
+    std::vector<Event> happened;                ///< but the changes
+    std::vector<Event> changes;
     dh::Commands::Done done = [this](const auto &result) { told.push_back(result); };
 
     explicit VehicleWorld(uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA)
     {
         tick = [this]() { commands.tick(); };
-        commands.onEvent([this](const Event &event) { happened.push_back(event); });
+        commands.onEvent([this](const Event &event) {
+            const bool change = event.kind == Event::Kind::ArmedChanged || event.kind == Event::Kind::ModeChanged;
+            (change ? changes : happened).push_back(event);
+        });
         vehicle.autopilot = autopilot;
         if (autopilot == MAV_AUTOPILOT_PX4) {
             vehicle.mode = px4(4, 3);
@@ -515,7 +521,7 @@ TEST_CASE("who is told why it was refused may end the commands")
     CHECK(told == 1);
 }
 
-TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent all the same, for they may arrive")
+TEST_CASE("the way to the vehicle seems deaf: to arm, to disarm and to return are sent all the same, for they may arrive")
 {
     VehicleWorld world;
     // Two ways, and nobody says the number of the vehicle: whether it is the same one on the other way is not known
@@ -547,6 +553,14 @@ TEST_CASE("the way to the vehicle seems deaf: to disarm and to return are sent a
     REQUIRE(world.engine.vehicle(1)->deaf);
     SUBCASE("disarm") { world.disarm(); }
     SUBCASE("return") { world.setMode("rtl"); }
+    SUBCASE("arm") {
+        world.vehicle.armed = other.armed = false;
+        world.run(2s);
+        REQUIRE(world.engine.vehicle(1)->deaf);
+        world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+        world.commands.arm(1, world.done);
+        world.take();
+    }
     world.run(2s);
     REQUIRE(world.told.size() == 1);
     CHECK(world.told[0].how == How::Done);
@@ -669,6 +683,371 @@ TEST_CASE("who is told the result can order the next thing")
     CHECK(world.vehicle.mode == 9);
 }
 
+namespace {
+constexpr uint16_t kTakeoff = MAV_CMD_NAV_TAKEOFF;
+bool isArming(const mavlink_command_long_t &command) { return command.command == kArm; }
+
+/// Ready to be armed, unless the check says no
+struct ArmWorld : VehicleWorld
+{
+    bool ok = true;
+    int checked = 0;
+    std::function<void()> answer;               ///< of the check, when it takes its time
+    bool slow = false;
+
+    explicit ArmWorld(uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA) : VehicleWorld(autopilot)
+    {
+        commands.checkBy([this](uint8_t systemId, auto say) {
+            CHECK(systemId == 1);
+            ++checked;
+            answer = [this, say]() { say(ok, ok ? "" : "the mission was changed by somebody else"); };
+            if (!slow) {
+                answer();
+            }
+        });
+        height();
+    }
+    bool isPx4() const { return vehicle.autopilot == MAV_AUTOPILOT_PX4; }
+    /// The vehicle stands 488.1 m above the sea
+    void height()
+    {
+        speak([this](mavlink_message_t &message) {
+            mavlink_global_position_int_t values{};
+            values.alt = 488100;
+            (void) mavlink_msg_global_position_int_encode_status(1, 1, &vehicle.status, &message, &values);
+        });
+    }
+    void arm() { commands.arm(1, done); take(); }
+    void takeoff(float metres = 10) { commands.takeoff(1, metres, done); take(); }
+    int arms() const { return int(std::ranges::count_if(vehicle.sent, [](const auto &one) { return one.command == kArm && one.param1 == 1; })); }
+    void pilot(uint32_t mode) { vehicle.mode = mode; beat(vehicle); }
+};
+/// Another mode that the pilot may choose
+uint32_t pilots(const ArmWorld &world) { return world.isPx4() ? px4(3) : 5; }
+} // namespace
+
+TEST_CASE("arm: sent once, only when the check allows it, and done when the vehicle shows it")
+{
+    ArmWorld world;
+    SUBCASE("allowed") {
+        world.arm();
+        world.run(2s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::Done);
+        CHECK(world.told[0].sent == 1);
+        REQUIRE(world.vehicle.sent.size() == 1);
+        CHECK(world.vehicle.sent[0].param1 == 1);
+        CHECK(world.vehicle.sent[0].param2 == 0);           // never by force
+        CHECK(world.vehicle.sent[0].target_component == 1);
+    }
+    SUBCASE("not allowed") {
+        world.ok = false;
+        world.arm();
+        world.run(10s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+        CHECK(world.told[0].why.find("changed by somebody else") != std::string::npos);
+        CHECK(world.vehicle.sent.empty());
+    }
+    SUBCASE("nobody checks") {
+        world.commands.checkBy({});
+        world.arm();
+        world.run(10s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+        CHECK(world.vehicle.sent.empty());
+    }
+    SUBCASE("not before the check has ended, and not twice") {
+        world.slow = true;
+        world.arm();
+        world.arm();
+        world.run(3s);
+        CHECK(world.vehicle.sent.empty());
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+        world.answer();
+        world.run(2s);
+        CHECK(world.arms() == 1);
+        REQUIRE(world.told.size() == 2);
+        CHECK(world.told[1].how == How::Done);
+        world.answer();                                     // once more is nothing
+        world.run(2s);
+        CHECK(world.arms() == 1);
+        CHECK(world.told.size() == 2);
+    }
+}
+
+TEST_CASE("arm: the answer is lost, and the heartbeat shows it: done. The order is lost: unknown, and not sent again")
+{
+    ArmWorld world;
+    SUBCASE("the answer") {
+        world.vehicle.losesAcks = true;
+        world.arm();
+        world.run(10s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::Done);
+    }
+    SUBCASE("the order") {
+        world.vehicle.loses = isArming;
+        world.arm();
+        world.run(10s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::Unknown);
+    }
+    CHECK(world.arms() == 1);
+}
+
+TEST_CASE("arm: to disarm while the check runs ends it: nothing is armed afterwards")
+{
+    ArmWorld world;
+    world.slow = true;
+    world.arm();
+    world.disarm();
+    REQUIRE(world.told.size() >= 1);
+    CHECK(world.told[0].how == How::Replaced);
+    world.run(2s);
+    world.answer();
+    world.run(5s);
+    CHECK(world.arms() == 0);
+    CHECK(world.told.size() == 2);
+}
+
+TEST_CASE("arm: a check that was given up does not answer for the next one")
+{
+    ArmWorld world;
+    world.slow = true;
+    world.arm();
+    const auto old = world.answer;
+    world.disarm();
+    world.run(1s);
+    world.arm();
+    old();
+    world.run(2s);
+    CHECK(world.arms() == 0);
+    world.ok = false;
+    world.answer();
+    world.run(5s);
+    CHECK(world.arms() == 0);
+    REQUIRE(world.told.size() == 3);
+    CHECK(world.told[2].how == How::NotSent);
+}
+
+TEST_CASE("arm: not a PX4 in the mode Takeoff: it would take off. Also when it goes there while the check runs")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    SUBCASE("before") {
+        world.pilot(kPx4Takeoff);
+        world.arm();
+    }
+    SUBCASE("meanwhile") {
+        world.slow = true;
+        world.arm();
+        world.pilot(kPx4Takeoff);
+        world.answer();
+    }
+    world.run(5s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::NotSent);
+    CHECK(world.told[0].why.find("Takeoff") != std::string::npos);
+    CHECK(world.vehicle.sent.empty());
+}
+
+TEST_CASE("takeoff: the steps of each autopilot, each sent once, also when all answers are lost")
+{
+    for (const uint8_t autopilot : {MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_PX4}) {
+        for (const bool acks : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(acks);
+            ArmWorld world(autopilot);
+            world.vehicle.losesAcks = !acks;
+            world.takeoff(12);
+            world.run(15s);
+            REQUIRE(world.told.size() == 1);
+            CHECK(world.told[0].how == How::Done);
+            CHECK(world.vehicle.flights == 1);
+            CHECK(world.checked == 1);
+            CHECK(world.arms() == 1);
+            CHECK(world.count(kTakeoff) == 1);
+            std::vector<uint16_t> order;
+            for (const auto &one : world.vehicle.sent) {
+                if (one.command == kTakeoff) {
+                    if (world.isPx4()) {                    // above the sea, and where it stands
+                        CHECK(one.param7 == doctest::Approx(500.1));
+                        CHECK(std::isnan(one.param5));
+                        CHECK(std::isnan(one.param6));
+                    } else {
+                        CHECK(one.param7 == 12);
+                    }
+                }
+                if (order.empty() || order.back() != one.command) {
+                    order.push_back(one.command);
+                }
+            }
+            CHECK(order == (world.isPx4() ? std::vector<uint16_t>{kTakeoff, kArm} : std::vector<uint16_t>{kMode, kArm, kTakeoff}));
+        }
+    }
+}
+
+TEST_CASE("takeoff: the pilot chooses another mode before it is armed: it is not armed (#226)")
+{
+    for (const uint8_t autopilot : {MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_PX4}) {
+        for (const bool acks : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(acks);
+            ArmWorld world(autopilot);
+            world.vehicle.losesAcks = !acks;
+            SUBCASE("while the check runs") {
+                world.slow = true;
+                world.takeoff();
+                world.run(1s);
+                world.pilot(pilots(world));
+                world.answer();
+            }
+            SUBCASE("after the vehicle has accepted ours, and before a heartbeat has shown it") {
+                world.vehicle.beats = false;
+                world.takeoff();
+                world.run(100ms);
+                REQUIRE((world.vehicle.mode == kPx4Takeoff || world.vehicle.mode == 4));
+                world.vehicle.mode = pilots(world);
+                world.vehicle.beats = true;
+            }
+            SUBCASE("in the same moment in which we see it") {
+                const uint32_t ours = world.isPx4() ? kPx4Takeoff : 4;
+                world.vehicle.beats = false;                // but what is said here
+                world.takeoff();
+                world.run(200ms);
+                REQUIRE(world.vehicle.mode == ours);
+                world.pilot(ours);
+                world.pilot(pilots(world));
+            }
+            SUBCASE("before the order comes, which is lost") {
+                world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff || command.command == kMode; };
+                world.takeoff();
+                world.run(100ms);
+                world.pilot(pilots(world));
+            }
+            world.run(20s);
+            CHECK(world.arms() == 0);
+            CHECK(!world.vehicle.armed);
+            CHECK(world.vehicle.flights == 0);
+            CHECK(world.vehicle.mode == pilots(world));     // and it stays his
+            REQUIRE(world.told.size() == 1);
+            CHECK(world.told[0].how != How::Done);
+        }
+    }
+}
+
+TEST_CASE("takeoff: the user orders something else before it is armed: it is not armed")
+{
+    for (const uint8_t autopilot : {MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_PX4}) {
+        for (const bool disarms : {true, false}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(disarms);
+            ArmWorld world(autopilot);
+            world.vehicle.there = world.vehicle.back = 100ms;
+            SUBCASE("while the check runs") { world.slow = true; }
+            SUBCASE("after the first step") {}
+            world.takeoff();
+            world.run(50ms);
+            if (disarms) {
+                world.disarm();
+            } else {
+                world.setMode("land");
+            }
+            if (world.slow) {
+                world.answer();
+            }
+            world.run(15s);
+            CHECK(world.arms() == 0);
+            CHECK(world.vehicle.flights == 0);
+            CHECK(world.vehicle.mode != kPx4Takeoff);
+            REQUIRE(world.told.size() == 2);
+            CHECK(world.told[0].how == How::Replaced);
+            CHECK(world.told[1].how == How::Done);
+        }
+    }
+}
+
+TEST_CASE("takeoff of a PX4 that breaks off: it does not stay in the mode Takeoff")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    How expected = How::Unknown;
+    SUBCASE("the arming is refused") {
+        world.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_TEMPORARILY_REJECTED};
+        expected = How::Refused;
+    }
+    SUBCASE("the arming is lost") { world.vehicle.loses = isArming; }
+    SUBCASE("the takeoff comes when nobody waits for it any more") {
+        world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
+        world.after(4s, [&world]() { world.vehicle.mode = kPx4Takeoff; });
+    }
+    world.takeoff();
+    world.run(20s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == expected);
+    CHECK(world.vehicle.mode == px4(4, 3));
+    CHECK(world.count(kMode) == 1);
+    CHECK(world.arms() <= 1);
+    CHECK(world.vehicle.flights == 0);
+    CHECK(world.happened.empty());
+}
+
+TEST_CASE("takeoff of a PX4 that breaks off: Hold does not come through, or somebody arms it")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    world.vehicle.loses = [](const auto &command) { return command.command == kMode || command.command == kArm; };
+    world.takeoff();
+    SUBCASE("it is said that it takes off with the next arming") {
+        world.run(60s);
+        CHECK(world.count(kMode) == 5);
+        REQUIRE(world.happened.size() == 1);
+        CHECK(world.happened[0].kind == Event::Kind::StaysInTakeoff);
+    }
+    SUBCASE("somebody arms it: it flies, and is not sent to Hold any more") {
+        while (world.count(kMode) == 0 && world.now.time_since_epoch() < 10min) {
+            world.run(10ms);
+        }
+        const int before = world.count(kMode);
+        world.vehicle.armed = true;
+        world.beat(world.vehicle);
+        world.run(60s);
+        CHECK(world.count(kMode) == before);
+    }
+}
+
+TEST_CASE("takeoff: refused at once")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    std::string why;
+    float height = 10;
+    SUBCASE("no height") { height = 0; why = "height"; }
+    SUBCASE("no number") { height = NAN; why = "height"; }
+    SUBCASE("armed") { world.vehicle.armed = true; world.beat(world.vehicle); why = "armed"; }
+    SUBCASE("in the mode Takeoff already") { world.pilot(kPx4Takeoff); why = "Takeoff"; }
+    SUBCASE("a plane") { world.vehicle.type = MAV_TYPE_FIXED_WING; world.beat(world.vehicle); why = "multicopter"; }
+    SUBCASE("how high it stands is not known") { world.run(10s); why = "above the sea"; }
+    SUBCASE("the check") { world.ok = false; why = "changed by somebody else"; }
+    world.takeoff(height);
+    world.run(5s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::NotSent);
+    CAPTURE(world.told[0].why);
+    CHECK(world.told[0].why.find(why) != std::string::npos);
+    CHECK(world.vehicle.sent.empty());
+}
+
+TEST_CASE("takeoff: armed, but it does not leave the ground: that is not done")
+{
+    ArmWorld world;
+    world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
+    world.takeoff();
+    world.run(60s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Unknown);
+    CHECK(world.told[0].why.find("armed") != std::string::npos);
+    CHECK(world.count(kTakeoff) == 1);
+}
+
 TEST_CASE("a mode that was not sent does not take the watch for the pilot from the return that is still open")
 {
     bool other = false;
@@ -748,6 +1127,62 @@ TEST_CASE("ArduCopter says in its heartbeat that it is in the air, and nothing e
     world.run(5s);
     REQUIRE(world.told.size() == 1);
     CHECK((world.told[0].why == "the vehicle is in the air") == (world.vehicle.state == MAV_STATE_ACTIVE));
+}
+
+TEST_CASE("it is said when the vehicle is armed or changes its mode, and whether by us")
+{
+    ArmWorld world;
+    bool byUs = false;
+    SUBCASE("by us") {
+        byUs = true;
+        world.arm();
+        world.run(2s);
+        world.setMode("loiter");
+        world.run(2s);
+        world.disarm();
+    }
+    SUBCASE("by another one") {
+        world.vehicle.armed = true;
+        world.run(2s);
+        world.vehicle.mode = 5;
+        world.run(2s);
+        world.vehicle.armed = false;
+    }
+    world.run(2s);
+    REQUIRE(world.changes.size() == 3);
+    CHECK(world.changes[0].kind == Event::Kind::ArmedChanged);
+    CHECK(world.changes[0].armed);
+    CHECK(world.changes[1].kind == Event::Kind::ModeChanged);
+    CHECK(world.changes[1].to == 5);
+    CHECK(world.changes[2].kind == Event::Kind::ArmedChanged);
+    CHECK(!world.changes[2].armed);
+    for (const Event &one : world.changes) {
+        CHECK(one.byUs == byUs);
+    }
+    CHECK(world.happened.empty());
+}
+
+TEST_CASE("who is told that it was not armed may end the commands")
+{
+    CommandWorld world;
+    auto commands = std::make_unique<dh::Commands>(world.engine, world.trip, [&world]() { return world.now; });
+    std::function<void(bool, const std::string &)> say;
+    commands->checkBy([&](uint8_t, auto answer) { say = answer; });
+    int told = 0;
+    const auto ends = [&](const auto &) { ++told; commands.reset(); };
+    world.tick = [&]() {
+        if (commands) {
+            commands->tick();
+        }
+    };
+    world.run(1s);
+    SUBCASE("the check says no") { commands->arm(1, ends); say(false, "no"); }
+    SUBCASE("the check answers when they are gone") { commands->arm(1, ends); commands.reset(); say(true, ""); ++told; }
+    SUBCASE("another command") { commands->takeoff(1, 10, ends); commands->rtl(1, [](const auto &) {}); }
+    SUBCASE("the pilot") { commands->takeoff(1, 10, ends); world.vehicle.mode = 5; }
+    world.run(3s);
+    CHECK(!commands);
+    CHECK(told == 1);
 }
 
 TEST_SUITE_END();
