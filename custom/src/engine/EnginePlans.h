@@ -1,0 +1,48 @@
+#pragma once
+
+#include <QtCore/QObject>
+#include <QtCore/QString>
+
+#include <memory>
+
+#include "PlanTransfer.h"
+
+class EngineHost;
+
+/// The plans of the vehicles, read by the engine (dh::Missions) and given to the plan managers of the app. While it exists they send nothing
+/// themselves. When the engine has failed every transfer ends with an error: nobody goes back to the old way.
+///
+/// It asks the engine for nothing by itself: the engine says when something has changed (dh::Missions::onChange).
+///
+/// Only reading: an upload is refused and sends nothing, and so is erasing.
+class EnginePlans : public QObject, public PlanTransfer
+{
+    Q_OBJECT
+
+public:
+    /// The host has to run already. From now on this is PlanTransfer::instance()
+    explicit EnginePlans(EngineHost *host, QObject *parent = nullptr);
+    ~EnginePlans() override;
+
+    void load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) override;
+    void write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply) override;
+    void clear(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) override;
+    void watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<bool(Items)> changed) override;
+
+    /// For the user. `reason`: dh::Missions::Cause::Reason; `item` as the user counts, 0 is the home position, below that there is none;
+    /// `result`: MAV_MISSION_RESULT, or below 0. Empty when there is no such reason
+    static QString causeText(int reason, int item = -1, int result = -1);
+
+private:
+    struct Private;
+    struct Mailbox;
+
+    int _request(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply);
+    void _refuse(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply);
+    void _end(int number, const QString &error, Items items);
+    void _endLater(int number, const QString &error);
+    void _hostChanged();
+    void _offerChanges();
+
+    std::unique_ptr<Private> _d;
+};

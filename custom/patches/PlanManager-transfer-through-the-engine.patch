@@ -1,0 +1,248 @@
+--- a/src/MissionManager/CMakeLists.txt
++++ b/src/MissionManager/CMakeLists.txt
+@@ -54,6 +54,7 @@
+         PlanManager.h
+         PlanMasterController.cc
+         PlanMasterController.h
++        PlanTransfer.h
+         RallyPoint.cc
+         RallyPointController.cc
+         RallyPointController.h
+--- a/src/MissionManager/GeoFenceManager.cc
++++ b/src/MissionManager/GeoFenceManager.cc
+@@ -367,4 +367,18 @@
+ bool GeoFenceManager::supported(void) const
+ {
+     return _vehicle->capabilityBits() & MAV_PROTOCOL_CAPABILITY_MISSION_FENCE;
++}
++
++/// As a check: what the app has sent or read stays what the vehicle should have, and FenceCheck warns
++bool GeoFenceManager::_otherInVehicle(PlanTransfer::Items items)
++{
++    if (_step != StepNone || PlanManager::inProgress()) {
++        return false;
++    }
++    _readFailed = false;
++    _countKnown = false;
++    if (_expected) {
++        _step = StepCheck;
++    }
++    return PlanManager::_otherInVehicle(std::move(items));      // ends in _planManagerLoadComplete
+ }
+--- a/src/MissionManager/GeoFenceManager.h
++++ b/src/MissionManager/GeoFenceManager.h
+@@ -57,6 +57,9 @@
+     ///     Signal: polygonEnabledChanged
+     bool polygonEnabled(void) const { return true; }
+ 
++    /// DroneHub: see PlanManager
++    bool _otherInVehicle(PlanTransfer::Items items) override;
++
+     const QList<QGCFencePolygon>&   polygons(void) { return _polygons; }
+     const QList<QGCFenceCircle>&    circles(void) { return _circles; }
+     const QGeoCoordinate&           breachReturnPoint(void) const { return _breachReturnPoint; }
+--- a/src/MissionManager/PlanManager.cc
++++ b/src/MissionManager/PlanManager.cc
+@@ -21,11 +21,16 @@
+     , _missionItemCountToRead   (-1)
+     , _currentMissionIndex      (-1)
+     , _lastCurrentIndex         (-1)
++    , _transferred              (PlanTransfer::instance() && !vehicle->isOfflineEditingVehicle())
+ {
+     _ackTimeoutTimer = new QTimer(this);
+     _ackTimeoutTimer->setSingleShot(true);
+ 
+     connect(_ackTimeoutTimer, &QTimer::timeout, this, &PlanManager::_ackTimeout);
++
++    if (_transferred) {
++        PlanTransfer::instance()->watch(_vehicle->id(), _planType, this, [this](PlanTransfer::Items items) { return _otherInVehicle(std::move(items)); });
++    }
+ }
+ 
+ PlanManager::~PlanManager()
+@@ -51,6 +56,12 @@
+ 
+     _retryCount = 0;
+     _setTransactionInProgress(TransactionWrite);
++    if (_transferred) {
++        _transfer([this](PlanTransfer &transfer, PlanTransfer::Reply reply) {
++            transfer.write(_vehicle->id(), _planType, _writeMissionItems, this, std::move(reply));
++        });
++        return;
++    }
+     _connectToMavlink();
+     _writeMissionCount();
+ }
+@@ -141,6 +152,13 @@
+     _brokenOffAt = -1;
+     _itemsArrived.clear();
+     _setTransactionInProgress(TransactionRead);
++    if (_transferred) {
++        _clearMissionItems();
++        _transfer([this](PlanTransfer &transfer, PlanTransfer::Reply reply) {
++            transfer.load(_vehicle->id(), _planType, this, std::move(reply));
++        });
++        return;
++    }
+     _connectToMavlink();
+     _requestList();
+ }
+@@ -1092,6 +1110,12 @@
+ 
+     emit progressPctChanged(0);
+ 
++    if (_transferred) {
++        _transfer([this](PlanTransfer &transfer, PlanTransfer::Reply reply) {
++            transfer.clear(_vehicle->id(), _planType, this, std::move(reply));
++        });
++        return;
++    }
+     _connectToMavlink();
+ 
+     SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
+@@ -1183,5 +1207,55 @@
+         qCDebug(PlanManagerLog) << "_setTransactionInProgress" << _planTypeString() << type;
+         _transactionInProgress = type;
+         emit inProgressChanged(inProgress());
++    }
++}
++
++/// DroneHub: instead of _connectToMavlink and the messages. It always ends in _transferEnded, or _finishTransaction has cancelled it
++void PlanManager::_transfer(const std::function<void(PlanTransfer &, PlanTransfer::Reply)> &begin)
++{
++    const int number = ++_transferNumber;
++    PlanTransfer::Reply reply;
++    reply.progress = [this, number](double progress) {
++        if (number == _transferNumber && inProgress()) {
++            emit progressPctChanged(progress);
++        }
++    };
++    reply.ended = [this, number](const QString& errorMsg, PlanTransfer::Items items) {
++        if (number == _transferNumber && inProgress()) {
++            _transferEnded(errorMsg, std::move(items));
++        }
++    };
++    if (PlanTransfer* const transfer = PlanTransfer::instance()) {
++        begin(*transfer, std::move(reply));
++        return;
+     }
++    // Never back to the messages of this object
++    (void) QMetaObject::invokeMethod(this, [reply]() { reply.ended(tr("The app is closing"), {}); }, Qt::QueuedConnection);
+ }
++
++void PlanManager::_transferEnded(const QString& errorMsg, PlanTransfer::Items items)
++{
++    if (!errorMsg.isEmpty()) {
++        _sendError(TransferError, errorMsg);
++    } else if (_transactionInProgress == TransactionRead) {
++        for (std::unique_ptr<MissionItem>& item : items) {
++            item->setParent(this);
++            _missionItems.append(item.release());
++        }
++    }
++    _finishTransaction(errorMsg.isEmpty());
++}
++
++bool PlanManager::_otherInVehicle(PlanTransfer::Items items)
++{
++    if (PlanManager::inProgress()) {
++        return false;
++    }
++    _clearAndDeleteMissionItems();
++    for (std::unique_ptr<MissionItem>& item : items) {
++        item->setParent(this);
++        _missionItems.append(item.release());
++    }
++    emit newMissionItemsAvailable(false);
++    return true;
++}
+--- a/src/MissionManager/PlanManager.h
++++ b/src/MissionManager/PlanManager.h
+@@ -4,6 +4,7 @@
+ #include <QtCore/QSet>
+ #include <QtCore/QTimer>
+ #include "MissionItem.h"
++#include "PlanTransfer.h"
+ #include "QGCMAVLink.h"
+ 
+ class Vehicle;
+@@ -53,6 +54,7 @@
+         MissingRequestsError,   ///< Vehicle did not request all items during write sequence
+         MaxRetryExceeded,       ///< Retry failed
+         MissionTypeMismatch,    ///< MAV_MISSION_TYPE does not match _planType
++        TransferError,          ///< DroneHub: PlanTransfer says why
+     } ErrorCode_t;
+ 
+     // These values are public so the unit test can set appropriate signal wait times
+@@ -129,6 +131,8 @@
+     void _connectToMavlink(void);
+     void _disconnectFromMavlink(void);
+     QString _planTypeString(void);
++    /// DroneHub: PlanTransfer has found other items in the vehicle, and nobody has asked for them. False: not now
++    virtual bool _otherInVehicle(PlanTransfer::Items items);
+ 
+ protected:
+     Vehicle*            _vehicle =              nullptr;
+@@ -164,4 +168,9 @@
+ 
+ private:
+     void _setTransactionInProgress(TransactionType_t type);
++    void _transfer(const std::function<void(PlanTransfer &, PlanTransfer::Reply)> &begin);
++    void _transferEnded(const QString& errorMsg, PlanTransfer::Items items);
++
++    const bool          _transferred;                   ///< DroneHub: PlanTransfer talks to the vehicle, and never this object
++    int                 _transferNumber =       0;      ///< DroneHub: only the reply to the last one counts
+ };
+--- /dev/null
++++ b/src/MissionManager/PlanTransfer.h
+@@ -0,0 +1,50 @@
++#pragma once
++
++#include <QtCore/QString>
++
++#include <functional>
++#include <memory>
++#include <vector>
++
++#include "MissionItem.h"
++#include "QGCMAVLink.h"
++
++class QObject;
++class Vehicle;
++
++/// DroneHub: somebody else than PlanManager who carries plans to the vehicle and back. When there is one, a PlanManager sends no message of
++/// the mission protocol itself, also not after an error: two senders would break each other's transfers off.
++///
++/// Everything here, in both directions, happens on the main thread.
++class PlanTransfer
++{
++public:
++    /// As PlanManager has them: numbered from 0, with the home position as item 0 where the vehicle has it there
++    using Items = std::vector<std::unique_ptr<MissionItem>>;
++
++    struct Reply
++    {
++        std::function<void(double)> progress;       ///< 0 to 1, never back
++        /// Once and always, but not before the call that asked for it has returned. An empty error: it is done. The items are those of load()
++        std::function<void(const QString &error, Items items)> ended;
++    };
++
++    virtual ~PlanTransfer() = default;
++
++    /// Set before the first vehicle: a PlanManager asks when it is created, and stays with that. Null: PlanManager does it itself
++    static PlanTransfer *instance() { return _instance; }
++    static void setInstance(PlanTransfer *transfer) { _instance = transfer; }
++
++    /// The reply is dropped when `receiver` is gone
++    virtual void load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) = 0;
++    /// The items stay the ones of the caller
++    virtual void write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply) = 0;
++    virtual void clear(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) = 0;
++
++    /// Tells the receiver when the vehicle has something else than the last load() has given, without being asked. `changed` says whether
++    /// it could take that; if not, it comes again after the next reply
++    virtual void watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<bool(Items)> changed) = 0;
++
++private:
++    static inline PlanTransfer *_instance = nullptr;
++};

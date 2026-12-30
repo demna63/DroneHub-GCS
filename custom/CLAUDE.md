@@ -85,6 +85,10 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Only the `.cc` files there may include headers of the engine (`EngineParts.h`), before those of Qt; order: `MAVLinkLib.h`, engine, Qt.
   A header with `Q_OBJECT` names nothing of the engine but `struct EngineParts;`.
 - Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
+- `EnginePlans` (E3): while it exists, the engine reads mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
+  (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
+  **The app does not create it yet**, also not with the switch on: the engine has no link (E1) and cannot upload (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
+  Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`.
 - `tools/sitl/run.py --engine`: the scenarios with the switch on.
 
 ## Generated setup pages
