@@ -7,6 +7,7 @@ Needs pymavlink. Starts and stops only its own arducopter. Prints one line of JS
 script ordered RTL, the vehicle landed at home, and not less than the reserve was left.
 """
 import argparse
+import contextlib
 import json
 import math
 import pathlib
@@ -33,6 +34,8 @@ def main():
     parser.add_argument('--speedup', type=int, default=5)
     parser.add_argument('--drag', type=float, default=0, help='EK3_DRAG_BCOEF_X/Y: with it the EKF of a copter estimates the wind')
     parser.add_argument('--mcoef', type=float, default=0.209, help='EK3_DRAG_MCOEF, with --drag')
+    parser.add_argument('--rally', type=float, default=0, help='m north of home, on the way: one rally point there')
+    parser.add_argument('--rally-limit', type=float, default=0.3, help='RALLY_LIMIT_KM. 0.3 is what a copter has unless it is set')
     arguments = parser.parse_args()
 
     work = pathlib.Path(tempfile.mkdtemp(prefix='dheg-sitl-'))
@@ -41,7 +44,7 @@ def main():
     extra = work / 'extra.parm'
     lines = ['SCR_ENABLE 1', f'BATT_CAPACITY {arguments.capacity}', f'SIM_BATT_CAP_AH {arguments.capacity / 1000}',
              'BATT_FS_LOW_ACT 0', 'BATT_FS_CRT_ACT 0', 'FS_GCS_ENABLE 0',
-             f'SIM_WIND_SPD {arguments.wind}', 'SIM_WIND_DIR 180']
+             f'SIM_WIND_SPD {arguments.wind}', 'SIM_WIND_DIR 180', f'RALLY_LIMIT_KM {arguments.rally_limit}']
     if arguments.drag:
         # 17.209 and 0.209 are what ArduPilot's own tests give the simulated quad
         lines += [f'EK3_DRAG_BCOEF_X {arguments.drag}', f'EK3_DRAG_BCOEF_Y {arguments.drag}', f'EK3_DRAG_MCOEF {arguments.mcoef}']
@@ -51,7 +54,7 @@ def main():
                                 '--defaults', f'{arguments.defaults},{extra}', '--home', ','.join(map(str, HOME))],
                                cwd=work, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     result = {'work': str(work), 'wind': arguments.wind, 'capacity': arguments.capacity, 'reserve_percent': arguments.reserve,
-              'drag': arguments.drag, 'said': []}
+              'drag': arguments.drag, 'rally_m': arguments.rally, 'rally_limit_km': arguments.rally_limit, 'said': []}
     try:
         ok = fly(arguments, result)
     finally:
@@ -65,7 +68,16 @@ def main():
 
 
 def fly(arguments, result):
-    link = mavutil.mavlink_connection(f'tcp:127.0.0.1:{5760 + 10 * arguments.instance}', retries=30, source_system=250)
+    with contextlib.redirect_stdout(sys.stderr):        # pymavlink says "Connection refused sleeping" there while it waits
+        link = connect(arguments)
+    return flown(arguments, result, link)
+
+
+def connect(arguments):
+    return mavutil.mavlink_connection(f'tcp:127.0.0.1:{5760 + 10 * arguments.instance}', retries=30, source_system=250)
+
+
+def flown(arguments, result, link):
     link.wait_heartbeat(timeout=60)
     state = {'mode': None, 'armed': False, 'position': None, 'consumed': None, 'ms': 0, 'amps': None, 'track': []}
 
@@ -123,6 +135,20 @@ def fly(arguments, result):
         result['failed'] = 'the parameters of the script are not there: it does not run'
         return False
 
+    if arguments.rally:
+        rally = (HOME[0] + arguments.rally / 111319.5, HOME[1])
+        link.mav.mission_count_send(link.target_system, 1, 1, mavutil.mavlink.MAV_MISSION_TYPE_RALLY)
+        if not link.recv_match(type=['MISSION_REQUEST_INT', 'MISSION_REQUEST'], blocking=True, timeout=10):
+            result['failed'] = 'the vehicle did not ask for the rally point'
+            return False
+        link.mav.mission_item_int_send(link.target_system, 1, 0, mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                                       mavutil.mavlink.MAV_CMD_NAV_RALLY_POINT, 0, 1, 0, 0, 0, 0,
+                                       int(rally[0] * 1e7), int(rally[1] * 1e7), 30, mavutil.mavlink.MAV_MISSION_TYPE_RALLY)
+        ack = link.recv_match(type='MISSION_ACK', blocking=True, timeout=10)
+        if not ack or ack.type != mavutil.mavlink.MAV_MISSION_ACCEPTED:
+            result['failed'] = f'the rally point was not taken: {ack}'
+            return False
+
     link.set_mode(4)
     armed = False
     for _ in range(60):
@@ -150,6 +176,8 @@ def fly(arguments, result):
     if not wait(lambda: not state['armed'], real(900), 'did not land in 900 s'):
         return False
     result['from_home_m'] = round(distance(), 1)
+    landed_at = result['from_home_m'] if not arguments.rally else min(result['from_home_m'], abs(result['from_home_m'] - arguments.rally))
+    result['landed'] = 'home' if result['from_home_m'] < 5 else 'rally point' if landed_at < 5 else 'elsewhere'
     result['consumed_at_landing'] = state['consumed']
     result['back_s'] = round((state['ms'] - at_rtl) / 1000)
     result['back_mah'] = state['consumed'] - result['consumed_at_rtl']
@@ -157,7 +185,7 @@ def fly(arguments, result):
     left = arguments.capacity - state['consumed']
     result['left_percent'] = round(100 * left / arguments.capacity, 1)
     result['ordered_by_script'] = any(text.startswith('DHEG: RTL:') for text in result['said'])
-    return result['ordered_by_script'] and result['from_home_m'] < 5 and result['left_percent'] >= arguments.reserve
+    return result['ordered_by_script'] and result['landed'] != 'elsewhere' and result['left_percent'] >= arguments.reserve
 
 
 if __name__ == '__main__':

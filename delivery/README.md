@@ -42,7 +42,22 @@ the script acts):
 | 8 m/s | yes (`EK3_DRAG_BCOEF_X/Y`, `EK3_DRAG_MCOEF`): 5.3 m/s | 1111 mAh | 1015 mAh, 113 s | 31.6 % |
 | 8 m/s | **no** | 943 mAh, 95 s | **1440 mAh, 148 s** | **0.3 %** |
 
+With one rally point 1000 m from home on the way out (4000 mAh, no wind, one run each):
+
+| `RALLY_LIMIT_KM` | the script | landed | the way back took | left after landing |
+|---|---|---|---|---|
+| 0.3 (a copter's default), before the fix | counted 720 m to the point (review of #281) | **at home, 1727 m** | 2265 mAh | **0.6 %** |
+| 0.3, counting where RTL goes, but not looking ahead | RTL 1328 m from home, when the point no longer counted | at home | 1786 mAh | **21.9 %** |
+| 0.3, now | RTL 277 m from the point, before its circle ends: "beyond this rally point home is too far" | at the rally point | 717 mAh | 49.8 % |
+| 0 (no limit) | RTL 717 m from the point | at the rally point | 1187 mAh | 27.7 % |
+
 What this says:
+
+- **A rally point counts for RTL only within `RALLY_LIMIT_KM` of it.** One step beyond that RTL goes home, and the way back is
+  suddenly the whole way home. The script counts where RTL really goes, and before the vehicle leaves the circle of a rally point
+  it turns back to it unless the way home is covered. A route with rally points farther apart than the limit has stretches
+  where only home counts: plan them with that, or set the limit for the route.
+- The ground at a rally point may be lower than home. The vehicle does not know by how much: `DHEG_RALLY_DN`.
 
 - **Without a wind estimate the script is no protection against a headwind.** A copter has one only with the drag parameters
   set. Until they are set for an airframe, the reserve has to cover the wind, or the script must not be what the flight relies on.

@@ -11,7 +11,11 @@
   It is not the battery failsafe. BATT_LOW_* and BATT_CRT_* of ArduPilot stay as they are and act when this script is wrong
   or not running.
 
-  The way back is the one RTL takes: to the nearest of home and the rally points.
+  The way back is the one RTL takes (AP_Rally::calc_best_rally_or_home_location): to the nearest rally point when it is not
+  farther than RALLY_LIMIT_KM (0.3 km unless it is set; 0: no limit) and nearer than home, or when RALLY_INCL_HOME is 0;
+  else home. A rally point farther than the limit is not where RTL goes, however near it is compared with home.
+  The height of a rally point is the one the vehicle flies there at. How far below it the ground is, the vehicle does not
+  know: DHEG_RALLY_DN is how much lower than home the ground at the rally points may be, and that much descent is counted more.
 
   How much the way back takes:
     time    = stopping and turning round (2 * speed / WP_ACC) + climb to the height of RTL (when below it)
@@ -40,6 +44,7 @@
     AVG_S       seconds of the average of the current (default 30)
     MIN_ALT     m above home below which it does nothing: takeoff and landing (default 5)
     MORE        percent added to what the way back is counted to take (default 15)
+    RALLY_DN    m that the ground at a rally point may lie below home (default 0): in the mountains, set it
 --]]
 
 local PARAM_TABLE_KEY = 91         -- one script only may use a key on a flight controller
@@ -56,7 +61,7 @@ local function bind_add_param(name, index, default_value)
     return Parameter(PARAM_TABLE_PREFIX .. name)
 end
 
-assert(param:add_table(PARAM_TABLE_KEY, PARAM_TABLE_PREFIX, 8), "DHEG: could not add the parameter table")
+assert(param:add_table(PARAM_TABLE_KEY, PARAM_TABLE_PREFIX, 9), "DHEG: could not add the parameter table")
 local ENABLE = bind_add_param("ENABLE", 1, 0)
 local RESERVE = bind_add_param("RESERVE", 2, 25)
 local WARN = bind_add_param("WARN", 3, 10)
@@ -65,6 +70,7 @@ local WIND_K = bind_add_param("WIND_K", 5, 1)
 local AVG_S = bind_add_param("AVG_S", 6, 30)
 local MIN_ALT = bind_add_param("MIN_ALT", 7, 5)
 local MORE = bind_add_param("MORE", 8, 15)
+local RALLY_DN = bind_add_param("RALLY_DN", 9, 0)
 
 --- A parameter of the vehicle in metres or m/s, whatever this firmware calls it: newer ArduCopter has the names in metres
 --- (WP_SPD), older has them in centimetres (WPNAV_SPEED). Returns a function that gives the value, or nil when it has neither
@@ -104,7 +110,7 @@ local average_amps = nil    -- of the time in the air
 local short = 0             -- checks in a row in which the battery did not cover the way back
 local ordered = false       -- RTL was ordered by this script, in this flight
 local stood_down = false    -- the pilot has taken over after that
-local last_said_ms = nil     -- of say_sometimes(). nil: not yet, so the first one is said at once
+local last_said_ms = {}     -- of say_sometimes(), for each kind. None: not yet, so the first one is said at once
 local said_no_capacity = false
 local said_no_wind = false
 local said_no_speeds = false
@@ -118,19 +124,36 @@ local function say(severity, text)
 end
 
 --- Not more often than every SAY_EVERY_MS
-local function say_sometimes(severity, text, more)
+--- `kind`: a refused RTL is not kept silent because a warning was said just before
+local function say_sometimes(kind, severity, text, more)
     local now = now_ms()
-    if not last_said_ms or now - last_said_ms >= SAY_EVERY_MS then
-        last_said_ms = now
+    if not last_said_ms[kind] or now - last_said_ms[kind] >= SAY_EVERY_MS then
+        last_said_ms[kind] = now
         say(severity, text)
         say(severity, more)
     end
 end
 
---- Where RTL goes: the nearest of home and the rally points
-local function way_back(here)
-    local target = ahrs:get_home()
-    local distance = here:get_distance(target)
+local function number_of(name, default)
+    local parameter = Parameter()
+    if parameter:init(name) then
+        return parameter:get() or default
+    end
+    return default
+end
+
+local ABOVE_HOME = 1    -- Location::AltFrame
+
+--- Where RTL goes, as AP_Rally::calc_best_rally_or_home_location decides it. Returns the place, the distance, and for a rally
+--- point its height above home (nil for home) and how many metres the vehicle may still go away from it before RTL goes
+--- home instead (nil without a limit). `home_only`: as if there were no rally points
+local function way_back(here, home_only)
+    local home = ahrs:get_home()
+    local to_home = here:get_distance(home)
+    if home_only then
+        return home, to_home, nil, nil
+    end
+    local nearest, to_nearest = nil, nil
     local index = 0
     while true do
         local point = rally:get_rally_location(index)
@@ -138,12 +161,28 @@ local function way_back(here)
             break
         end
         local to_point = here:get_distance(point)
-        if to_point < distance then
-            target, distance = point, to_point
+        if not to_nearest or to_point < to_nearest then
+            nearest, to_nearest = point, to_point
         end
         index = index + 1
     end
-    return target, distance
+    if not nearest then
+        return home, to_home, nil, nil
+    end
+    local limit = number_of("RALLY_LIMIT_KM", 0.3)
+    if limit > 0 and to_nearest > limit * 1000 then
+        return home, to_home, nil, nil  -- all of them are too far: RTL goes home, also when home is farther
+    end
+    local with_home = number_of("RALLY_INCL_HOME", 1) >= 1
+    if with_home and to_nearest >= to_home then
+        return home, to_home, nil, nil
+    end
+    local above_home = 0
+    local copy = nearest:copy()
+    if copy:change_alt_frame(ABOVE_HOME) then
+        above_home = copy:alt() / 100
+    end
+    return nearest, to_nearest, above_home, (limit > 0 and with_home) and (limit * 1000 - to_nearest) or nil
 end
 
 --- m/s against the vehicle on the way to `target`. 0 when the EKF has no wind estimate
@@ -163,7 +202,7 @@ local function headwind(here, target)
 end
 
 --- Seconds of the way back, and mAh that it takes. nil when something that is needed is not known
-local function needed(here, height)
+local function needed(here, height, home_only)
     local speed = SPEED:get()
     if speed <= 0 then
         speed = rtl_speed() or 0
@@ -179,16 +218,19 @@ local function needed(here, height)
         end
         return nil
     end
-    local target, distance = way_back(here)
-    local return_height = math.max(height, rtl_height() or 0)
-    local slow_below = math.min(return_height, land_slow_below() or 10)
+    local target, distance, rally_height, to_edge = way_back(here, home_only)
+    -- RTL flies at the highest of where it is, RTL_ALT and the height of the rally point (mode_rtl.cpp)
+    local return_height = math.max(height, rtl_height() or 0, rally_height or 0)
+    -- Down to the ground, which at a rally point may be lower than home
+    local to_ground = return_height + (rally_height and math.max(0, RALLY_DN:get()) or 0)
+    local slow_below = math.min(to_ground, land_slow_below() or 10)
     local accel = wp_accel() or 0
     local seconds = (accel > 0 and 2 * speed / accel or 0) + (return_height - height) / up + distance / speed
-                  + rtl_waits() + (return_height - slow_below) / down + slow_below / land
+                  + rtl_waits() + (to_ground - slow_below) / down + slow_below / land
     local against = headwind(here, target)
     local amps = average_amps * (1 + WIND_K:get() * against / speed)
     -- Not counted with more current: climbing and descending are short, and the reserve is for what is not counted
-    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against
+    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against, to_edge, speed
 end
 
 local function update()
@@ -204,6 +246,9 @@ local function update()
     local capacity = battery:pack_capacity_mah(0)
     local consumed = battery:consumed_mah(0)
     local amps = battery:current_amps(0)
+    if amps and amps ~= amps then
+        return update, PERIOD_MS        -- not a number: one such reading would stay in the average until the vehicle is disarmed
+    end
     if not capacity or capacity <= 0 or not consumed or not amps then
         if not said_no_capacity then
             said_no_capacity = true
@@ -225,7 +270,7 @@ local function update()
     if ordered then
         if not stood_down and mode ~= MODE_RTL then
             stood_down = true
-            say(SEV_WARNING, "pilot took over after its RTL: stands down")
+            say(SEV_WARNING, "mode changed after its RTL: it stands down")
         end
         return update, PERIOD_MS
     end
@@ -244,34 +289,47 @@ local function update()
         return update, PERIOD_MS
     end
 
-    local seconds, back_mah, distance, against = needed(here, height)
+    local seconds, back_mah, distance, against, to_edge, speed = needed(here, height)
     if not seconds then
         return update, PERIOD_MS
     end
     local left = capacity - consumed
     local reserve = capacity * RESERVE:get() / 100
     local warn = capacity * WARN:get() / 100
+    -- A rally point counts for RTL only within RALLY_LIMIT_KM of it. One step beyond that RTL goes home, and the way back is
+    -- suddenly the whole way home: in the simulator that was 1900 mAh instead of 400 from one second to the next, and 21.9 %
+    -- were left of 25. So before the vehicle leaves that circle, the way home has to be covered, or it turns back to the point
+    local last_chance = false
+    if to_edge and to_edge < speed * (HOLDS + 2) * (PERIOD_MS / 1000) then
+        local home_seconds, home_mah = needed(here, height, true)
+        if home_seconds and left - home_mah - 2 * HOLDS * (PERIOD_MS / 1000) * home_mah / home_seconds < reserve then
+            last_chance = true
+        end
+    end
     local back = string.format("back %.0f m, %.0f s, %.0f mAh", distance, seconds, back_mah)
     local has = string.format("left %.0f, reserve %.0f mAh, headwind %.1f", left, reserve, against)
 
     -- It acts only after HOLDS checks, and flies on meanwhile: that way out and back is taken off before it is too late.
     -- Without it 22.8 % were left of 25 in the simulator, though the way back took what was counted
     local meanwhile = 2 * HOLDS * (PERIOD_MS / 1000) * back_mah / seconds
-    if left - back_mah - meanwhile < reserve then
+    if last_chance or left - back_mah - meanwhile < reserve then
         short = short + 1
         if short >= HOLDS then
             if vehicle:set_mode(MODE_RTL) then
                 ordered = true
                 say(SEV_CRITICAL, "RTL: " .. back)
                 say(SEV_CRITICAL, has)
+                if last_chance then
+                    say(SEV_CRITICAL, "beyond this rally point home is too far")
+                end
             else
-                say_sometimes(SEV_CRITICAL, "RTL refused: " .. back, has)
+                say_sometimes("refused", SEV_CRITICAL, "RTL refused: " .. back, has)
             end
         end
     else
         short = 0
         if left - back_mah < reserve + warn then
-            say_sometimes(SEV_WARNING, "soon back: " .. back, has)
+            say_sometimes("soon", SEV_WARNING, "soon back: " .. back, has)
         end
     end
     return update, PERIOD_MS
