@@ -5,8 +5,9 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
-from run_commands import ARM, MODE, MODES, SCENARIOS, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
+from run_commands import ARM, MODE, MODES, SCENARIOS, Failed, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
 
 
 def long(command, param1=0.0, system=1, component=1, **other):
@@ -122,6 +123,40 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.problems({'ok': True, 'how': 'done', 'sent': 1}, True, expected='done'), [])
         self.assertEqual(self.problems({'ok': False, 'how': 'refused', 'sent': 1}, False), [])
         self.assertEqual(self.problems({'ok': True, 'how': 'done', 'sent': 3}, False, 3, command='disarm'), [])
+
+    def test_with_a_bad_link_refused_is_wrong_when_the_vehicle_has_armed(self):
+        refused = {'ok': False, 'how': 'refused', 'sent': 1}
+        self.assertEqual(self.problems(refused, False), [])
+        self.assertEqual(len(self.problems(refused, True)), 1)
+
+    def test_more_than_30_s_only_because_of_the_parameters(self):
+        for took, reading in ((29.9, 0), (30.1, 26), (61, 60), (64, 40)):
+            self.assertIsNone(Judge.too_slow(took, reading), (took, reading))
+        for took, reading in ((30.1, 0), (31, 2), (40, 20), (64, 33)):
+            self.assertIn('only', Judge.too_slow(took, reading), (took, reading))
+
+    def slow(self, *states, most=3, ends=True):
+        """Judge.reads() with OPEN at 0.5 s and an engine whose parameters are in these states, one after the other"""
+        problems, states, done = [], list(states), {'kind': 'CommandEnded', 'id': 7, 'how': 'done'}
+
+        def ask(name, timeout, **arguments):
+            if name == 'arm':
+                self.assertEqual(arguments, {'system': 1, 'wait': False, 'agreed': ['A']})
+                return {'ok': True, 'id': 7}
+            return {'state': states.pop(0)}
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), wrong=problems.append, proxy=SimpleNamespace(use=lambda rule: rule),
+                              app=SimpleNamespace(ask=ask), state=lambda: {'events': [{**done, 'id': 6}] + [done] * (ends and not states)})
+        with mock.patch('run_commands.OPEN', 0.5):
+            self.assertEqual(Judge(run, None).reads('arm', most, agreed=['A']), done)
+        return problems
+
+    def test_asks_meanwhile_whether_parameters_are_read(self):
+        self.assertEqual(self.slow('complete'), [])                                     # 0.1 s
+        self.assertEqual(self.slow('complete', *['loading'] * 8, 'complete'), [])       # 1 s, 0.7 s of them
+        self.assertEqual(len(self.slow(*['complete'] * 8)), 1)
+        self.assertEqual(len(self.slow('loading', 'loading', *['complete'] * 6)), 1)
+        with self.assertRaisesRegex(Failed, 'no answer in 0.4 s'):
+            self.slow(*['loading'] * 20, most=0.4, ends=False)
 
     def test_wrong(self):
         done = {'ok': True, 'how': 'done', 'sent': 1}
