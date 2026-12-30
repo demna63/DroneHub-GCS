@@ -95,6 +95,11 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Only the `.cc` files there may include headers of the engine (`EngineParts.h`), before those of Qt; order: `MAVLinkLib.h`, engine, Qt.
   A header with `Q_OBJECT` names nothing of the engine but `struct EngineParts;`.
 - Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
+- `EngineParams` (E2): while it exists, the engine reads the parameters, and `ParameterManager` sends no `PARAM_*` message and takes none, also not after an error
+  (`ParameterTransfer`, `custom/patches/ParameterManager-other-transfer.patch`). It has to exist before the first vehicle: a `ParameterManager` decides when it is created.
+  **The app does not create it yet**, also not with the switch on: a write is refused with a reason (E2.4). Of the autopilot only, not of other components.
+  `parametersReady` only says that there are some; whether they are surely those of the vehicle says `parametersCurrent`, and `loadWarning` says why not.
+  A new `dh::Params::Reason` of a list needs a text in `EngineParams::causeText` and in `qgc_ka.ts`. The default values of ArduPilot still come from `param.pck`, and nothing else of it.
 - `EnginePlans` (E3): while it exists, the engine reads mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
   (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
   **The app does not create it yet**, also not with the switch on: it cannot upload from here (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
