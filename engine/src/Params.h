@@ -237,7 +237,7 @@ public:
         };
         bool ok = false;                        ///< the vehicle has answered for all of them
         Why why;                        ///< when it is not ok
-        bool confirm = false;                   ///< a value is another one or is there no more, or an important one is new
+        bool confirm = false;                   ///< a value is another one (not only how many flights a PX4 has counted) or is there no more, or an important one is new
         std::vector<Difference> changed;
         std::vector<std::string> notChecked;    ///< names, _HASH_CHECK for a PX4. Empty also when nothing could be asked: `why`
         std::vector<std::string> absent;        ///< ArduPilot: this vehicle has no such parameter (no battery monitor, no fence)
