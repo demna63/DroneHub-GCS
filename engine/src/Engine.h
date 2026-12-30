@@ -140,8 +140,9 @@ public:
     /// To be called some times a second. The heartbeat comes from here: when the engine hangs it ends, and the vehicle
     /// knows that nobody is flying it
     void tick();
-    /// To be called about once a second from where the pilot is, the thread of the screen, when Config::pilotSilentAfter is
-    /// set. Else the heartbeat of the engine would say for a screen that hangs that somebody is flying
+    /// Says that the thread of the screen, where the pilot is, does not hang. Wanted about once a second when
+    /// Config::pilotSilentAfter is set: else the heartbeat of the engine would say for a screen that hangs that somebody is
+    /// flying. As everything here only on the thread of the engine: the screen has it called there (EngineHost::post)
     void pilotIsThere() { _pilotSeen = _now(); }
 
     /// To the target_system in the message, only to its address. A new address counts when the old one is silent, and until

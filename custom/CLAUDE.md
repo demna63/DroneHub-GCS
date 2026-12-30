@@ -77,7 +77,12 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 ## Engine in the app (`src/engine`)
 - `EngineHost`: `engine/` of this repository as libraries inside the app, on a thread of its own, tick every 50 ms. Off by default.
   The switch is the setting `DroneHub/engine` (bool), read once at the start: it never changes while the app runs. No UI for it.
-- It has no link yet (E0): switched on it sends nothing to the vehicle, not even a heartbeat.
+- Switched on, every link to a vehicle is an `EngineLink` (`EngineLinks::create`, asked by `LinkManager`) or none: Bluetooth, USB of
+  Android, high latency, signing and serial ports other than 8N1 are refused with a text. The engine has the socket, chooses the way,
+  numbers the messages, sends the heartbeat and opens again; QGC gets the same bytes (`EngineTap`). A new kind of link: `EngineTransport`.
+- The heartbeat needs the thread of the screen: `EngineHost` posts `pilotIsThere()` every second, and 3 s after the last one it ends.
+  Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
+- Not for a real vehicle before E1.5 (error of the engine, emergency stop).
 - After an exception it is `Failed` for good, with `error()`. Whoever uses it shows that and never goes back to the QGC way by itself.
 - One copy of MAVLink: the headers that QGC generates. `engine/cmake/Dependencies.cmake` stops the configure when commit or dialect differ.
 - New file: `src/engine/<Name>.{cc,h}`, new test: `test/qgc/engine/<Name>Test.{cc,h}`. Both are found by themselves; a test that CI

@@ -24,6 +24,7 @@
 #error "The flags of the engine have come into the app: QGC would read MAVLink messages wrongly (custom/src/engine/engine.cmake)"
 #endif
 #include "EngineHost.h"
+#include "EngineLinks.h"
 #endif
 
 #include "AudioOutput.h"
@@ -35,6 +36,7 @@
 #include "SettingsManager.h"
 #include "MavlinkActionsSettings.h"
 #include "MavlinkSettings.h"
+#include "MAVLinkProtocol.h"
 #include "ForwarderUtils.h"
 #include "UnitsSettings.h"
 #include "VideoSettings.h"
@@ -84,6 +86,7 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _lostVehicles(new LostVehicles(this))
 #ifdef DRONEHUB_ENGINE
     , _engineHost(new EngineHost(this))
+    , _engineLinks(new EngineLinks(*_engineHost, this))      // after it: so it is deleted when the thread has ended
 #endif
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
@@ -183,7 +186,7 @@ void CustomPlugin::init()
 
 #ifdef DRONEHUB_ENGINE
     if (EngineHost::switchedOn()) {
-        (void) _engineHost->start();
+        (void) _engineHost->start(static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()));
     }
 #endif
 
@@ -215,6 +218,24 @@ void CustomPlugin::init()
         settings.setValue(QStringLiteral("DroneHub/videoDefaultsMigrated"), true);
     }
 
+}
+
+bool CustomPlugin::createLink([[maybe_unused]] SharedLinkConfigurationPtr& config, [[maybe_unused]] SharedLinkInterfacePtr& link)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineLinks->create(config, link);
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::carriesVehicles([[maybe_unused]] const LinkInterface* link) const
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineLinks->carriesVehicles(*link);
+#else
+    return true;
+#endif
 }
 
 void CustomPlugin::cleanup()
