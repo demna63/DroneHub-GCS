@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include <cmath>
+#include <cstring>
 
 #include "Commands.h"
 #include "FakeCommands.h"
@@ -1301,6 +1302,126 @@ TEST_CASE("to arm: a check that never answers does not stop the next one, and do
         world.arm(takesOff);
         CHECK(world.arms() == 1);
     }
+}
+
+namespace {
+/// The check reads the parameters first, and then the plan
+struct ReadingWorld : ConfirmWorld
+{
+    std::optional<dh::Commands::Reading> reads{{.known = 412, .count = 969}};
+
+    ReadingWorld() : ConfirmWorld(MAV_AUTOPILOT_PX4)
+    {
+        changed.clear();
+        slow = true;
+        commands.readingBy([this](uint8_t) { return reads; });
+    }
+    /// One that has come before comes again
+    void param()
+    {
+        speak([this](mavlink_message_t &message) {
+            mavlink_param_value_t values{};
+            values.param_count = 969;
+            values.param_type = MAV_PARAM_TYPE_REAL32;
+            strncpy(values.param_id, "MPC_XY_VEL_MAX", sizeof(values.param_id));
+            (void) mavlink_msg_param_value_encode_status(1, 1, &vehicle.status, &message, &values);
+        });
+    }
+};
+} // namespace
+
+TEST_CASE("to arm: while the parameters are read, 10 s without any of them end the check")
+{
+    for (const bool takesOff : {false, true}) {
+        CAPTURE(takesOff);
+        ReadingWorld world;
+        world.arm(takesOff);                        // and 8 s
+        CHECK(world.told.empty());
+        world.run(3s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+        CHECK(world.told[0].why.find("412 of 969") != std::string::npos);
+        world.answer();
+        world.run(5s);
+        CHECK(world.vehicle.sent.empty());
+        world.slow = false;
+        world.height();                             // a takeoff needs a new one
+        world.arm(takesOff);
+        CHECK(world.arms() == 1);
+    }
+}
+
+TEST_CASE("to arm: while parameters come the check goes on, also when they are repeated, but not longer than before")
+{
+    ReadingWorld world;
+    world.arm(false);
+    for (int i = 0; i < 5; ++i) {
+        world.param();
+        CHECK(world.told.empty());
+        world.run(9s);
+    }
+    CHECK(world.told.empty());                      // 53 s
+    world.param();
+    SUBCASE("60 s are the end") {
+        world.run(8s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+        CHECK(world.vehicle.sent.empty());
+    }
+    SUBCASE("the answer comes in time") {
+        world.run(5s);
+        world.answer();
+        world.run(2s);
+        CHECK(world.arms() == 1);
+    }
+}
+
+TEST_CASE("to arm: the plan is read after the parameters, and none of them comes then: that does not end the check")
+{
+    ReadingWorld world;
+    world.arm(false);
+    world.param();
+    world.reads.reset();
+    world.run(30s);
+    CHECK(world.told.empty());
+    SUBCASE("the plan is there") {
+        world.answer();
+        world.run(2s);
+        CHECK(world.arms() == 1);
+    }
+    SUBCASE("they are read once more: the 10 s begin anew") {
+        world.reads = {.known = 0, .count = 969};
+        world.run(9s);
+        CHECK(world.told.empty());
+        world.run(2s);
+        CHECK(world.told.size() == 1);
+    }
+}
+
+TEST_CASE("to arm: how many parameters are read is known while they are read for it, and only then")
+{
+    ReadingWorld world;
+    CHECK(!world.commands.reading(1));
+    world.arm(false);
+    REQUIRE(world.commands.reading(1));
+    CHECK(world.commands.reading(1)->known == 412);
+    CHECK(world.commands.reading(1)->count == 969);
+    world.param();
+    world.reads->known = 700;
+    world.run(1s);
+    REQUIRE(world.commands.reading(1));
+    CHECK(world.commands.reading(1)->known == 700);
+    CHECK(!world.commands.reading(2));
+    SUBCASE("then the plan") {
+        world.reads.reset();
+        world.run(1s);
+    }
+    SUBCASE("it is armed") {
+        world.answer();
+        world.run(1s);
+        CHECK(world.arms() == 1);
+    }
+    CHECK(!world.commands.reading(1));
 }
 
 TEST_CASE("takeoff of a PX4 that breaks off: it is looked after for 30 s, as the app does")

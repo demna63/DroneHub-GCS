@@ -11,7 +11,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 from vehicles import HOME
 
 READER = 240
-STEPS = {'act', 'wait', 'cut_link', 'restore_link'}
+STEPS = {'act', 'wait', 'cut_link', 'restore_link', 'break_engine'}
 STREAMS = (mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, mavlink.MAVLINK_MSG_ID_EXTENDED_SYS_STATE,
            mavlink.MAVLINK_MSG_ID_EKF_STATUS_REPORT, mavlink.MAVLINK_MSG_ID_ESTIMATOR_STATUS)      # ArduPilot, PX4
 
