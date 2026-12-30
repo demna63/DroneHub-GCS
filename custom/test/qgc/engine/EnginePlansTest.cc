@@ -166,6 +166,25 @@ void EnginePlansTest::_anOldAnswerEndsNothing()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+/// The Fly View takes the mark of the current item from the items that were read
+void EnginePlansTest::_currentItemIsMarked()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(MAV_AUTOPILOT_ARDUPILOTMEGA));
+    MissionManager *const manager = _vehicle->missionManager();
+    mavlink_message_t message;
+    (void) mavlink_msg_mission_current_pack_chan(uint8_t(_mockLink->vehicleId()), MAV_COMP_ID_AUTOPILOT1, _mockLink->outgoingMavlinkChannel(), &message,
+                                                 2, 6, MISSION_STATE_ACTIVE, 1, 0, 0, 0);
+    _mockLink->respondWithMavlinkMessage(message);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->currentIndex(), 2, kWaitMsecs);
+    QVERIFY(readWith(manager));
+    QCOMPARE(manager->missionItems().count(), missionOf(MAV_AUTOPILOT_ARDUPILOTMEGA).count());
+    for (const MissionItem *const one : manager->missionItems()) {
+        QCOMPARE(one->isCurrentItem(), one->sequenceNumber() == 2);
+    }
+}
+
 /// While the vehicle was away somebody has uploaded another mission. The engine reads it by itself, and the app has it without a question
 void EnginePlansTest::_missionChangedInTheVehicle()
 {

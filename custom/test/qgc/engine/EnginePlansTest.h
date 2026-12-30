@@ -12,6 +12,7 @@ private slots:
     void _readsTheSameAsTheOldWay_data();
     void _readsTheSameAsTheOldWay();
     void _anOldAnswerEndsNothing();
+    void _currentItemIsMarked();
     void _missionChangedInTheVehicle();
     void _geoFenceChangedInTheVehicle();
     void _everyReasonHasAGeorgianText();
