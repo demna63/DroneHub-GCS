@@ -30,6 +30,7 @@
 #include <cstdlib>
 
 #include <memory>
+#include <stdexcept>
 #include <type_traits>
 
 #include <poll.h>
@@ -173,6 +174,8 @@ private:
             _state();
         } else if (name == QStringLiteral("status_menu")) {
             _statusMenu();
+        } else if (name == QStringLiteral("break_engine")) {
+            _breakEngine();
         } else if (name == QStringLiteral("close_messages")) {
             _closeMessages();
         } else {
@@ -729,6 +732,20 @@ private:
 #else
         return {};
 #endif
+    }
+
+    /// As a fault in its code would: an exception on its thread
+    void _breakEngine()
+    {
+#ifdef DRONEHUB_ENGINE
+        if (qobject_cast<CustomPlugin *>(QGCCorePlugin::instance())->engineHost()->post([](EngineParts &) {
+                throw std::runtime_error("broken by the test");
+            })) {
+            _answer({{QStringLiteral("ok"), true}});
+            return;
+        }
+#endif
+        _refuse(QStringLiteral("the engine does not run"));
     }
 
     void _state()

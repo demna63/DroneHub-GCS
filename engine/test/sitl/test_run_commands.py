@@ -131,7 +131,7 @@ class JudgeTest(unittest.TestCase):
             with self.subTest(what):
                 self.assertEqual(len(self.problems(*arguments)), 1)
 
-    def armed(self, *answers, own=('A',)):
+    def armed(self, *answers, own=('A',), expected='done'):
         """Judge.arm() against an engine that gives these answers: (what is wrong, what it was asked)"""
         problems, asked, answers = [], [], list(answers)
         station = SimpleNamespace(states=[], changed=threading.Condition())
@@ -147,7 +147,7 @@ class JudgeTest(unittest.TestCase):
                 judge.orders.append(Order(time.monotonic(), ARM, (1.0, 0, 0, 0, 0, 0, 0), 1, 0))
             return answer
         run.app = SimpleNamespace(ask=ask)
-        judge.arm(own)
+        judge.arm(own, expected)
         return problems, asked
 
     def test_agrees_only_to_what_the_vehicle_changes_by_itself(self):
@@ -165,6 +165,19 @@ class JudgeTest(unittest.TestCase):
                 problems, asked = self.armed(*answers, own=own)
                 self.assertTrue(problems)
                 self.assertEqual(len(asked), times)
+
+    def test_with_a_bad_link_it_may_be_unknown_and_nothing_else_is_allowed(self):
+        unknown = {'ok': False, 'how': 'unknown', 'sent': 1}
+        waits = {'ok': False, 'how': 'not_sent', 'sent': 0, 'to_confirm': ['A: 1 -> 2']}
+        self.assertEqual(len(self.armed(unknown)[0]), 1)
+        self.assertEqual(self.armed(waits, unknown, expected=None), ([], [{}, {'agreed': ['A: 1 -> 2']}]))
+        self.assertTrue(self.armed(waits, own=(), expected=None)[0])
+        # The check before arming failed. Without a reason it is wrong
+        self.assertEqual(self.armed(waits, {**waits, 'why': 'the vehicle is lost'}, expected=None)[0], [])
+        self.assertEqual(self.armed({**waits, 'to_confirm': [], 'why': 'the vehicle is lost'}, expected=None)[0], [])
+        self.assertEqual(len(self.armed(waits, waits, expected=None)[0]), 1)
+        self.assertEqual(len(self.armed(waits, {**unknown, 'to_confirm': ['A: 1 -> 2']}, expected=None)[0]), 1)
+        self.assertTrue(self.armed({**unknown, 'sent': 2}, expected=None)[0])
 
     def down(self, takes, armed):
         """Judge.down() with a vehicle that takes the order to disarm or not: (what was done, what is wrong)"""
@@ -211,7 +224,7 @@ class JudgeTest(unittest.TestCase):
 
 class ScenariosTest(unittest.TestCase):
     def test_each_one_allows_commands_and_says_what_it_is(self):
-        self.assertEqual(len(SCENARIOS), 14)
+        self.assertEqual(len(SCENARIOS), 15)
         for name, function in SCENARIOS.items():
             with self.subTest(name):
                 self.assertEqual(function.arguments, ('--allow-commands',))

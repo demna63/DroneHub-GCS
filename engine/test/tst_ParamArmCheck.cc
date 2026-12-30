@@ -491,6 +491,52 @@ TEST_CASE("before arming, PX4: a new name is one of the important ones. It has t
     }
 }
 
+TEST_CASE("before arming, PX4: it has counted a flight. That is said, but only what else has changed has to be confirmed")
+{
+    const std::string count = "COM_FLIGHT_UUID";
+    auto vehicle = px4();
+    vehicle.table.push_back({count, kInt, 4});
+    vehicle.notInHash.insert(count);
+    vehicle.table.push_back({"EKF2_SENS_EN", kInt, 1});
+    struct Case
+    {
+        std::string other;      // has changed too. Empty: only the count
+        bool confirm;
+    };
+    // CAL_BARO0_OFF is not in the hash either, but it is a calibration
+    for (const Case &one : {Case{"", false}, Case{"P0050", true}, Case{"EKF2_SENS_EN", true}, Case{"CAL_BARO0_OFF", true}}) {
+        CAPTURE(one.other);
+        CheckWorld world(vehicle);
+        world.entry(count).bits = 5;
+        if (!one.other.empty()) {
+            world.entry(one.other).bits = world.entry(one.other).type == kInt ? 7 : bitsOf(8.f);
+        }
+        world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}});     // the hash is another one: the list is read
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.confirm == one.confirm);
+        CHECK(result.changed.size() == (one.other.empty() ? 2 : 3));
+        const auto said = std::find_if(result.changed.begin(), result.changed.end(), [&](const auto &change) { return change.name == count; });
+        REQUIRE(said != result.changed.end());
+        CHECK(said->before);
+        CHECK(said->now);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("before arming, PX4: its count of the flights is there no more. That has to be confirmed")
+{
+    auto vehicle = px4();
+    vehicle.table.push_back({"COM_FLIGHT_UUID", kInt, 4});
+    vehicle.notInHash.insert("COM_FLIGHT_UUID");
+    CheckWorld world(vehicle);
+    world.vehicle.table.pop_back();
+    world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}});
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK(result.confirm);
+}
+
 TEST_CASE("before arming, ArduPilot: an important one that was not there comes while the list is read again. It has to be confirmed")
 {
     Names names = kNames;

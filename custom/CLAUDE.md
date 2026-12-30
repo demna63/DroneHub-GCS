@@ -84,12 +84,17 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
 - `EngineCommands` (E4): switched on, only the engine arms, disarms and changes the mode (`dh::Commands`); QGC asks it first
   (`Vehicle-orders-through-the-engine.patch`: `sendWorker`, `setFlightMode`, takeoff, mission, pause) and sends none of these itself, also not
-  after an error. Only the emergency stop goes the way of QGC. Force arm is refused. New code orders through `Vehicle`, never past it.
+  after an error. Only the emergency stop goes the way of QGC, while the engine runs. Force arm is refused. New code orders through `Vehicle`, never past it.
 - Before arming the parameters and the plan are checked. What has changed is shown in `EngineArmCard.qml`; `confirm()` gives the lines back to the
   engine as they came (`std::string`, never made anew). While the parameters are read the card says how many. Until E2 the engine reads the parameters itself, a second time after the app.
 - What changes the mode and goes the way of QGC (go to, orbit, mission start) has to call `Commands::newer()`: the list is in `orderCommand()`.
 - A vehicle whose modes the engine does not know (plane, VTOL, rover) is not armed: it could not be brought back.
-- Not for a real vehicle before E1.5 (error of the engine, emergency stop).
+- What the engine does not send, the pilot reads (`EngineUnsent`): each command, by name and with the reason; streams and what the app
+  asks by itself once. A new command that the app sends by itself belongs into `isAsked()` in `EngineLink.cc`.
+- After an error of the engine nothing goes to the vehicle, no heartbeat and no emergency stop either (decision of the user, 2026-12-30):
+  the vehicle starts its own failsafe, if it has one. SITL: `engine-fails`, `with_engine` in the scenario.
+- Whether the engine has the links is decided once, when `EngineLinks` is made: also for a link that is opened before `start()`.
+- Not for a real vehicle before E1.5.
 - After an exception it is `Failed` for good, with `error()`. Whoever uses it shows that and never goes back to the QGC way by itself.
 - One copy of MAVLink: the headers that QGC generates. `engine/cmake/Dependencies.cmake` stops the configure when commit or dialect differ.
 - New file: `src/engine/<Name>.{cc,h}`, new test: `test/qgc/engine/<Name>Test.{cc,h}`. Both are found by themselves; a test that CI
@@ -97,6 +102,11 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Only the `.cc` files there may include headers of the engine (`EngineParts.h`), before those of Qt; order: `MAVLinkLib.h`, engine, Qt.
   A header with `Q_OBJECT` names nothing of the engine but `struct EngineParts;`.
 - Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
+- `EngineParams` (E2): while it exists, the engine reads the parameters, and `ParameterManager` sends no `PARAM_*` message and takes none, also not after an error
+  (`ParameterTransfer`, `custom/patches/ParameterManager-other-transfer.patch`). It has to exist before the first vehicle: a `ParameterManager` decides when it is created.
+  **The app does not create it yet**, also not with the switch on: a write is refused with a reason (E2.4). Of the autopilot only, not of other components.
+  `parametersReady` only says that there are some; whether they are surely those of the vehicle says `parametersCurrent`, and `loadWarning` says why not.
+  A new `dh::Params::Reason` of a list needs a text in `EngineParams::causeText` and in `qgc_ka.ts`. The default values of ArduPilot still come from `param.pck`, and nothing else of it.
 - `EnginePlans` (E3): while it exists, the engine reads mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
   (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
   **The app does not create it yet**, also not with the switch on: it cannot upload from here (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
