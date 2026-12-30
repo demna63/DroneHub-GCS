@@ -14,10 +14,16 @@
   The way back is the one RTL takes: to the nearest of home and the rally points.
 
   How much the way back takes:
-    time    = climb to the height of RTL (when below it) + distance / speed + descent
+    time    = stopping and turning round (2 * speed / WP_ACC) + climb to the height of RTL (when below it)
+              + distance / speed + RTL_LOIT_TIME + descent
     current = the average of the last DHEG_AVG_S seconds in the air,
               times (1 + DHEG_WIND_K * headwind / speed) on the way back
-    needed  = time * current
+    needed  = time * current, and DHEG_MORE percent more
+  DHEG_MORE is for what is not counted: slowing down at home, the time until the landing is noticed, and the current that
+  rises as the voltage falls. Measured in the simulator (ArduCopter 4.7, no wind): the way back took 8 % longer than counted
+  and 4 % more current. On a real airframe it has to be measured again from a log.
+
+  Every message fits the 50 characters of a STATUSTEXT, so the numbers come in two lines.
   The headwind comes from the wind estimate of the EKF. A copter has one only with EK3_DRAG_BCOEF_X/Y set; without them the
   headwind counts as 0, and the script says so once. Then a way out with the wind in the back is judged too well: set the
   reserve higher, or set the drag parameters.
@@ -33,6 +39,7 @@
     WIND_K      see above (default 1)
     AVG_S       seconds of the average of the current (default 30)
     MIN_ALT     m above home below which it does nothing: takeoff and landing (default 5)
+    MORE        percent added to what the way back is counted to take (default 15)
 --]]
 
 local PARAM_TABLE_KEY = 91         -- one script only may use a key on a flight controller
@@ -49,7 +56,7 @@ local function bind_add_param(name, index, default_value)
     return Parameter(PARAM_TABLE_PREFIX .. name)
 end
 
-assert(param:add_table(PARAM_TABLE_KEY, PARAM_TABLE_PREFIX, 7), "DHEG: could not add the parameter table")
+assert(param:add_table(PARAM_TABLE_KEY, PARAM_TABLE_PREFIX, 8), "DHEG: could not add the parameter table")
 local ENABLE = bind_add_param("ENABLE", 1, 0)
 local RESERVE = bind_add_param("RESERVE", 2, 25)
 local WARN = bind_add_param("WARN", 3, 10)
@@ -57,6 +64,7 @@ local SPEED = bind_add_param("SPEED", 4, 0)
 local WIND_K = bind_add_param("WIND_K", 5, 1)
 local AVG_S = bind_add_param("AVG_S", 6, 30)
 local MIN_ALT = bind_add_param("MIN_ALT", 7, 5)
+local MORE = bind_add_param("MORE", 8, 15)
 
 --- A parameter of the vehicle in metres or m/s, whatever this firmware calls it: newer ArduCopter has the names in metres
 --- (WP_SPD), older has them in centimetres (WPNAV_SPEED). Returns a function that gives the value, or nil when it has neither
@@ -81,6 +89,16 @@ local rtl_speed = metric("RTL_SPEED_MS", "RTL_SPEED")       -- 0: the speed of t
 local rtl_height = metric("RTL_ALT_M", "RTL_ALT")
 local land_speed = metric("LAND_SPD_MS", "LAND_SPEED")
 local land_slow_below = metric("LAND_ALT_LOW_M", "LAND_ALT_LOW")
+local wp_accel = metric("WP_ACC", "WPNAV_ACCEL")
+
+--- Seconds that RTL waits above home before it descends. In milliseconds on the vehicle
+local function rtl_waits()
+    local parameter = Parameter()
+    if parameter:init("RTL_LOIT_TIME") then
+        return (parameter:get() or 0) / 1000
+    end
+    return 0
+end
 
 local average_amps = nil    -- of the time in the air
 local short = 0             -- checks in a row in which the battery did not cover the way back
@@ -100,11 +118,12 @@ local function say(severity, text)
 end
 
 --- Not more often than every SAY_EVERY_MS
-local function say_sometimes(severity, text)
+local function say_sometimes(severity, text, more)
     local now = now_ms()
     if not last_said_ms or now - last_said_ms >= SAY_EVERY_MS then
         last_said_ms = now
         say(severity, text)
+        say(severity, more)
     end
 end
 
@@ -156,19 +175,20 @@ local function needed(here, height)
     if speed <= 0 or up <= 0 or down <= 0 or land <= 0 or not average_amps then
         if not said_no_speeds then
             said_no_speeds = true
-            say(SEV_CRITICAL, "a speed of the way back is not known: it does not watch")
+            say(SEV_CRITICAL, "speed of the way back unknown: not watching")
         end
         return nil
     end
     local target, distance = way_back(here)
     local return_height = math.max(height, rtl_height() or 0)
     local slow_below = math.min(return_height, land_slow_below() or 10)
-    local seconds = (return_height - height) / up + distance / speed
-                  + (return_height - slow_below) / down + slow_below / land
+    local accel = wp_accel() or 0
+    local seconds = (accel > 0 and 2 * speed / accel or 0) + (return_height - height) / up + distance / speed
+                  + rtl_waits() + (return_height - slow_below) / down + slow_below / land
     local against = headwind(here, target)
     local amps = average_amps * (1 + WIND_K:get() * against / speed)
     -- Not counted with more current: climbing and descending are short, and the reserve is for what is not counted
-    return seconds, amps * seconds / 3.6, distance, against
+    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against
 end
 
 local function update()
@@ -187,7 +207,7 @@ local function update()
     if not capacity or capacity <= 0 or not consumed or not amps then
         if not said_no_capacity then
             said_no_capacity = true
-            say(SEV_CRITICAL, "no capacity or no current of the battery: it does not watch")
+            say(SEV_CRITICAL, "no battery capacity or current: not watching")
         end
         return update, PERIOD_MS
     end
@@ -205,7 +225,7 @@ local function update()
     if ordered then
         if not stood_down and mode ~= MODE_RTL then
             stood_down = true
-            say(SEV_WARNING, "another mode was taken after its RTL: it does nothing more in this flight")
+            say(SEV_WARNING, "pilot took over after its RTL: stands down")
         end
         return update, PERIOD_MS
     end
@@ -231,23 +251,27 @@ local function update()
     local left = capacity - consumed
     local reserve = capacity * RESERVE:get() / 100
     local warn = capacity * WARN:get() / 100
-    local numbers = string.format("back %.0f m, %.0f s, %.0f mAh at %.1f m/s headwind; left %.0f, reserve %.0f",
-                                  distance, seconds, back_mah, against, left, reserve)
+    local back = string.format("back %.0f m, %.0f s, %.0f mAh", distance, seconds, back_mah)
+    local has = string.format("left %.0f, reserve %.0f mAh, headwind %.1f", left, reserve, against)
 
-    if left - back_mah < reserve then
+    -- It acts only after HOLDS checks, and flies on meanwhile: that way out and back is taken off before it is too late.
+    -- Without it 22.8 % were left of 25 in the simulator, though the way back took what was counted
+    local meanwhile = 2 * HOLDS * (PERIOD_MS / 1000) * back_mah / seconds
+    if left - back_mah - meanwhile < reserve then
         short = short + 1
         if short >= HOLDS then
             if vehicle:set_mode(MODE_RTL) then
                 ordered = true
-                say(SEV_CRITICAL, "RTL: " .. numbers)
+                say(SEV_CRITICAL, "RTL: " .. back)
+                say(SEV_CRITICAL, has)
             else
-                say_sometimes(SEV_CRITICAL, "RTL was refused: " .. numbers)
+                say_sometimes(SEV_CRITICAL, "RTL refused: " .. back, has)
             end
         end
     else
         short = 0
         if left - back_mah < reserve + warn then
-            say_sometimes(SEV_WARNING, "soon back: " .. numbers)
+            say_sometimes(SEV_WARNING, "soon back: " .. back, has)
         end
     end
     return update, PERIOD_MS

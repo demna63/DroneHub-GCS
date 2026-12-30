@@ -16,7 +16,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / 'lua' / 'dh_energy_guard.lua'
 WORLD = r'''
 sim = {
     now = 0, texts = {}, orders = {},
-    params = {WP_SPD = 10, WP_SPD_UP = 2.5, WP_SPD_DN = 1.5, RTL_SPEED_MS = 0, RTL_ALT_M = 30, LAND_SPD_MS = 0.5, LAND_ALT_LOW_M = 10},
+    params = {DHEG_MORE = 0, WP_SPD = 10, WP_SPD_UP = 2.5, WP_SPD_DN = 1.5, RTL_SPEED_MS = 0, RTL_ALT_M = 30, LAND_SPD_MS = 0.5, LAND_ALT_LOW_M = 10},
     armed = true, flying = true, mode = 3, takes_mode = true,
     capacity = 10000, consumed = 0, amps = 20,
     north = 3000, east = 0, height = 50, has_location = true, rally = {}, wind = nil,
@@ -80,11 +80,13 @@ ENOUGH, WARNS, SHORT = 4000, 4700, 5700     # consumed
 
 
 class Flight:
-    def __init__(self, enable=1, **changed):
+    def __init__(self, enable=1, params=None, **changed):
         self.lua = lua54.LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(WORLD)
         self.sim = self.lua.globals().sim
         self.sim.params['DHEG_ENABLE'] = enable
+        for name, value in (params or {}).items():      # of the vehicle, before the script looks for them. None: it has none
+            self.sim.params[name] = value
         for name, value in changed.items():
             self.set(name, value)
         self.step, self.period = self.lua.execute(SCRIPT.read_text(encoding='utf-8'))
@@ -99,6 +101,9 @@ class Flight:
             self.sim.now += 1000
             self.step, self.period = self.step()
             assert self.period == 1000, self.period
+            for text in self.texts:
+                # A STATUSTEXT has 50 characters: the vehicle cuts what is longer, and the numbers at its end were lost in SITL
+                assert len(text) - 2 <= 50 or 'error:' in text, text
 
     @property
     def texts(self):
@@ -124,7 +129,8 @@ class EnergyGuardTest(unittest.TestCase):
         flight.seconds(65)
         self.assertEqual(flight.orders, [])
         self.assertEqual(len(flight.said('soon back')), 3)          # at once, after 30 s and after 60 s
-        self.assertIn('back 3000 m, 347 s, 1926 mAh at 0.0 m/s headwind; left 5300, reserve 2500', flight.said('soon back')[0])
+        self.assertIn('back 3000 m, 347 s, 1926 mAh', flight.said('soon back')[0])
+        self.assertEqual(len(flight.said('left 5300, reserve 2500 mAh, headwind 0.0')), 3)
 
     def test_rtl_when_the_way_back_and_the_reserve_are_no_longer_covered_after_three_checks(self):
         flight = Flight(consumed=SHORT)
@@ -150,13 +156,14 @@ class EnergyGuardTest(unittest.TestCase):
         flight = Flight(consumed=WARNS, wind=[5, 0])
         flight.seconds(5)
         self.assertEqual(flight.orders, [RTL])
-        self.assertIn('2889 mAh at 5.0 m/s headwind', flight.said('RTL:')[0])
+        self.assertIn('2889 mAh', flight.said('RTL:')[0])
+        self.assertEqual(len(flight.said('headwind 5.0')), 1)
         for wind in ([-5, 0], [0, 5], None):                        # in the back, from the side, not known: as without wind
             with self.subTest(wind=wind):
                 other = Flight(consumed=WARNS, wind=wind)
                 other.seconds(5)
                 self.assertEqual(other.orders, [])
-                self.assertIn('1926 mAh at 0.0 m/s headwind', other.said('soon back')[0])
+                self.assertIn('1926 mAh', other.said('soon back')[0])
 
     def test_the_way_back_is_to_the_nearest_of_home_and_the_rally_points(self):
         flight = Flight(consumed=SHORT, rally=[[9000, 0], [3000, 400]])
@@ -180,7 +187,7 @@ class EnergyGuardTest(unittest.TestCase):
         flight.set('mode', AUTO)                                    # the pilot goes on with the mission
         flight.seconds(60)
         self.assertEqual(flight.orders, [RTL])
-        self.assertEqual(len(flight.said('another mode was taken')), 1)
+        self.assertEqual(len(flight.said('pilot took over')), 1)
         flight.set('armed', False)                                  # the next flight is a new one
         flight.seconds(2)
         flight.set('armed', True)
@@ -191,7 +198,7 @@ class EnergyGuardTest(unittest.TestCase):
         flight = Flight(consumed=SHORT, takes_mode=False)
         flight.seconds(40)
         self.assertGreater(len(flight.orders), 30)
-        self.assertEqual(len(flight.said('RTL was refused')), 2)
+        self.assertEqual(len(flight.said('RTL refused')), 2)
         self.assertEqual(flight.said('RTL:'), [])
 
     def test_not_near_the_ground_not_on_it_and_not_disarmed(self):
@@ -207,7 +214,7 @@ class EnergyGuardTest(unittest.TestCase):
                 flight = Flight(consumed=SHORT, **change) if 'consumed' not in change else Flight(**change)
                 flight.seconds(40)
                 self.assertEqual(flight.orders, [])
-                self.assertEqual(len(flight.said('it does not watch')), 1)
+                self.assertEqual(len(flight.said('not watching')), 1)
 
     def test_switched_off_it_does_nothing(self):
         flight = Flight(enable=0, consumed=SHORT)
@@ -247,6 +254,31 @@ class EnergyGuardTest(unittest.TestCase):
         flight.lua.execute('function battery:current_amps() return sim.amps end')
         flight.seconds(5)
         self.assertEqual(flight.orders, [RTL])
+
+
+    def test_stopping_turning_and_the_wait_above_home_count_and_so_does_what_is_not_counted(self):
+        # Measured in ArduCopter SITL: without these the way back took 116 s where 94 s were counted, and 10 % were left of 25
+        # 2 * 10 / 2.5 = 8 s, and 5 s
+        flight = Flight(consumed=WARNS, params={'WP_ACC': 2.5, 'RTL_LOIT_TIME': 5000, 'DHEG_MORE': 15})
+        flight.seconds(1)
+        # 346.7 + 8 + 5 = 359.7 s, at 20 A 1998 mAh, and 15 % more: 2298
+        self.assertIn('back 3000 m, 360 s, 2298 mAh', flight.said('soon back')[0])
+
+    def test_what_is_not_counted_is_15_percent_unless_it_is_set(self):
+        flight = Flight(consumed=WARNS, params={'DHEG_MORE': None})
+        self.assertEqual(flight.lua.eval('sim.table[3]'), 8)
+        self.assertEqual(flight.sim.params['DHEG_MORE'], 15)
+        flight.seconds(1)
+        self.assertIn('back 3000 m, 347 s, 2215 mAh', flight.said('soon back')[0])     # 1926 * 1.15
+
+
+    def test_what_it_flies_on_while_it_waits_for_three_checks_is_taken_off_before(self):
+        # The way back takes 1925.9 mAh and the reserve is 2500. Three checks of flying on, out and back: 2 * 3 s * 20 A = 33.3 mAh
+        for consumed, orders in ((5534, []), (5544, [RTL])):       # left: 4466 and 4456
+            with self.subTest(consumed=consumed):
+                flight = Flight(consumed=consumed)
+                flight.seconds(5)
+                self.assertEqual(flight.orders, orders)
 
 
 if __name__ == '__main__':
