@@ -272,6 +272,8 @@ struct Params::Table
     bool tooMany = false;
     Time lastNew;                               ///< index, or the beginning of the phase
     int listsMore = 0;                          ///< so often the same list was asked for again
+    int listsCame = 0;                          ///< and has come, or a part of it
+    int listsSilent = 0;                        ///< the last ones without any answer
     Time heard;                                 ///< when the last one with an index came, also when it is not new
     bool endCame = false;                       ///< the last one of the list, since it was asked for again
     std::optional<Time> pausedSince;            ///< two vehicles have the id
@@ -518,7 +520,7 @@ struct Params::Table
     void begins(Time now)
     {
         answerTime.reset();
-        notFirst = listsMore = 0;
+        notFirst = listsMore = listsCame = listsSilent = 0;
         fresh.clear();
         outside.clear();
         have.clear();
@@ -1695,17 +1697,25 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
                 return;
             }
-        } else if (table.heard < table.request.sent) {
-            if (now - table.request.sent < _config.listAgainAfter) {
+        } else if (table.heard <= table.request.sent) {
+            if (now - table.request.sent < _config.readAgainAfter) {
                 return;
             }
         } else if (!table.endCame && now - table.heard < _config.quietAfter) {
             return;
         }
         // A PX4 sends its list much faster than it can be asked for each one, and most of what is missing comes with it. It sends
-        // its hash before every list: what has changed since the first one shows.
-        // After a cut the whole one is read later all the same
-        if (table.px4 && !table.resumed && table.listsMore < _config.mostListsMore && table.missing().size() * 5 > table.status.count) {
+        // its hash before every list: what has changed since the first one shows. When a link loses so much, five requests are
+        // not always enough for each of many: so it goes on until only few are missing. After a cut the whole one is read later
+        // all the same
+        const size_t missing = table.missing().size(), count = table.status.count;
+        const bool many = table.listsMore == 0 ? missing * 5 > count : missing * 50 > count;
+        if (table.listsMore > 0) {
+            const bool came = table.heard > table.request.sent;
+            table.listsCame += came;
+            table.listsSilent = came ? 0 : table.listsSilent + 1;
+        }
+        if (table.px4 && !table.resumed && many && table.listsCame < _config.mostListsMore && table.listsSilent < _config.mostListsMore) {
             ++table.listsMore;
             table.endCame = false;
             table.status.lists += _send(table.request, requestList(systemId));
