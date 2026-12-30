@@ -535,6 +535,7 @@ void VehicleAnswerTest::_downloadThatIsBrokenOffTwiceAtAnItemThatNeverCame()
     MissionManager *const manager = _vehicle->missionManager();
     QCOMPARE(manager->missionItems().count(), 5);   // PX4 does not get the home position
     QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
     // Item 1 does not come in the first two attempts
     mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1NoResponse, MAV_MISSION_ERROR);
     QTimer thirdList;
@@ -544,12 +545,19 @@ void VehicleAnswerTest::_downloadThatIsBrokenOffTwiceAtAnItemThatNeverCame()
         }
     });
     thirdList.start(1);
-    QList<int> after{1, 1};
-    _loadBrokenOff(after);
-    if (QTest::currentTestFailed()) {
-        return;
-    }
-    QVERIFY(after.isEmpty());
+    // The break comes when item 0 has come and the app waits for item 1. Not by the progress: that is 0 before item 0, too
+    int breaks = 0;
+    QObject context;
+    (void) connect(_vehicle, &Vehicle::mavlinkMessageReceived, &context, [this, &breaks](const mavlink_message_t &message) {
+        if (breaks < 2 && message.msgid == MAVLINK_MSG_ID_MISSION_ITEM_INT && mavlink_msg_mission_item_int_get_seq(&message) == 0
+                && mavlink_msg_mission_item_int_get_mission_type(&message) == MAV_MISSION_TYPE_MISSION) {
+            breaks++;
+            _answer(MAV_MISSION_ERROR);
+        }
+    }, Qt::QueuedConnection);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    QCOMPARE(breaks, 2);
     QCOMPARE(errors.count(), 0);
     QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 3);
     QCOMPARE(manager->missionItems().count(), 5);
