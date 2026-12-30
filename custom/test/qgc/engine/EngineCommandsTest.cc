@@ -12,6 +12,7 @@
 #include "EngineLinks.h"
 #include "LinkManager.h"
 #include "MultiVehicleManager.h"
+#include "ParameterManager.h"
 #include "QmlObjectListModel.h"
 #include "UDPLink.h"
 #include "Vehicle.h"
@@ -24,6 +25,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <climits>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -56,7 +58,10 @@ CustomPlugin *plugin()
 class Copter
 {
 public:
-    explicit Copter(quint16 port, uint8_t type = MAV_TYPE_QUADROTOR) : _port(port), _type(type), _thread([this]() { _run(); }) {}
+    explicit Copter(quint16 port, uint8_t type = MAV_TYPE_QUADROTOR, int itsWholeLists = INT_MAX)
+        : wholeLists(itsWholeLists), _port(port), _type(type), _thread([this]() { _run(); })
+    {
+    }
     ~Copter()
     {
         _stop = true;
@@ -87,7 +92,8 @@ public:
     bool armed = false;
     uint32_t mode = kStabilize;
     bool answersParams = true;
-    size_t listsAtMost = SIZE_MAX;          ///< so many parameters of its list are sent, and none by its index
+    int wholeLists = INT_MAX;               ///< after so many lists only three parameters of a list are sent, and none by its index
+    int lists = 0;                          ///< so many were asked for
     std::map<uint16_t, int> loses;          ///< so many of these do not arrive
     bool refusesToArm = false;
     int setModes = 0;                       ///< SET_MODE, the old message
@@ -142,7 +148,8 @@ private:
             }
             break;
         case MAVLINK_MSG_ID_PARAM_REQUEST_LIST:
-            for (auto one = params.begin(); answersParams && one != params.end() && size_t(std::distance(params.begin(), one)) < listsAtMost; ++one) {
+            ++lists;
+            for (auto one = params.begin(); answersParams && one != params.end() && (lists <= wholeLists || std::distance(params.begin(), one) < 3); ++one) {
                 _param(*one, uint16_t(std::distance(params.begin(), one)));
             }
             break;
@@ -151,7 +158,7 @@ private:
             (void) mavlink_msg_param_request_read_get_param_id(&message, name);
             const int index = mavlink_msg_param_request_read_get_param_index(&message);
             const auto one = index < 0 ? params.find(name) : index < int(params.size()) ? std::next(params.begin(), index) : params.end();
-            if (answersParams && one != params.end() && (index < 0 || listsAtMost == SIZE_MAX)) {
+            if (answersParams && one != params.end() && (index < 0 || lists <= wholeLists)) {
                 _param(*one, index < 0 ? UINT16_MAX : uint16_t(index));
             }
             break;
@@ -433,15 +440,15 @@ void EngineCommandsTest::_whatHasChangedIsAgreedToFirst()
 void EngineCommandsTest::_howManyParametersAreReadIsShown()
 {
     _engineOn();
-    CONNECT(copter);
-    // The engine hears what the app has asked for, and would need no list of its own
+    // The first list is that of the app. The engine asks for its own as soon as the app has it, before anybody arms: from the beginning
+    // the vehicle has to know that this one stops
+    CONNECT(copter, MAV_TYPE_QUADROTOR, 1);
     EVENTUALLY(vehicleOf()->parameterManager()->parametersReady());
-    copter.set([](Copter &one) { one.listsAtMost = 3; });
     vehicleOf()->setArmedShowError(true);
     EVENTUALLY(_commands->parametersCount() == 5 && _commands->parametersRead() == 3);
     QVERIFY(_commands->checking());
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
-    copter.set([](Copter &one) { one.listsAtMost = SIZE_MAX; });
+    copter.set([](Copter &one) { one.wholeLists = INT_MAX; });
     EVENTUALLY(copter.get(&Copter::armed));
     EVENTUALLY(_commands->vehicleId() == 0);
     QCOMPARE(_commands->parametersCount(), 0);
