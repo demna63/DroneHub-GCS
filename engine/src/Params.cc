@@ -142,6 +142,7 @@ struct Params::Table
         uint32_t bits = 0;
         Value value;                            ///< what the vehicle must say
         Value before;
+        bool unlisted = false;
     };
     struct Write
     {
@@ -164,6 +165,36 @@ struct Params::Table
             Request time;                       ///< `request` is the one for the value
         };
         std::optional<First> first;             ///< until it is known
+
+        /// PX4: those that are not in `list`, by their names. All are read before anything is written
+        struct Unlisted
+        {
+            Request request;
+            std::optional<Param> has;
+        };
+        std::map<std::string, Unlisted> unlisted;
+
+        /// Nothing is sent, because of the first change of this name
+        void refuses(const std::string &name, Why why)
+        {
+            at = size_t(std::find_if(changes.begin(), changes.end(), [&](const Change &one) { return one.name == name; }) - changes.begin());
+            ends(Written::How::NotSent, std::move(why));
+        }
+        /// What the vehicle says about the one at `at`, after it was sent. True: exactly our value
+        bool hears(const Value &says)
+        {
+            const Item &item = items[at];
+            if (says == item.value) {
+                ends(Written::How::Written);
+                return true;
+            }
+            if (reading) {
+                const bool old = says == item.before;
+                ends(old ? Written::How::OldValue : Written::How::OtherValue,
+                     old ? Why(Reason::OldValue, "the vehicle still has the old value") : Why(Reason::OtherValue, "the vehicle has another value now"));
+            }                                   // else it may be from before, or of another station
+            return false;
+        }
 
         /// The one at `at`. After anything but Written the others are not sent
         void ends(Written::How how, Why why = {})
@@ -232,6 +263,7 @@ struct Params::Table
     int round = 0;
     bool px4 = false;
     List fresh;
+    std::set<std::string> outside;              ///< PX4: said meanwhile, and not in its list
     std::set<uint16_t> have;                    ///< indexes
     std::optional<uint32_t> hash;
     bool hashChanged = false;
@@ -273,9 +305,19 @@ struct Params::Table
                       + std::count_if(uncovered.begin(), uncovered.end(), [](const auto &one) { return one.second.tries > 0; })
                       + std::count_if(reads.begin(), reads.end(), [&](const Read &read) { return read.request && !read.result; })
                       + std::count_if(settled.begin(), settled.end(), [](const auto &one) { return one.second.request && one.second.request->tries > 0; })
-                      + (!writes.empty() && !writes.front().ended && writes.front().request.tries > 0));
+                      + (!writes.empty() && !writes.front().ended && writes.front().request.tries > 0)
+                      + (writes.empty() || writes.front().ended ? 0 : std::count_if(writes.front().unlisted.begin(), writes.front().unlisted.end(),
+                                                                                    [](const auto &one) { return one.second.request.tries > 0 && !one.second.has; })));
     }
-    /// The write that has been sent and waits for what the vehicle says about this parameter, or null
+    /// The one of the first write that is not in the list, was asked for and has not been answered, or null
+    Write::Unlisted *asksUnlisted(const std::string &name)
+    {
+        if (writes.empty() || writes.front().ended) {
+            return nullptr;
+        }
+        const auto found = writes.front().unlisted.find(name);
+        return found == writes.front().unlisted.end() || found->second.request.tries == 0 || found->second.has ? nullptr : &found->second;
+    }
     /// The one that is read before it is written, once the vehicle was asked
     Write *readsFirst(const std::string &name)
     {
@@ -285,6 +327,7 @@ struct Params::Table
         }
         return &writes.front();
     }
+    /// The write that has been sent and waits for what the vehicle says about this parameter, or null
     Write *waitsFor(const std::string &name)
     {
         if (writes.empty() || writes.front().ended || !writes.front().sent || writes.front().changes[writes.front().at].name != name) {
@@ -380,7 +423,7 @@ struct Params::Table
     {
         for (Write &write : writes) {
             if (!write.ended) {
-                if (write.sent) {
+                if (write.sent && !write.items[write.at].unlisted) {
                     unsure.insert(write.changes[write.at].name);
                 }
                 write.ends(write.sent ? Written::How::Unknown : Written::How::NotSent, why);
@@ -427,6 +470,7 @@ struct Params::Table
     void begins(Time now)
     {
         fresh.clear();
+        outside.clear();
         have.clear();
         gaps.clear();
         uncovered.clear();
@@ -643,6 +687,11 @@ void Params::_received(const mavlink_message_t &message)
                 write->ends(Written::How::NotSent, *text);
             }
         }
+        if (table.asksUnlisted(name)) {
+            if (const auto text = errorText(values.error)) {
+                table.writes.front().refuses(name, *text);
+            }
+        }
         if (Table::Write *const write = table.waitsFor(name)) {
             if (const auto text = refusalText(values.error)) {
                 write->ends(Written::How::Refused, *text);
@@ -699,17 +748,11 @@ void Params::_received(const mavlink_message_t &message)
         bool ours = false;
         bool late = false;                      // perhaps, and so it says nothing
         if (Table::Write *const write = table.waitsFor(name)) {
-            const Table::Item &item = write->items[write->at];
-            if (param->value.value == item.value) {
-                write->ends(Written::How::Written);
+            if (write->hears(param->value.value)) {
                 ours = true;
                 table.unsure.erase(name);
                 table.settled[name] = {_now() + _config.lateAnswers, {}};
-            } else if (write->reading) {
-                const bool old = param->value.value == item.before;
-                write->ends(old ? Written::How::OldValue : Written::How::OtherValue,
-                            old ? Why(Reason::OldValue, "the vehicle still has the old value") : Why(Reason::OtherValue, "the vehicle has another value now"));
-            }                                   // else it may be from before, or of another station
+            }
         } else if (const auto settled = table.settled.find(name); settled != table.settled.end()) {
             auto &request = settled->second.request;
             const bool same = param->value.value == known->second.value.value;
@@ -732,12 +775,27 @@ void Params::_received(const mavlink_message_t &message)
         if (Table::Write *const write = table.readsFirst(name); write && !late) {
             write->first->has = param->value.value;
         }
+    } else if (known == table.list.end() && !table.identity.doubt) {
+        if (Table::Write *const write = table.waitsFor(name); write && param) {
+            (void) write->hears(param->value.value);
+        } else if (Table::Write::Unlisted *const asked = table.asksUnlisted(name)) {
+            if (param) {
+                asked->has = param;
+            } else {
+                table.writes.front().refuses(name, kUnknownEncoding);
+            }
+        }
     }
     if (!loading) {
         return;
     }
     if (table.stored && table.uncovered.erase(name) > 0 && values.param_index == kNoIndex) {
         table.storedWrong = true;               // PX4 knows it, but it is in its list no more
+    } else if (vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4 && values.param_index == kNoIndex) {
+        // Not in the list: somebody has asked for it by its name, or written it
+        table.outside.insert(name);
+        table.tooMany = table.tooMany || table.fresh.size() + table.outside.size() > _config.mostParams;
+        return;
     }
     if (param && table.fresh.size() >= _config.mostParams && !table.fresh.contains(name)) {
         table.tooMany = true;
@@ -938,32 +996,38 @@ Params::Why Params::_begin(uint8_t systemId, Table &table)
     std::vector<Table::Item> items;
     for (; write.at < write.changes.size(); ++write.at) {
         const Change &change = write.changes[write.at];
-        const auto known = table.list.find(change.name);
-        if (known == table.list.end()) {
+        const auto listed = table.list.find(change.name);
+        const auto unlisted = write.unlisted.find(change.name);
+        const bool isListed = listed != table.list.end();
+        if (!isListed && (unlisted == write.unlisted.end() || !unlisted->second.has)) {
             return Why(Reason::NoSuchParameter, "the vehicle has no such parameter");
         }
+        const Param &known = isListed ? listed->second : *unlisted->second.has;
         if (!names.insert(change.name).second) {
             return Why(Reason::Twice, "it is there twice");
         }
         if (encoding == ParamEncoding::Unknown) {
             return kUnknownEncoding;
         }
-        const auto bits = encodeParam(encoding, known->second.type, change.value);
-        const auto value = bits ? decodeParam(encoding, known->second.type, *bits) : std::nullopt;
+        const auto bits = encodeParam(encoding, known.type, change.value);
+        const auto value = bits ? decodeParam(encoding, known.type, *bits) : std::nullopt;
         if (!value) {
             return Why(Reason::CannotHold, "the parameter cannot hold exactly this value");
         }
         if (change.shown) {                     // as the parameter holds it: 5 is also 5.0
-            const auto shownBits = encodeParam(encoding, known->second.type, *change.shown);
-            const auto shown = shownBits ? decodeParam(encoding, known->second.type, *shownBits) : std::nullopt;
-            if (!shown || !(shown->value == known->second.value.value)) {
+            const auto shownBits = encodeParam(encoding, known.type, *change.shown);
+            const auto shown = shownBits ? decodeParam(encoding, known.type, *shownBits) : std::nullopt;
+            if (!shown || !(shown->value == known.value.value)) {
                 return Why(Reason::OtherThanShown, "the vehicle has another value than the one that was shown");
             }
         }
-        items.push_back({known->second.type, *bits, value->value, known->second.value.value});
+        items.push_back({known.type, *bits, value->value, known.value.value, !isListed});
     }
     write.at = 0;
     write.items = std::move(items);
+    for (size_t i = 0; i < write.items.size(); ++i) {
+        write.results[i].unlisted = write.items[i].unlisted;
+    }
     return {};
 }
 
@@ -975,8 +1039,10 @@ bool Params::_readFirst(uint8_t systemId, Table &table)
     Table::Write &write = table.writes.front();
     Table::Write::First &first = *write.first;
     const std::string &name = write.changes.front().name;
-    if (!table.list.contains(name)) {
-        write.ends(How::NotSent, Why(Reason::NoSuchParameter, "the vehicle has no such parameter"));
+    if (!table.list.contains(name)) {           // a PX4 may know it all the same: then it is only written with a list that is right
+        const auto vehicle = _engine.vehicle(systemId);
+        const bool px4 = vehicle && vehicle->autopilot == MAV_AUTOPILOT_PX4;
+        write.ends(How::NotSent, Why(Reason::NoSuchParameter, px4 ? "there is no such parameter in the list of the vehicle" : "the vehicle has no such parameter"));
         return false;
     }
     if (first.booted && *first.booted > table.listBegan) {      // a late answer makes it later, never earlier
@@ -1006,6 +1072,56 @@ bool Params::_readFirst(uint8_t systemId, Table &table)
     return false;
 }
 
+Params::Why Params::_mayBeArmed(uint8_t systemId) const
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    const auto heartbeat = _heartbeats.find(systemId);
+    if (heartbeat == _heartbeats.end() || _now() - heartbeat->second > _config.heartbeatAtMost) {
+        return {Reason::MayBeArmed, "its last heartbeat is too old: it may be armed"};
+    }
+    return vehicle && vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED ? Why(Reason::Armed, "the vehicle is armed") : Why();
+}
+
+/// PX4 leaves out of its list what no module has used yet, but answers for it by its name. Of the first write. False: not all are
+/// known yet, or it has ended
+bool Params::_readUnlisted(uint8_t systemId, Table &table)
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    Table::Write &write = table.writes.front();
+    if (!vehicle || vehicle->autopilot != MAV_AUTOPILOT_PX4 || write.first || table.status.state == State::Outdated) {
+        return true;                            // _begin() says why
+    }
+    const Time now = _now();
+    bool all = true;
+    for (const Change &change : write.changes) {
+        const std::string &name = change.name;
+        // A name that is too long would be cut off, and be another one. A PX4 that is sent its hash does something else
+        if (table.list.contains(name) || name.empty() || name.size() > kNameLength || name == kHash) {
+            continue;
+        }
+        if (Why why = _mayBeArmed(systemId); !why.empty()) {
+            write.refuses(name, why.then(". A parameter that is not in its list is only written when it is disarmed"));
+            return false;
+        }
+        Table::Write::Unlisted &one = write.unlisted[name];
+        if (one.has) {
+            continue;
+        }
+        all = false;
+        if (one.request.waits(now, _config.readAgainAfter)) {
+            continue;
+        }
+        if (one.request.over(_config.mostReads)) {
+            write.refuses(name, saysWhy(one.request).then(", and the parameter is not in its list"));
+            return false;
+        }
+        if (one.request.tries > 0 || table.outstanding(_config, now) < _config.mostOutstanding) {
+            (void) _send(one.request, requestRead(systemId, -1, name));
+        }
+    }
+    return all;
+}
+
 void Params::_tickWrites(uint8_t systemId, Table &table)
 {
     using How = Written::How;
@@ -1024,6 +1140,9 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
     }
     Table::Write &write = *next;
     if (write.first && write.items.empty() && !_readFirst(systemId, table)) {
+        return;
+    }
+    if (write.items.empty() && !_readUnlisted(systemId, table)) {
         return;
     }
     if (write.items.empty()) {
@@ -1047,18 +1166,19 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
         write.request = {};
     }
     if (write.reading && write.request.over(_config.mostReads)) {
-        table.unsure.insert(name);
+        if (!item.unlisted) {                   // else the list is as right as before
+            table.unsure.insert(name);
+        }
         return write.ends(How::Unknown, saysWhy(write.request).then(": it may have the old value or the new one"));
     }
     if (write.reading) {
         (void) _send(write.request, requestRead(systemId, -1, name));
         return;
     }
-    const auto heartbeat = _heartbeats.find(systemId);
-    const bool old = heartbeat == _heartbeats.end() || now - heartbeat->second > _config.heartbeatAtMost;
-    if (write.when == When::OnlyDisarmed && !write.reading && (old || vehicle->baseMode & MAV_MODE_FLAG_SAFETY_ARMED)) {
+    const Why armed = write.when == When::OnlyDisarmed || item.unlisted ? _mayBeArmed(systemId) : Why();
+    if (!armed.empty()) {
         if (!write.sent) {
-            return write.ends(How::NotSent, old ? Why(Reason::MayBeArmed, "its last heartbeat is too old: it may be armed") : Why(Reason::Armed, "the vehicle is armed"));
+            return write.ends(How::NotSent, armed);
         }
         write.reading = true;                   // it may have come: that is asked, and not sent again
         write.request = {};

@@ -327,6 +327,95 @@ def params_cut_write(run):
     check_all(run, now)
 
 
+def read_elsewhere(link, name, timeout=5):
+    """One by its name, on a link that the engine has no part in: (type, value, index). It travels with the bytes of its type (PX4)"""
+    reader = mavlink.MAVLink(None, srcSystem=240)
+    reader.robust_parsing = True
+    link.sendall(mavlink.MAVLink_param_request_read_message(1, 1, name.encode(), -1).pack(reader))
+    end = time.monotonic() + timeout
+    while (left := end - time.monotonic()) > 0:
+        link.settimeout(left)
+        try:
+            data = link.recv(65535)
+        except TimeoutError:
+            break
+        for message in reader.parse_buffer(data) or []:
+            if message.get_type() == 'PARAM_VALUE' and message.param_id == name:
+                whole = message.param_type == mavlink.MAV_PARAM_TYPE_INT32
+                value = struct.unpack('<i', struct.pack('<f', message.param_value))[0] if whole else message.param_value
+                return message.param_type, value, message.param_index
+    raise Failed(f'{name}: no answer to the other reader')
+
+
+def params_unlisted(run):
+    """PX4 has parameters that are not in its list. They are read by their names first, written, and confirmed; without an answer,
+    or when the vehicle is armed, nothing at all is sent, also not what stands beside them"""
+    before = independent(run)
+    connect(run, ok=True, params=len(before))
+    real, whole, listed = 'FW_LND_ANG', 'FW_LND_USETER', 'BAT_LOW_THR'
+    run.check(not {real, whole} & set(before), 'they are in the list: the step proves nothing')
+    with run.simulator.connect() as link:
+        old = {name: read_elsewhere(link, name) for name in (real, whole)}
+        run.check(all(index == 65535 for _, _, index in old.values()), f'by their names: {old}')
+
+        def write(values, **more):
+            start = time.monotonic()
+            answer = run.app.ask('set_params', 30, system=1, values=values, **more)
+            seen = [one.name for one in run.proxy.since(start, TO_VEHICLE) if one.name.startswith('PARAM_')]
+            return answer, seen
+
+        def refused(what, values, fault, text, **more):
+            answer, seen = write(values, **more)
+            run.check(answer['ok'] is False and answer['written'] == answer['not_written'] == [] and list(answer['why']) == [fault]
+                      and text in answer['message'], f'{what}: {answer}')
+            run.check('PARAM_SET' not in seen, f'{what}: sent all the same: {seen}')
+            return seen
+        run.proxy.use(Loss(always=[f'PARAM_VALUE:{whole}']))
+        seen = refused('no answer', {listed: 0.23, whole: 2}, whole, 'does not answer')
+        run.check(seen == ['PARAM_REQUEST_READ'] * 5, f'no answer: {seen}')
+        run.proxy.use(Loss())
+        refused('a fraction', {listed: 0.23, whole: 1.5}, whole, 'cannot hold')
+        refused('another one was shown', {real: 7.5}, real, 'another value', shown={real: old[real][1] + 1})
+
+        answer, seen = write({listed: 0.23, real: 7.5, whole: 2})
+        run.check(answer['ok'] and sorted(answer['written']) == sorted([listed, real, whole]), f'written: {answer}')
+        run.check(sorted(answer['unlisted']) == sorted([real, whole]), f'which are not in the list: {answer}')
+        run.check(seen == ['PARAM_REQUEST_READ'] * 2 + ['PARAM_SET'] * 3, f'read first, then written: {seen}')
+        now = {name: read_elsewhere(link, name)[1] for name in (real, whole)}
+        run.check(now == {real: 7.5, whole: 2}, f'the vehicle has {now}')
+
+    def list_stays():
+        state = run.app.ask('params_state', 5, system=1)
+        run.check(state['state'] == 'complete' and state['requests']['list'] == 1, f'the list is the same one: {state}')
+    list_stays()
+    # Before it is armed: with that PX4 changes COM_FLIGHT_UUID and EKF2_SENS_EN, and tells nobody (commit_no_notification)
+    check_all(run, independent(run))        # over the only other way to the vehicle, so not while `link` has it
+
+    with run.simulator.connect() as link:
+        def arm(on):
+            link.sendall(mavlink.MAVLink_command_long_message(      # 21196: without its checks
+                1, 1, mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, on, 21196, 0, 0, 0, 0, 0).pack(mavlink.MAVLink(None, srcSystem=240)))
+
+        def armed():
+            return bool(run.app.ask('state', 5)['vehicles'][0]['base_mode'] & mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+        arm(1)
+        end = time.monotonic() + 10
+        while not armed():
+            if time.monotonic() > end:
+                raise Failed('not armed after 10 s')
+            time.sleep(0.05)
+        seen = refused('armed', {listed: 0.25, real: 9.5}, real, 'armed')
+        run.check(not seen, f'armed: {seen}')
+        run.check(armed(), 'disarmed too early: the step proves nothing')
+        arm(0)
+        run.check(read_elsewhere(link, real)[1] == 7.5, f'armed: {real} was written')
+        run.check(read_elsewhere(link, listed)[1] == as_float(0.23), f'armed: {listed} was written')
+        list_stays()
+
+
+params_unlisted.only = 'px4'
+
+
 def set_from_elsewhere(link, name, value):
     kind = mavlink.MAV_PARAM_TYPE_REAL32 if isinstance(value, float) else mavlink.MAV_PARAM_TYPE_INT8
     link.sendall(mavlink.MAVLink_param_set_message(1, 1, name.encode(), value, kind).pack(mavlink.MAVLink(None, srcSystem=240)))
@@ -764,7 +853,7 @@ def params_before_arm(run):
 
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
-    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_back_same, params_refused, params_switched,
+    params_read, params_list_lost, params_lost, params_one_missing, params_back, params_back_same, params_refused, params_unlisted, params_switched,
     params_bad_link, params_cut, params_cut_write, params_other_station, params_count,
     params_cut_change, params_cut_volatile, params_armed, params_in_flight, params_in_flight_unknown, params_cache, params_cache_restart,
     params_before_arm)}
