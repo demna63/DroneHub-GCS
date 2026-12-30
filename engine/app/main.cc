@@ -456,6 +456,13 @@ private:
                 answer(ok, message, toConfirm);
             });
         });
+        _commands->readingBy([this](uint8_t system) -> std::optional<dh::Commands::Reading> {
+            const auto status = _params.status(system);
+            if (status.state != dh::Params::State::Loading) {
+                return {};
+            }
+            return dh::Commands::Reading{.known = status.known, .count = status.count};
+        });
         _commands->onEvent([this](const dh::Commands::Event &event) {
             _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", 0}, {"system", event.systemId}, {"text", ""},
                                {"by", event.byUs ? "us" : "other"}, {"armed", event.armed}, {"from", event.from}, {"to", event.to}});

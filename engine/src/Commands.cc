@@ -13,6 +13,7 @@ constexpr uint16_t kSetMode = MAV_CMD_DO_SET_MODE;
 constexpr uint32_t kPx4Takeoff = 4 << 16 | 2 << 24;
 constexpr std::chrono::seconds kOldHeight{3};
 constexpr std::chrono::seconds kChecks{60};            ///< the check before arming: over a slow radio the whole list of a PX4 takes its time
+constexpr std::chrono::seconds kNoParam{10};           ///< of that, without any parameter while they are read
 constexpr std::chrono::seconds kLooksAfter{30};        ///< a takeoff that has broken off, as the app does (Px4Takeoff)
 constexpr std::chrono::seconds kRises{15};             ///< from the arming until it has left the ground: the motors start slowly
 
@@ -71,6 +72,8 @@ struct Commands::Known
         int sent = 0;
         std::optional<Time> until{};        ///< to leave the ground
         Time checked{};                     ///< until then the check has to answer
+        std::optional<Reading> reading{};   ///< the check reads the parameters
+        Time param{};                       ///< when one of them has come, or the reading was first seen
     };
     std::optional<Flow> flow;
     bool goesBack = false;                  ///< Hold is ordered because of `back`
@@ -113,6 +116,7 @@ Commands::Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> n
     listen(MAVLINK_MSG_ID_HEARTBEAT, &Commands::_heartbeat);
     listen(MAVLINK_MSG_ID_EXTENDED_SYS_STATE, &Commands::_landed);
     listen(MAVLINK_MSG_ID_GLOBAL_POSITION_INT, &Commands::_height);
+    listen(MAVLINK_MSG_ID_PARAM_VALUE, &Commands::_param);
 }
 
 Commands::~Commands()
@@ -374,6 +378,18 @@ void Commands::_tickFlow(uint8_t systemId)
     if (known.flow && known.flow->step == Step::Check && _now() >= known.flow->checked) {
         return _endFlow(systemId, {.why = "the check before arming does not answer"});
     }
+    if (known.flow && known.flow->step == Step::Check && _readingBy) {
+        Known::Flow &flow = *known.flow;
+        const std::optional<Reading> reading = _readingBy(systemId);
+        if (reading && !flow.reading) {
+            flow.param = _now();
+        }
+        flow.reading = reading;
+        if (reading && _now() - flow.param >= kNoParam) {
+            return _endFlow(systemId, {.why = "no parameter has come for " + std::to_string(kNoParam.count()) + " s: " + std::to_string(reading->known) +
+                                              (reading->count > 0 ? " of " + std::to_string(reading->count) : "") + " are read"});
+        }
+    }
     if (known.flow && known.flow->takesOff) {
         const Known::Flow &flow = *known.flow;
         const bool begun = flow.step != Step::Check;
@@ -433,6 +449,21 @@ void Commands::_height(const mavlink_message_t &message)
     Known &known = _known[message.sysid];
     known.seaLevel = float(mavlink_msg_global_position_int_get_alt(&message)) / 1000;
     known.seaLevelAt = _now();
+}
+
+/// Also one that has come before: over a bad link the list is asked for again, and the vehicle does answer
+void Commands::_param(const mavlink_message_t &message)
+{
+    const auto known = _known.find(message.sysid);
+    if (known != _known.end() && known->second.flow) {
+        known->second.flow->param = _now();
+    }
+}
+
+std::optional<Commands::Reading> Commands::reading(uint8_t systemId) const
+{
+    const auto known = _known.find(systemId);
+    return known != _known.end() && known->second.flow && known->second.flow->step == Known::Flow::Step::Check ? known->second.flow->reading : std::nullopt;
 }
 
 void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
