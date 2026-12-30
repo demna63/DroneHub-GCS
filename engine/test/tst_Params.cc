@@ -4003,15 +4003,87 @@ struct SlowLink : ParamWorld
 };
 } // namespace
 
-TEST_CASE("PX4, a third of the list is missing and nearly half of the requests are lost: those are asked for again as soon as an answer should have come")
+/// A quarter of everything about parameters is lost, each way and every time
+void losesAQuarter(SlowLink &world)
 {
-    SlowLink world(kPx4, 960, [](int index) { return index % 3 == 1; });
-    world.loses = [](int index, size_t nth) { return nth == 1 && index % 9 < 4 + index % 2; };
+    auto quarter = [state = uint32_t(1)]() mutable {
+        state = state * 1664525u + 1013904223u;
+        return (state >> 24) < 64;
+    };
+    world.toApp = [quarter](const auto &message) mutable { return isValue(message) && quarter() ? 0 : 1; };
+    world.loses = [quarter](int, size_t) mutable { return quarter(); };
+}
+
+TEST_CASE("PX4, a fifth of the list is missing and nearly half of the requests are lost: those are asked for again as soon as an answer should have come")
+{
+    SlowLink world(kPx4, 960, [](int index) { return index % 5 == 1; });
+    world.loses = [](int index, size_t nth) { return nth == 1 && index % 9 < 4; };
     const auto took = world.timeOfGaps();
-    CHECK_MESSAGE(took <= 16s, took.count(), " ms");
+    CHECK_MESSAGE(took <= 10s, took.count(), " ms");
     CHECK(world.vehicle.lists == 1);
     CHECK(world.mostUnder <= 10);
     CHECK(world.mostAtOnce <= 10);
+}
+
+TEST_CASE("PX4, a quarter of everything is lost: the list comes again before the missing ones are asked for one by one")
+{
+    SlowLink world(kPx4, 960, [](int) { return false; });
+    losesAQuarter(world);
+    const auto start = world.now;
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(world.now - start);
+    CHECK_MESSAGE(took <= 18s, took.count(), " ms");
+    CHECK(world.vehicle.lists >= 2);
+    CHECK(world.vehicle.lists <= 4);
+    CHECK_MESSAGE(world.asked.size() < 240, world.asked.size());
+    CHECK(world.mostUnder <= 10);
+}
+
+TEST_CASE("PX4, much of the list is missing, and what has come is changed before it comes again: the old value is never called right")
+{
+    for (const bool said : {true, false}) {                     // or only the hash says it
+        CAPTURE(said);
+        SlowLink world(kPx4, 600, [](int index) { return index % 3 == 1; });
+        world.vehicle.hashIsReal = true;
+        bool changed = false;
+        world.meanwhile = [&]() {
+            if (!changed && world.vehicle.lists == 2) {
+                changed = true;
+                world.vehicle.table[0].bits = std::bit_cast<uint32_t>(77.f);
+            }
+        };
+        const auto before = world.toApp;
+        world.toApp = [&, before](const auto &message) {        // the second list does not bring it
+            return !said && changed && world.vehicle.lists == 2 && isAbout(message, "P0000") ? 0 : before(message);
+        };
+        CHECK(world.load().state == State::Complete);
+        REQUIRE(changed);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("PX4, much of the list is missing, and it does not send it again: the missing ones are read one by one")
+{
+    SlowLink world(kPx4, 300, [](int index) { return index % 3 == 1; });
+    const auto single = world.toVehicle;
+    int lists = 0;
+    world.toVehicle = [&, single](const auto &message) {
+        return message.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_LIST && ++lists > 1 ? 0 : single(message);
+    };
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.asked.size() == 100);
+    CHECK(lists <= 4);
+}
+
+TEST_CASE("ArduPilot, much of the list is missing: its long list is asked for once, as before")
+{
+    SlowLink world(kArduPilot, 300, [](int index) { return index % 3 == 1; });
+    CHECK(world.load().state == State::Complete);
+    CHECK(world.right());
+    CHECK(world.vehicle.lists == 1);
+    CHECK(world.asked.size() == 100);
 }
 
 TEST_CASE("PX4 on a slow link: what takes long is not lost, and nothing is asked for twice")
@@ -4025,7 +4097,7 @@ TEST_CASE("PX4 on a slow link: what takes long is not lost, and nothing is asked
 
 TEST_CASE("PX4, the link gets slow while the missing ones are read: it is noticed, and not asked for everything again and again")
 {
-    SlowLink world(kPx4, 600, [](int index) { return index % 3 == 1; });
+    SlowLink world(kPx4, 1000, [](int index) { return index % 5 == 1; });
     world.meanwhile = [&]() { world.delay = world.asked.size() > 60 ? 1200ms : 200ms; };
     (void) world.timeOfGaps();
     CHECK(world.asked.size() == 200);
