@@ -278,12 +278,14 @@ ApplicationWindow {
     property bool _forceClose: false
     property bool suppressCriticalVehicleMessages: false
     // DroneHub: messages that a page has asked the vehicle for itself, as "Scripting: stopped" and "Scripting: restarted"
-    // after its own order to restart the scripts. Each is not shown as an error of the vehicle once, and only for a few seconds
-    property var    _expectedVehicleMessages:       []      ///< { pattern, until }, each for one message
-    function expectVehicleMessage(pattern, msecs) {
+    // after its own order to restart the scripts. Each is not shown as an error of the vehicle once, and only for a time.
+    // `then` ({ pattern, msecs }) is a message that follows the first: its time begins when the first one has come, because
+    // only the vehicle knows when that is (ArduPilot sees the order to stop only when its next script is due)
+    property var    _expectedVehicleMessages:       []      ///< { pattern, until, then }, each for one message
+    function expectVehicleMessage(pattern, msecs, then) {
         const now = Date.now()
         const still = _expectedVehicleMessages.filter(function(expected) { return expected.until > now })
-        still.push({ "pattern": pattern, "until": now + msecs })
+        still.push({ "pattern": pattern, "until": now + msecs, "then": then })
         _expectedVehicleMessages = still
     }
     /// true: a page has asked for it, and it is not expected a second time
@@ -295,6 +297,9 @@ ApplicationWindow {
                 const left = _expectedVehicleMessages.slice()
                 left.splice(i, 1)
                 _expectedVehicleMessages = left
+                if (expected.then) {
+                    expectVehicleMessage(expected.then.pattern, expected.then.msecs)
+                }
                 return true
             }
         }

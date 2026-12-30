@@ -82,8 +82,10 @@ StagedSetupPage {
                 // ArduPilot says "Scripting: stopped" and then "Scripting: restarted", both as critical messages
                 // (AP_Scripting.cpp). Here they are the answer to this button and no errors: they stay in the list below, and
                 // are not shown as errors of the vehicle, each once. Everything else it says is, as "Unable to allocate memory"
-                mainWindow.expectVehicleMessage(/Scripting: stopped/, 5000)
-                mainWindow.expectVehicleMessage(/Scripting: restarted/, 5000)
+                // The vehicle sleeps until its next script is due and sees the order only then: with a script that runs every 5 s
+                // "stopped" came up to 4.7 s after the order, and "restarted" a second after that (measured, ArduCopter 4.7.3).
+                // So "stopped" has two minutes, and the time of "restarted" begins when "stopped" has come
+                mainWindow.expectVehicleMessage(/Scripting: stopped/, 120000, { "pattern": /Scripting: restarted/, "msecs": 10000 })
                 _vehicle.sendCommand(1, 42701, true, 3)
                 statusText.text = qsTr("Restart was sent to the vehicle")
             }
