@@ -1071,3 +1071,47 @@ TEST_CASE("one vehicle on two ways, and then another one speaks at the second ad
     CHECK(world.count(Kind::SameIdOnLink) == 1);
     CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
 }
+
+// Found in the review of #155 (b7): the answer to a command came first from the address that commands do not go to, and its
+// copy from the right one was dropped as a copy, so nobody who waits for an answer heard it
+TEST_CASE("the way that is not in use is the faster one, and only its heartbeats get lost: who wants to be sure hears all")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    int said = 0, heard = 0, certain = 0;
+    bool heartbeats = true;                             // on the second way
+    (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT}, [&](const mavlink_message_t &, int) { ++heard; });
+    (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT, .certain = true}, [&](const mavlink_message_t &, int) { ++certain; });
+    world.wire->handler->received(vehicle.heartbeat(), 1);      // heard there first: commands go there
+    const auto run = [&](std::chrono::milliseconds time) {
+        for (auto passed = 0ms; passed < time; passed += 50ms) {
+            world.now += 50ms;
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+                const Bytes beat = vehicle.heartbeat();
+                if (heartbeats) {
+                    world.wire->handler->received(beat, 2);
+                }
+                slow.push_back({world.now + 300ms, beat});
+            }
+            const Bytes text = vehicle.text(std::to_string(++said).c_str());
+            world.wire->handler->received(text, 2);
+            slow.push_back({world.now + 300ms, text});
+            while (!slow.empty() && slow.front().first <= world.now) {
+                world.wire->handler->received(slow.front().second, 1);
+                slow.pop_front();
+            }
+            world.engine.tick();
+        }
+    };
+    run(6s);
+    heartbeats = false;
+    run(6s);                                            // now it is silent, but for its other messages
+    said = heard = certain = 0;
+    run(10s);
+    CHECK(world.engine.send(commandTo(1)));             // the engine sends ...
+    CHECK(heard >= said - 6);
+    CHECK(heard <= said);                               // ... nobody hears a message twice ...
+    CHECK(certain >= said - 6);                         // ... and it has to hear the answers
+    CHECK(certain <= said);
+}
