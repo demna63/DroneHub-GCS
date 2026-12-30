@@ -100,12 +100,10 @@
      _connectToMavlink();
  
      SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
-@@ -1183,5 +1207,55 @@
-         qCDebug(PlanManagerLog) << "_setTransactionInProgress" << _planTypeString() << type;
-         _transactionInProgress = type;
+@@ -1185,3 +1209,56 @@
          emit inProgressChanged(inProgress());
-+    }
-+}
+     }
+ }
 +
 +/// DroneHub: instead of _connectToMavlink and the messages. It always ends in _transferEnded, or _finishTransaction has cancelled it
 +void PlanManager::_transfer(const std::function<void(PlanTransfer &, PlanTransfer::Reply)> &begin)
@@ -125,22 +123,28 @@
 +    if (PlanTransfer* const transfer = PlanTransfer::instance()) {
 +        begin(*transfer, std::move(reply));
 +        return;
-     }
++    }
 +    // Never back to the messages of this object
 +    (void) QMetaObject::invokeMethod(this, [reply]() { reply.ended(tr("The app is closing"), {}); }, Qt::QueuedConnection);
- }
++}
 +
 +void PlanManager::_transferEnded(const QString& errorMsg, PlanTransfer::Items items)
 +{
 +    if (!errorMsg.isEmpty()) {
 +        _sendError(TransferError, errorMsg);
 +    } else if (_transactionInProgress == TransactionRead) {
-+        for (std::unique_ptr<MissionItem>& item : items) {
-+            item->setParent(this);
-+            _missionItems.append(item.release());
-+        }
++        _takeItems(std::move(items));
 +    }
 +    _finishTransaction(errorMsg.isEmpty());
++}
++
++void PlanManager::_takeItems(PlanTransfer::Items items)
++{
++    for (std::unique_ptr<MissionItem>& item : items) {
++        item->setParent(this);
++        item->setIsCurrentItem(item->sequenceNumber() == _currentMissionIndex);     // the Fly View takes the mark from here
++        _missionItems.append(item.release());
++    }
 +}
 +
 +bool PlanManager::_otherInVehicle(PlanTransfer::Items items)
@@ -149,10 +153,7 @@
 +        return false;
 +    }
 +    _clearAndDeleteMissionItems();
-+    for (std::unique_ptr<MissionItem>& item : items) {
-+        item->setParent(this);
-+        _missionItems.append(item.release());
-+    }
++    _takeItems(std::move(items));
 +    emit newMissionItemsAvailable(false);
 +    return true;
 +}
@@ -183,12 +184,13 @@
  
  protected:
      Vehicle*            _vehicle =              nullptr;
-@@ -164,4 +168,9 @@
+@@ -164,4 +168,10 @@
  
  private:
      void _setTransactionInProgress(TransactionType_t type);
 +    void _transfer(const std::function<void(PlanTransfer &, PlanTransfer::Reply)> &begin);
 +    void _transferEnded(const QString& errorMsg, PlanTransfer::Items items);
++    void _takeItems(PlanTransfer::Items items);
 +
 +    const bool          _transferred;                   ///< DroneHub: PlanTransfer talks to the vehicle, and never this object
 +    int                 _transferNumber =       0;      ///< DroneHub: only the reply to the last one counts
