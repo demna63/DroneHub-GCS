@@ -24553,6 +24553,76 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Provides access to onboard script management.</source>
       <translation>ბორტზე სკრიპტების მართვაზე წვდომა.</translation>
     </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Requires vehicle reboot</source>
+      <translation>საჭიროებს აპარატის გადატვირთვას</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Scripts on the vehicle</source>
+      <translation>სკრიპტები აპარატზე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Restart was sent to the vehicle</source>
+      <translation>გადატვირთვის ბრძანება აპარატს გაეგზავნა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Refresh list</source>
+      <translation>სიის განახლება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Restart scripts</source>
+      <translation>სკრიპტების გადატვირთვა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Scripts cannot be restarted while the vehicle is armed.</source>
+      <translation>სკრიპტების გადატვირთვა შეუძლებელია, სანამ აპარატი არმირებულია.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Restart stops every script and starts them again from the files on the vehicle.</source>
+      <translation>გადატვირთვა ყველა სკრიპტს აჩერებს და აპარატზე არსებული ფაილებიდან თავიდან უშვებს.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Script settings</source>
+      <translation>სკრიპტების პარამეტრები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Messages</source>
+      <translation>შეტყობინებები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Messages that arrive while this page is open. Nothing is kept after it is closed.</source>
+      <translation>შეტყობინებები, რომლებიც ამ გვერდის გახსნის დროს მოდის. დახურვის შემდეგ არაფერი ინახება.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Show all messages</source>
+      <translation>ყველა შეტყობინების ჩვენება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Show only scripts</source>
+      <translation>მხოლოდ სკრიპტების ჩვენება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Clear</source>
+      <translation>გასუფთავება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>No messages yet</source>
+      <translation>შეტყობინება ჯერ არ არის</translation>
+    </message>
   </context>
   <context>
     <name>SelectViewDropdown</name>
