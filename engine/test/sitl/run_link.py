@@ -780,7 +780,7 @@ def run_one(scenario, app_path, vehicle, files, work, ports):
         simulator = vehicle(files, work, ports)
         proxy = Recorder(ports.vehicle, ports.app)
         read_heartbeat(simulator)           # ArduPilot begins only when somebody has opened its first link
-        app = App(app_path, work)
+        app = App(app_path, work, getattr(scenario, 'arguments', ()))
         run = Run(vehicle, simulator, proxy, app, ports, work)
         scenario(run)
     except (Failed, Unreadable, OSError, subprocess.TimeoutExpired, KeyError, IndexError) as error:
