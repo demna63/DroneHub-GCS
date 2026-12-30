@@ -5,7 +5,7 @@ from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
 from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_lost, check_others, \
-    check_params, check_sent, check_set_params, disorder_of, judge
+    check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_with
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
@@ -40,6 +40,14 @@ class GroupsTest(unittest.TestCase):
 class CheckTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_broken_engine(self):
+        once = [float(second) for second in range(10)]
+        self.assertEqual(check_engine(True, 'Failed', once, True), [])
+        self.assertWrong('not \'Failed\'', check_engine(True, 'Running', once, True))
+        self.assertWrong('not \'Running\'', check_engine(True, 'Failed', once))
+        self.assertEqual(check_silence(100.0, 99.2) + check_silence(100.0, 100.3), [])
+        self.assertWrong('still wrote to the vehicle 4.0 s after', check_silence(100.0, 104.0))
 
     def test_engine_in_the_app(self):
         once, twice = [n * 1.0 for n in range(10)], [n * 0.5 for n in range(20)]
