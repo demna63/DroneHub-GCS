@@ -341,7 +341,7 @@ jobs:
         run: |
           mkdir -p unit-logs
           bad=0
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest EngineParamsTest ParameterTransferTest; do
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest ArmingAnswerTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest EngineParamsTest ParameterTransferTest; do
             timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
               || { echo "::error::$test has failed"; bad=1; }
             grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true
