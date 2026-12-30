@@ -89,7 +89,7 @@ the engine is compared with it, `sent` with what the proxy has seen, and to arm 
 | `rtl-lost-once` | in the air, the first order is lost: done with the second one |
 | `land-never-arrives` | in the air, no order arrives: said after 5, and the next one of the user works |
 | `disarm-in-air` | refused with a reason, and the vehicle stays in the air |
-| `commands-bad-link` | a quarter is lost, two of five come twice, late and out of order, 3 seeds: nothing untrue is said. ArduCopter only for now |
+| `commands-bad-link` | a quarter is lost, two of five come twice, late and out of order, 3 seeds: nothing untrue is said. To arm a PX4 may take up to 65 s here, but more than 30 s only when it was the reading of its parameters |
 | `commands-cut` | the link is gone with the order, once after it has arrived and once before: `unknown`, and nothing is sent by itself when it is back |
 | `commands-other-station` | another station arms and changes the mode: said, with `by: other`. When it does what our own lost order wants, that one is done |
 
