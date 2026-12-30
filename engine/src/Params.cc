@@ -239,6 +239,9 @@ struct Params::Table
     State saidState = State::None;              ///< by onState()
     Why saidWhy;
     List list;
+    /// `list` as it was when the vehicle was lost. What comes after that has been seen by nobody, whoever has the list read again:
+    /// checkBeforeArm() compares with this one, until it has been able to say what is another one
+    std::optional<List> beforeLoss;
     Status ofList;                              ///< what `status` was when `list` came: known, count, missing and hash
     bool whole = false;                         ///< all have come for `list` once. A part that comes later is put into it
     bool ours = false;                          ///< `list` is of the vehicle that is there, and nobody doubts it
@@ -452,6 +455,7 @@ struct Params::Table
     void dropsList()
     {
         list.clear();
+        beforeLoss.reset();
         ofList = {};
         whole = ours = false;
         listUid.clear();
@@ -806,6 +810,9 @@ void Params::_received(const mavlink_message_t &message)
         if (Table::Write *const write = table.waitsFor(name)) {
             if (write->hears(param->value.value)) {
                 ours = true;
+                if (table.beforeLoss) {         // whoever has written it knows it
+                    table.beforeLoss->insert_or_assign(name, *param);
+                }
                 table.unsure.erase(name);
                 table.settled[name] = {_now() + _config.lateAnswers, {}};
             }
@@ -917,6 +924,9 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         return;
     }
     if (vehicle->lost || vehicle->twoAddresses) {
+        if (table.whole && !table.beforeLoss) {
+            table.beforeLoss = table.list;
+        }
         table.identity.lost();
         return;
     }
@@ -1335,6 +1345,9 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
     const auto ends = [&](Why why) {
         check.ended = true;
         result.ok = why.empty();
+        if (result.ok) {
+            table.beforeLoss.reset();           // all of it is said now
+        }
         result.why = std::move(why);
         const bool whole = table.status.state == State::Complete;       // what is missing in another one may be there
         for (const auto &[name, before] : check.before) {
@@ -1438,7 +1451,21 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
         if (check.names.empty()) {
             return ends(Why(Reason::NothingToCheck, "the vehicle has none of the parameters that are important before arming"));
         }
-        for (const auto &[name, param] : table.list) {
+        const auto &before = table.beforeLoss ? *table.beforeLoss : table.list;
+        for (const auto &names : kBeforeArm) {          // there now, or before the vehicle was lost, and not both times
+            const auto in = [&](const auto &all) {
+                return std::find_if(names.begin(), names.end(), [&](const auto &name) { return all.contains(name); });
+            };
+            if (px4 || !table.beforeLoss) {
+                break;
+            }
+            if (in(before) != names.end() && in(table.list) == names.end()) {
+                check.before[*in(before)] = before.at(*in(before));
+            } else if (in(before) == names.end() && in(table.list) != names.end()) {
+                result.absent.push_back(names.front());         // ends() sees that it is there
+            }
+        }
+        for (const auto &[name, param] : before) {
             if (px4 || std::find(check.names.begin(), check.names.end(), name) != check.names.end()) {
                 check.before[name] = param;             // the others of ArduPilot change by themselves, as its counters do
             }

@@ -729,6 +729,180 @@ TEST_CASE("before arming: another vehicle with this id comes during the check")
     CHECK_MESSAGE(world.results[0].why.find("another vehicle") != std::string::npos, world.results[0].why);
 }
 
+namespace {
+/// Nobody hears the vehicle for a while. Then it is back, the same one, and its list has been read again
+void lostAndBack(CheckWorld &world, const std::function<void()> &meanwhile = []() {})
+{
+    world.beats = false;
+    world.toApp = world.toVehicle = [](const auto &) { return 0; };
+    world.run(6s);
+    REQUIRE(world.engine.vehicle(1)->lost);
+    meanwhile();
+    world.toApp = world.toVehicle = [](const auto &) { return 1; };
+    world.beats = true;
+    for (int i = 0; i < 600 && (i < 20 || world.status().state != State::Complete); ++i) {
+        world.step();
+    }
+    REQUIRE(world.status().state == State::Complete);
+}
+Names namesOf(const ArmCheck &result)
+{
+    Names names;
+    for (const auto &one : result.changed) {
+        names.push_back(one.name);
+    }
+    return names;
+}
+} // namespace
+
+TEST_CASE("before arming: another value since the vehicle was lost has to be confirmed, also when the list was read again since")
+{
+    for (const auto &[made, name] : {std::pair{copter(), "RTL_ALT_M"}, std::pair{px4(), "P0050"}}) {
+        CAPTURE(name);
+        CheckWorld world(made);
+        const float before = world.has(name);
+        lostAndBack(world, [&]() { world.entry(name).bits = bitsOf(before + 4.f); });
+        REQUIRE(world.has(name) == before + 4.f);           // list() has it already
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.confirm);
+        REQUIRE(namesOf(result) == Names{name});
+        CHECK(number(result.changed[0].before) == before);
+        CHECK(number(result.changed[0].now) == before + 4.f);
+        const ArmCheck again = world.check();               // it has been said
+        CHECK(again.ok);
+        CHECK(again.changed.empty());
+    }
+}
+
+TEST_CASE("before arming: the vehicle was lost, and nothing is another one. Nobody is asked")
+{
+    for (const auto &made : {copter(), px4()}) {
+        CheckWorld world(made);
+        lostAndBack(world);
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK_FALSE(result.confirm);
+        CHECK(result.changed.empty());
+    }
+}
+
+TEST_CASE("before arming: the vehicle was lost twice. It is compared with what it had before the first time")
+{
+    for (const auto &[made, name] : {std::pair{copter(), "RTL_ALT_M"}, std::pair{px4(), "P0050"}}) {
+        CAPTURE(name);
+        CheckWorld world(made);
+        const float before = world.has(name);
+        lostAndBack(world, [&]() { world.entry(name).bits = bitsOf(before + 4.f); });
+        SUBCASE("the second time nothing is another one") { lostAndBack(world); }
+        SUBCASE("a check between them has not ended well")
+        {
+            world.beats = false;
+            world.toApp = [](const auto &) { return 0; };
+            CHECK_FALSE(world.check().ok);
+            lostAndBack(world);
+        }
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.confirm);
+        REQUIRE(namesOf(result) == Names{name});
+        CHECK(number(result.changed[0].before) == before);
+    }
+}
+
+TEST_CASE("before arming: another value is heard after the vehicle is back and before its list is read again")
+{
+    CheckWorld world(copter());
+    lostAndBack(world, [&]() {
+        world.entry("RTL_ALT_M").bits = bitsOf(60.f);
+        world.vehicle.answers = false;
+        world.toApp = world.toVehicle = [](const auto &) { return 1; };
+        world.beats = true;
+        world.run(1s);
+        world.says("RTL_ALT_M", 60.f);
+        world.run(1s);
+        world.vehicle.answers = true;
+    });
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK(namesOf(result) == Names{"RTL_ALT_M"});
+    CHECK(result.confirm);
+}
+
+TEST_CASE("before arming, ArduPilot: since the vehicle was lost an important one is there no more, or is new")
+{
+    Names without = kNames;
+    std::erase(without, "FENCE_ACTION");
+    {
+        CheckWorld world(copter());
+        lostAndBack(world, [&]() { std::erase_if(world.vehicle.table, [](const auto &one) { return one.name == "FENCE_ACTION"; }); });
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.confirm);
+        REQUIRE(namesOf(result) == Names{"FENCE_ACTION"});
+        CHECK(result.changed[0].before);
+        CHECK_FALSE(result.changed[0].now);
+        CHECK(result.absent == Names{"FENCE_ACTION"});
+    }
+    CheckWorld world(copter(without));
+    lostAndBack(world, [&]() { world.vehicle.insert(60, {{"FENCE_ACTION", kFloat, bitsOf(3.f)}}); });
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK(result.confirm);
+    REQUIRE(namesOf(result) == Names{"FENCE_ACTION"});
+    CHECK_FALSE(result.changed[0].before);
+    CHECK(result.changed[0].now);
+    CHECK(result.absent.empty());
+}
+
+TEST_CASE("before arming, PX4: since the vehicle was lost only its count of the flights is another one. That need not be confirmed")
+{
+    auto vehicle = px4();
+    vehicle.table.push_back({"COM_FLIGHT_UUID", kInt, 4});
+    vehicle.notInHash.insert("COM_FLIGHT_UUID");
+    CheckWorld world(vehicle);
+    lostAndBack(world, [&]() {
+        world.entry("COM_FLIGHT_UUID").bits = 5;
+        world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}});     // the hash is another one: the list is read
+    });
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK_FALSE(result.confirm);
+}
+
+TEST_CASE("before arming: what was written here after the vehicle was back need not be confirmed")
+{
+    for (const auto &[made, name] : {std::pair{copter(), "RTL_ALT_M"}, std::pair{px4(), "P0050"}}) {
+        CAPTURE(name);
+        CheckWorld world(made);
+        lostAndBack(world);
+        std::optional<dh::Params::WriteResult> written;
+        world.params.write(1, {{name, 60.f}}, [&](const auto &result) { written = result; });
+        world.run(5s);
+        REQUIRE(written);
+        REQUIRE(world.has(name) == 60.f);
+        world.vehicle.sets.clear();
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.changed.empty());
+    }
+}
+
+TEST_CASE("before arming: another vehicle has come instead of the lost one. Its values are not compared with those of the other")
+{
+    for (const auto &[made, name] : {std::pair{copter(), "RTL_ALT_M"}, std::pair{px4(), "P0050"}}) {
+        CAPTURE(name);
+        CheckWorld world(made);
+        lostAndBack(world, [&]() {
+            world.vehicle.uid2 = 99;
+            world.entry(name).bits = bitsOf(60.f);
+        });
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.changed.empty());
+    }
+}
+
 TEST_CASE("before arming: two checks at once, and one that is asked for in the answer of another")
 {
     CheckWorld world(copter());
@@ -801,7 +975,10 @@ TEST_CASE("before arming: the list was cut while it was read again. Its old valu
         CHECK(world.has(name) == 77.f);
         const ArmCheck result = world.check();
         CHECK(result.ok);
-        CHECK_FALSE(result.confirm);
+        CHECK(result.confirm);                  // it has changed while the vehicle was lost
+        REQUIRE(namesOf(result) == Names{name});
+        CHECK(number(result.changed[0].before) == old);
+        CHECK(number(result.changed[0].now) == 77.f);
     }
 }
 

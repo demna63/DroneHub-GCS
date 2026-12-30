@@ -125,6 +125,18 @@ struct WaysWorld : World
         (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
         return engine.send(message).why;
     }
+    /// The order to stop the motors at once
+    Why stop()
+    {
+        mavlink_message_t message{};
+        mavlink_command_long_t values{};
+        values.target_system = 1;
+        values.target_component = 1;
+        values.command = MAV_CMD_COMPONENT_ARM_DISARM;
+        values.param2 = 21196;
+        (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
+        return engine.send(message).why;
+    }
     int commands() const
     {
         int all = 0;
@@ -1410,4 +1422,51 @@ TEST_CASE("ways: both ways lose 20 %: a way whose heartbeat comes is not left wi
         CHECK(early == 0);
     }
     CHECK(changes > 40);                                // or this proves nothing
+}
+
+
+TEST_CASE("ways: the way that was just taken does not answer: the order to stop the motors also goes to the one that would be taken")
+{
+    for (auto phase = 0ms; phase < 1000ms; phase += 100ms) {
+        CAPTURE(phase.count());
+        TwoWays world;
+        world.commandsFor(10);
+        world.run(phase);
+        REQUIRE(world.used() == world.a.id);
+        world.a.up = false;
+        for (int i = 0; i < 500 && world.used() == world.a.id; ++i) {
+            world.run(20ms);
+        }
+        REQUIRE(world.used() == world.b.id);
+        world.a.up = true;
+        world.b.up = false;
+        world.run(5300ms);
+        REQUIRE(world.used() == world.b.id);            // kStaysAfterChange
+        const int before = world.a.commands;
+        SUBCASE("another command waits, as an upload has to") {
+            CHECK(world.command() == Why::Sent);
+            world.run(100ms);
+            CHECK(world.a.commands == before);
+        }
+        SUBCASE("to stop the motors does not") {
+            CHECK(world.stop() == Why::Sent);
+            world.run(100ms);
+            CHECK(world.a.commands == before + 1);
+            CHECK(world.used() == world.b.id);          // the way itself is changed when its time has come
+            CHECK(world.count(Kind::LinkChanged) == 1);
+        }
+    }
+}
+
+TEST_CASE("ways: while the way in use answers, the order to stop the motors goes only there")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    world.run(100ms);                                   // the last of them has arrived
+    REQUIRE(world.used() == world.a.id);
+    const int a = world.a.commands, b = world.b.commands;
+    CHECK(world.stop() == Why::Sent);
+    world.run(100ms);
+    CHECK(world.a.commands == a + 1);
+    CHECK(world.b.commands == b);
 }

@@ -5,6 +5,7 @@
 #include "MockLink.h"
 #include "Vehicle.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
 #include <QtTest/QTest>
@@ -92,6 +93,13 @@ bool ArmingAnswerTest::_handled(const mavlink_message_t &message)
     if (_answer != kNoAnswer) {
         mockLink()->sendUnexpectedCommandAck(MAV_CMD_COMPONENT_ARM_DISARM, static_cast<MAV_RESULT>(_answer));
     }
+    for (const Later &later : std::as_const(_later)) {
+        QTimer::singleShot(later.msecs, Qt::PreciseTimer, _vehicle, [this, later]() {
+            if (mockLink()) {
+                mockLink()->sendUnexpectedCommandAck(MAV_CMD_COMPONENT_ARM_DISARM, static_cast<MAV_RESULT>(later.result));
+            }
+        });
+    }
     return true;
 }
 
@@ -132,6 +140,7 @@ void ArmingAnswerTest::_whatIsSaid_data()
 {
     QTest::addColumn<int>("start");
     QTest::addColumn<int>("answer");
+    QTest::addColumn<QList<Later>>("later");
     QTest::addColumn<int>("armedAfter");
     QTest::addColumn<int>("text");
 
@@ -139,8 +148,8 @@ void ArmingAnswerTest::_whatIsSaid_data()
         {"PX4 mission", Px4Mission}, {"PX4 takeoff", Px4Takeoff}, {"ArduPilot mission", ApmMission}, {"ArduPilot takeoff", ApmGuidedTakeoff},
     };
     for (const auto &[name, start] : kStarts) {
-        const auto row = [name, start](const char *what, int answer, int armedAfter, Text text) {
-            QTest::addRow("%s: %s", name, what) << int(start) << answer << armedAfter << int(text);
+        const auto row = [name, start](const char *what, int answer, int armedAfter, Text text, const QList<Later> &later = {}) {
+            QTest::addRow("%s: %s", name, what) << int(start) << answer << later << armedAfter << int(text);
         };
         row("accepted, armed at once", MAV_RESULT_ACCEPTED, 0, Nothing);
         // One heartbeat of PX4 is lost, or the vehicle is slow: they come 1.0 to 1.25 s apart
@@ -150,6 +159,19 @@ void ArmingAnswerTest::_whatIsSaid_data()
         row("no answer, no heartbeat", kNoAnswer, kNever, NotConfirmed);
         row("refused", MAV_RESULT_TEMPORARILY_REJECTED, kNever, Refused);
         row("denied", MAV_RESULT_DENIED, kNever, Refused);
+        if (start != Px4Takeoff && start != ApmGuidedTakeoff) {
+            continue;       // the wait is the same function for all, and these cases take seconds
+        }
+        // The vehicle has the command and is at work (#280). The app waits for the result of any command 5 s after that (#227)
+        row("in progress, armed after 4.5 s", MAV_RESULT_IN_PROGRESS, 4500, Nothing);
+        row("in progress, no heartbeat says so", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed);
+        row("in progress, then refused", MAV_RESULT_IN_PROGRESS, kNever, Refused, {{2500, MAV_RESULT_FAILED}});
+        // From then on there is as much time for the heartbeat as after any other "accepted"
+        row("in progress, then accepted, the heartbeat comes late", MAV_RESULT_IN_PROGRESS, 6200, Nothing, {{4000, MAV_RESULT_ACCEPTED}});
+        // The screen stands still while the app waits
+        row("in progress again and again", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
+            {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {8000, MAV_RESULT_IN_PROGRESS},
+             {10000, MAV_RESULT_IN_PROGRESS}, {12000, MAV_RESULT_IN_PROGRESS}, {14000, MAV_RESULT_IN_PROGRESS}});
     }
 }
 
@@ -157,9 +179,11 @@ void ArmingAnswerTest::_whatIsSaid()
 {
     QFETCH(int, start);
     QFETCH(int, answer);
+    QFETCH(QList<Later>, later);
     QFETCH(int, armedAfter);
     QFETCH(int, text);
     _answer = answer;
+    _later = later;
     _armedAfterMs = armedAfter;
     _connect((start == Px4Mission || start == Px4Takeoff) ? MAV_AUTOPILOT_PX4 : MAV_AUTOPILOT_ARDUPILOTMEGA);
     if (QTest::currentTestFailed()) {
@@ -167,6 +191,8 @@ void ArmingAnswerTest::_whatIsSaid()
     }
 
     const qsizetype before = LogManager::capturedMessages().size();
+    QElapsedTimer wait;
+    wait.start();
     switch (start) {
     case Px4Takeoff:
         _vehicle->firmwarePlugin()->startTakeoff(_vehicle);
@@ -178,6 +204,7 @@ void ArmingAnswerTest::_whatIsSaid()
         _vehicle->firmwarePlugin()->startMission(_vehicle);
         break;
     }
+    QVERIFY2(wait.elapsed() < 13000, qPrintable(QString::number(wait.elapsed())));
     QTest::qWait(300);
 
     // Never a second time, for whatever reason
