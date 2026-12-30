@@ -384,6 +384,14 @@ def params_unlisted(run):
         now = {name: read_elsewhere(link, name)[1] for name in (real, whole)}
         run.check(now == {real: 7.5, whole: 2}, f'the vehicle has {now}')
 
+    def list_stays():
+        state = run.app.ask('params_state', 5, system=1)
+        run.check(state['state'] == 'complete' and state['requests']['list'] == 1, f'the list is the same one: {state}')
+    list_stays()
+    # Before it is armed: with that PX4 changes COM_FLIGHT_UUID and EKF2_SENS_EN, and tells nobody (commit_no_notification)
+    check_all(run, independent(run))        # over the only other way to the vehicle, so not while `link` has it
+
+    with run.simulator.connect() as link:
         def arm(on):
             link.sendall(mavlink.MAVLink_command_long_message(      # 21196: without its checks
                 1, 1, mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, on, 21196, 0, 0, 0, 0, 0).pack(mavlink.MAVLink(None, srcSystem=240)))
@@ -401,9 +409,8 @@ def params_unlisted(run):
         run.check(armed(), 'disarmed too early: the step proves nothing')
         arm(0)
         run.check(read_elsewhere(link, real)[1] == 7.5, f'armed: {real} was written')
-    state = run.app.ask('params_state', 5, system=1)
-    run.check(state['state'] == 'complete' and state['requests']['list'] == 1, f'afterwards the list is the same one: {state}')
-    check_all(run, independent(run))
+        run.check(read_elsewhere(link, listed)[1] == as_float(0.23), f'armed: {listed} was written')
+        list_stays()
 
 
 params_unlisted.only = 'px4'
