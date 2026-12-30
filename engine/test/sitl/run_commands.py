@@ -389,6 +389,9 @@ def mode_all(run, judge):
                 judge.on_ground()
             else:
                 station.arm(False)
+                # ArduCopter disarms by itself after 10 s on the ground, and looks only ten times a second whether it is armed. If
+                # it is armed again before it has looked, it goes on counting and disarms in the middle of a later step
+                run.check(not station.fresh().armed, 'the other station has disarmed it, and it is armed')
         station.set_mode(modes[BASE[run.vehicle.name]])
         station.arm()
         station.wait('armed', lambda: station.now['armed'], 5)
