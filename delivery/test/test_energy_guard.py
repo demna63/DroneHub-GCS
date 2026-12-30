@@ -19,7 +19,7 @@ sim = {
     params = {DHEG_MORE = 0, WP_SPD = 10, WP_SPD_UP = 2.5, WP_SPD_DN = 1.5, RTL_SPEED_MS = 0, RTL_ALT_M = 30, LAND_SPD_MS = 0.5, LAND_ALT_LOW_M = 10},
     armed = true, flying = true, mode = 3, takes_mode = true,
     capacity = 10000, consumed = 0, amps = 20,
-    north = 3000, east = 0, height = 50, has_location = true, rally = {}, wind = nil,
+    north = 3000, east = 0, height = 50, has_location = true, rally = {}, wind = nil, over_ground = 0,
 }
 local function place(north, east, above_home)
     local l = {north = north, east = east, above_home = above_home or 0}
@@ -51,6 +51,7 @@ function ahrs:get_home() return place(0, 0) end
 function ahrs:home_is_set() return true end
 function ahrs:get_location() if sim.has_location then return place(sim.north, sim.east) end end
 function ahrs:get_relative_position_D_home() return -sim.height end
+function ahrs:groundspeed_vector() local v = {}; function v:length() return sim.over_ground end; return v end
 function ahrs:wind_estimate()
     if not sim.wind then return nil end
     local w = {}
@@ -344,6 +345,48 @@ class EnergyGuardTest(unittest.TestCase):
                 flight.seconds(5)
                 self.assertEqual(flight.orders, orders)
                 self.assertEqual(len(flight.said('beyond this rally point home is too far')), len(orders))
+
+
+    def flies_north(self, flight, speed, seconds):
+        """Returns how far north of home the vehicle was when RTL was ordered, or None"""
+        flight.set('over_ground', speed)
+        for _ in range(seconds):
+            flight.set('north', flight.sim.north + speed)
+            flight.seconds(1)
+            if flight.orders:
+                return flight.sim.north
+        return None
+
+    def test_it_turns_back_before_the_edge_also_when_it_flies_faster_than_rtl_and_without_home_as_a_place(self):
+        # Found in SITL by the review of #281, with a rally point 1000 m north of home and its limit of 300 m: the guard acted
+        # beyond the edge, RTL went home, and 0.4 % (RTL at 5 m/s, the flight at 10) and 22.3 % (RALLY_INCL_HOME 0) were left
+        # `consumed`: so that the way to the point is covered up to its edge, and the way home from there is not
+        for params, consumed, why in (
+                ({}, 7000, 'as a copter is unless it is set'),
+                ({'RTL_SPEED_MS': 5}, 6000, 'RTL is slower than the flight'),
+                ({'RALLY_INCL_HOME': 0}, 7000, 'home is no place to land, but beyond the limit RTL goes there all the same'),
+                ({'WP_SPD': 5, 'RTL_SPEED_MS': 5}, 6000, 'Guided flies faster than any speed that is set'),
+        ):
+            with self.subTest(why=why):
+                flight = Flight(consumed=consumed, north=1100, rally=[[1000, 0]], params={'RALLY_LIMIT_KM': 0.3, **params})
+                at = self.flies_north(flight, 10, 40)
+                self.assertIsNotNone(at)
+                self.assertLess(at, 1300)
+                self.assertEqual(len(flight.said('beyond this rally point home is too far')), 1)
+
+    def test_where_the_circle_of_the_next_rally_point_begins_before_this_one_ends_it_flies_on(self):
+        # Two points 500 m apart, each with 300 m: no stretch between them where only home counts
+        flight = Flight(consumed=7000, north=1100, rally=[[1000, 0], [1500, 0]], params={'RALLY_LIMIT_KM': 0.3})
+        at = self.flies_north(flight, 10, 80)
+        self.assertGreater(at, 1700)                    # only before the edge of the second one
+        self.assertLess(at, 1800)
+
+    def test_a_current_that_is_never_a_number_is_said(self):
+        flight = Flight(consumed=SHORT)
+        flight.set('amps', float('nan'))
+        flight.seconds(60)
+        self.assertEqual(len(flight.said('not watching')), 1)
+        self.assertEqual(flight.orders, [])
 
 
 if __name__ == '__main__':

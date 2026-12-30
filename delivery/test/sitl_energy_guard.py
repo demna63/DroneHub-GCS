@@ -4,7 +4,7 @@
     sitl_energy_guard.py --arducopter FILE --defaults copter.parm [--wind M/S] [--capacity MAH] [--instance N] [--speedup N]
 
 Needs pymavlink. Starts and stops only its own arducopter. Prints one line of JSON with what was measured; exit 0 when the
-script ordered RTL, the vehicle landed at home, and not less than the reserve was left.
+script ordered RTL, the vehicle landed at home or at the rally point, and not less than the reserve was left.
 """
 import argparse
 import contextlib
@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--mcoef', type=float, default=0.209, help='EK3_DRAG_MCOEF, with --drag')
     parser.add_argument('--rally', type=float, default=0, help='m north of home, on the way: one rally point there')
     parser.add_argument('--rally-limit', type=float, default=0.3, help='RALLY_LIMIT_KM. 0.3 is what a copter has unless it is set')
+    parser.add_argument('--param', action='append', default=[], metavar='NAME=VALUE', help='one more parameter of the vehicle')
     arguments = parser.parse_args()
 
     work = pathlib.Path(tempfile.mkdtemp(prefix='dheg-sitl-'))
@@ -45,6 +46,7 @@ def main():
     lines = ['SCR_ENABLE 1', f'BATT_CAPACITY {arguments.capacity}', f'SIM_BATT_CAP_AH {arguments.capacity / 1000}',
              'BATT_FS_LOW_ACT 0', 'BATT_FS_CRT_ACT 0', 'FS_GCS_ENABLE 0',
              f'SIM_WIND_SPD {arguments.wind}', 'SIM_WIND_DIR 180', f'RALLY_LIMIT_KM {arguments.rally_limit}']
+    lines += [one.replace('=', ' ') for one in arguments.param]
     if arguments.drag:
         # 17.209 and 0.209 are what ArduPilot's own tests give the simulated quad
         lines += [f'EK3_DRAG_BCOEF_X {arguments.drag}', f'EK3_DRAG_BCOEF_Y {arguments.drag}', f'EK3_DRAG_MCOEF {arguments.mcoef}']
@@ -54,7 +56,7 @@ def main():
                                 '--defaults', f'{arguments.defaults},{extra}', '--home', ','.join(map(str, HOME))],
                                cwd=work, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     result = {'work': str(work), 'wind': arguments.wind, 'capacity': arguments.capacity, 'reserve_percent': arguments.reserve,
-              'drag': arguments.drag, 'rally_m': arguments.rally, 'rally_limit_km': arguments.rally_limit, 'said': []}
+              'drag': arguments.drag, 'rally_m': arguments.rally, 'rally_limit_km': arguments.rally_limit, 'params': arguments.param, 'said': []}
     try:
         ok = fly(arguments, result)
     finally:

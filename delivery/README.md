@@ -50,6 +50,8 @@ With one rally point 1000 m from home on the way out (4000 mAh, no wind, one run
 | 0.3, counting where RTL goes, but not looking ahead | RTL 1328 m from home, when the point no longer counted | at home | 1786 mAh | **21.9 %** |
 | 0.3, now | RTL 277 m from the point, before its circle ends: "beyond this rally point home is too far" | at the rally point | 717 mAh | 49.8 % |
 | 0 (no limit) | RTL 717 m from the point | at the rally point | 1187 mAh | 27.7 % |
+| 0.3, `RALLY_INCL_HOME 0` (before: at home, 22.3 %) | RTL 278 m from the point | at the rally point | 718 mAh | 49.7 % |
+| 0.3, `RTL_SPEED_MS 5` with the flight at 10 m/s (before: at home, 0.4 %) | RTL 278 m from the point | at the rally point | 921 mAh | 44.8 % |
 
 What this says:
 
@@ -57,6 +59,8 @@ What this says:
   suddenly the whole way home. The script counts where RTL really goes, and before the vehicle leaves the circle of a rally point
   it turns back to it unless the way home is covered. A route with rally points farther apart than the limit has stretches
   where only home counts: plan them with that, or set the limit for the route.
+- Where the circle of the next rally point begins before this one ends, the script flies on. Where it does not, it turns back
+  to the point at its edge when the way home is not covered: such a route ends there, and that is meant.
 - The ground at a rally point may be lower than home. The vehicle does not know by how much: `DHEG_RALLY_DN`.
 
 - **Without a wind estimate the script is no protection against a headwind.** A copter has one only with the drag parameters

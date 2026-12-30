@@ -112,6 +112,7 @@ local ordered = false       -- RTL was ordered by this script, in this flight
 local stood_down = false    -- the pilot has taken over after that
 local last_said_ms = {}     -- of say_sometimes(), for each kind. None: not yet, so the first one is said at once
 local said_no_capacity = false
+local not_a_number = 0      -- readings of the current in a row
 local said_no_wind = false
 local said_no_speeds = false
 
@@ -145,15 +146,16 @@ end
 local ABOVE_HOME = 1    -- Location::AltFrame
 
 --- Where RTL goes, as AP_Rally::calc_best_rally_or_home_location decides it. Returns the place, the distance, and for a rally
---- point its height above home (nil for home) and how many metres the vehicle may still go away from it before RTL goes
---- home instead (nil without a limit). `home_only`: as if there were no rally points
+--- point its height above home (nil for home), how many metres the vehicle may still go away from it before RTL goes home
+--- instead (nil without a limit), and how far the next rally point is (nil: there is one only). `home_only`: as if there
+--- were no rally points
 local function way_back(here, home_only)
     local home = ahrs:get_home()
     local to_home = here:get_distance(home)
     if home_only then
         return home, to_home, nil, nil
     end
-    local nearest, to_nearest = nil, nil
+    local nearest, to_nearest, to_next = nil, nil, nil
     local index = 0
     while true do
         local point = rally:get_rally_location(index)
@@ -162,7 +164,9 @@ local function way_back(here, home_only)
         end
         local to_point = here:get_distance(point)
         if not to_nearest or to_point < to_nearest then
-            nearest, to_nearest = point, to_point
+            nearest, to_nearest, to_next = point, to_point, to_nearest
+        elseif not to_next or to_point < to_next then
+            to_next = to_point
         end
         index = index + 1
     end
@@ -182,7 +186,9 @@ local function way_back(here, home_only)
     if copy:change_alt_frame(ABOVE_HOME) then
         above_home = copy:alt() / 100
     end
-    return nearest, to_nearest, above_home, (limit > 0 and with_home) and (limit * 1000 - to_nearest) or nil
+    -- Beyond the limit RTL goes home whatever RALLY_INCL_HOME says (AP_Rally::find_nearest_rally_point)
+    return nearest, to_nearest, above_home, limit > 0 and (limit * 1000 - to_nearest) or nil,
+           (limit > 0 and to_next) and (limit * 1000 - to_next) or nil
 end
 
 --- m/s against the vehicle on the way to `target`. 0 when the EKF has no wind estimate
@@ -218,7 +224,7 @@ local function needed(here, height, home_only)
         end
         return nil
     end
-    local target, distance, rally_height, to_edge = way_back(here, home_only)
+    local target, distance, rally_height, to_edge, to_next_edge = way_back(here, home_only)
     -- RTL flies at the highest of where it is, RTL_ALT and the height of the rally point (mode_rtl.cpp)
     local return_height = math.max(height, rtl_height() or 0, rally_height or 0)
     -- Down to the ground, which at a rally point may be lower than home
@@ -230,7 +236,7 @@ local function needed(here, height, home_only)
     local against = headwind(here, target)
     local amps = average_amps * (1 + WIND_K:get() * against / speed)
     -- Not counted with more current: climbing and descending are short, and the reserve is for what is not counted
-    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against, to_edge, speed
+    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against, to_edge, to_next_edge
 end
 
 local function update()
@@ -247,8 +253,15 @@ local function update()
     local consumed = battery:consumed_mah(0)
     local amps = battery:current_amps(0)
     if amps and amps ~= amps then
-        return update, PERIOD_MS        -- not a number: one such reading would stay in the average until the vehicle is disarmed
+        -- Not a number: one such reading would stay in the average until the vehicle is disarmed. When it goes on, it is said
+        not_a_number = not_a_number + 1
+        if not_a_number >= 5 and not said_no_capacity then
+            said_no_capacity = true
+            say(SEV_CRITICAL, "no battery capacity or current: not watching")
+        end
+        return update, PERIOD_MS
     end
+    not_a_number = 0
     if not capacity or capacity <= 0 or not consumed or not amps then
         if not said_no_capacity then
             said_no_capacity = true
@@ -289,7 +302,7 @@ local function update()
         return update, PERIOD_MS
     end
 
-    local seconds, back_mah, distance, against, to_edge, speed = needed(here, height)
+    local seconds, back_mah, distance, against, to_edge, to_next_edge = needed(here, height)
     if not seconds then
         return update, PERIOD_MS
     end
@@ -299,8 +312,17 @@ local function update()
     -- A rally point counts for RTL only within RALLY_LIMIT_KM of it. One step beyond that RTL goes home, and the way back is
     -- suddenly the whole way home: in the simulator that was 1900 mAh instead of 400 from one second to the next, and 21.9 %
     -- were left of 25. So before the vehicle leaves that circle, the way home has to be covered, or it turns back to the point
+    -- How far it gets until this script has acted: at the speed it flies with now, which may be more than that of the way back
+    -- (with RTL at 5 m/s and the flight at 10 m/s the edge was passed before the third check, and 0.4 % were left)
+    local flies = math.max(wp_speed() or 0, rtl_speed() or 0, SPEED:get())
+    local over_ground = ahrs:groundspeed_vector()
+    if over_ground then
+        flies = math.max(flies, over_ground:length())
+    end
+    local ahead = flies * (HOLDS + 2) * (PERIOD_MS / 1000)
     local last_chance = false
-    if to_edge and to_edge < speed * (HOLDS + 2) * (PERIOD_MS / 1000) then
+    -- Not when the circle of the next rally point begins before this one ends: there RTL goes to that one
+    if to_edge and to_edge < ahead and not (to_next_edge and to_next_edge >= ahead) then
         local home_seconds, home_mah = needed(here, height, true)
         if home_seconds and left - home_mah - 2 * HOLDS * (PERIOD_MS / 1000) * home_mah / home_seconds < reserve then
             last_chance = true
