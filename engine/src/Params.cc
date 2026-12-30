@@ -271,6 +271,9 @@ struct Params::Table
     bool unreadable = false;                    ///< one has come whose type is not known
     bool tooMany = false;
     Time lastNew;                               ///< index, or the beginning of the phase
+    int listsMore = 0;                          ///< so often the same list was asked for again
+    Time heard;                                 ///< when the last one with an index came, also when it is not new
+    bool endCame = false;                       ///< the last one of the list, since it was asked for again
     std::optional<Time> pausedSince;            ///< two vehicles have the id
     Request request;                            ///< the one of the list, or of the check
     bool asked = false;                         ///< the check has an answer to wait for
@@ -515,7 +518,7 @@ struct Params::Table
     void begins(Time now)
     {
         answerTime.reset();
-        notFirst = 0;
+        notFirst = listsMore = 0;
         fresh.clear();
         outside.clear();
         have.clear();
@@ -853,6 +856,8 @@ void Params::_received(const mavlink_message_t &message)
     }
     if (values.param_index != kNoIndex) {
         table.status.count = values.param_count;
+        table.heard = _now();
+        table.endCame = table.endCame || values.param_index + 1 == values.param_count;
         if (table.have.insert(values.param_index).second) {
             table.lastNew = _now();
         }
@@ -1686,7 +1691,24 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             }
             return;
         }
-        if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
+        if (table.listsMore == 0) {
+            if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
+                return;
+            }
+        } else if (table.heard < table.request.sent) {
+            if (now - table.request.sent < _config.listAgainAfter) {
+                return;
+            }
+        } else if (!table.endCame && now - table.heard < _config.quietAfter) {
+            return;
+        }
+        // A PX4 sends its list much faster than it can be asked for each one, and most of what is missing comes with it. It sends
+        // its hash before every list: what has changed since the first one shows.
+        // After a cut the whole one is read later all the same
+        if (table.px4 && !table.resumed && table.listsMore < _config.mostListsMore && table.missing().size() * 5 > table.status.count) {
+            ++table.listsMore;
+            table.endCame = false;
+            table.status.lists += _send(table.request, requestList(systemId));
             return;
         }
         table.beginCheck();

@@ -31,6 +31,7 @@ public:
         std::chrono::milliseconds listAgainAfter{3000};     ///< without any parameter
         int mostListsUnanswered = 4;
         std::chrono::milliseconds quietAfter{1000};         ///< without a new parameter the list has ended
+        int mostListsMore = 3;                              ///< PX4: requests for the same list again, while more than a fifth of it is missing
         std::chrono::milliseconds readAgainAfter{1500};
         int mostReads = 5;                                  ///< of one parameter
         std::chrono::milliseconds soonestAgain{300};        ///< a PX4 is asked for a missing one again, however fast it answers

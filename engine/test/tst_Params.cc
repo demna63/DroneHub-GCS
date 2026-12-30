@@ -4003,17 +4003,6 @@ struct SlowLink : ParamWorld
 };
 } // namespace
 
-/// A quarter of everything about parameters is lost, each way and every time
-void losesAQuarter(SlowLink &world)
-{
-    auto quarter = [state = uint32_t(1)]() mutable {
-        state = state * 1664525u + 1013904223u;
-        return (state >> 24) < 64;
-    };
-    world.toApp = [quarter](const auto &message) mutable { return isValue(message) && quarter() ? 0 : 1; };
-    world.loses = [quarter](int, size_t) mutable { return quarter(); };
-}
-
 TEST_CASE("PX4, a fifth of the list is missing and nearly half of the requests are lost: those are asked for again as soon as an answer should have come")
 {
     SlowLink world(kPx4, 960, [](int index) { return index % 5 == 1; });
@@ -4025,18 +4014,27 @@ TEST_CASE("PX4, a fifth of the list is missing and nearly half of the requests a
     CHECK(world.mostAtOnce <= 10);
 }
 
-TEST_CASE("PX4, a quarter of everything is lost: the list comes again before the missing ones are asked for one by one")
+TEST_CASE("PX4, more than a quarter of every list is lost, and most single requests twice: the list comes again before the missing ones are asked for one by one")
 {
     SlowLink world(kPx4, 960, [](int) { return false; });
-    losesAQuarter(world);
+    std::map<int, int> sent;                                    // measured with commands-bad-link: 28 % do not come
+    world.toApp = [&](const auto &message) {
+        if (!isValue(message) || world.asked.contains(mavlink_msg_param_value_get_param_index(&message))) {
+            return 1;
+        }
+        const int index = mavlink_msg_param_value_get_param_index(&message);
+        return (index * 37 + 61 * sent[index]++) % 100 < 28 ? 0 : 1;
+    };
+    world.loses = [](int index, size_t nth) { return nth <= 2 && index % 4 != 0; };
     const auto start = world.now;
-    CHECK(world.load().state == State::Complete);
+    const auto status = world.load();
+    CHECK_MESSAGE(status.state == State::Complete, status.why, ", missing ", status.missing.size());
     CHECK(world.right());
     const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(world.now - start);
-    CHECK_MESSAGE(took <= 18s, took.count(), " ms");
+    CHECK_MESSAGE(took <= 12s, took.count(), " ms");
     CHECK(world.vehicle.lists >= 2);
     CHECK(world.vehicle.lists <= 4);
-    CHECK_MESSAGE(world.asked.size() < 240, world.asked.size());
+    CHECK_MESSAGE(world.asked.size() <= 192, world.asked.size());
     CHECK(world.mostUnder <= 10);
 }
 
