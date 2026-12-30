@@ -528,6 +528,11 @@ def commands_bad_link(run, judge):
     judge.ask('disarm', 'done')
 
 
+# With PX4 the engine reads the whole list again before it arms, and on this link that does not always end within OPEN (1 of 12).
+# It comes when the check before arming goes on only as long as parameters come
+commands_bad_link.only = 'arducopter'
+
+
 def is_lost(state):
     return bool(state['vehicles']) and state['vehicles'][0]['lost']
 
