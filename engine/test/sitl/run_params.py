@@ -331,6 +331,13 @@ def read_elsewhere(link, name, timeout=5):
     """One by its name, on a link that the engine has no part in: (type, value, index). It travels with the bytes of its type (PX4)"""
     reader = mavlink.MAVLink(None, srcSystem=240)
     reader.robust_parsing = True
+    # What has come since the last reading fills the buffer of the socket, and then the answer has no place in it
+    link.setblocking(False)
+    try:
+        while link.recv(65535):
+            pass
+    except BlockingIOError:
+        pass
     link.sendall(mavlink.MAVLink_param_request_read_message(1, 1, name.encode(), -1).pack(reader))
     end = time.monotonic() + timeout
     while (left := end - time.monotonic()) > 0:

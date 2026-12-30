@@ -105,6 +105,17 @@ public:
     using BeforeArm = std::function<void(uint8_t systemId, Answer answer)>;
     /// Without it nothing is armed
     void checkBy(BeforeArm check) { _beforeArm = std::move(check); }
+    /// Of the parameters that are being read
+    struct Reading
+    {
+        size_t known = 0;
+        uint16_t count = 0;         ///< how many the vehicle says it has. 0: not known yet
+    };
+    /// Whether the check reads parameters now, asked in each tick() while it runs. When it does and none has come for 10 s, the vehicle
+    /// is not armed. While they come, and while something else is read, the check may take its 60 s
+    void readingBy(std::function<std::optional<Reading>(uint8_t systemId)> reading) { _readingBy = std::move(reading); }
+    /// To be shown: how far the check of an arm() or a takeoff() is. Empty: none runs, or it does not read parameters
+    std::optional<Reading> reading(uint8_t systemId) const;
     /// Sent once, and only when checkBy() allows it and all that has to be confirmed is in `agreed`. It is remembered until then: the
     /// check says it only once, for what it has read is what is known from then on
     void arm(uint8_t systemId, Done done, std::vector<std::string> agreed = {});
@@ -135,6 +146,7 @@ private:
     void _stopFlow(uint8_t systemId, const std::string &why);
     void _tickFlow(uint8_t systemId);
     void _height(const mavlink_message_t &message);
+    void _param(const mavlink_message_t &message);
     Time _late(uint8_t systemId) const;
     void _heartbeat(const mavlink_message_t &message);
     void _landed(const mavlink_message_t &message);
@@ -145,6 +157,7 @@ private:
     CommandSender _sender;
     RefusalReasons *_reasons = nullptr;
     BeforeArm _beforeArm;
+    std::function<std::optional<Reading>(uint8_t)> _readingBy;
     std::function<void(const Event &)> _onEvent;
     std::vector<int> _listeners;
     std::map<uint8_t, Known> _known;
