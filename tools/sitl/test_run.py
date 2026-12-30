@@ -55,11 +55,24 @@ class CheckTest(unittest.TestCase):
         for on, state in ((False, 'Running'), (True, 'Off'), (True, 'Failed'), (True, ''), (False, None)):
             self.assertWrong(f'is {state!r}', check_engine(on, state, once))
         self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice))
-        self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice[:7]))
+        self.assertWrong('2.0 heartbeats a second', check_engine(True, 'Running', twice[:10]))
         for found in (0.0, 0.5, 0.98):          # the one more when the app finds the vehicle, then once a second, 5% early
-            self.assertEqual(check_engine(True, 'Running', [0.0] + [found + 0.95 * n for n in range(6)]), [])
-        for few in ([], once[:6]):
+            self.assertEqual(check_engine(True, 'Running', [0.0] + [found + 0.95 * n for n in range(9)]), [])
+        for few in ([], once[:9]):
             self.assertWrong('say nothing', check_engine(True, 'Running', few))
+
+    def test_a_late_first_heartbeat_is_not_a_fast_app(self):
+        """Seen twice in CI, params-clean on a PX4 (PR 275 and 283): the first one came 0.4 s late, and one more when the app found
+        the vehicle: 6 in 4.61 and in 4.6 s, 1.302 and 1.304 a second. The last three of each are not from the logs, but go on in
+        the same rhythm"""
+        for seen in ([0.0, 0.61, 0.91, 1.61, 2.62, 3.61, 4.61], [0.0, 0.6, 0.77, 1.61, 2.61, 3.6, 4.6]):
+            self.assertWrong('say nothing', check_engine(True, 'Running', seen))        # too few to judge
+            self.assertEqual(check_engine(True, 'Running', seen + [seen[-1] + n for n in (1, 2, 3)]), [])
+
+    def test_an_app_that_is_always_too_fast_is_seen(self):
+        for rate in (2.0, 1.35):
+            for number in (10, 11, 30):
+                self.assertWrong('heartbeats a second from the app, not one', check_engine(True, 'Running', [n / rate for n in range(number)]))
 
     def test_every_parameter_of_the_app(self):
         scenario = {'may_change': '^GYR$', 'may_become': {'TOTAL': [0, 1], 'NEW': [None, 5]}}

@@ -173,8 +173,10 @@ def check_commands(step, loss, log):
     return problems
 
 
-# The timer of the app may be 5% early: with the one more at the start, six can come at 5 / (4 * 0.95) = 1.32 a second, seven at 1.26
-ENOUGH_HEARTBEATS = 7
+# Two things make the first seconds look faster than one a second: the one more when the app finds the vehicle, and a first one that
+# comes late, 0.4 s in CI (6 in 4.6 s are 1.304 a second). With a timer that is 5% early besides, ten come at 9 / (8 * 0.95 - 0.4) =
+# 1.25 a second at most
+ENOUGH_HEARTBEATS = 10
 
 
 def check_engine(on, state, heartbeats, broken=False):
