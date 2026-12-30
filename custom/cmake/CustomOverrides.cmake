@@ -27,7 +27,7 @@ endif()
 # Branding: copyright line. Core default is the upstream QGroundControl string,
 # set NON-FORCE in qgroundcontrol/cmake/CustomOptions.cmake:13 — we run after it,
 # so a plain FORCE override wins.
-set(QGC_APP_COPYRIGHT "Copyright (c) 2026 DroneHub Georgia. All rights reserved." CACHE STRING "Copyright" FORCE)
+set(QGC_APP_COPYRIGHT "Copyright (c) 2026 Amirant. All rights reserved." CACHE STRING "Copyright" FORCE)
 
 # Platform app icons — point the core icon paths at the isolated custom/ assets.
 if(EXISTS ${CMAKE_SOURCE_DIR}/custom/deploy/windows/WindowsQGC.ico)
