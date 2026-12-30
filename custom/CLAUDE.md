@@ -74,6 +74,24 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Mission drafts: `draft_mission` → `MissionDraft` (checks, .plan items, unit-tested) → `PlanDraft` → `PlanDraftCard.qml`. Only the user's
   click loads it into Plan View; never call `sendToVehicle` here. Fence and rally points come from the open plan.
 
+## Engine in the app (`src/engine`)
+- `EngineHost`: `engine/` of this repository as libraries inside the app, on a thread of its own, tick every 50 ms. Off by default.
+  The switch is the setting `DroneHub/engine` (bool), read once at the start: it never changes while the app runs. No UI for it.
+- Switched on, every link to a vehicle is an `EngineLink` (`EngineLinks::create`, asked by `LinkManager`) or none: Bluetooth, USB of
+  Android, high latency, signing and serial ports other than 8N1 are refused with a text. The engine has the socket, chooses the way,
+  numbers the messages, sends the heartbeat and opens again; QGC gets the same bytes (`EngineTap`). A new kind of link: `EngineTransport`.
+- The heartbeat needs the thread of the screen: `EngineHost` posts `pilotIsThere()` every second, and 3 s after the last one it ends.
+  Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
+- Not for a real vehicle before E1.5 (error of the engine, emergency stop).
+- After an exception it is `Failed` for good, with `error()`. Whoever uses it shows that and never goes back to the QGC way by itself.
+- One copy of MAVLink: the headers that QGC generates. `engine/cmake/Dependencies.cmake` stops the configure when commit or dialect differ.
+- New file: `src/engine/<Name>.{cc,h}`, new test: `test/qgc/engine/<Name>Test.{cc,h}`. Both are found by themselves; a test that CI
+  should run also goes into the list in `sitl.yml`.
+- Only the `.cc` files there may include headers of the engine (`EngineParts.h`), before those of Qt; order: `MAVLinkLib.h`, engine, Qt.
+  A header with `Q_OBJECT` names nothing of the engine but `struct EngineParts;`.
+- Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
+- `tools/sitl/run.py --engine`: the scenarios with the switch on.
+
 ## Generated setup pages
 Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from `VehicleConfig/*.json` through
 `tools/generators/config_qml` (patch `ConfigGenerator-staged-rows`). Rows are `Param*.qml`; expressions read parameters through

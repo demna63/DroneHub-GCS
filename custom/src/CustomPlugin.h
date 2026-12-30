@@ -24,6 +24,8 @@ class BatteryWatch;
 class FenceCheck;
 class LinkLossMonitor;
 class LostVehicles;
+class EngineHost;
+class EngineLinks;
 class McpProtocol;
 class McpServer;
 class McpTools;
@@ -108,6 +110,14 @@ public:
 
     QObject* lostVehicles() const;
 
+    /// The engine of DroneHub, running only when it was switched on before the start. Null in a build without it
+    EngineHost* engineHost() const { return _engineHost; }
+    EngineLinks* engineLinks() const { return _engineLinks; }
+    /// For a test, which has an engine of its own: the one of the app runs only once
+    void setEngineLinks(EngineLinks* links) { _engineLinks = links; }
+    bool createLink(std::shared_ptr<LinkConfiguration>& config, std::shared_ptr<LinkInterface>& link) final;
+    bool carriesVehicles(const LinkInterface* link) const final;
+
     /// What contradicts the geofence and the rally points of this PlanMasterController, for the pilot (PlanSafety).
     Q_INVOKABLE QString planWarning(QObject* planMasterController) const;
 
@@ -175,6 +185,8 @@ private:
     FenceCheck*                     _fenceCheck = nullptr;
     LinkLossMonitor*                _linkLoss = nullptr;
     LostVehicles*                   _lostVehicles = nullptr;
+    EngineHost*                     _engineHost = nullptr;
+    EngineLinks*                    _engineLinks = nullptr;
 
     std::unique_ptr<McpProtocol>    _mcpProtocol;
     McpServer*                      _mcpServer = nullptr;

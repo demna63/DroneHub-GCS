@@ -1,5 +1,6 @@
 /// The engine behind the commands of tools/sitl: one JSON object per line on stdin, one answer per line on stdout after
-/// `DRIVER `. For the tests only (test/sitl/README.md); it can send nothing that moves a vehicle.
+/// `DRIVER `. For the tests only (test/sitl/README.md); what moves a vehicle it sends only with
+/// --allow-commands.
 #include <algorithm>
 #include <asio/io_context.hpp>
 #include <asio/post.hpp>
@@ -11,10 +12,14 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <thread>
 
+#include "Commands.h"
 #include "Engine.h"
+#include "MarkFiles.h"
 #include "Missions.h"
 #include "Params.h"
 #include "Serial.h"
@@ -32,8 +37,12 @@ constexpr auto kTick = 50ms;
 class Driver
 {
 public:
-    Driver() : _timer(_loop)
+    /// `marks`: none, then what is known about an upload ends with the program
+    Driver(std::unique_ptr<dh::MarkFiles> marks, bool allowCommands) : _timer(_loop), _marks(std::move(marks))
     {
+        if (allowCommands) {
+            _allowCommands();
+        }
         _engine.onEvent([this](const dh::Engine::Event &event) {
             _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", event.link},
                                {"system", event.systemId}, {"text", event.text}});
@@ -88,6 +97,16 @@ private:
                 _connectParams(command, false);
             } else if (name == "download_mission") {
                 _downloadMission(command);
+            } else if (name == "upload_mission") {
+                _uploadMission(command);
+            } else if (name == "check_before_arm") {
+                _checkBeforeArm(command.at("system").get<uint8_t>());
+            } else if (name == "arm" || name == "disarm" || name == "set_mode" || name == "takeoff") {
+                _order(name, command);
+            } else if (name == "modes") {
+                _modes(command.at("system").get<uint8_t>());
+            } else if (name == "confirm_gone") {
+                _confirmGone(command);
             } else if (name == "mission_state") {
                 _missionState(command.at("system").get<uint8_t>());
             } else if (name == "refresh_params") {
@@ -112,6 +131,8 @@ private:
                 _refuse("unknown command " + name);
             }
         } catch (const json::exception &error) {
+            _refuse(error.what());
+        } catch (const std::invalid_argument &error) {
             _refuse(error.what());
         }
     }
@@ -214,6 +235,24 @@ private:
         };
     }
 
+    /// Of a command: "parts" with their names. All three without it
+    static std::vector<dh::MissionPart> _parts(const Command &command)
+    {
+        std::vector<dh::MissionPart> parts(dh::kMissionParts.begin(), dh::kMissionParts.end());
+        if (command.contains("parts")) {
+            parts.clear();
+            for (const std::string name : command["parts"]) {
+                const auto part = std::find_if(dh::kMissionParts.begin(), dh::kMissionParts.end(),
+                                               [&name](dh::MissionPart one) { return name == dh::missionPartName(one); });
+                if (part == dh::kMissionParts.end()) {
+                    throw std::invalid_argument("there is no part " + name);
+                }
+                parts.push_back(*part);
+            }
+        }
+        return parts;
+    }
+
     void _readPlan(uint8_t system, std::function<json()> answer)
     {
         _missions.load(system);
@@ -233,16 +272,16 @@ private:
             if (one == State::Loading || one == State::None) {
                 return one;
             }
-            all = one == State::Incomplete ? one : all;
+            all = one == State::Incomplete || all == State::Complete ? one : all;
         }
         return all;
     }
 
     /// Why it is not complete, for each part, or empty
-    std::string _wrongInPlan(uint8_t system) const
+    std::string _wrongInPlan(uint8_t system, const std::vector<dh::MissionPart> &parts = {dh::kMissionParts.begin(), dh::kMissionParts.end()}) const
     {
         std::string text;
-        for (const dh::MissionPart part : dh::kMissionParts) {
+        for (const dh::MissionPart part : parts) {
             if (const auto status = _missions.status(system, part); status.state != dh::Missions::State::Complete) {
                 text += (text.empty() ? "" : "; ") + std::string(dh::missionPartName(part)) + ": " + (status.why.empty() ? _name(status.state) : status.why);
             }
@@ -260,14 +299,15 @@ private:
             return;
         }
         const uint8_t system = command.contains("system") ? command["system"].get<uint8_t>() : vehicles.front().systemId;
-        _readPlan(system, [this, system]() {
-            const std::string wrong = _wrongInPlan(system);
+        const std::vector<dh::MissionPart> parts = _parts(command);
+        const auto result = [this, system, parts]() {
+            const std::string wrong = _wrongInPlan(system, parts);
             json answer{{"ok", wrong.empty()}, {"message", wrong}};
             const dh::MissionPlan plan = _missions.plan(system);
-            for (const dh::MissionPart part : dh::kMissionParts) {
+            for (const dh::MissionPart part : parts) {
                 json items = json::array();
                 const auto add = [&items](const dh::MissionItem &item) {
-                    const double scale = item.frame == MAV_FRAME_MISSION ? 1 : 1e7;
+                    const double scale = dh::missionPositionScale(item.frame);
                     json params = json::array();
                     for (const float param : item.params) {
                         params.push_back(param);        // NaN becomes null
@@ -286,23 +326,245 @@ private:
                 answer[dh::missionPartName(part)] = items;
             }
             return answer;
+        };
+        if (!command.contains("parts")) {
+            _readPlan(system, result);
+            return;
+        }
+        const auto read = std::make_shared<bool>(false);
+        _missions.load(system, parts, [read](const auto &) { *read = true; });
+        _wait = [read, result]() { return *read ? std::optional(result()) : std::nullopt; };
+    }
+
+    /// Of a place: degrees become the units of MAVLink
+    static dh::MissionItem _item(uint16_t command, uint8_t frame, double lat, double lon, float alt, std::array<float, 4> params = {})
+    {
+        // What does not fit stays out of the bounds, and is refused: cut off it would be another place
+        const auto units = [](double degrees) { return int32_t(std::llround(std::clamp(degrees * 1e7, double(INT32_MIN), double(INT32_MAX)))); };
+        return {command, frame, 1, params, units(lat), units(lon), alt};
+    }
+
+    /// `home`: [lat, lon, alt]. In `mission` only an item with `lat` has a place; null in `params` is NaN. What is wrong in it
+    /// is up to the engine
+    static dh::MissionPlan _planFrom(const Command &command)
+    {
+        dh::MissionPlan plan;
+        for (const Command &from : command.at("mission")) {
+            std::array<float, 4> params{};
+            for (size_t i = 0; i < params.size(); ++i) {
+                const Command &param = from.at("params").at(i);
+                params[i] = param.is_null() ? std::numeric_limits<float>::quiet_NaN() : param.get<float>();
+            }
+            plan.mission.push_back(_item(from.at("command").get<uint16_t>(), from.at("frame").get<uint8_t>(), from.value("lat", 0.), from.value("lon", 0.),
+                                         from.value("alt", 0.f), params));
+        }
+        for (const Command &polygon : command.at("fence").at("polygons")) {
+            const uint16_t kind = polygon.at("inclusion").get<bool>() ? MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION : MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION;
+            for (const Command &point : polygon.at("points")) {
+                plan.fence.push_back(_item(kind, MAV_FRAME_GLOBAL, point.at(0).get<double>(), point.at(1).get<double>(), 0, {float(polygon["points"].size())}));
+            }
+        }
+        for (const Command &circle : command.at("fence").at("circles")) {
+            const uint16_t kind = circle.at("inclusion").get<bool>() ? MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION : MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION;
+            plan.fence.push_back(_item(kind, MAV_FRAME_GLOBAL, circle.at("center").at(0).get<double>(), circle["center"].at(1).get<double>(), 0,
+                                       {circle.at("radius").get<float>()}));
+        }
+        for (const Command &point : command.at("rally")) {
+            plan.rally.push_back(_item(MAV_CMD_NAV_RALLY_POINT, MAV_FRAME_GLOBAL_RELATIVE_ALT, point.at(0).get<double>(), point.at(1).get<double>(),
+                                       point.at(2).get<float>()));
+        }
+        return plan;
+    }
+
+    void _uploadMission(const Command &command)
+    {
+        const auto vehicles = _engine.vehicles();
+        if (vehicles.empty() && !command.contains("system")) {
+            _refuse("there is no vehicle");
+            return;
+        }
+        const uint8_t system = command.contains("system") ? command["system"].get<uint8_t>() : vehicles.front().systemId;
+        const Command &home = command.at("home");
+        const auto result = std::make_shared<std::optional<json>>();
+        _missions.upload(system, _planFrom(command),
+                         _item(MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, home.at(0).get<double>(), home.at(1).get<double>(), home.at(2).get<float>()),
+                         _parts(command), [this, system, result](const std::vector<dh::Missions::Uploaded> &all) {
+            json answer{{"uploaded", json::array()}, {"not_uploaded", json::array()}, {"has", json::object()}, {"causes", json::object()},
+                        {"changed", json::array()}};
+            std::string message;
+            for (const dh::Missions::Uploaded &one : all) {
+                const std::string part = dh::missionPartName(one.part);
+                answer[one.uploaded() ? "uploaded" : "not_uploaded"].push_back(part);
+                answer["has"][part] = _name(one.has);
+                if (!one.uploaded()) {
+                    answer["causes"][part] = _cause(one.cause);
+                    message += (message.empty() ? "" : "; ") + part + ": " + one.why;
+                }
+                for (const dh::MissionDifference &change : one.changed) {
+                    answer["changed"].push_back({{"part", part}, {"item", change.item}, {"field", change.field}, {"sent", change.sent}, {"has", change.has}});
+                }
+            }
+            answer["ok"] = answer["not_uploaded"].empty();
+            answer["message"] = message;
+            answer["warning"] = message.empty() ? "" : "the plan in the vehicle is not the one that was sent: " + message;
+            _events.push_back({{"time", _time()}, {"kind", "MissionUploaded"}, {"link", 0}, {"system", system}, {"text", message}});
+            *result = answer;
         });
+        _wait = [result]() { return *result; };
+    }
+
+    /// The parameters, then the plan
+    void _check(uint8_t system, std::function<void(const dh::Params::ArmCheck &params, bool ok, const std::string &message)> done)
+    {
+        _params.checkBeforeArm(system, [this, system, done = std::move(done)](const dh::Params::ArmCheck &params) {
+            _missions.checkBeforeArm(system, [done, params](const dh::Missions::Checked &plan) {
+                std::string message = params.ok ? "" : "parameters: " + params.why;
+                message += (message.empty() || plan.why.empty() ? "" : "; ") + plan.why;
+                done(params, params.ok && plan.ok, message);
+            });
+        });
+    }
+
+    /// The plan and the parameters. The plan comes last: its answer counts only for a while (Missions::Config::checkedFor), and a
+    /// PX4 may have to give the whole list of its parameters. Both are asked, whatever the first one says. Nothing is armed by it
+    void _checkBeforeArm(uint8_t system)
+    {
+        const auto result = std::make_shared<std::optional<json>>();
+        _check(system, [this, system, result](const dh::Params::ArmCheck &params, bool ok, const std::string &message) {
+            *result = json{{"ok", ok}, {"message", message}, {"confirm", params.confirm},
+                           {"params", _armCheck(params)}, {"warnings", _planWarnings(system)}};
+        });
+        _wait = [result]() { return *result; };
+    }
+
+    void _allowCommands()
+    {
+        _commands = std::make_unique<dh::Commands>(_engine, _roundTrip);
+        _commands->explain();
+        _commands->checkBy([this](uint8_t system, const dh::Commands::Answer &answer) {
+            _check(system, [this, system, answer](const dh::Params::ArmCheck &params, bool ok, const std::string &message) {
+                json changed = json::array();
+                std::vector<std::string> toConfirm;
+                for (const auto &one : params.changed) {
+                    changed.push_back(one.name);
+                    if (params.confirm) {
+                        toConfirm.push_back(one.name + ": " + (one.before ? _number(*one.before).dump() : "new") + " -> " +
+                                            (one.now ? _number(*one.now).dump() : "gone"));
+                    }
+                }
+                _checked[system] = {{"confirm", params.confirm}, {"changed", changed}};
+                answer(ok, message, toConfirm);
+            });
+        });
+        _commands->onEvent([this](const dh::Commands::Event &event) {
+            _events.push_back({{"time", _time()}, {"kind", _name(event.kind)}, {"link", 0}, {"system", event.systemId}, {"text", ""},
+                               {"by", event.byUs ? "us" : "other"}, {"armed", event.armed}, {"from", event.from}, {"to", event.to}});
+        });
+    }
+
+    void _order(const std::string &name, const Command &command)
+    {
+        const auto system = command.at("system").get<uint8_t>();
+        if (!_commands) {
+            return _refuse(name + ": only with --allow-commands");
+        }
+        const auto result = std::make_shared<std::optional<json>>();
+        const bool waits = command.value("wait", true);
+        const int id = ++_orders;
+        const bool arms = name == "arm" || name == "takeoff";
+        if (arms) {
+            _checked.erase(system);
+        }
+        const auto done = [this, system, result, waits, id, arms](const dh::Commands::Result &one) {
+            std::string message = one.why;
+            for (const std::string &reason : one.reasons) {
+                message += (message.empty() ? "" : "; ") + reason;
+            }
+            *result = json{{"ok", one.how == dh::Commands::How::Done}, {"how", _name(one.how)}, {"sent", one.sent},
+                           {"result", one.result ? json(_ackName(*one.result)) : json()}, {"reasons", one.reasons}, {"why", one.why},
+                           {"message", message}, {"warnings", _planWarnings(system)}};
+            if (arms) {
+                (**result)["to_confirm"] = one.toConfirm;
+            }
+            if (const auto checked = _checked.find(system); arms && checked != _checked.end()) {
+                (*result)->update(checked->second);
+            }
+            if (!waits) {
+                json event = **result;
+                event.update({{"time", _time()}, {"kind", "CommandEnded"}, {"link", 0}, {"system", system}, {"text", message}, {"id", id}});
+                _events.push_back(event);
+            }
+        };
+        const auto agreed = command.value("agreed", std::vector<std::string>());
+        if (name == "arm") {
+            _commands->arm(system, done, agreed);
+        } else if (name == "disarm") {
+            _commands->disarm(system, done);
+        } else if (name == "takeoff") {
+            _commands->takeoff(system, command.at("height").get<float>(), done, agreed);
+        } else {
+            _commands->setMode(system, command.at("mode").get<std::string>(), done);
+        }
+        if (!waits) {                   // its end is an event
+            return _answer({{"ok", true}, {"id", id}});
+        }
+        _wait = [result]() { return *result; };
+    }
+
+    void _modes(uint8_t system)
+    {
+        if (!_commands) {
+            return _refuse("modes: only with --allow-commands");
+        }
+        json names = json::array();
+        for (const dh::Mode &mode : _commands->modes(system)) {
+            names.push_back(mode.name);
+        }
+        _answer({{"ok", !names.empty()}, {"modes", names}});
+    }
+
+    void _confirmGone(const Command &command)
+    {
+        const std::string name = command.at("part").get<std::string>();
+        for (const dh::MissionPart part : dh::kMissionParts) {
+            if (name == dh::missionPartName(part)) {
+                const std::string why = _missions.confirmGone(command.at("system").get<uint8_t>(), part);
+                why.empty() ? _answer({{"ok", true}}) : _refuse(why);
+                return;
+            }
+        }
+        _refuse("there is no part " + name);
     }
 
     void _missionState(uint8_t system)
     {
-        json answer{{"ok", true}, {"warnings", json::array()}};
+        const auto warnings = _missions.warnings(system);
+        json answer{{"ok", true}, {"warnings", _planWarnings(system)}, {"current", json()}};
+        if (const auto current = _missions.current(system)) {
+            answer["current"] = {{"item", current->item}, {"total", current->total ? json(*current->total) : json()}};
+        }
         for (const dh::MissionPart part : dh::kMissionParts) {
             const auto status = _missions.status(system, part);
+            const bool doubts = std::any_of(warnings.begin(), warnings.end(), [part](const dh::Missions::Warning &one) {
+                return one.part == part && (one.kind == dh::Missions::Warning::Kind::Untrusted || one.kind == dh::Missions::Warning::Kind::Gone
+                                            || one.kind == dh::Missions::Warning::Kind::Unverified);
+            });
             answer[dh::missionPartName(part)] = {{"state", _name(status.state)}, {"count", status.count}, {"why", status.why},
-                                                 {"id", status.id ? json(*status.id) : json()},
+                                                 {"cause", _cause(status.cause)}, {"progress", status.progress}, {"id", status.id ? json(*status.id) : json()},
+                                                 {"trusted", status.state == dh::Missions::State::Complete && !doubts},
                                                  {"requests", {{"list", status.lists}, {"item", status.reads}}}};
         }
-        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
-            answer["warnings"].push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
-                                          {"text", warning.text}});
-        }
         _answer(answer);
+    }
+
+    json _planWarnings(uint8_t system) const
+    {
+        json all = json::array();
+        for (const dh::Missions::Warning &warning : _missions.warnings(system)) {
+            all.push_back({{"kind", _name(warning.kind)}, {"part", warning.part ? json(dh::missionPartName(*warning.part)) : json()},
+                           {"text", warning.text}});
+        }
+        return all;
     }
 
     void _allParams(uint8_t system)
@@ -314,7 +576,9 @@ private:
         const auto status = _params.status(system);
         json answer{{"ok", status.state == dh::Params::State::Complete}, {"values", values}};
         if (status.state != dh::Params::State::Complete) {
-            answer["error"] = status.why.empty() ? _name(status.state) : status.why;
+            answer["error"] = status.why.empty() ? _name(status.state) : status.why.c_str();
+        } else if (!status.why.empty()) {
+            answer["warning"] = status.why;
         }
         _answer(answer);
     }
@@ -322,7 +586,7 @@ private:
     void _paramsState(uint8_t system)
     {
         const auto status = _params.status(system);
-        _answer({{"ok", true}, {"state", _name(status.state)}, {"known", status.known}, {"count", status.count}, {"missing", status.missing},
+        _answer({{"ok", true}, {"state", _name(status.state)}, {"whole", status.whole}, {"known", status.known}, {"count", status.count}, {"missing", status.missing}, {"old", status.old},
                  {"why", status.why}, {"from_cache", status.fromCache}, {"hash", status.hash ? json(*status.hash) : json()},
                  {"requests", {{"list", status.lists}, {"read", status.reads}}}});
     }
@@ -342,36 +606,39 @@ private:
         };
     }
 
+    static json _armCheck(const dh::Params::ArmCheck &check)
+    {
+        json changed = json::array();
+        for (const auto &one : check.changed) {
+            changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
+                               {"value", one.now ? _number(*one.now) : json()}});
+        }
+        json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
+                    {"absent", check.absent}};
+        if (!check.ok) {
+            answer["error"] = check.why;
+        }
+        return answer;
+    }
+
     /// Nothing is armed by it
     void _checkParams(const Command &command)
     {
-        const auto result = std::make_shared<std::optional<dh::Params::ArmCheck>>();
-        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &one) { *result = one; });
-        _wait = [result]() -> std::optional<json> {
-            if (!*result) {
-                return {};
-            }
-            const dh::Params::ArmCheck &check = **result;
-            json changed = json::array();
-            for (const auto &one : check.changed) {
-                changed.push_back({{"name", one.name}, {"before", one.before ? _number(*one.before) : json()},
-                                   {"value", one.now ? _number(*one.now) : json()}});
-            }
-            json answer{{"ok", check.ok}, {"confirm", check.confirm}, {"changed", changed}, {"not_checked", check.notChecked},
-                        {"absent", check.absent}};
-            if (!check.ok) {
-                answer["error"] = check.why;
-            }
-            return answer;
-        };
+        const auto result = std::make_shared<std::optional<json>>();
+        _params.checkBeforeArm(command.at("system").get<uint8_t>(), [result](const auto &check) { *result = _armCheck(check); });
+        _wait = [result]() { return *result; };
     }
 
     /// The three lists mean what they do in tools/sitl/README.md. `why` says more: `not_written` is also what may be written
     void _setParams(const Command &command)
     {
         std::vector<dh::Params::Change> changes;
+        const json shown = command.value("shown", json::object());
         for (const auto &[name, value] : command.at("values").items()) {
             changes.push_back({name, _value(value)});
+            if (shown.contains(name)) {
+                changes.back().shown = _value(shown.at(name));
+            }
         }
         const auto result = std::make_shared<std::optional<dh::Params::WriteResult>>();
         _params.write(command.at("system").get<uint8_t>(), std::move(changes), [result](const auto &all) { *result = all; });
@@ -380,9 +647,12 @@ private:
                 return {};
             }
             using How = dh::Params::Written::How;
-            json written = json::array(), notWritten = json::array(), notSent = json::array(), why = json::object();
+            json written = json::array(), notWritten = json::array(), notSent = json::array(), why = json::object(), unlisted = json::array();
             std::string message;
             for (const dh::Params::Written &one : **result) {
+                if (one.unlisted) {
+                    unlisted.push_back(one.name);
+                }
                 (one.how == How::Written ? written : one.how == How::NotSent ? notSent : notWritten).push_back(one.name);
                 if (!one.why.empty()) {
                     why[one.name] = _name(one.how);
@@ -390,7 +660,7 @@ private:
                 }
             }
             return json{{"ok", notWritten.empty() && notSent.empty()}, {"written", written}, {"not_written", notWritten},
-                        {"not_sent", notSent}, {"message", message}, {"why", why}};
+                        {"not_sent", notSent}, {"message", message}, {"why", why}, {"unlisted", unlisted}};
         };
     }
 
@@ -406,7 +676,7 @@ private:
             }
             vehicles.push_back({{"system", vehicle.systemId}, {"component", vehicle.componentId}, {"autopilot", vehicle.autopilot},
                                 {"type", vehicle.type}, {"base_mode", vehicle.baseMode}, {"custom_mode", vehicle.customMode},
-                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
+                                {"lost", vehicle.lost}, {"same_id", vehicle.sameId}, {"deaf", vehicle.deaf}, {"link", vehicle.link}, {"messages_received", vehicle.messagesReceived},
                                 {"messages_lost", vehicle.messagesLost}, {"ways", ways},
                                 {"loss_percent", vehicle.lossPercent ? json(*vehicle.lossPercent) : json()}});
         }
@@ -449,10 +719,14 @@ private:
         _params.tick();
         _roundTrip.tick();
         _missions.tick();
+        if (_commands) {
+            _commands->tick();
+        }
         for (auto &[system, state] : _planned) {
             const auto now = _planState(system);
             if (std::exchange(state, now) != now && now != dh::Missions::State::Loading) {
-                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete" : "MissionIncomplete"},
+                _events.push_back({{"time", _time()}, {"kind", now == dh::Missions::State::Complete ? "MissionComplete"
+                                    : now == dh::Missions::State::Outdated ? "MissionOutdated" : "MissionIncomplete"},
                                    {"link", 0}, {"system", system}, {"text", _wrongInPlan(system)}});
             }
         }
@@ -490,10 +764,45 @@ private:
         case Kind::VehicleLost: return "VehicleLost";
         case Kind::VehicleBack: return "VehicleBack";
         case Kind::LinkChanged: return "LinkChanged";
+        case Kind::VehicleDeaf: return "VehicleDeaf";
         case Kind::SameIdOnLink: return "SameIdOnLink";
         case Kind::SameIdEnded: return "SameIdEnded";
         }
         return "";
+    }
+
+    static const char *_name(dh::Commands::Event::Kind kind)
+    {
+        using Kind = dh::Commands::Event::Kind;
+        switch (kind) {
+        case Kind::ArmedChanged: return "ArmedChanged";
+        case Kind::ModeChanged: return "ModeChanged";
+        case Kind::ArmedAgain: return "ArmedAgain";
+        case Kind::ModeReverted: return "ModeReverted";
+        case Kind::StaysInTakeoff: return "StaysInTakeoff";
+        }
+        return "";
+    }
+
+    static const char *_name(dh::Commands::How how)
+    {
+        using How = dh::Commands::How;
+        switch (how) {
+        case How::Done: return "done";
+        case How::Refused: return "refused";
+        case How::NotDone: return "not_done";
+        case How::Unknown: return "unknown";
+        case How::Replaced: return "replaced";
+        case How::NotSent: return "not_sent";
+        }
+        return "";
+    }
+
+    /// Of COMMAND_ACK; one that is not known as its number
+    static std::string _ackName(uint8_t result)
+    {
+        constexpr const char *kNames[] = {"ACCEPTED", "TEMPORARILY_REJECTED", "DENIED", "UNSUPPORTED", "FAILED", "IN_PROGRESS", "CANCELLED"};
+        return result < std::size(kNames) ? kNames[result] : std::to_string(result);
     }
 
     static const char *_name(dh::Params::State state)
@@ -515,6 +824,59 @@ private:
         case dh::Missions::State::Loading: return "loading";
         case dh::Missions::State::Complete: return "complete";
         case dh::Missions::State::Incomplete: return "incomplete";
+        case dh::Missions::State::Outdated: return "outdated";
+        }
+        return "";
+    }
+
+    static const char *_name(dh::Missions::Cause::Reason reason)
+    {
+        switch (reason) {
+        case dh::Missions::Cause::Reason::None: return "none";
+        case dh::Missions::Cause::Reason::NeverHeard: return "never-heard";
+        case dh::Missions::Cause::Reason::Lost: return "lost";
+        case dh::Missions::Cause::Reason::TwoAddresses: return "two-addresses";
+        case dh::Missions::Cause::Reason::AnotherVehicle: return "another-vehicle";
+        case dh::Missions::Cause::Reason::NotIdentified: return "not-identified";
+        case dh::Missions::Cause::Reason::NoAnswer: return "no-answer";
+        case dh::Missions::Cause::Reason::LinkRefuses: return "link-refuses";
+        case dh::Missions::Cause::Reason::StoppedAsking: return "stopped-asking";
+        case dh::Missions::Cause::Reason::AsksAgain: return "asks-again";
+        case dh::Missions::Cause::Reason::BeginsAgain: return "begins-again";
+        case dh::Missions::Cause::Reason::Refused: return "refused";
+        case dh::Missions::Cause::Reason::Cancelled: return "cancelled";
+        case dh::Missions::Cause::Reason::BreaksOff: return "breaks-off";
+        case dh::Missions::Cause::Reason::OnlyRounded: return "only-rounded";
+        case dh::Missions::Cause::Reason::Armed: return "armed";
+        case dh::Missions::Cause::Reason::MayBeArmed: return "may-be-armed";
+        case dh::Missions::Cause::Reason::WrongPlan: return "wrong-plan";
+        case dh::Missions::Cause::Reason::NotWrittenDown: return "not-written-down";
+        case dh::Missions::Cause::Reason::AnotherUpload: return "another-upload";
+        case dh::Missions::Cause::Reason::AnotherPlan: return "another-plan";
+        case dh::Missions::Cause::Reason::Untrusted: return "untrusted";
+        case dh::Missions::Cause::Reason::Gone: return "gone";
+        case dh::Missions::Cause::Reason::Unverified: return "unverified";
+        }
+        return "";
+    }
+
+    /// null: nothing is wrong
+    static json _cause(const dh::Missions::Cause &cause)
+    {
+        if (cause.reason == dh::Missions::Cause::Reason::None) {
+            return nullptr;
+        }
+        return {{"reason", _name(cause.reason)}, {"item", cause.item ? json(*cause.item) : json()}, {"result", cause.result ? json(*cause.result) : json()}};
+    }
+
+    static const char *_name(dh::Missions::Uploaded::Has has)
+    {
+        switch (has) {
+        case dh::Missions::Uploaded::Has::New: return "new";
+        case dh::Missions::Uploaded::Has::Old: return "old";
+        case dh::Missions::Uploaded::Has::Mixed: return "mixed";
+        case dh::Missions::Uploaded::Has::Empty: return "empty";
+        case dh::Missions::Uploaded::Has::Unknown: return "unknown";
         }
         return "";
     }
@@ -524,6 +886,13 @@ private:
         switch (kind) {
         case dh::Missions::Warning::Kind::ForeignItems: return "foreign-items";
         case dh::Missions::Warning::Kind::SlowLink: return "slow-link";
+        case dh::Missions::Warning::Kind::Changed: return "changed";
+        case dh::Missions::Warning::Kind::ChangesUnknown: return "changes-unknown";
+        case dh::Missions::Warning::Kind::Untrusted: return "untrusted";
+        case dh::Missions::Warning::Kind::Unverified: return "unverified";
+        case dh::Missions::Warning::Kind::Gone: return "gone";
+        case dh::Missions::Warning::Kind::RecheckFailed: return "recheck-failed";
+        case dh::Missions::Warning::Kind::StartsInTheMiddle: return "starts-in-the-middle";
         }
         return "";
     }
@@ -572,7 +941,11 @@ private:
     dh::Engine _engine;
     dh::Params _params{_engine};
     dh::RoundTrip _roundTrip{_engine};
-    dh::Missions _missions{_engine, _roundTrip};
+    std::unique_ptr<dh::MarkFiles> _marks;
+    dh::Missions _missions{_engine, _roundTrip, &std::chrono::steady_clock::now, _marks.get()};
+    int _orders = 0;
+    std::map<uint8_t, json> _checked;                   ///< before the last arming: what has changed
+    std::unique_ptr<dh::Commands> _commands;            ///< none: not allowed
     std::map<uint8_t, dh::Params::State> _loaded;       ///< what was last said of each in the events
     std::map<uint8_t, dh::Missions::State> _planned;
     json _events = json::array();
@@ -581,11 +954,25 @@ private:
 
 } // namespace
 
-int main()
+/// --state DIR: what is known about uploads is kept there. --allow-commands: it may arm a vehicle and let it take off
+int main(int argc, char **argv)
 {
+    std::unique_ptr<dh::MarkFiles> marks;
+    bool allowCommands = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--allow-commands") {
+            allowCommands = true;
+        } else if (option == "--state" && i + 1 < argc) {
+            marks = std::make_unique<dh::MarkFiles>(argv[++i]);
+        } else {
+            std::cerr << "usage: dh-engine [--state DIR] [--allow-commands]\n";
+            return 2;
+        }
+    }
 #ifdef SIGPIPE
     (void) std::signal(SIGPIPE, SIG_IGN);
 #endif
-    Driver().run();
+    Driver(std::move(marks), allowCommands).run();
     return 0;
 }

@@ -97,7 +97,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || 'master' }}
 
-      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/ and engine/
         shell: bash
         run: |
           git clone --recursive --branch "$QGC_TAG" --depth 1 \
@@ -105,6 +105,7 @@ jobs:
           # ჩვენი custom/ + ka თარგმანი QGC tree-ში (symlink-ის ნაცვლად — CI-ში copy უსაფრთხოა)
           rm -rf qgroundcontrol/custom
           cp -R custom qgroundcontrol/custom
+          cp -R engine qgroundcontrol/engine          # a part of the app (custom/src/engine/engine.cmake)
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
           # 5.1 QGCApplication::setLanguage() loads :/i18n/qgc_source_<locale>.qm — needs this name too.
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts

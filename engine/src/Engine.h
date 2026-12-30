@@ -38,6 +38,8 @@ public:
         std::chrono::milliseconds forgetPeerAfter{10000};       ///< without a byte from it, where many can speak (UDP).
                                                                 ///< Never the last address of a vehicle: it may still hear us
         size_t mostPeers = 16;          ///< on one link
+        bool askOnlyWay = false;        ///< TIMESYNC once a second also to a vehicle with one way: else nobody sees that it does not hear us there
+        std::chrono::milliseconds pilotSilentAfter{0};  ///< without pilotIsThere() no heartbeat goes out. 0: nobody has to say it
     };
 
     /// One address of one link where a vehicle is heard
@@ -50,6 +52,9 @@ public:
         uint64_t messagesReceived = 0;  ///< of the autopilot. Each way has numbers of its own, or a copy of the same ones
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
+        /// When the vehicle has last answered a question of ours here: it hears us. Empty: not since it is heard here, or nobody has
+        /// asked (Config::askOnlyWay)
+        std::optional<Clock::time_point> lastAnswer;
     };
 
     struct Vehicle
@@ -65,7 +70,9 @@ public:
         bool sameId = false;            ///< two vehicles have this id (SameIdOnLink, and no SameIdEnded yet)
         bool twoAddresses = false;      ///< heard at two of one link lately: it has moved, or there are two. Nothing is sent to it.
                                         ///< Also whenever sameId is
-        LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent or does not hear us there
+        bool deaf = false;              ///< see VehicleDeaf: what is sent to it gets lost
+        LinkId link = 0;                ///< on which messages go to it. Changes only when it is silent, does not hear us
+                                        ///< there or hears us much better on another one
         uint64_t messagesReceived = 0;  ///< these three: of the way that messages go to it, as in `ways`
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;
@@ -80,11 +87,14 @@ public:
         /// are seen to lead to the same vehicle, and not when one is silent: the other vehicle must not get its commands. With our own id: there is another ground station with
         /// it. That is said once for a link, changes nothing, and no SameIdEnded follows. Not for our own heartbeat that a
         /// vehicle with two ways passes on from one to the other
-        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded };
+        /// VehicleDeaf: the heartbeat comes on the link that is used, but the vehicle does not hear us there. Somebody answers on
+        /// another one, but may be another vehicle, so that one is not used. With Config::askOnlyWay also when nobody answers
+        /// anywhere. `Vehicle::deaf` says when it is over: that it is false does not say that the vehicle hears us, `Way::lastAnswer` does
+        enum class Kind { LinkOpened, LinkClosed, VehicleFound, VehicleLost, VehicleBack, LinkChanged, SameIdOnLink, SameIdEnded, VehicleDeaf };
         Kind kind;
         LinkId link = 0;
         uint8_t systemId = 0;           ///< of the vehicle; 0 for a link
-        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged)
+        std::string text;               ///< why a link has closed, or why another one is used now (LinkChanged) or not (VehicleDeaf)
     };
 
     /// Whether a message went out, and if not, why
@@ -130,12 +140,18 @@ public:
     /// To be called some times a second. The heartbeat comes from here: when the engine hangs it ends, and the vehicle
     /// knows that nobody is flying it
     void tick();
+    /// Says that the thread of the screen, where the pilot is, does not hang. Wanted about once a second when
+    /// Config::pilotSilentAfter is set: else the heartbeat of the engine would say for a screen that hangs that somebody is
+    /// flying. As everything here only on the thread of the engine: the screen has it called there (EngineHost::post)
+    void pilotIsThere() { _pilotSeen = _now(); }
 
     /// To the target_system in the message, only to its address. A new address counts when the old one is silent, and until
     /// then nothing is sent to that id on any link: it may be another vehicle (SameIdOnLink), and nobody knows which one
     /// would do it. Without a target or with 0 to everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here
     Sent send(const mavlink_message_t &message);
+    /// The same, but what is for everybody goes out on this link only: for one who sends it on each link himself
+    Sent sendOn(LinkId link, const mavlink_message_t &message);
 
     const Config &config() const { return _config; }
     std::vector<Vehicle> vehicles() const;
@@ -160,9 +176,11 @@ private:
     void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
+    Sent _send(const mavlink_message_t &message, std::optional<LinkId> only);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
-    void _askWho(uint8_t systemId, Known &known);       ///< With two links: is it one vehicle?
+    /// With two links: is it one vehicle? `again`: only where answers are missing
+    void _askWho(uint8_t systemId, Known &known, bool again);
     bool _saysWho(Known &known, const mavlink_message_t &message, LinkId link);     ///< True: an answer that nobody else has asked for
     void _sameId(Known &known, bool before, LinkId link);   ///< Says when it has changed
     bool _sendTo(Link &link, Transport::Peer peer, mavlink_message_t message);
@@ -184,6 +202,7 @@ private:
     bool _reporting = false;
     int _lastId = 0;
     Time _nextHeartbeat;
+    std::optional<Time> _pilotSeen;
 };
 
 } // namespace dh

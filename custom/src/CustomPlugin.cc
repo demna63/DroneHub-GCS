@@ -19,6 +19,13 @@
 #include "GeorgianMetadataMap.h"
 #include "SpeechEnglishFallback.h"
 #include "geo/geo_mag_declination.h"
+#ifdef DRONEHUB_ENGINE
+#if defined(ASIO_STANDALONE) || (defined(MAVLINK_ALIGNED_FIELDS) && !MAVLINK_ALIGNED_FIELDS)
+#error "The flags of the engine have come into the app: QGC would read MAVLink messages wrongly (custom/src/engine/engine.cmake)"
+#endif
+#include "EngineHost.h"
+#include "EngineLinks.h"
+#endif
 
 #include "AudioOutput.h"
 #include "QGCApplication.h"
@@ -29,6 +36,7 @@
 #include "SettingsManager.h"
 #include "MavlinkActionsSettings.h"
 #include "MavlinkSettings.h"
+#include "MAVLinkProtocol.h"
 #include "ForwarderUtils.h"
 #include "UnitsSettings.h"
 #include "VideoSettings.h"
@@ -76,6 +84,10 @@ CustomPlugin::CustomPlugin(QObject* parent)
     , _fenceCheck(new FenceCheck(this))
     , _linkLoss(new LinkLossMonitor(this))
     , _lostVehicles(new LostVehicles(this))
+#ifdef DRONEHUB_ENGINE
+    , _engineHost(new EngineHost(this))
+    , _engineLinks(new EngineLinks(*_engineHost, this))      // after it: so it is deleted when the thread has ended
+#endif
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
     // DhgmSettings/DroneHubCloudSettings extend SettingsGroup, whose ctor calls QGCCorePlugin::instance().
@@ -172,6 +184,12 @@ void CustomPlugin::init()
     _linkLoss->init();
     _lostVehicles->init();
 
+#ifdef DRONEHUB_ENGINE
+    if (EngineHost::switchedOn()) {
+        (void) _engineHost->start(static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()));
+    }
+#endif
+
     _droneHubCloudSettings = new DroneHubCloudSettings(this);
     _wireDroneHubCloudForwarding();
     _claudeSettings = new ClaudeSettings(this);
@@ -202,6 +220,24 @@ void CustomPlugin::init()
 
 }
 
+bool CustomPlugin::createLink([[maybe_unused]] SharedLinkConfigurationPtr& config, [[maybe_unused]] SharedLinkInterfacePtr& link)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineLinks->create(config, link);
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::carriesVehicles([[maybe_unused]] const LinkInterface* link) const
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineLinks->carriesVehicles(*link);
+#else
+    return true;
+#endif
+}
+
 void CustomPlugin::cleanup()
 {
     // The engine is already gone here (destroyQmlApplicationEngine ran first), so only the
@@ -213,6 +249,10 @@ void CustomPlugin::cleanup()
     if (_mcpServer) {
         _mcpServer->setEnabled(false);
     }
+
+#ifdef DRONEHUB_ENGINE
+    _engineHost->stop();
+#endif
 }
 
 void CustomPlugin::destroyQmlApplicationEngine(QQmlApplicationEngine* qmlEngine)

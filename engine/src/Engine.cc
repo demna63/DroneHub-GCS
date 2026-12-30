@@ -15,6 +15,7 @@ constexpr uint64_t kEnoughToJudge = 10;         ///< messages
 constexpr int kAgainOfTwo = 2;                  ///< One heartbeat may come late from the old address of a vehicle that has moved
 constexpr std::chrono::seconds kOwnComesBack{5};        ///< The own heartbeat from another way, at the latest. Longer would take more numbers for our own
 constexpr std::chrono::seconds kRemember{30};   ///< an address without a heartbeat, to know how rare the next one is
+constexpr std::chrono::seconds kHeardLately{2};         ///< a vehicle that is deaf still sends its heartbeat once a second
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -194,9 +195,14 @@ struct Engine::Path
 
 struct Engine::Known
 {
+    explicit Known(bool askOnlyWay) : ways(askOnlyWay) {}
+
     Vehicle vehicle;
     std::map<LinkId, Path> paths;
     Ways ways;                                  ///< the same links
+    /// The number of the hardware of the vehicle that messages went to. Stays when the engine does not know any more who is on
+    /// that link, until somebody there hears us and does not say a number
+    std::string number;
 
     bool sameId() const
     {
@@ -330,10 +336,13 @@ void Engine::tick()
         mavlink_status_t status{};
         (void) mavlink_msg_heartbeat_encode_status(_config.systemId, _config.componentId, &status, &message, &values);
         for (const auto &[systemId, known] : _vehicles) {
-            _askWho(systemId, *known);
+            _askWho(systemId, *known, false);
         }
+        const bool pilot = _config.pilotSilentAfter == Clock::duration::zero() || (_pilotSeen && now - *_pilotSeen < _config.pilotSilentAfter);
         for (const auto &[id, link] : _links) {
-            (void) _sendToAll(*link, message);
+            if (pilot) {
+                (void) _sendToAll(*link, message);
+            }
         }
     }
     for (const auto &[systemId, known] : _vehicles) {
@@ -351,6 +360,7 @@ void Engine::tick()
             path.sample(now, _config.lostAfter);
         }
         _judge(*known);
+        _askWho(systemId, *known, true);
     }
 }
 
@@ -369,6 +379,16 @@ const char *Engine::Sent::text() const
 }
 
 Engine::Sent Engine::send(const mavlink_message_t &message)
+{
+    return _send(message, {});
+}
+
+Engine::Sent Engine::sendOn(LinkId link, const mavlink_message_t &message)
+{
+    return _send(message, link);
+}
+
+Engine::Sent Engine::_send(const mavlink_message_t &message, std::optional<LinkId> only)
 {
     using Why = Sent::Why;
     const mavlink_msg_entry_t *const entry = mavlink_get_msg_entry(message.msgid);
@@ -404,6 +424,9 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
     }
     bool sent = false, open = false, anybody = false;
     for (const auto &[id, link] : _links) {
+        if (only && id != *only) {
+            continue;
+        }
         open = open || link->open;
         // The only one of a link where many can speak is not there
         anybody = anybody || (link->open && link->stations.size() > 1);
@@ -553,7 +576,7 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     auto &known = _vehicles[message.sysid];
     const bool first = !known;
     if (first) {
-        known = std::make_unique<Known>();
+        known = std::make_unique<Known>(_config.askOnlyWay);
         known->vehicle.systemId = message.sysid;
         known->vehicle.componentId = message.compid;
     }
@@ -622,23 +645,41 @@ void Engine::_breakPaths(LinkId link)
 void Engine::_judge(Known &known)
 {
     Vehicle &vehicle = known.vehicle;
+    if (const std::string number = known.ways.number(vehicle.link); !number.empty() || known.ways.answered(vehicle.link)) {
+        known.number = number;
+    }
     if (vehicle.lost) {
         return;
     }
     const Time now = _now();
     const auto current = known.paths.find(vehicle.link);
     if (current != known.paths.end() && current->second.alive) {
-        if (!known.ways.deaf(vehicle.link, now)) {
+        // Once it is deaf only an answer ends that. That nobody is asked is none: the other way may be silent or gone (#240)
+        const bool hears = vehicle.deaf ? known.ways.works(vehicle.link, now) : !known.ways.deaf(vehicle.link, now);
+        // Its heartbeat still comes, but nothing gets there. Only to a way that is known to lead to the vehicle that messages went
+        // to: here the choice is not between that one and none. Who is on the deaf one now may not be known any more (#232)
+        const auto whole = [&](const auto &entry) { return entry.first != vehicle.link && entry.second.alive && known.ways.works(entry.first, now); };
+        const auto better = std::find_if(known.paths.begin(), known.paths.end(), [&](const auto &entry) {
+            return whole(entry) && !known.ways.two() && (!hears || known.ways.worse(vehicle.link, entry.first, now))
+                && ((!known.number.empty() && known.ways.number(entry.first) == known.number) || known.ways.same(vehicle.link, entry.first));
+        });
+        if (hears && better == known.paths.end()) {
+            vehicle.deaf = false;
             return;
         }
-        // Its heartbeat still comes, but nothing gets there. Only to a way that is known to lead to the same vehicle: here the
-        // choice is not between that one and none
-        const auto better = std::find_if(known.paths.begin(), known.paths.end(), [&](const auto &entry) {
-            return entry.first != vehicle.link && entry.second.alive && known.ways.works(entry.first, now) && known.ways.sameVehicle(vehicle.link, entry.first);
-        });
-        if (better != known.paths.end()) {
+        if (better == known.paths.end()) {
+            // When there are two nothing is sent at all, and that is said already
+            // When nothing comes any more it is not deaf but lost, and that is said a moment later
+            const bool other = std::any_of(known.paths.begin(), known.paths.end(), whole);
+            if (!vehicle.deaf && !known.ways.two() && (other || (_config.askOnlyWay && now - current->second.lastHeartbeat < kHeardLately))) {
+                vehicle.deaf = true;
+                _events.push_back({Event::Kind::VehicleDeaf, vehicle.link, vehicle.systemId,
+                    other ? "the vehicle does not hear us, and another one may be on the other link" : "the vehicle does not hear us"});
+            }
+        } else {
+            vehicle.deaf = false;
             vehicle.link = better->first;
-            _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle does not hear us on the other link"});
+            _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, hears ? "too much gets lost on the other link" : "the vehicle does not hear us on the other link"});
         }
         return;
     }
@@ -646,6 +687,7 @@ void Engine::_judge(Known &known)
         const auto rank = [&](const auto &entry) { return std::tuple(entry.second.alive, known.ways.works(entry.first, now), entry.second.lastHeartbeat); };
         return rank(a) < rank(b);
     });
+    vehicle.deaf = false;
     if (best != known.paths.end() && best->second.alive && !known.ways.two()) {
         vehicle.link = best->first;
         _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle is not heard on the other link"});
@@ -655,7 +697,7 @@ void Engine::_judge(Known &known)
     }
 }
 
-void Engine::_askWho(uint8_t systemId, Known &known)
+void Engine::_askWho(uint8_t systemId, Known &known, bool again)
 {
     std::vector<LinkId> open;
     for (const auto &[id, path] : known.paths) {
@@ -663,7 +705,9 @@ void Engine::_askWho(uint8_t systemId, Known &known)
             open.push_back(id);
         }
     }
-    for (const Ways::Question &question : known.ways.ask(_now(), open)) {
+    const std::vector<Ways::Question> questions = again ? known.ways.askAgain(_now(), open)
+        : known.ways.ask(_now(), open, known.vehicle.deaf ? std::optional(known.vehicle.link) : std::nullopt);
+    for (const Ways::Question &question : questions) {
         const auto link = _links.find(question.way);
         if (link == _links.end()) {
             continue;
@@ -742,7 +786,8 @@ std::optional<Engine::Vehicle> Engine::vehicle(uint8_t systemId) const
     for (const auto &[link, path] : known->second->paths) {
         for (const auto &[peer, count] : path.counts) {
             const bool current = link == vehicle.link && peer == path.peer;
-            vehicle.ways.push_back({link, peer, current, !count.alive, count.sequence.received(), count.sequence.lost(), count.lossPercent()});
+            vehicle.ways.push_back({link, peer, current, !count.alive, count.sequence.received(), count.sequence.lost(), count.lossPercent(),
+                peer == path.peer ? known->second->ways.answered(link) : std::nullopt});
             if (current) {
                 vehicle.messagesReceived = vehicle.ways.back().messagesReceived;
                 vehicle.messagesLost = vehicle.ways.back().messagesLost;

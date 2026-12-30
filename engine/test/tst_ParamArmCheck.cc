@@ -442,6 +442,80 @@ TEST_CASE("before arming, PX4: others are there since the list was read, and one
     CHECK(world.right());
 }
 
+TEST_CASE("before arming, PX4: only new names. PX4 lists a parameter when something in it has looked for it. They are said, and nobody has to confirm them")
+{
+    CheckWorld world(px4());
+    world.vehicle.insert(20, {{"FW_LND_ANG", kFloat, bitsOf(5.f)}, {"MIS_DIST_1WP", kFloat, bitsOf(10000.f)}});
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK_FALSE(result.confirm);
+    REQUIRE(result.changed.size() == 2);
+    CHECK(result.changed[0].name == "FW_LND_ANG");
+    CHECK_FALSE(result.changed[0].before);
+    CHECK(number(result.changed[0].now) == 5.f);
+    CHECK(result.changed[1].name == "MIS_DIST_1WP");
+    CHECK(world.vehicle.lists == 1);
+    CHECK(world.right());
+}
+
+TEST_CASE("before arming, PX4: a new name, and a value that has changed or is there no more: that has to be confirmed")
+{
+    for (const bool gone : {false, true}) {
+        CAPTURE(gone);
+        CheckWorld world(px4());
+        world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}});
+        if (gone) {
+            std::erase_if(world.vehicle.table, [](const auto &one) { return one.name == "P0100"; });
+        } else {
+            world.entry("P0100").bits = bitsOf(8.f);
+        }
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.confirm);
+        CHECK(result.changed.size() == 2);
+    }
+}
+
+TEST_CASE("before arming, PX4: a new name is one of the important ones. It has to be confirmed")
+{
+    for (const std::string name : {"NAV_RCL_ACT", "COM_LOW_BAT_ACT", "BAT_CRIT_THR", "GF_ACTION", "RTL_RETURN_ALT"}) {
+        CAPTURE(name);
+        CheckWorld world(px4());
+        world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}, {name, kFloat, bitsOf(2.f)}});
+        const ArmCheck result = world.check();
+        CHECK_MESSAGE(result.ok, result.why);
+        CHECK(result.confirm);
+        CHECK(result.changed.size() == 2);
+        world.forget();
+        CHECK_FALSE(world.check().confirm);                     // it is not new any more
+    }
+}
+
+TEST_CASE("before arming, ArduPilot: an important one that was not there comes while the list is read again. It has to be confirmed")
+{
+    Names names = kNames;
+    std::erase(names, "BATT_LOW_VOLT");
+    CheckWorld world(copter(names));
+    world.toApp = [](const auto &message) {     // only the answers, not the one of the list
+        return !(message.msgid == MAVLINK_MSG_ID_PARAM_VALUE && idOf(message) == "FENCE_ACTION" && mavlink_msg_param_value_get_param_index(&message) == 65535);
+    };
+    world.begin();
+    world.run(2s);
+    world.vehicle.insert(5, {{"BATT_LOW_VOLT", kFloat, bitsOf(10.5f)}, {"NEW", kFloat, bitsOf(1.f)}});
+    world.says("P0001", 1.5f);                  // there are more of them now
+    world.run(300ms);
+    REQUIRE(world.status().state == State::Loading);
+    world.toApp = [](const auto &) { return 1; };
+    const ArmCheck result = world.ends();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK(result.confirm);
+    REQUIRE(result.changed.size() == 1);        // the others of ArduPilot are not said, as before
+    CHECK(result.changed[0].name == "BATT_LOW_VOLT");
+    CHECK_FALSE(result.changed[0].before);
+    CHECK(number(result.changed[0].now) == 10.5f);
+    CHECK(result.absent.empty());
+}
+
 TEST_CASE("before arming: the vehicle has another number of parameters every time. The list is not read without end")
 {
     CheckWorld world(px4());
@@ -621,4 +695,90 @@ TEST_CASE("before arming: two checks at once, and one that is asked for in the a
     CHECK(world.ends().confirm);
     world.run(3s);
     CHECK(inside == 1);
+}
+
+namespace {
+/// Its list is read again, and only a part of it has come when the link is cut. The one from before stays, with what has come:
+/// the values are of two times
+void cutWhileReadAgain(CheckWorld &world, const std::function<void()> &meanwhile)
+{
+    world.params.load(1);
+    for (int i = 0; i < 50 && world.params.status(1).known < world.vehicle.table.size() / 3; ++i) {
+        world.step();
+    }
+    REQUIRE(world.status().state == State::Loading);
+    REQUIRE(world.status().known < world.vehicle.table.size());
+    world.beats = false;
+    world.toApp = world.toVehicle = [](const auto &) { return 0; };
+    meanwhile();
+    world.run(6s);
+    REQUIRE(world.status().state == State::Incomplete);
+}
+} // namespace
+
+TEST_CASE("before arming: the list was cut while it was read again. Its old values are not trusted (#194)")
+{
+    for (const bool isPx4 : {false, true}) {
+        CAPTURE(isPx4);
+        auto made = isPx4 ? px4() : copter();
+        while (made.table.size() < 1000) {              // so that it takes some time to read them
+            made.table.insert(made.table.begin(), {"A" + std::to_string(made.table.size()), kFloat, bitsOf(1.f)});
+        }
+        CheckWorld world(std::move(made));
+        const std::string name = isPx4 ? "P0299" : "FENCE_ALT_MAX";        // among the last: it has not come again
+        const float old = world.has(name);
+        cutWhileReadAgain(world, [&]() { world.entry(name).bits = bitsOf(77.f); });     // and nobody has heard of it
+        CHECK(world.params.list(1).size() == 1000);
+        REQUIRE(world.has(name) == old);
+        world.forget();
+        checkRefused(world, world.check(), "lost");
+        // The link is back: not before the whole list has been read, and then with the value of the vehicle
+        world.beats = true;
+        world.beat = 0;
+        world.toApp = world.toVehicle = [](const auto &) { return 1; };
+        int refused = 0;
+        for (int i = 0; i < 600 && world.status().state != State::Complete; ++i) {
+            world.step();
+            if (world.status().state != State::Complete) {
+                const size_t before = world.results.size();
+                world.begin();
+                world.step();
+                if (world.results.size() > before) {
+                    CHECK((!world.results.back().ok || world.has(name) == 77.f));
+                    refused += !world.results.back().ok;
+                }
+            }
+        }
+        CHECK(refused > 0);
+        REQUIRE(world.status().state == State::Complete);
+        world.run(5s);
+        CHECK(world.has(name) == 77.f);
+        const ArmCheck result = world.check();
+        CHECK(result.ok);
+        CHECK_FALSE(result.confirm);
+    }
+}
+
+TEST_CASE("before arming: one did not come when the list was read again. Its old value is there, and nothing is asked for (#194)")
+{
+    for (const bool isPx4 : {false, true}) {
+        CAPTURE(isPx4);
+        CheckWorld world(isPx4 ? px4() : copter());
+        const std::string name = isPx4 ? "P0299" : "FENCE_ALT_MAX";
+        const float old = world.has(name);
+        world.entry(name).bits = bitsOf(77.f);                  // and nobody has heard of it
+        world.loses(name);
+        CHECK(world.load().state == State::Incomplete);
+        CHECK(world.status().whole);
+        REQUIRE(world.has(name) == old);
+        world.run(1s);
+        world.forget();
+        checkRefused(world, world.check(), "did not come");
+        world.toApp = [](const auto &) { return 1; };
+        CHECK(world.load().state == State::Complete);
+        CHECK(world.has(name) == 77.f);
+        const ArmCheck result = world.check();
+        CHECK(result.ok);
+        CHECK_FALSE(result.confirm);
+    }
 }

@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,13 +40,55 @@ public:
         std::chrono::milliseconds bootAtMost{10000};        ///< a list waits for the vehicle to start. Longer: something is wrong, perhaps a parameter
         int mostWrites = 5;                                 ///< of one parameter
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
+        std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
+    };
+
+    /// The same as the text of a Why, for a program that says it in another language
+    enum class Reason {
+        None,
+        // Who it is
+        NoVehicle, Lost, TwoAddresses, AnotherVehicle,
+        NotIdentified,          ///< it was lost, and it is not known whether this is the same one
+        // It does not get through
+        NoAnswer, LinkRefuses,
+        CutOften,               ///< the link, and so the list is not finished
+        // The list may be old
+        WasLost, Started,
+        Starting,               ///< the vehicle, still
+        OtherCount,             ///< the vehicle has more or fewer parameters now
+        Cut,                    ///< while the list was read
+        WriteUnknown,           ///< nobody knows whether something has been written
+        OtherHash,
+        // It is not whole
+        KeepsChanging, Interrupted, TooManyNames, UnknownType, UnknownEncoding, SomeMissing,
+        NotInStore,             ///< From::CacheOnly
+        NotProven,              ///< PX4, a Complete list: its last hash did not come
+        // It is not written, or not read
+        NotRead, BeingRead, NoSuchParameter, WrongName, Twice, CannotHold, Armed,
+        MayBeArmed,             ///< the last heartbeat is old
+        OtherThanShown,         ///< Change::shown
+        StartUnknown,           ///< the vehicle does not say whether it has started since the list was read
+        NotAllowed, NoComponent, CannotRead, OutOfRange, ReadOnly, WrongType,       ///< says the vehicle
+        OldValue, OtherValue,   ///< after the write
+        BeingWritten, NothingToCheck,       ///< checkBeforeArm()
+    };
+    /// The text, in English, with its Reason. There is none without the other
+    struct Why : std::string
+    {
+        Reason reason = Reason::None;
+        Why() = default;
+        Why(Reason why, std::string text) : std::string(std::move(text)), reason(why) {}
+        /// The same Reason, and more text after or before it
+        Why then(const std::string &more) const { return {reason, *this + more}; }
+        Why behind(const std::string &before) const { return {reason, before + *this}; }
     };
 
     enum class State {
         None,           ///< never asked for
         Loading,
         Complete,
-        Incomplete,     ///< It has ended without all of them: Status::why. When none has come, list() is still the one from before
+        Incomplete,     ///< It has ended without all of them: Status::why. A whole list() from before stays, with the values
+                        ///< that have come: of two times, so nothing is written, and checkBeforeArm() does not trust it
         Outdated,       ///< It was complete, but something may be wrong now: Status::why. The vehicle was lost or heard at two addresses,
                         ///< has started since, says that it has another number of parameters, the list was cut while it was read, or nobody
                         ///< knows whether the vehicle has taken something that was written. Nothing is written
@@ -61,11 +104,16 @@ public:
     struct Status
     {
         State state = State::None;
-        size_t known = 0;                   ///< different names, of the list that is being read or was read last
+        bool whole = false;                 ///< list() has all parameters, perhaps from before: `state` says whether they are right.
+                                            ///< Otherwise it is a part, or empty while the first one is read
+        size_t known = 0;                   ///< different names, of the list that is being read; otherwise of list()
         uint16_t count = 0;                 ///< how many the vehicle says it has
         std::vector<uint16_t> missing;      ///< indexes
-        std::string why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting
-        std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile
+        std::set<std::string> old;          ///< Incomplete and `whole`: those that have not come this time. list() has what they were before
+        Why why;                    ///< Incomplete, Outdated. Also Complete, as a warning: read while the vehicle was still starting,
+                                            ///< or the last hash of PX4 did not come. Also
+                                            ///< Loading: what it waits for, or that the link is cut too often to finish the list
+        std::optional<uint32_t> hash;       ///< PX4: of the names and values, but not of those that it calls volatile. Incomplete: from before
         int lists = 0;                      ///< requests sent since load()
         int reads = 0;
         bool fromCache = false;             ///< Complete: only those that the hash of PX4 does not cover were read
@@ -74,13 +122,14 @@ public:
     struct ReadResult
     {
         std::optional<Param> param;
-        std::string why;                    ///< when there is none
+        Why why;                    ///< when there is none
     };
 
     struct Change
     {
         std::string name;
         std::variant<int64_t, float> value;
+        std::optional<std::variant<int64_t, float>> shown{};    ///< the value that whoever changes it has seen: see write()
     };
 
     struct Written
@@ -95,7 +144,8 @@ public:
         };
         std::string name;
         How how = How::NotSent;
-        std::string why;
+        Why why;
+        bool unlisted = false;      ///< PX4: it is not in list(), and has answered for it by its name. False when nothing could be sent
     };
     using WriteResult = std::vector<Written>;       ///< in the order of the changes
 
@@ -111,16 +161,32 @@ public:
     ///
     /// From::Cache: PX4 only, and only when it says before and after that it has the same as in the store. Those that its hash
     /// does not cover are read all the same. When anything speaks against it the whole list is read
-    enum class From { Vehicle, Cache };
+    ///
+    /// From::CacheOnly: the same, but the whole list is never read: then it is Incomplete, with nothing from the store. For a
+    /// vehicle that is armed when somebody connects to it
+    enum class From { Vehicle, Cache, CacheOnly };
     void load(uint8_t systemId, From from = From::Vehicle);
     /// When another vehicle has come with this id, that one is read by itself: Outdated, and then Loading. So is the same one when it
     /// comes back, has started, has another number of parameters, does not say whether it has taken something, or when the list was
-    /// cut, but not before it is disarmed and nothing is written.
+    /// cut, but not before it is disarmed and nothing is written. Of a PX4 that was only lost, and has the same hash and as many
+    /// as list(), only those are read that the hash does not cover.
     /// When it is armed meanwhile that stops, and begins anew when it is disarmed. What load() was called for goes on,
     /// unless another vehicle comes meanwhile: that one is read by itself, and so not while it is armed
     Status status(uint8_t systemId) const;
     /// Of the last load() that has ended and brought any, with every later value of them
     List list(uint8_t systemId) const;
+
+    /// The one of list(), without a copy of all of them
+    std::optional<Param> param(uint8_t systemId, const std::string &name) const;
+
+    /// Status::state or Status::why is another one. Every one is said, also one that has lasted for a single tick. Called from tick()
+    struct StateChange
+    {
+        uint8_t systemId = 0;
+        State state = State::None;
+        Why why;
+    };
+    void onState(std::function<void(const StateChange &)> handler) { _onState = std::move(handler); }
 
     /// Asks the vehicle now. `done` is called once, from tick()
     void read(uint8_t systemId, const std::string &name, std::function<void(const ReadResult &)> done);
@@ -128,7 +194,19 @@ public:
     /// Only when all parameters are known (Complete). One after the other, and no further after the first that is not written. When one of them cannot be right (no such
     /// parameter, no number that it can hold) none is sent. Nothing is written without this call, and never again after the
     /// vehicle was lost. `done` is called once, from tick()
-    void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done);
+    ///
+    /// With Change::shown it is written only when the vehicle has that value. A single one can then be written also to a list that
+    /// may be old, when it is the same vehicle and it has not started since: an Outdated one in flight, and an Incomplete one that
+    /// is `whole`. It is first read by its name, and list() has what came. The state stays as it is
+    ///
+    /// When::OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed or its last heartbeat is old. One that was already sent
+    /// is then only read
+    ///
+    /// A PX4 leaves the parameters that no module has used yet out of its list, but it has them. One that is not in list() is asked for by its name before
+    /// anything is sent, and written only as with When::OnlyDisarmed. Without an answer nothing is sent. Written::unlisted says that it
+    /// was so; list() stays without it. Any other vehicle has no such parameter
+    enum class When { Always, OnlyDisarmed };
+    void write(uint8_t systemId, std::vector<Change> changes, std::function<void(const WriteResult &)> done, When when = When::Always);
 
     /// A value in list() is another one now, and no write() has said so: another ground station or the vehicle itself has
     /// changed it, or it had taken something of which write() could not know. Called from tick(). Not while a list is read: all of it may be new then.
@@ -156,8 +234,8 @@ public:
             std::optional<Param> now;       ///< Empty: it is there no more
         };
         bool ok = false;                        ///< the vehicle has answered for all of them
-        std::string why;                        ///< when it is not ok
-        bool confirm = false;                   ///< `changed` is not empty
+        Why why;                        ///< when it is not ok
+        bool confirm = false;                   ///< a value is another one or is there no more, or an important one is new
         std::vector<Difference> changed;
         std::vector<std::string> notChecked;    ///< names, _HASH_CHECK for a PX4. Empty also when nothing could be asked: `why`
         std::vector<std::string> absent;        ///< ArduPilot: this vehicle has no such parameter (no battery monitor, no fence)
@@ -181,7 +259,7 @@ private:
     struct Table;
 
     Table &_table(uint8_t systemId);
-    void _load(uint8_t systemId, From from, std::string byItself);
+    void _load(uint8_t systemId, From from, Why byItself);
     bool _send(Request &request, const mavlink_message_t &message);
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
@@ -195,15 +273,21 @@ private:
     void _tickWrites(uint8_t systemId, Table &table);
     void _tickSettled(uint8_t systemId, Table &table);
     void _tickCheck(uint8_t systemId, Table &table);
-    std::string _begin(uint8_t systemId, Table &table);
+    Why _begin(uint8_t systemId, Table &table);
+    bool _mayReadFirst(uint8_t systemId, const Table &table, const std::vector<Change> &changes) const;
+    bool _readFirst(uint8_t systemId, Table &table);
+    bool _readUnlisted(uint8_t systemId, Table &table);
+    Why _mayBeArmed(uint8_t systemId) const;        ///< or empty: it is surely disarmed
 
     Engine &_engine;
     const Config _config;
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::function<void(const Changed &)> _onChanged;
+    std::function<void(const StateChange &)> _onState;
     Store _store;
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
+    std::map<uint8_t, Time> _heartbeats;        ///< when the last one came
     std::map<uint8_t, std::pair<uint8_t, uint64_t>> _capabilities;      ///< AUTOPILOT_VERSION, and of which MAV_AUTOPILOT
 };
 
