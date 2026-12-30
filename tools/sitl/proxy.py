@@ -251,6 +251,7 @@ class Proxy:
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
         self.heartbeats = []        # when the app has sent one, lost or not
+        self.app_wrote = None       # when the last bytes of any kind came from the app
         self.lock = threading.Lock()
         self.error = None
         self.stopping = False
@@ -324,6 +325,8 @@ class Proxy:
             self.error = error
 
     def _take(self, direction, data):
+        if direction == TO_VEHICLE:
+            self.app_wrote = time.monotonic()
         # Message by message: the simulator writes a stream, and one packet can hold many messages or a part
         for message in self.parsers[direction].parse_buffer(data) or []:
             with self.lock:
