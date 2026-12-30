@@ -70,6 +70,10 @@ void Udp::open(Handler &handler)
             handler.closed("UDP " + std::to_string(_port) + ": \"" + target.ip + "\" is not an IPv4 address");
             return;
         }
+        if (target.port == 0) {         // the system would take it, and nothing would ever arrive
+            handler.closed("UDP " + std::to_string(_port) + ": " + target.ip + " needs a port, 0 is none");
+            return;
+        }
         if (std::find(_given.begin(), _given.end(), address) == _given.end()) {
             _given.push_back(address);
         }

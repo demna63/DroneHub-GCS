@@ -20,7 +20,7 @@ public:
     struct Address
     {
         std::string ip;                     ///< IPv4, in numbers. A name takes time to look up, and nobody may wait here
-        uint16_t port = 0;
+        uint16_t port = 0;                  ///< has to be given: with 0 the link does not open
     };
 
     Udp(asio::io_context &loop, uint16_t port, std::vector<Address> targets = {});
