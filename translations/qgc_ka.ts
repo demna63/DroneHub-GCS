@@ -11157,6 +11157,10 @@ Click Ok to start the auto-tuning process.
   <context>
     <name>FirmwarePlugin</name>
     <message>
+      <source>Arming was not confirmed: the vehicle may be armed.</source>
+      <translation>არმირება არ დადასტურდა, აპარატი შეიძლება შეიარაღებული იყოს.</translation>
+    </message>
+    <message>
       <location filename="../qgroundcontrol/src/FirmwarePlugin/FirmwarePlugin.cc" line="+362"/>
       <source>Vehicle is not running latest stable firmware! Running %1, latest stable is %2.</source>
       <translation>Vehicle is not running latest stable firmware! Running %1, latest stable is %2.</translation>
@@ -17486,6 +17490,11 @@ VTOL</translation>
       <location line="+60"/>
       <source>Vehicle did not respond to command: %1</source>
       <translation>აპარატმა არ უპასუხა ბრძანებას: %1</translation>
+    </message>
+    <message>
+      <location line="+1"/>
+      <source>The vehicle has received the command but has not reported the result: %1</source>
+      <translation>აპარატმა ბრძანება მიიღო, მაგრამ შედეგი არ შეატყობინა: %1</translation>
     </message>
     <message>
       <location line="+100"/>

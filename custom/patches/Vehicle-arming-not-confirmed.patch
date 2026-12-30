@@ -1,0 +1,144 @@
+--- a/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
++++ b/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
+@@ -1035,8 +1035,7 @@
+         return false;
+     }
+ 
+-    if (!_armVehicleAndValidate(vehicle)) {
+-        QGC::showAppMessage(tr("Unable to takeoff: Vehicle failed to arm."));
++    if (!_armVehicleAndValidate(vehicle, tr("Unable to takeoff: Vehicle failed to arm."))) {
+         return false;
+     }
+ 
+@@ -1064,8 +1063,7 @@
+         return;
+     }
+ 
+-    if (!_armVehicleAndValidate(vehicle)) {
+-        QGC::showAppMessage(tr("Unable to start takeoff: Vehicle failed to arm."));
++    if (!_armVehicleAndValidate(vehicle, tr("Unable to start takeoff: Vehicle failed to arm."))) {
+         return;
+     }
+ }
+@@ -1090,8 +1088,7 @@
+             return;
+         }
+ 
+-        if (!vehicle->armed() && !_armVehicleAndValidate(vehicle)) {
+-            QGC::showAppMessage(tr("Unable to start mission: Vehicle failed to arm."));
++        if (!vehicle->armed() && !_armVehicleAndValidate(vehicle, tr("Unable to start mission: Vehicle failed to arm."))) {
+             return;
+         }
+     } else {
+@@ -1102,8 +1099,7 @@
+                 return;
+             }
+ 
+-            if (!_armVehicleAndValidate(vehicle)) {
+-                QGC::showAppMessage(tr("Unable to start mission: Vehicle failed to arm."));
++            if (!_armVehicleAndValidate(vehicle, tr("Unable to start mission: Vehicle failed to arm."))) {
+                 return;
+             }
+         }
+--- a/src/FirmwarePlugin/FirmwarePlugin.cc
++++ b/src/FirmwarePlugin/FirmwarePlugin.cc
+@@ -20,6 +20,7 @@
+ 
+ #include <QtCore/QDir>
+ #include <QtCore/QFile>
++#include <QtCore/QPointer>
+ #include <QtCore/QRegularExpression>
+ #include <QtCore/QStandardPaths>
+ #include <QtCore/QThread>
+@@ -219,28 +220,46 @@
+     return _toolIndicatorList;
+ }
+ 
+-bool FirmwarePlugin::_armVehicleAndValidate(Vehicle *vehicle) const
++bool FirmwarePlugin::_armVehicleAndValidate(Vehicle *vehicle, const QString &refusedText) const
+ {
+     if (vehicle->armed()) {
+         return true;
+     }
+ 
+-    bool vehicleArmed = false;
++    // DroneHub: only the vehicle says whether it has refused. Upstream looked at the heartbeat alone, for 1.5 s: PX4 sends one
++    // every 1.0 to 1.25 s, so when one was late the pilot read "rejected" while the vehicle took off
++    constexpr int roundsWithoutAnswer = 15;     // of 100 ms, as upstream
++    constexpr int roundsWhenAccepted = 30;      // time for one more heartbeat, should one be lost
++    enum class Answer { None, Accepted, Refused } answer = Answer::None;
++    const QPointer<Vehicle> stillThere(vehicle);
++    QObject context;
++    (void) connect(vehicle, &Vehicle::mavCommandResult, &context, [&answer](int, int, int command, int result, int failureCode) {
++        // Without an answer, or when another arming is on its way, nobody has refused
++        if ((command == MAV_CMD_COMPONENT_ARM_DISARM) && (failureCode == Vehicle::MavCmdResultCommandResultOnly)) {
++            answer = (result == MAV_RESULT_ACCEPTED) ? Answer::Accepted : Answer::Refused;
++        }
++    });
+ 
+     // Only try arming the vehicle a single time. Doing retries on arming with a delay can lead to safety issues.
+     vehicle->setArmed(true, false /* showError */);
+ 
+-    // Wait 1500 msecs for vehicle to arm (waiting for the next heartbeat)
+-    for (int i = 0; i < 15; i++) {
+-        if (vehicle->armed()) {
+-            vehicleArmed = true;
++    // Rounds and not a clock: what has come while the app was busy is read before it gives up
++    for (int i = 0; i < ((answer == Answer::Accepted) ? roundsWhenAccepted : roundsWithoutAnswer); i++) {
++        if (vehicle->armed() || (answer == Answer::Refused)) {
+             break;
+         }
+         QThread::msleep(100);
+         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
++        if (!stillThere) {
++            return false;
++        }
+     }
+ 
+-    return vehicleArmed;
++    if (vehicle->armed()) {
++        return true;
++    }
++    QGC::showAppMessage((answer == Answer::Refused) ? refusedText : tr("Arming was not confirmed: the vehicle may be armed."));
++    return false;
+ }
+ 
+ bool FirmwarePlugin::_setFlightModeAndValidate(Vehicle *vehicle, const QString &flightMode) const
+--- a/src/FirmwarePlugin/FirmwarePlugin.h
++++ b/src/FirmwarePlugin/FirmwarePlugin.h
+@@ -396,9 +396,10 @@
+     void toolIndicatorsChanged();
+ 
+ protected:
+-    /// Arms the vehicle with validation and retries
+-    ///     @return: true - vehicle armed, false - vehicle failed to arm
+-    bool _armVehicleAndValidate(Vehicle *vehicle) const;
++    /// Arms the vehicle, once, and waits until it says that it is armed
++    ///     @param refusedText: shown when the vehicle has refused. DroneHub: when it is not known, the pilot reads that it may be armed
++    ///     @return: true - vehicle armed, false - refused or not confirmed: the user has been told, and nothing more should be sent
++    bool _armVehicleAndValidate(Vehicle *vehicle, const QString &refusedText) const;
+ 
+     /// Sets the vehicle to the specified flight mode with validation and retries
+     ///     @return: true - vehicle in specified flight mode, false - flight mode change failed
+--- a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
++++ b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
+@@ -791,8 +791,7 @@
+ void PX4FirmwarePlugin::startTakeoff(Vehicle* vehicle) const
+ {
+     if (_setFlightModeAndValidate(vehicle, takeOffFlightMode())) {
+-        if (!_armVehicleAndValidate(vehicle)) {
+-            QGC::showAppMessage(tr("Unable to start takeoff: Vehicle rejected arming."));
++        if (!_armVehicleAndValidate(vehicle, tr("Unable to start takeoff: Vehicle rejected arming."))) {
+             return;
+         }
+     } else {
+@@ -803,8 +802,7 @@
+ void PX4FirmwarePlugin::startMission(Vehicle* vehicle) const
+ {
+     if (_setFlightModeAndValidate(vehicle, missionFlightMode())) {
+-        if (!_armVehicleAndValidate(vehicle)) {
+-            QGC::showAppMessage(tr("Unable to start mission: Vehicle rejected arming."));
++        if (!_armVehicleAndValidate(vehicle, tr("Unable to start mission: Vehicle rejected arming."))) {
+             return;
+         }
+     } else {

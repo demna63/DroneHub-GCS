@@ -35,6 +35,17 @@ constexpr size_t kPrintsKept = 1024;
 constexpr std::chrono::milliseconds kSameMoment{250};
 constexpr std::chrono::seconds kDiffersFor{30};         ///< so long after that nobody calls them one vehicle
 
+
+/// The order to stop the motors at once, also in the air. It does not wait for kStaysAfterChange: see Engine::_send
+bool stopsMotors(const mavlink_message_t &message)
+{
+    if (message.msgid != MAVLINK_MSG_ID_COMMAND_LONG) {
+        return false;
+    }
+    mavlink_command_long_t command;
+    mavlink_msg_command_long_decode(&message, &command);
+    return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 0.f && command.param2 == 21196.f;
+}
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -295,6 +306,7 @@ struct Engine::Known
     std::map<LinkId, Path> paths;
     Ways ways;                                  ///< the same links
     std::optional<Time> changed;                ///< when another way was taken last
+    std::optional<LinkId> held;                 ///< a better way that is not taken yet only because of kStaysAfterChange
     /// The number of the hardware of the vehicle that messages went to. Stays when the engine does not know any more who is on
     /// that link, until somebody there hears us and does not say a number
     std::string number;
@@ -515,7 +527,18 @@ Engine::Sent Engine::_send(const mavlink_message_t &message, std::optional<LinkI
         if (!link->second->open) {
             return {Why::LinkClosed};
         }
-        return {_sendTo(*link->second, paths.at(link->first).peer, message) ? Why::Sent : Why::Refused};
+        bool sent = _sendTo(*link->second, paths.at(link->first).peer, message);
+        // The way in use does not answer, and the one that _judge would take is only not taken yet (kStaysAfterChange). That wait
+        // is for an upload; the order to stop the motors goes there too, now. It is the same vehicle there: _judge has seen to
+        // that, as for the change itself. Twice does no harm: the motors are stopped once
+        if (const auto held = known->second->held; held && stopsMotors(message)) {
+            const auto other = _links.find(*held);
+            const auto path = paths.find(*held);
+            if (other != _links.end() && other->second->open && path != paths.end() && path->second.alive) {
+                sent = _sendTo(*other->second, path->second.peer, message) || sent;
+            }
+        }
+        return {sent ? Why::Sent : Why::Refused};
     }
     bool sent = false, open = false, anybody = false;
     for (const auto &[id, link] : _links) {
@@ -790,6 +813,7 @@ void Engine::_judge(Known &known)
     if (const std::string number = known.ways.number(vehicle.link); !number.empty() || known.ways.answered(vehicle.link)) {
         known.number = number;
     }
+    known.held.reset();
     if (vehicle.lost) {
         return;
     }
@@ -820,6 +844,9 @@ void Engine::_judge(Known &known)
             }
         } else if (known.changed && now - *known.changed < kStaysAfterChange) {
             // Not yet: see kStaysAfterChange. Nothing else changes either, so that it is said once and not again and again
+            if (!hears) {
+                known.held = better->first;
+            }
         } else {
             vehicle.deaf = false;
             vehicle.link = better->first;
