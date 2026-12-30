@@ -34,4 +34,7 @@ std::optional<Mode> modeNamed(uint8_t autopilot, uint8_t type, std::string_view 
 /// Empty: this one cannot be set, or it is not one of this vehicle
 std::optional<ModeParams> modeParams(uint8_t autopilot, uint8_t type, const Mode &mode);
 
+/// Not a helicopter
+bool isMulticopter(uint8_t type);
+
 } // namespace dh

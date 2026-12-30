@@ -45,6 +45,8 @@ its own, before and after; one that is another then changes by itself.
 | `params-cut-change` | as `params-cut`, and another station changes one that had come already: the old value is never called right ([#183](https://github.com/demna63/DroneHub-GCS/issues/183)) |
 | `params-cut-volatile` | PX4: the same with one that its hash does not cover (#183) |
 | `params-armed` | the list is being read again by itself after a loss, and the vehicle is armed: nothing more is asked for, the old list stays. After it is disarmed the list is read from the beginning, and is right |
+| `params-in-flight` | the vehicle hovers, is lost for 6 s and is back in flight: a gain of its rate controller is read by its name and written, and no list is asked for. Another one that a second station has changed meanwhile is not written: the engine has the new value then, and writes it once that one was shown. The list is read after the landing |
+| `params-in-flight-unknown` | the same, but the first five answers to who it is are lost: nothing is written before it has said so, the engine asks on, and then the gain is written |
 | `params-cut-write` | the vehicle takes a value and its answer does not come: `unknown`, never written again, and read when the link is back |
 | `params-other-station` | another ground station writes: the engine has the value within 2 s, and says `ParamChanged` once |
 | `params-count` | ArduCopter: `BTN_ENABLE` is switched on when the list is past it. Not complete before the new ones are there |
@@ -58,6 +60,15 @@ its own, before and after; one that is another then changes by itself.
 | Scenario | What must hold |
 |---|---|
 | `mission-read` | another ground station has uploaded all three parts: `connect` and `download_mission` give exactly what pymavlink reads on a link of its own, with every item asked for once. Nothing that writes is sent, and the vehicle has the same plan afterwards |
+| `mission-again` | what was read, with `DO_JUMP`, is uploaded again: the vehicle has the same items as before. ArduPilot gives a command without a position back in frame 0, and it is sent in frame 2 |
+| `mission-parts` | the mission alone is uploaded: the geofence and the rally points stay in the vehicle as they were. The rally points alone are read, and nothing is asked about the others. The geofence alone, empty: erased, and the others stay |
+| `mission-values` | the vehicle changes values without a word (ArduCopter: yaw, a fraction of the hold, 300 turns; PX4: the pitch of the takeoff): uploaded, every change is said, and `download_mission` has what the vehicle has |
+| `mission-wrong-part` | a fence with two points, a NaN: refused with the reason, and nothing at all is sent |
+| `mission-while-flying` | the vehicle flies its mission (another station has started it): another one is refused in this mode and in another one, nothing is sent, and the mission goes on |
+| `mission-cut` | the link is gone after 5 items: unknown. When it is back the plan is only read: ArduCopter has a mixture (`untrusted` until the next upload), PX4 the old one |
+| `mission-mark-kept` | the program is killed after 5 items: the next one with the same `--state` says the same as in `mission-cut`; one with an empty folder says `unverified` |
+| `mission-late-count` | a copy of `MISSION_COUNT` comes after the end and opens the upload again: the vehicle gets the same items, and the plan can be read at once |
+| `mission-before-arm` | `check_before_arm` is good after an upload. PX4 lists three more names by its check of the first plan: the scenario waits until the vehicle has calibrated its barometer (30 s at most) and until it has them (20 s), and they need not be confirmed. Another station changes a parameter and the engine does not hear of it: it has to be confirmed. Then another station uploads a plan: not good. On PX4 `CAL_BARO0_OFF` may change too, because it calibrates by itself, and then that has to be confirmed |
 
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
@@ -68,6 +79,9 @@ A sandbox may refuse pseudo terminals (`out of pty devices`): then `link-serial`
 
 ## Commands of `dh-engine`
 
+`dh-engine --state DIR` keeps there what is known about uploads, a file for each vehicle. The folder belongs to one program at a time.
+Without it that ends with the program.
+
 One JSON object per line on stdin, one answer per line on stdout after `DRIVER `. The first line comes by itself.
 
 | Command | Answer |
@@ -76,17 +90,20 @@ One JSON object per line on stdin, one answer per line on stdout after `DRIVER `
 | `{"cmd":"state"}` | `time`, `vehicles`, and all `events` since the start with their times |
 | `{"cmd":"request_message","system":1,"message":148}` | `ok` when the vehicle has sent that message, within 5 s |
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | as `connect_params`, and then the plan is read too: `{"ok":true,"params":1370}`, or `error` with the parts that are not complete. The units change nothing here |
-| `{"cmd":"download_mission"}` | read from the vehicle now, as in `tools/sitl/README.md`, and `autocontinue`. The home position of ArduPilot is item 0. A part that could not be read is empty, and `message` says why. NaN is `null`. With `"system":1`: of this vehicle, otherwise of the first one |
-| `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `count` (without the home position), `id` (PX4), `requests`. `warnings`: `kind` (`foreign-items`, `slow-link`), `part`, `text`; they stay as long as their reason |
+| `{"cmd":"download_mission"}` | read from the vehicle now, as in `tools/sitl/README.md`, and `autocontinue`. The home position of ArduPilot is item 0. A part that could not be read is empty, and `message` says why. NaN is `null`. With `"system":1`: of this vehicle, otherwise of the first one. With `"parts":["rally"]`: only these are read, and are in the answer |
+| `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | as in `tools/sitl/README.md`: `ok`, `uploaded`, `not_uploaded`, `message` (`part: why`), `warning`; and `has` for each part: what is in the vehicle now (`new`, `old`, `mixed`, `empty`, `unknown`), `causes`: of each part that is not uploaded, as `cause` in `mission_state`, `changed`: the values that the vehicle has changed. `command` and `frame` are numbers, `null` in `params` is NaN. With `"parts":["mission"]`: only these are sent, and the others stay in the vehicle |
+| `{"cmd":"check_before_arm","system":1}` | the parameters and then the plan. `ok`: both are good. `message`: what is wrong with either. `confirm`: of the parameters, somebody has to agree before it is armed. `params`: the answer of `check_params_before_arm`. `warnings`: of the plan. ArduPilot's plan is read again, PX4's only when it has not said its ids, when one of them is 0 (it has none for an empty part) or is another one. It does not arm |
+| `{"cmd":"confirm_gone","system":1,"part":"fence"}` | the user has read the warning `gone`, and it is right that this part is not in the vehicle any more. `ok` is false, with `error`, when it is not gone |
+| `{"cmd":"mission_state","system":1}` | for `mission`, `fence` and `rally`: `state` (`none`, `loading`, `complete`, `incomplete`), `why`, `cause` (`null`, or `reason`, `item` and `result`: the same for a program), `count` (without the home position), `id` (PX4), `requests`, `trusted`, `progress` (0 to 1, of the last transfer). `current`: `item`, `total`. `warnings`: `kind` (`foreign-items`, `slow-link`, `changed`, `changes-unknown`, `untrusted`, `gone`, `unverified`, `recheck-failed`, `starts-in-the-middle`), `part`, `text`; they stay as long as their reason |
 | `{"cmd":"connect_params","udp_port":14560}` | as `connect_link`, and then `{"ok":true,"params":1370}`: a vehicle is there and all its parameters are read. `{"ok":false,"error":…,"params":1369,"missing":1}`: some are not. With `warning`: read while the vehicle was still starting, what it changes meanwhile may be missing |
 | `{"cmd":"refresh_params","system":1}` | the same answer, for a vehicle that is there |
 | both with `"cache":"DIR"` | the parameters of a PX4 are kept in this folder, and taken from there when its hash is the same |
-| `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete |
-| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests`, `from_cache` |
-| `{"cmd":"set_params","system":1,"values":{"WP_ACC":2.75}}` | written in this order, to this vehicle and to no other. The answer is as in `tools/sitl/README.md`, and `why`: `old_value`, `other_value`, `refused`, `unknown` (the vehicle does not answer: it may have either value), or `not_sent` for the one because of which nothing was sent |
+| `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`; `ok` is false, with `error`, when they are not complete: `whole` in `params_state` says whether it is a part. `warning` as in `connect_params` |
+| `{"cmd":"params_state","system":1}` | `state` (`none`, `loading`, `complete`, `incomplete`, `outdated`), `why`, `whole`, `known`, `count`, `missing` (indexes), `hash` (PX4), `requests`, `from_cache`. `whole`: `params` has all names. With `incomplete` they are from before, with the values that have come since |
+| `{"cmd":"set_params","system":1,"values":{"WP_ACC":2.75}}` | written in this order, to this vehicle and to no other. The answer is as in `tools/sitl/README.md`, and `why`: `old_value`, `other_value`, `refused`, `unknown` (the vehicle does not answer: it may have either value), or `not_sent` for the one because of which nothing was sent. With `"shown":{"WP_ACC":2.5}` it is written only when the vehicle has that value, and then also in flight after a loss |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: it has no window with messages |
 | `{"cmd":"read_param","system":1,"name":"WP_ACC"}` | `{"ok":true,"value":2.5,"type":9,"exact":true}`: asked from the vehicle now. `exact` is false when a float has rounded the number |
-| `{"cmd":"check_params_before_arm","system":1}` | has the vehicle the values that the engine has? `ok`: it has answered. `confirm`: some were others, `changed` (`name`, `before`, `value`), and somebody has to agree before it is armed. Not `ok`: `error`, and `not_checked` with the names. `absent`: this vehicle does not have them. Nothing is armed by it |
+| `{"cmd":"check_params_before_arm","system":1}` | has the vehicle the values that the engine has? `ok`: it has answered. `changed` (`name`, `before`, `value`): some were others, or are new (`before` is null). `confirm`: somebody has to agree before it is armed; not when there are only new ones, unless one of them is important (failsafe, battery, fence, return). Not `ok`: `error`, and `not_checked` with the names. `absent`: this vehicle does not have them. Nothing is armed by it |
 | `{"cmd":"quit"}` | `ok`; the program ends with 0 |
 
 The end of a load also comes as an event: `ParamsComplete`, `ParamsIncomplete`; `ParamsOutdated` when it may be another vehicle, when
@@ -94,4 +111,5 @@ nobody knows whether something was written, when the list was cut while it was r
 lists are read again by themselves, but not while the vehicle is armed. `ParamChanged` has the name as `text`, `before` and `value`: another ground station or the vehicle
 itself has changed it. After a loss `ParamsIncomplete` is not the end: the list goes on when the vehicle is back.
 
-`MissionComplete` and `MissionIncomplete` are the end of a reading of the plan, of all three parts together.
+`MissionComplete` and `MissionIncomplete` are the end of a reading of the plan, of all three parts together. `MissionUploaded` is the end of an upload, whatever has
+become of it: `text` says what is not uploaded.

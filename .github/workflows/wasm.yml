@@ -57,13 +57,14 @@ jobs:
           android: false
           large-packages: false
 
-      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/ and engine/
         shell: bash
         run: |
           git clone --recursive --branch "$QGC_TAG" --depth 1 \
             https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
           rm -rf qgroundcontrol/custom
           cp -R custom qgroundcontrol/custom
+          cp -R engine qgroundcontrol/engine          # a part of the app (custom/src/engine/engine.cmake)
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts
           cp translations/qgc_json_ka.ts qgroundcontrol/translations/qgc_json_ka.ts

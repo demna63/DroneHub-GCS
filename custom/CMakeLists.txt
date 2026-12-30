@@ -244,6 +244,7 @@ set(CUSTOM_INCLUDE_DIRECTORIES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/geo
     CACHE INTERNAL "" FORCE
 )
+include(${CMAKE_CURRENT_SOURCE_DIR}/src/engine/engine.cmake)       # adds its own files to both lists
 
 # Qt 6 qt_add_qml_module precompiles src/FlyView/FlyViewCustomLayer.qml via qmlcache.
 # CustomOverrideInterceptor does not replace module types — copy our layer before each build.

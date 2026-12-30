@@ -82,11 +82,18 @@ def wait_for_home(vehicle, timeout=90):
 
 class App:
     """The engine under test, behind the commands of README.md."""
+    # Where the app keeps its settings, in a home of its own: Qt takes the domain for the folder on macOS, else the name. A daily
+    # build, as the ones with the test driver are
+    SETTINGS = pathlib.Path('.config', 'dronehub.ge' if sys.platform == 'darwin' else 'DroneHub Georgia', 'DroneHubGCS Daily.ini')
 
-    def __init__(self, path, work):
+    def __init__(self, path, work, arguments=(), engine=False):
+        """engine: the app starts with the engine of DroneHub switched on (EngineHost)"""
         # A home of its own: no settings and no parameter cache of an earlier run
         home = work / 'home'
         home.mkdir()
+        if engine:
+            (home / self.SETTINGS).parent.mkdir(parents=True)
+            (home / self.SETTINGS).write_text('[DroneHub]\nengine=true\n')
         environment = {k: v for k, v in os.environ.items() if not k.startswith('XDG_')}
         # macOS: Documents follows CFFIXED_USER_HOME, not HOME. TMPDIR: the lock against a second instance is there
         environment.update(HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(home),
@@ -94,7 +101,7 @@ class App:
         self.log = work / 'app.log'
         self.answers = queue.Queue()
         with open(self.log, 'w') as log:
-            self.process = subprocess.Popen([path], cwd=work, env=environment, text=True, errors='replace',
+            self.process = subprocess.Popen([path, *arguments], cwd=work, env=environment, text=True, errors='replace',
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
         threading.Thread(target=self._read, daemon=True).start()
         try:
@@ -164,6 +171,23 @@ def check_commands(step, loss, log):
     if first != sorted(first):
         problems.append(f'sent in another order than {list(step["sent"])}: {log}')
     return problems
+
+
+# The timer of the app may be 5% early: with the one more at the start, six can come at 5 / (4 * 0.95) = 1.32 a second, seven at 1.26
+ENOUGH_HEARTBEATS = 7
+
+
+def check_engine(on, state, heartbeats):
+    """The engine of DroneHub in the app (EngineHost) runs only when it was switched on, and nothing of it reaches the vehicle:
+    the heartbeat comes from the app alone, once a second. heartbeats: when each has come.
+    The app sends one more at once when it finds the vehicle, at any point of its second: with few of them the rate says nothing"""
+    expected = 'Running' if on else 'Off'
+    problems = [] if state == expected else [f'the engine in the app is {state!r}, not {expected!r}']
+    if len(heartbeats) < ENOUGH_HEARTBEATS:
+        return problems + [f'{len(heartbeats)} heartbeats of the app say nothing about how often they come']
+    rate = (len(heartbeats) - 1) / (heartbeats[-1] - heartbeats[0])
+    when = [round(beat - heartbeats[0], 2) for beat in heartbeats[:20]]
+    return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s'] if rate > 1.3 else [])
 
 
 def check_lost(step, loss):
@@ -301,7 +325,7 @@ def check_others(scenario, asked, before, after):
     return problems
 
 
-def run(scenario, app_path, vehicle, files, work, ports):
+def run(scenario, app_path, vehicle, files, work, ports, engine=False):
     simulator = proxy = app = watcher = None
     problems, lost, mission, uploaded = [], {}, [], None
     units = scenario.get('units', 'metric')
@@ -309,7 +333,7 @@ def run(scenario, app_path, vehicle, files, work, ports):
         simulator = vehicle(files, work, ports)
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
-        app = App(app_path, work)
+        app = App(app_path, work, engine=engine)
         scenario = scenario_with(scenario, app.engine)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
@@ -406,6 +430,11 @@ def run(scenario, app_path, vehicle, files, work, ports):
                 problems += [f'{name}: {p}' for p in check_others(scenario, asked, before, after)]
                 before = after
                 mission = step.get('mission', mission)
+        if app.engine not in ENGINES:       # one of those is the engine itself
+            end = time.monotonic() + 10
+            while len(proxy.heartbeats) < ENOUGH_HEARTBEATS and time.monotonic() < end:     # a short scenario
+                time.sleep(0.1)
+            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats)
         if watcher:
             watcher.close()
             watcher = None
@@ -430,6 +459,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('app', type=pathlib.Path)
     parser.add_argument('scenarios', nargs='*', help='names, all when none is given')
+    parser.add_argument('--from', dest='source', type=pathlib.Path, default=SCENARIOS, metavar='DIR', help='another folder with scenarios')
     parser.add_argument('--group', choices=GROUPS, help='the scenarios of this group (groups.json)')
     parser.add_argument('--work', type=pathlib.Path, default=pathlib.Path('sitl-work'))
     parser.add_argument('--vehicle', choices=VEHICLES, default='arducopter')
@@ -439,22 +469,24 @@ def main():
                         help=f'build/px4_sitl_sih of PX4 {VEHICLES["px4"].version} built on this computer')
     parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9',
                         help='for runs at the same time: its own ports; give each its own --work too')
+    parser.add_argument('--engine', action='store_true',
+                        help='with the engine of DroneHub in the app switched on. Nothing else may change')
     arguments = parser.parse_args()
     if arguments.group and arguments.scenarios:
         parser.error('names or a group, not both')
     vehicle = VEHICLES[arguments.vehicle]
-    scenarios = {name: scenario_for(json.loads((SCENARIOS / f'{name}.json').read_text()), vehicle.name)
-                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in SCENARIOS.glob('*.json'))}
+    scenarios = {name: scenario_for(json.loads((arguments.source / f'{name}.json').read_text()), vehicle.name)
+                 for name in arguments.scenarios or GROUPS.get(arguments.group) or sorted(p.stem for p in arguments.source.glob('*.json'))}
     work = arguments.work.resolve()
     (work / 'files').mkdir(parents=True, exist_ok=True)
     vehicle.fetch(work / 'files', getattr(arguments, vehicle.name))
     bad = 0
     for name, scenario in scenarios.items():
         print(name, flush=True)
-        folder = work / name
+        folder = work / (f'{name}-engine' if arguments.engine else name)
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-        problems = run(scenario, arguments.app.resolve(), vehicle, work / 'files', folder, Ports(arguments.instance))
+        problems = run(scenario, arguments.app.resolve(), vehicle, work / 'files', folder, Ports(arguments.instance), arguments.engine)
         lines, expected = judge(problems, scenario.get('known_failure'))
         print(''.join(f'  {line}\n' for line in lines), end='', flush=True)
         bad += not expected

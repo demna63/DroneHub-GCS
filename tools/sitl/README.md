@@ -62,7 +62,9 @@ Checked are
   not matter. Positions may differ by 1 cm, altitudes by 1 cm. Of each part that is reported as not uploaded, the vehicle
   must not have all of it, and the app must give a reason, for each part that the scenario expects to fail;
 - the app sends no plan in a step that does not ask for an upload, and no command to arm, fly or land in a step that does
-  not ask for an action.
+  not ask for an action;
+- the engine of DroneHub inside the app (`custom/src/engine`) is off. With `--engine` the app starts with it switched on, and
+  then the same is expected: it has no link yet, so the vehicle gets the heartbeat of the app alone, once a second.
 
 ## Scenarios (`scenarios/*.json`)
 

@@ -1418,3 +1418,151 @@ TEST_CASE("the list begins again while the missing ones are asked for, and has t
         CHECK_MESSAGE(time.value_or(30s) <= 1s, time.value_or(30s).count(), " ms");
     }
 }
+
+namespace {
+/// The hash that PX4 sends before the list is lost, `most` times. Its answers to questions come
+void losesTheFirstHash(CacheWorld &world, int most = 1000)
+{
+    world.toApp = [&world, most, said = 0, lost = 0](const auto &message) mutable {
+        if (!isHash(message)) {
+            return 1;
+        }
+        const auto asked = std::count(world.vehicle.names.begin(), world.vehicle.names.end(), "_HASH_CHECK");
+        if (++said - lost > asked && lost < most) {
+            ++lost;
+            return 0;
+        }
+        return 1;
+    };
+}
+
+/// P0050 changes in these lists after it has come, and nobody hears of it
+void changesUnseen(CacheWorld &world, std::set<int> lists)
+{
+    world.meanwhile = [&world, lists]() mutable {
+        if (world.vehicle.reached() >= 200 && world.vehicle.reached() < 300 && lists.erase(world.vehicle.lists) > 0) {
+            world.entry("P0050").bits = bitsOf(1000.f + float(world.vehicle.lists));
+        }
+    };
+}
+} // namespace
+
+TEST_CASE("the first hash of PX4 is lost and a value changes unseen: the old one is never called right (#231)")
+{
+    for (const int most : {1, 1000}) {
+        CAPTURE(most);
+        Files files;
+        CacheWorld world(px4(), files);
+        losesTheFirstHash(world, most);
+        changesUnseen(world, {1});
+        checkWhole(world, world.loadFrom(From::Vehicle), 2);
+        CHECK(world.entry("P0050").bits == bitsOf(1001.f));
+        CHECK(files.writes == 1);
+    }
+}
+
+TEST_CASE("the first hash of PX4 is lost and nothing changes: the list goes with the last one, and is read once (#231)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    losesTheFirstHash(world);
+    checkWhole(world, world.loadFrom(From::Vehicle), 1);
+    CHECK(files.writes == 1);
+}
+
+TEST_CASE("the first hash of PX4 is lost, and it covers others than we think: read twice, and complete when the hash stays (#231)")
+{
+    for (const bool changes : {false, true}) {
+        CAPTURE(changes);
+        ParamVehicle vehicle = px4();
+        vehicle.notInHash.insert("P0060");
+        Files files;
+        CacheWorld world(vehicle, files);
+        losesTheFirstHash(world);               // of the second list too: the last hash of the one before is as good
+        changesUnseen(world, changes ? std::set<int>{2} : std::set<int>{});
+        checkWhole(world, world.loadFrom(From::Vehicle), changes ? 3 : 2);
+    }
+}
+
+TEST_CASE("the first hash of PX4 is always lost and a value changes unseen in every list: not complete (#231)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    losesTheFirstHash(world);
+    changesUnseen(world, {1, 2, 3});
+    CHECK(world.loadFrom(From::Vehicle).state == State::Incomplete);
+    CHECK(world.vehicle.lists == 3);
+    CHECK(files.writes == 0);
+}
+
+TEST_CASE("the first hash of PX4 is lost, and somebody asks for it in the middle of the list: that one is not the first (#231)")
+{
+    Files files;
+    CacheWorld world(px4(), files);
+    losesTheFirstHash(world, 1);
+    changesUnseen(world, {1});
+    const auto change = world.meanwhile;
+    bool asked = false;
+    world.meanwhile = [&]() {
+        change();
+        if (!asked && world.entry("P0050").bits == bitsOf(1001.f)) {
+            asked = true;
+            world.vehicle.names.push_back("_HASH_CHECK");       // by another station: the answer comes to all
+            world.wire->handler->received(Vehicle::bytes(world.vehicle.hashNow()));
+        }
+    };
+    checkWhole(world, world.loadFrom(From::Vehicle), 2);
+    CHECK(asked);
+}
+
+TEST_CASE("only from the store: complete when the hash is the same, and the whole list is never asked for")
+{
+    Files files = known();
+    for (const int what : {0, 1, 2, 3, 4, 5, 6}) {
+        CAPTURE(what);
+        Files own = what == 2 ? Files() : files;
+        CacheWorld world(px4(), own);
+        world.vehicle.armed = true;
+        if (what == 1) {                        // it has changed since
+            world.entry("P0010").bits = bitsOf(77.f);
+        } else if (what == 3) {                 // no answer to the question for the hash
+            world.toApp = [](const auto &message) { return isHash(message) ? 0 : 1; };
+        } else if (what == 4) {                 // it changes while the others are read
+            world.meanwhile = [&]() {
+                if (!world.vehicle.names.empty() && world.vehicle.names.back() != "_HASH_CHECK") {
+                    world.entry("P0010").bits = bitsOf(77.f);
+                }
+            };
+        } else if (what == 5) {                 // the vehicle does not know one of them any more
+            std::erase_if(world.vehicle.table, [](const auto &one) { return one.name == "CAL_BARO0_OFF"; });
+        } else if (what == 6) {                 // no answer to the question for the last hash
+            world.toApp = [hashes = 0](const auto &message) mutable { return isHash(message) && ++hashes > 1 ? 0 : 1; };
+        }
+        const auto status = world.loadFrom(From::CacheOnly);
+        CHECK(world.vehicle.lists == 0);
+        CHECK(world.vehicle.reads.empty());
+        if (what == 0) {
+            CHECK(status.state == State::Complete);
+            CHECK(status.fromCache);
+            CHECK(world.right());
+            continue;
+        }
+        CHECK(status.state == State::Incomplete);
+        CHECK_FALSE(status.why.empty());
+        CHECK_FALSE(status.whole);
+        CHECK(world.params.list(1).empty());    // nobody knows whether they are right
+        world.run(30s);
+        CHECK(world.vehicle.lists == 0);
+        world.toApp = [](const auto &) { return 1; };
+        CHECK(world.loadFrom(From::Vehicle).state == State::Complete);
+        CHECK(world.right());
+    }
+}
+
+TEST_CASE("only from the store, and an ArduPilot, which has none: said at once, and nothing is asked for")
+{
+    Files files;
+    CacheWorld world(ParamVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, 50), files);
+    CHECK(world.loadFrom(From::CacheOnly).state == State::Incomplete);
+    CHECK(world.vehicle.lists == 0);
+}

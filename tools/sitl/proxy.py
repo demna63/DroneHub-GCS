@@ -250,6 +250,7 @@ class Proxy:
         self.postponed = []         # [(when, message to the app)] of Progress
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
+        self.heartbeats = []        # when the app has sent one, lost or not
         self.lock = threading.Lock()
         self.error = None
         self.stopping = False
@@ -326,6 +327,8 @@ class Proxy:
         # Message by message: the simulator writes a stream, and one packet can hold many messages or a part
         for message in self.parsers[direction].parse_buffer(data) or []:
             with self.lock:
+                if direction == TO_VEHICLE and message.get_type() == 'HEARTBEAT':
+                    self.heartbeats.append(time.monotonic())
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
                 if not lost and not self.cut:
                     now = time.monotonic()
