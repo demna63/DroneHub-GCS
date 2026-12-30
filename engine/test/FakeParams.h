@@ -22,7 +22,7 @@ struct ParamVehicle : Vehicle
     uint32_t hash = 1000;               ///< PX4
     bool hashIsReal = false;            ///< made of names and values as PX4 does, and not `hash`
     std::set<std::string> notInHash;    ///< volatile
-    std::vector<Entry> unused;          ///< PX4 has them, but not in its list: it answers for them without an index
+    std::vector<Entry> unused;          ///< PX4 has them, but not in its list: it answers for them without an index, and takes a value
     bool answers = true;
     uint64_t uid = 0;                   ///< of the hardware, in the old field and in the new one
     uint8_t uid2 = 7;
@@ -238,8 +238,14 @@ private:
         uint32_t bits = _MAV_RETURN_uint32_t(&message, 0);
         sets.push_back(name);
         const auto entry = std::find_if(table.begin(), table.end(), [&](const Entry &one) { return one.name == name; });
+        const auto hidden = std::find_if(unused.begin(), unused.end(), [&](const Entry &one) { return one.name == name; });
+        if (entry == table.end() && hidden != unused.end() && !refuses.contains(name) && setType == hidden->type) {
+            hidden->bits = insists.contains(name) ? insists.at(name) : bits;
+            _confirmed.insert(_confirmed.end(), 2, value(*hidden, 65535, uint16_t(table.size())));     // it stays out of the list
+            return;
+        }
         if (entry == table.end() || refuses.contains(name) || (px4() && setType != entry->type)) {
-            _confirmed.push_back(error(name, px4() ? int16_t(rubbish) : int16_t(-1), entry == table.end() ? uint8_t(MAV_PARAM_ERROR_DOES_NOT_EXIST)
+            _confirmed.push_back(error(name, px4() ? int16_t(rubbish) : int16_t(-1), entry == table.end() && hidden == unused.end() ? uint8_t(MAV_PARAM_ERROR_DOES_NOT_EXIST)
                                        : refuses.contains(name) ? refuses.at(name) : uint8_t(MAV_PARAM_ERROR_TYPE_MISMATCH)));
             return;
         }
