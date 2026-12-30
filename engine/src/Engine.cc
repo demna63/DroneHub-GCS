@@ -27,6 +27,7 @@ constexpr size_t kCopiesEnough = 8;                     ///< of them: both ways 
 constexpr std::chrono::seconds kCopyWithin{3};          ///< the slower way brings it later, but not later than that
 constexpr std::chrono::seconds kCopiesFor{10};          ///< as old at most: what was the same vehicle then may be another one now
 constexpr size_t kPrintsKept = 1024;
+constexpr size_t kHalfARound = 128;                     ///< of the 256 numbers that a vehicle gives its messages
 /// Two that send the same number at the same moment, and it is not the same message, are two vehicles, however much of what
 /// they say is the same (SYS_STATUS and BATTERY_STATUS of two that stand still are, byte for byte). "The same moment" is as
 /// far behind as the last message that was the same at both addresses. A message that one way has lost is not seen at all, so
@@ -146,8 +147,14 @@ struct Engine::Count
     }
     const Print *find(const Print &print) const
     {
-        const auto found = std::find_if(prints.rbegin(), prints.rend(), [&](const Print &own) { return own.same(print); });
-        return found == prints.rend() ? nullptr : &*found;
+        // Not further back than half a round of the numbers (256): what is the same there may be of the round before. ArduCopter
+        // sends about 100 messages a second, so its numbers go round in less than kCopyWithin, and its SYS_STATUS of the round
+        // before, unchanged, was taken for the copy (found by sitl; the fix is b7's).
+        // The limit of that: a way that is more than half a round behind, 1.28 s at 100 messages a second, is not seen as the
+        // same vehicle. Then nothing is sent, as before #155
+        const auto end = prints.size() > kHalfARound ? prints.rbegin() + std::ptrdiff_t(kHalfARound) : prints.rend();
+        const auto found = std::find_if(prints.rbegin(), end, [&](const Print &own) { return own.same(print); });
+        return found == end ? nullptr : &*found;
     }
     bool has(const Print &print) const { return find(print) != nullptr; }
     /// Another message with the number of this one has come here at that time: see kSameMoment
