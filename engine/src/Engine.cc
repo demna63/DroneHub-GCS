@@ -16,6 +16,9 @@ constexpr int kAgainOfTwo = 2;                  ///< One heartbeat may come late
 constexpr std::chrono::seconds kOwnComesBack{5};        ///< The own heartbeat from another way, at the latest. Longer would take more numbers for our own
 constexpr std::chrono::seconds kRemember{30};   ///< an address without a heartbeat, to know how rare the next one is
 constexpr std::chrono::seconds kHeardLately{2};         ///< a vehicle that is deaf still sends its heartbeat once a second
+/// A way that was just taken is not left while its heartbeat comes. A PX4 refuses a new upload for 5.4 s when the way has changed in
+/// the middle of one: a second change within that time would leave it no chance to begin again (#224)
+constexpr std::chrono::seconds kStaysAfterChange{6};
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -200,6 +203,7 @@ struct Engine::Known
     Vehicle vehicle;
     std::map<LinkId, Path> paths;
     Ways ways;                                  ///< the same links
+    std::optional<Time> changed;                ///< when another way was taken last
     /// The number of the hardware of the vehicle that messages went to. Stays when the engine does not know any more who is on
     /// that link, until somebody there hears us and does not say a number
     std::string number;
@@ -676,9 +680,12 @@ void Engine::_judge(Known &known)
                 _events.push_back({Event::Kind::VehicleDeaf, vehicle.link, vehicle.systemId,
                     other ? "the vehicle does not hear us, and another one may be on the other link" : "the vehicle does not hear us"});
             }
+        } else if (known.changed && now - *known.changed < kStaysAfterChange) {
+            // Not yet: see kStaysAfterChange. Nothing else changes either, so that it is said once and not again and again
         } else {
             vehicle.deaf = false;
             vehicle.link = better->first;
+            known.changed = now;
             _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, hears ? "too much gets lost on the other link" : "the vehicle does not hear us on the other link"});
         }
         return;
@@ -690,6 +697,7 @@ void Engine::_judge(Known &known)
     vehicle.deaf = false;
     if (best != known.paths.end() && best->second.alive && !known.ways.two()) {
         vehicle.link = best->first;
+        known.changed = now;
         _events.push_back({Event::Kind::LinkChanged, vehicle.link, vehicle.systemId, "the vehicle is not heard on the other link"});
     } else {
         vehicle.lost = true;
