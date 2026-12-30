@@ -21723,6 +21723,42 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
   <context>
     <name>ParameterManager</name>
     <message>
+      <source>The parameters on the screen may be old</source>
+      <translation>ნაჩვენები პარამეტრები შეიძლება ძველი იყოს</translation>
+    </message>
+    <message>
+      <source>The parameters of the vehicle are incomplete: %1 of %2</source>
+      <translation>დრონის პარამეტრები არასრულია: %1 / %2</translation>
+    </message>
+    <message>
+      <source>The parameters of the vehicle could not be read</source>
+      <translation>დრონის პარამეტრები ვერ წაიკითხა</translation>
+    </message>
+    <message>
+      <source>%1. %2</source>
+      <translation>%1. %2</translation>
+    </message>
+    <message>
+      <source>Parameter %1 was not read. %2</source>
+      <translation>პარამეტრი %1 ვერ წაიკითხა. %2</translation>
+    </message>
+    <message>
+      <source>Parameter %1 was not written. %2</source>
+      <translation>პარამეტრი %1 არ ჩაიწერა. %2</translation>
+    </message>
+    <message>
+      <source>Only the parameters of the autopilot can be read</source>
+      <translation>მხოლოდ ავტოპილოტის პარამეტრები იკითხება</translation>
+    </message>
+    <message>
+      <source>Only the parameters of the autopilot can be written</source>
+      <translation>მხოლოდ ავტოპილოტის პარამეტრები იწერება</translation>
+    </message>
+    <message>
+      <source>It is not a value that this parameter can have</source>
+      <translation>ამ პარამეტრს ასეთი მნიშვნელობა ვერ ექნება</translation>
+    </message>
+    <message>
       <source>The parameters of the vehicle are incomplete. The app keeps asking for the missing ones</source>
       <translation>აპარატის პარამეტრები არასრულია. აპი დაკლებულ პარამეტრებს ისევ ითხოვს</translation>
     </message>
@@ -28842,6 +28878,113 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>This kind of link does not work with the new engine yet.</source>
       <translation>ეს კავშირი ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineParams</name>
+    <message>
+      <source>The engine of DroneHub is not running. Start the app again</source>
+      <translation>DroneHub-ის ძრავა არ მუშაობს. აპი თავიდან გაუშვით</translation>
+    </message>
+    <message>
+      <source>The engine of DroneHub has failed: %1. Start the app again</source>
+      <translation>DroneHub-ის ძრავა შეცდომით გაჩერდა: %1. აპი თავიდან გაუშვით</translation>
+    </message>
+    <message>
+      <source>The engine of DroneHub cannot write parameters yet. Nothing was sent to the vehicle</source>
+      <translation>DroneHub-ის ძრავას პარამეტრების ჩაწერა ჯერ არ შეუძლია. დრონს არაფერი გაეგზავნა</translation>
+    </message>
+    <message>
+      <source>The engine has not heard this vehicle</source>
+      <translation>ძრავას ამ დრონისგან ჯერ არაფერი მიუღია</translation>
+    </message>
+    <message>
+      <source>The connection to the vehicle is lost</source>
+      <translation>დრონთან კავშირი დაიკარგა</translation>
+    </message>
+    <message>
+      <source>The vehicle is heard at two addresses. There may be two vehicles with the same number</source>
+      <translation>დრონი ორი მისამართიდან ისმის. შეიძლება ერთი ნომრით ორი დრონი იყოს</translation>
+    </message>
+    <message>
+      <source>Another vehicle with the same number has come</source>
+      <translation>იმავე ნომრით სხვა დრონი გამოჩნდა</translation>
+    </message>
+    <message>
+      <source>After the connection was lost it is not certain that this is the same vehicle</source>
+      <translation>კავშირის დაკარგვის შემდეგ უცნობია, იგივე დრონია თუ არა</translation>
+    </message>
+    <message>
+      <source>The vehicle does not answer</source>
+      <translation>დრონი არ პასუხობს</translation>
+    </message>
+    <message>
+      <source>Nothing could be sent over the link</source>
+      <translation>კავშირით გაგზავნა ვერ მოხერხდა</translation>
+    </message>
+    <message>
+      <source>The connection breaks too often to read all parameters</source>
+      <translation>კავშირი ზედმეტად ხშირად წყდება და ყველა პარამეტრი ვერ იკითხება</translation>
+    </message>
+    <message>
+      <source>The connection was lost, and the parameters may have changed meanwhile</source>
+      <translation>კავშირი დაიკარგა და პარამეტრები ამასობაში შეიძლება შეიცვალა</translation>
+    </message>
+    <message>
+      <source>The vehicle has started again since the parameters were read</source>
+      <translation>პარამეტრების წაკითხვის შემდეგ დრონი თავიდან ჩაირთო</translation>
+    </message>
+    <message>
+      <source>The vehicle is still starting</source>
+      <translation>დრონი ჯერ ირთვება</translation>
+    </message>
+    <message>
+      <source>The vehicle has more or fewer parameters now</source>
+      <translation>დრონს პარამეტრების სხვა რაოდენობა აქვს</translation>
+    </message>
+    <message>
+      <source>The connection was lost while the parameters were read</source>
+      <translation>პარამეტრების წაკითხვისას კავშირი დაიკარგა</translation>
+    </message>
+    <message>
+      <source>It is not known whether the vehicle has taken a written parameter</source>
+      <translation>უცნობია, მიიღო თუ არა დრონმა ჩაწერილი პარამეტრი</translation>
+    </message>
+    <message>
+      <source>A parameter of the vehicle has changed, and it is not known which one</source>
+      <translation>დრონში პარამეტრი შეიცვალა და უცნობია, რომელი</translation>
+    </message>
+    <message>
+      <source>The parameters keep changing while they are read</source>
+      <translation>პარამეტრები წაკითხვისას იცვლება</translation>
+    </message>
+    <message>
+      <source>The reading was interrupted too often</source>
+      <translation>წაკითხვა ზედმეტად ბევრჯერ შეწყდა</translation>
+    </message>
+    <message>
+      <source>More parameters have come than a vehicle can have</source>
+      <translation>იმაზე მეტი პარამეტრი მოვიდა, ვიდრე დრონს შეიძლება ჰქონდეს</translation>
+    </message>
+    <message>
+      <source>The vehicle has parameters of an unknown type</source>
+      <translation>დრონს უცნობი ტიპის პარამეტრები აქვს</translation>
+    </message>
+    <message>
+      <source>It is not known how this autopilot sends whole numbers</source>
+      <translation>უცნობია, როგორ აგზავნის ეს ავტოპილოტი მთელ რიცხვებს</translation>
+    </message>
+    <message>
+      <source>Some parameters have not come</source>
+      <translation>პარამეტრების ნაწილი არ მოვიდა</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed, and there is no list on this computer that is surely the same</source>
+      <translation>დრონი armed მდგომარეობაშია და ამ კომპიუტერზე მისი პარამეტრების ზუსტი სია არ არის</translation>
+    </message>
+    <message>
+      <source>The vehicle has no such parameter</source>
+      <translation>დრონს ასეთი პარამეტრი არ აქვს</translation>
     </message>
   </context>
   <context>

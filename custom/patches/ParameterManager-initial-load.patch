@@ -59,10 +59,12 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE) {
          mavlink_param_value_t param_value{};
          mavlink_msg_param_value_decode(&message, &param_value);
-@@ -193,6 +217,18 @@
-         qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Unrequested param update" << parameterName;
-     }
+@@ -191,6 +215,18 @@
  
+     if (!_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
+         qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Unrequested param update" << parameterName;
++    }
++
 +    // DroneHub: only one that was missing is new. Others come at any time, for other ground stations or because they have changed
 +    const bool wasMissing = _waitingReadParamIndexMap[componentId].contains(parameterIndex) || _failedReadParamIndexMap.value(componentId).contains(parameterIndex);
 +    if (wasMissing) {
@@ -73,11 +75,9 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +        if (_noNewParameterTimer.isActive()) {
 +            _noNewParameterTimer.start();
 +        }
-+    }
-+
+     }
+ 
      // Remove this parameter from the waiting lists
-     if (_waitingReadParamIndexMap[componentId].contains(parameterIndex)) {
-         _waitingReadParamIndexMap[componentId].remove(parameterIndex);
 @@ -259,6 +295,7 @@
      _prevWaitingReadParamIndexCount = waitingReadParamIndexCount;
  
@@ -140,15 +140,15 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  
      // Now that we have timed out for possibly the first time we can activate the index batch queue
      _indexBatchQueueActive = true;
-@@ -908,9 +964,177 @@
+@@ -908,9 +964,180 @@
      if (paramsRequested) {
          qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Restarting _waitingParamTimeoutTimer - re-request";
          _waitingParamTimeoutTimer.start();
 +    } else if (_listIncomplete) {
 +        _updateProgressBar();       // no longer shown while nobody waits for an answer
-     }
- }
- 
++    }
++}
++
 +/// DroneHub: every parameter that comes puts _waitingParamTimeoutTimer off, also one that is there already. While another ground
 +/// station read the parameters nobody asked for the missing ones, and InitialConnectStateMachine waited for ever
 +void ParameterManager::_noNewParameterTimeout()
@@ -271,14 +271,17 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
 +            }
 +        }
 +        _failedReadParamIndexMap.clear();
-+    }
+     }
 +    _waitingParamTimeoutTimer.stop();
 +    _waitingParamTimeout();
-+}
-+
+ }
+ 
 +QString ParameterManager::loadWarning() const
 +{
-+    return _listIncomplete ? tr("The parameters of the vehicle are incomplete. The app keeps asking for the missing ones") : QString();
++    if (!_listIncomplete) {
++        return QString();
++    }
++    return _listWarning.isEmpty() ? tr("The parameters of the vehicle are incomplete. The app keeps asking for the missing ones") : _listWarning;
 +}
 +
 +void ParameterManager::_setListIncomplete(bool incomplete)
@@ -318,7 +321,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
  void ParameterManager::_requestHashCheck(uint8_t componentId)
  {
      const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
-@@ -1368,6 +1592,8 @@
+@@ -1368,6 +1595,8 @@
          }
      }
  
@@ -327,7 +330,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      // Signal load complete
      _parametersReady = true;
      _vehicle->autopilotPlugin()->parametersReadyPreChecks();
-@@ -1401,14 +1627,19 @@
+@@ -1401,14 +1630,19 @@
          return;
      }
  
@@ -349,7 +352,7 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
          const QString errorMsg = tr("Vehicle %1 did not respond to request for parameters. "
                                      "This will cause %2 to be unable to display its full user interface.").arg(_vehicle->id()).arg(QCoreApplication::applicationName());
          qCDebug(ParameterManagerLog) << errorMsg;
-@@ -1562,6 +1793,10 @@
+@@ -1562,6 +1796,10 @@
  
  void ParameterManager::setParameterDownloadSkipped(bool skipped)
  {
@@ -360,7 +363,6 @@ diff --git a/src/FactSystem/ParameterManager.cc b/src/FactSystem/ParameterManage
      if (_parameterDownloadSkipped != skipped) {
          _parameterDownloadSkipped = skipped;
          emit parameterDownloadSkippedChanged();
-diff --git a/src/FactSystem/ParameterManager.h b/src/FactSystem/ParameterManager.h
 --- a/src/FactSystem/ParameterManager.h
 +++ b/src/FactSystem/ParameterManager.h
 @@ -25,6 +25,7 @@
@@ -414,12 +416,13 @@ diff --git a/src/FactSystem/ParameterManager.h b/src/FactSystem/ParameterManager
      /// Translates ParameterManager::defaultComponentId to real component id if needed
      int _actualComponentId(int componentId) const;
      void _mavlinkParamRequestRead(int componentId, const QString &paramName, int paramIndex, bool notifyFailure);
-@@ -200,6 +216,12 @@
+@@ -200,6 +216,13 @@
      bool _waitingForDefaultComponent = false;   ///< true: last chance wait for default component params
      bool _metaDataAddedToFacts = false;         ///< true: FactMetaData has been adde to the default component facts
      bool _logReplay = false;                    ///< true: running with log replay link
 +    bool _loadRequested = false;                ///< DroneHub: the app has asked for the parameters, or has decided to do without them
 +    bool _listIncomplete = false;               ///< DroneHub: parameters are missing, and the user has been told
++    QString _listWarning;                       ///< DroneHub: what the user is told then. Empty: only that some are missing
 +    bool _wasOnHighLatencyLink = false;         ///< DroneHub: parameters are missing, and _primaryLinkChanged asks for the list on the next usual link
 +    bool _loadEndedOnHighLatencyLink = false;   ///< DroneHub: "complete" without the list
 +    bool _listWaitsForDisarm = false;           ///< DroneHub: the vehicle has not answered the question for the list, and _armedChanged asks again
@@ -427,7 +430,7 @@ diff --git a/src/FactSystem/ParameterManager.h b/src/FactSystem/ParameterManager
      bool _hashCheckDone = false;                ///< true: _HASH_CHECK has been attempted, go straight to PARAM_REQUEST_LIST
      bool _cacheOnlyHashCheck = false;           ///< true: current hash check is cache-only, don't fall back to full download
  
-@@ -234,6 +256,7 @@
+@@ -234,6 +257,7 @@
      QTimer _hashCheckTimer;
      QTimer _paramRequestListTimer;
      QTimer _waitingParamTimeoutTimer;

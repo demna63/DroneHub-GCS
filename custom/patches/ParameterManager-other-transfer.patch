@@ -1,0 +1,531 @@
+--- a/src/FactSystem/CMakeLists.txt
++++ b/src/FactSystem/CMakeLists.txt
+@@ -21,6 +21,7 @@
+         FactValueSliderListModel.h
+         ParameterManager.cc
+         ParameterManager.h
++        ParameterTransfer.h
+         SettingsFact.cc
+         SettingsFact.h
+ )
+--- a/src/FactSystem/ParameterManager.cc
++++ b/src/FactSystem/ParameterManager.cc
+@@ -44,9 +44,12 @@
+     , _disableAllRetries(_logReplay)
+     , _waitForParamValueAckMs(QGC::runningUnitTests() ? 50 : kWaitForParamValueAckMs)
+     , _tryftp(vehicle->apmFirmware())
++    , _transferred(ParameterTransfer::instance() && !vehicle->isOfflineEditingVehicle() && !_logReplay)
+ {
+     qCDebug(ParameterManagerLog) << this;
+ 
++    (void) connect(this, &ParameterManager::parametersReadyChanged, this, &ParameterManager::parametersCurrentChanged);
++
+     if (_vehicle->isOfflineEditingVehicle()) {
+         _loadOfflineEditingParams();
+         return;
+@@ -85,6 +88,12 @@
+ 
+     // Ensure the cache directory exists
+     (void) QDir().mkpath(parameterCacheDir().absolutePath());
++
++    if (_transferred) {
++        (void) disconnect(&_noNewParameterTimer, &QTimer::timeout, this, nullptr);
++        (void) connect(&_noNewParameterTimer, &QTimer::timeout, this, &ParameterManager::_transferTimeout);
++        ParameterTransfer::instance()->watch(_vehicle->id(), this, [this](const ParameterTransfer::News &news) { _transferNews(news); });
++    }
+ }
+ 
+ ParameterManager::~ParameterManager()
+@@ -115,6 +124,10 @@
+ 
+ void ParameterManager::mavlinkMessageReceived(const mavlink_message_t &message)
+ {
++    if (_transferred) {
++        return;
++    }
++
+     if (_tryftp && (message.compid == MAV_COMP_ID_AUTOPILOT1) && !_initialLoadComplete)
+         return;
+ 
+@@ -268,16 +281,7 @@
+     } else {
+         qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Adding new fact" << parameterName;
+ 
+-        fact = new Fact(componentId, parameterName, mavTypeToFactType(mavParamType), this);
+-        FactMetaData *const factMetaData = _vehicle->compInfoManager()->compInfoParam(componentId)->factMetaDataForName(parameterName, fact->type());
+-        fact->setMetaData(factMetaData);
+-
+-        _mapCompId2FactMap[componentId][parameterName] = fact;
+-
+-        // We need to know when the fact value changes so we can update the vehicle
+-        (void) connect(fact, &Fact::containerRawValueChanged, this, &ParameterManager::_factRawValueUpdated);
+-
+-        emit factAdded(componentId, fact);
++        fact = _addFact(componentId, parameterName, mavParamType);
+     }
+ 
+     fact->containerSetRawValue(parameterValue);
+@@ -327,6 +331,11 @@
+ 
+ void ParameterManager::_mavlinkParamSet(int componentId, const QString &paramName, FactMetaData::ValueType_t valueType, const QVariant &rawValue)
+ {
++    if (_transferred) {
++        _transferWrite(componentId, paramName, valueType, rawValue);
++        return;
++    }
++
+     auto paramSetEncoder = [this, componentId, paramName, valueType, rawValue](uint8_t /*systemId*/, uint8_t channel, mavlink_message_t *message) -> void {
+         const MAV_PARAM_TYPE paramType = factTypeToMavType(valueType);
+ 
+@@ -660,6 +669,11 @@
+     _resetHashCheck();
+     _cacheOnlyHashCheck = true;
+ 
++    if (_transferred && _vehicle->px4Firmware()) {
++        _transferLoad(ParameterTransfer::From::OnlyStore);      // ends in cacheCheckOnlyFailed or parametersReadyChanged
++        return;
++    }
++
+     const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
+     if (!sharedLink) {
+         emit cacheCheckOnlyFailed();
+@@ -684,6 +698,16 @@
+ 
+ void ParameterManager::_startParameterDownload(uint8_t componentId)
+ {
++    if (_transferred) {
++        if ((componentId == MAV_COMP_ID_ALL) || (componentId == MAV_COMP_ID_AUTOPILOT1)) {
++            _transferTold = false;
++            _transferLoad((_vehicle->px4Firmware() && !_initialLoadComplete) ? ParameterTransfer::From::VehicleOrStore : ParameterTransfer::From::Vehicle);
++        } else {
++            qCWarning(ParameterManagerLog) << _logVehiclePrefix(componentId) << "only the parameters of the autopilot can be read";
++        }
++        return;
++    }
++
+     const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
+     if (!sharedLink) {
+         return;
+@@ -1166,6 +1190,11 @@
+ 
+ void ParameterManager::_mavlinkParamRequestRead(int componentId, const QString &paramName, int paramIndex, bool notifyFailure)
+ {
++    if (_transferred) {
++        _transferRead(componentId, paramName, notifyFailure);
++        return;
++    }
++
+     auto paramRequestReadEncoder = [this, componentId, paramName, paramIndex](uint8_t /*systemId*/, uint8_t channel, mavlink_message_t *message) -> void {
+         char paramId[MAVLINK_MSG_PARAM_REQUEST_READ_FIELD_PARAM_ID_LEN + 1] = {};
+         (void) strncpy(paramId, paramName.toLocal8Bit().constData(), MAVLINK_MSG_PARAM_REQUEST_READ_FIELD_PARAM_ID_LEN);
+@@ -2010,7 +2039,12 @@
+                 // setter so parameters that legitimately default to 0 ("disabled")
+                 // but have a metadata min > 0 don't produce false warnings.
+                 fact->metaData()->setRawDefaultValueFirmwareForce(defaultValue);
++                if (_transferred) {
++                    emit fact->valueChanged(fact->cookedValue());       // for valueEqualsDefault: it is on the screen already
++                }
+             }
++        } else if (_transferred) {
++            continue;       // DroneHub: only the default values are taken from here
+         } else {
+             qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Adding new fact" << parameterName;
+ 
+@@ -2030,11 +2064,16 @@
+ 
+             emit factAdded(componentId, fact);
+         }
+-        fact->containerSetRawValue(parameterValue);
++        if (!_transferred) {
++            fact->containerSetRawValue(parameterValue);
++        }
+     }
+ 
+ Success:
+     file.close();
++    if (_transferred) {
++        return true;
++    }
+     /* Create empty waiting lists as we have all parameters */
+     _paramCountMap[componentId] = num_params;
+     _totalParamCount += num_params;
+@@ -2066,5 +2105,262 @@
+     _pendingWritesCount--;
+     if (_pendingWritesCount == 0) {
+         emit pendingWritesChanged(false);
++    }
++}
++
++Fact *ParameterManager::_addFact(int componentId, const QString &paramName, MAV_PARAM_TYPE mavParamType)
++{
++    Fact *const fact = new Fact(componentId, paramName, mavTypeToFactType(mavParamType), this);
++    FactMetaData *const factMetaData = _vehicle->compInfoManager()->compInfoParam(componentId)->factMetaDataForName(paramName, fact->type());
++    fact->setMetaData(factMetaData);
++
++    _mapCompId2FactMap[componentId][paramName] = fact;
++
++    // We need to know when the fact value changes so we can update the vehicle
++    (void) connect(fact, &Fact::containerRawValueChanged, this, &ParameterManager::_factRawValueUpdated);
++
++    emit factAdded(componentId, fact);
++    return fact;
++}
++
++// DroneHub, from here to the end: with a ParameterTransfer. Nothing of this sends a message
++
++void ParameterManager::_transferLoad(ParameterTransfer::From from)
++{
++    _transferOnlyStore = (from == ParameterTransfer::From::OnlyStore);
++    _noNewParameterTimer.stop();
++    ParameterTransfer::instance()->load(_vehicle->id(), from);
++}
++
++void ParameterManager::_transferNews(const ParameterTransfer::News &news)
++{
++    const bool currentBefore = parametersCurrent();
++
++    if (news.list) {
++        _transferList(*news.list, news.whole);
++    }
++    for (auto it = news.changed.cbegin(); it != news.changed.cend(); ++it) {
++        _setFromVehicle(it.key(), it.value());
++    }
++
++    const bool ended = (news.state != ParameterTransfer::State::Loading);
++    _transferState = news.state;
++    _transferWhole = news.whole;
++    if (news.count > 0) {
++        _transferCount = news.count;
++    }
++    _transferWhy = news.why;
++    _setLoadProgress((!ended && news.count > 0) ? qBound(0.0, static_cast<double>(news.known) / news.count, 1.0) : 0.0);
++
++    if (ended) {
++        _transferEnded(!_mapCompId2FactMap.value(MAV_COMP_ID_AUTOPILOT1).isEmpty());
++    } else {
++        _transferWarn();
++    }
++    if (parametersCurrent() != currentBefore) {
++        emit parametersCurrentChanged();
++    }
++}
++
++void ParameterManager::_transferList(const ParameterTransfer::List &list, bool whole)
++{
++    if (whole) {
++        const QStringList names = _mapCompId2FactMap.value(MAV_COMP_ID_AUTOPILOT1).keys();
++        for (const QString &paramName : names) {
++            if (!list.contains(paramName)) {
++                _goneFacts[paramName] = _mapCompId2FactMap[MAV_COMP_ID_AUTOPILOT1].take(paramName);
++            }
++        }
++    }
++    for (auto it = list.cbegin(); it != list.cend(); ++it) {
++        const MAV_PARAM_TYPE mavParamType = static_cast<MAV_PARAM_TYPE>(it.value().type);
++        QMap<QString, Fact*> &facts = _mapCompId2FactMap[MAV_COMP_ID_AUTOPILOT1];
++        if (Fact *const known = facts.value(it.key()); known && (known->type() != mavTypeToFactType(mavParamType))) {
++            (void) facts.remove(it.key());      // another firmware. The old one stays for whoever shows it, and cannot be written
++            (void) disconnect(known, &Fact::containerRawValueChanged, this, &ParameterManager::_factRawValueUpdated);
++        }
++        if (!facts.contains(it.key())) {
++            Fact *const back = _goneFacts.take(it.key());
++            if (back && (back->type() == mavTypeToFactType(mavParamType))) {
++                facts[it.key()] = back;
++            } else {
++                (void) _addFact(MAV_COMP_ID_AUTOPILOT1, it.key(), mavParamType);
++            }
++        }
++        _setFromVehicle(it.key(), it.value());
++    }
++    _paramCountMap[MAV_COMP_ID_AUTOPILOT1] = static_cast<int>(list.count());
++}
++
++void ParameterManager::_setFromVehicle(const QString &paramName, const ParameterTransfer::Value &value)
++{
++    // Not one that is being written: its answer brings what the vehicle has
++    Fact *const fact = _mapCompId2FactMap.value(MAV_COMP_ID_AUTOPILOT1).value(paramName);
++    if (fact && !_transferWrites.contains(paramName)) {
++        fact->containerSetRawValue(value.value);
++    }
++}
++
++/// What the user reads in the indicator of the vehicle for as long as it lasts
++void ParameterManager::_transferWarn()
++{
++    QString text;
++    if (_transferState != ParameterTransfer::State::Complete && !_parameterDownloadSkipped) {
++        if (_transferWhole && _parametersReady) {
++            text = tr("The parameters on the screen may be old");
++        } else if (_parametersReady) {
++            text = tr("The parameters of the vehicle are incomplete: %1 of %2").arg(_mapCompId2FactMap.value(MAV_COMP_ID_AUTOPILOT1).count()).arg(_transferCount);
++        } else if (_transferState != ParameterTransfer::State::Loading) {
++            text = tr("The parameters of the vehicle could not be read");
++        }
++        if (!text.isEmpty() && !_transferWhy.isEmpty()) {
++            text = tr("%1. %2").arg(text, _transferWhy);
++        }
+     }
++    const bool another = _listIncomplete && !text.isEmpty() && (_listWarning != text);
++    _listWarning = text;
++    _setListIncomplete(!text.isEmpty());        // with _noNewParameterTimer, which values that change meanwhile do not put off
++    if (another) {
++        emit loadWarningChanged();
++    }
+ }
++
++/// Only a load that has ended without all of them begins again. Not in flight: it would be the whole list
++void ParameterManager::_transferTimeout()
++{
++    if (_transferState != ParameterTransfer::State::Incomplete) {
++        return;
++    }
++    if (_vehicle->armed() || _vehicle->vehicleLinkManager()->communicationLost()) {
++        _noNewParameterTimer.start();
++        return;
++    }
++    _transferLoad(_vehicle->px4Firmware() ? ParameterTransfer::From::VehicleOrStore : ParameterTransfer::From::Vehicle);
++}
++
++/// `anything`: there are parameters, perhaps not all
++void ParameterManager::_transferEnded(bool anything)
++{
++    const bool complete = (_transferState == ParameterTransfer::State::Complete);
++
++    if (!anything && _transferOnlyStore) {
++        _transferOnlyStore = false;
++        emit cacheCheckOnlyFailed();
++        return;
++    }
++
++    const bool missing = anything && !_transferWhole;
++    const bool missingBefore = _missingParameters;
++    _missingParameters = missing;
++    if (anything && !_initialLoadComplete) {
++        qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial load ended, complete:" << complete;
++        _initialLoadComplete = true;
++        _parametersReady = true;
++        setParameterDownloadSkipped(false);
++        _vehicle->autopilotPlugin()->parametersReadyPreChecks();
++        emit parametersReadyChanged(true);
++        emit missingParametersChanged(_missingParameters);
++    } else if (missing != missingBefore) {
++        emit missingParametersChanged(_missingParameters);
++    }
++
++    _transferWarn();
++    if (complete) {
++        _transferTold = false;
++        if (_vehicle->apmFirmware()) {
++            _requestDefaults();
++        }
++        return;
++    }
++    if (_transferState != ParameterTransfer::State::Incomplete || _parameterDownloadSkipped) {
++        return;
++    }
++    if (!_transferTold) {
++        _transferTold = true;
++        qCDebug(ParameterManagerLog) << loadWarning();
++        QGC::showAppMessage(loadWarning());
++    }
++    if (!anything) {
++        emit initialParametersRequestFailed();
++    }
++}
++
++void ParameterManager::_transferRead(int componentId, const QString &paramName, bool notifyFailure)
++{
++    const auto ended = [this, componentId, paramName, notifyFailure](const std::optional<ParameterTransfer::Value> &value, const QString &why) {
++        if (value) {
++            _setFromVehicle(paramName, *value);
++            emit _paramRequestReadSuccess(componentId, paramName, -1);
++            return;
++        }
++        emit _paramRequestReadFailure(componentId, paramName, -1);
++        if (notifyFailure) {
++            QGC::showAppMessage(tr("Parameter %1 was not read. %2").arg(paramName, why));
++        }
++    };
++    if (componentId != MAV_COMP_ID_AUTOPILOT1) {
++        (void) QMetaObject::invokeMethod(this, [ended]() { ended(std::nullopt, tr("Only the parameters of the autopilot can be read")); }, Qt::QueuedConnection);
++        return;
++    }
++    ParameterTransfer::instance()->read(_vehicle->id(), paramName, this, ended);
++}
++
++void ParameterManager::_transferWrite(int componentId, const QString &paramName, FactMetaData::ValueType_t valueType, const QVariant &rawValue)
++{
++    _incrementPendingWriteCount();
++    if (componentId == MAV_COMP_ID_AUTOPILOT1) {
++        ++_transferWrites[paramName];
++    }
++    const auto ended = [this, componentId, paramName](const std::optional<ParameterTransfer::Value> &now, const QString &why) {
++        _decrementPendingWriteCount();
++        if ((componentId == MAV_COMP_ID_AUTOPILOT1) && (--_transferWrites[paramName] <= 0)) {
++            (void) _transferWrites.remove(paramName);       // the answer to an earlier one is not what the user sees now
++            if (now) {
++                _setFromVehicle(paramName, *now);
++            }
++        }
++        if (why.isEmpty()) {
++            emit _paramSetSuccess(componentId, paramName);
++            return;
++        }
++        emit _paramSetFailure(componentId, paramName);
++        QGC::showAppMessage(tr("Parameter %1 was not written. %2").arg(paramName, why));
++    };
++
++    mavlink_param_union_t sent{};
++    sent.type = static_cast<uint8_t>(factTypeToMavType(valueType));
++    ParameterTransfer::Value value{sent.type, QVariant()};
++    QString why;
++    if (componentId != MAV_COMP_ID_AUTOPILOT1) {
++        why = tr("Only the parameters of the autopilot can be written");
++    } else if (!_fillMavlinkParamUnion(valueType, rawValue, sent) || !_mavlinkParamUnionToVariant(sent, value.value)) {
++        why = tr("It is not a value that this parameter can have");
++    }
++    if (!why.isEmpty()) {
++        (void) QMetaObject::invokeMethod(this, [ended, why]() { ended(std::nullopt, why); }, Qt::QueuedConnection);
++        return;
++    }
++    ParameterTransfer::instance()->write(_vehicle->id(), paramName, value, this, ended);
++}
++
++/// ArduPilot says the default values only in this file. The values in it are not looked at: ParameterTransfer has them
++void ParameterManager::_requestDefaults()
++{
++    if (_defaultsRequested) {
++        return;
++    }
++    FTPManager *const ftpManager = _vehicle->ftpManager();
++    _defaultsRequested = ftpManager->download(MAV_COMP_ID_AUTOPILOT1,
++                                              QStringLiteral("@PARAM/param.pck?withdefaults=1"),
++                                              QStandardPaths::writableLocation(QStandardPaths::TempLocation),
++                                              QStringLiteral("param.pck"),
++                                              false /* No filesize check */);
++    if (!_defaultsRequested) {
++        return;     // something else is being downloaded: after the next complete list
++    }
++    (void) connect(ftpManager, &FTPManager::downloadComplete, this, [this](const QString &fileName, const QString &errorMsg) {
++        if (!errorMsg.isEmpty() || !_parseParamFile(fileName)) {
++            qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "No default values:" << errorMsg;
++        }
++    }, Qt::SingleShotConnection);
++}
+--- a/src/FactSystem/ParameterManager.h
++++ b/src/FactSystem/ParameterManager.h
+@@ -7,6 +7,7 @@
+ #include <QtQmlIntegration/QtQmlIntegration>
+ 
+ #include "Fact.h"
++#include "ParameterTransfer.h"
+ #include "MAVLinkEnums.h"
+ #include "QGCMAVLinkTypes.h"
+ 
+@@ -262,4 +263,38 @@
+     Fact _defaultFact;   ///< Used to return default fact, when parameter not found
+ 
+     bool _tryftp = false;
++
++    // DroneHub: with a ParameterTransfer, which reads and writes. In one place, away from the lines of the other patches
++    Q_PROPERTY(bool parametersCurrent READ parametersCurrent NOTIFY parametersCurrentChanged)       ///< false: there are none, some are missing, or they may be old
++
++public:
++    /// Without a ParameterTransfer nobody can say more than parametersReady
++    bool parametersCurrent() const { return _parametersReady && (!_transferred || (_transferState == ParameterTransfer::State::Complete)); }
++
++signals:
++    void parametersCurrentChanged();
++
++private:
++    void _transferLoad(ParameterTransfer::From from);
++    void _transferNews(const ParameterTransfer::News &news);
++    void _transferList(const ParameterTransfer::List &list, bool whole);
++    void _transferEnded(bool anything);
++    void _transferWarn();
++    void _transferTimeout();
++    void _transferRead(int componentId, const QString &paramName, bool notifyFailure);
++    void _transferWrite(int componentId, const QString &paramName, FactMetaData::ValueType_t valueType, const QVariant &rawValue);
++    void _setFromVehicle(const QString &paramName, const ParameterTransfer::Value &value);
++    void _requestDefaults();
++    Fact *_addFact(int componentId, const QString &paramName, MAV_PARAM_TYPE mavParamType);
++
++    const bool _transferred;                    ///< nothing of the parameters is sent from here, and none is taken from a message
++    ParameterTransfer::State _transferState = ParameterTransfer::State::Loading;
++    bool _transferWhole = false;                ///< all parameters have been there once
++    bool _transferOnlyStore = false;            ///< the vehicle flies, and only a list of this computer was asked for
++    bool _transferTold = false;                 ///< the user has seen why there is no complete list
++    int _transferCount = 0;                     ///< how many the vehicle says it has
++    QString _transferWhy;
++    QMap<QString, int> _transferWrites;         ///< those that have no answer yet
++    QMap<QString, Fact*> _goneFacts;            ///< the vehicle does not have them any more, but a page may still show them
++    bool _defaultsRequested = false;            ///< ArduPilot, the file of which only the default values are taken
+ };
+--- /dev/null
++++ b/src/FactSystem/ParameterTransfer.h
+@@ -0,0 +1,65 @@
++#pragma once
++
++#include <QtCore/QMap>
++#include <QtCore/QString>
++#include <QtCore/QVariant>
++
++#include <functional>
++#include <optional>
++
++class QObject;
++
++/// DroneHub: somebody else than ParameterManager who reads the parameters of the vehicle and writes them. When there is one, a ParameterManager
++/// sends no PARAM_* message itself and takes none, also not after an error: the user hears of it, and nobody goes back to the old way.
++///
++/// Only of the autopilot (component 1). Everything here, in both directions, happens on the main thread.
++class ParameterTransfer
++{
++public:
++    struct Value
++    {
++        int type = 0;               ///< MAV_PARAM_TYPE
++        QVariant value;             ///< as ParameterManager has it: float, quint32 or qint32
++    };
++    using List = QMap<QString, Value>;
++
++    enum class State {
++        Loading,
++        Complete,                   ///< the only one in which the values are surely those of the vehicle
++        Incomplete,                 ///< the load has ended without all of them
++        Outdated,                   ///< it was complete, but something may be another one now
++    };
++    struct News
++    {
++        State state = State::Loading;
++        bool whole = false;         ///< all parameters have been there once: `state` says whether they are still right
++        int known = 0;              ///< while Loading: of the list that is read now
++        int count = 0;              ///< how many the vehicle says it has. 0: it has not said it
++        QString why;                ///< for the user. Incomplete, Outdated
++        std::optional<List> list;   ///< all that are known. Empty: only `changed` is new
++        List changed;
++    };
++
++    /// VehicleOrStore: a list from this computer when the vehicle says that it has the same. OnlyStore: never the whole one from the vehicle
++    enum class From { Vehicle, VehicleOrStore, OnlyStore };
++
++    virtual ~ParameterTransfer() = default;
++
++    /// Set before the first vehicle: a ParameterManager asks when it is created, and stays with that. Null: it does it itself
++    static ParameterTransfer *instance() { return _instance; }
++    static void setInstance(ParameterTransfer *transfer) { _instance = transfer; }
++
++    /// From the first load() on the receiver hears everything new, also what the vehicle or another station changes, until it is gone. One for a vehicle
++    virtual void watch(int vehicleId, QObject *receiver, std::function<void(const News &)> news) = 0;
++    /// Always ends in a News that is not Loading, except while nothing is wrong and it only takes long
++    virtual void load(int vehicleId, From from) = 0;
++
++    /// The replies come once and always, but not before the call has returned. They are dropped when `receiver` is gone
++    virtual void read(int vehicleId, const QString &name, QObject *receiver, std::function<void(const std::optional<Value> &value, const QString &why)> reply) = 0;
++    /// An empty `why`: the vehicle has confirmed exactly this value. `now`: what it has as far as anybody knows
++    virtual void write(int vehicleId, const QString &name, const Value &value, QObject *receiver,
++                       std::function<void(const std::optional<Value> &now, const QString &why)> reply) = 0;
++
++private:
++    static inline ParameterTransfer *_instance = nullptr;
++};
