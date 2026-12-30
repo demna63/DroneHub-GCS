@@ -106,17 +106,18 @@ StagedSetupPage {
                 target: root._vehicle
 
                 function onTextMessageReceived(sysid, componentid, severity, text, description) {
+                    // The newest one first: the list is at the end of the page, and what has just come must not be below 200 others
                     if (messages.count >= root._mostMessages) {
-                        if (messages.get(0).script) {
+                        if (messages.get(messages.count - 1).script) {
                             root._fromLua--
                         }
-                        messages.remove(0)
+                        messages.remove(messages.count - 1)
                     }
                     const fromLua = root.fromScripting(text)
                     if (fromLua) {
                         root._fromLua++
                     }
-                    messages.append({
+                    messages.insert(0, {
                         "stamp":    Qt.formatTime(new Date(), "hh:mm:ss"),
                         "body":     text,
                         "severity": severity,
