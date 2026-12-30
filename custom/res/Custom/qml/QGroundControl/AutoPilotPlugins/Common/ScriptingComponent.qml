@@ -79,9 +79,11 @@ StagedSetupPage {
                 if (!_vehicle || _armed) {
                     return
                 }
-                // ArduPilot says "Scripting: stopped" as a critical message. Here it is the answer to this button, not an error:
-                // it stays in the list below, and is not shown as an error of the vehicle
+                // ArduPilot says "Scripting: stopped" and then "Scripting: restarted", both as critical messages
+                // (AP_Scripting.cpp). Here they are the answer to this button and no errors: they stay in the list below, and
+                // are not shown as errors of the vehicle, each once. Everything else it says is, as "Unable to allocate memory"
                 mainWindow.expectVehicleMessage(/Scripting: stopped/, 5000)
+                mainWindow.expectVehicleMessage(/Scripting: restarted/, 5000)
                 _vehicle.sendCommand(1, 42701, true, 3)
                 statusText.text = qsTr("Restart was sent to the vehicle")
             }

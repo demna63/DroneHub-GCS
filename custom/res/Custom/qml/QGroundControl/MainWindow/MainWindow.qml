@@ -277,13 +277,28 @@ ApplicationWindow {
 
     property bool _forceClose: false
     property bool suppressCriticalVehicleMessages: false
-    // DroneHub: one message that a page has asked the vehicle for itself, as "Scripting: stopped" after its own order to
-    // restart the scripts. It is not shown as an error of the vehicle, once, and only for a few seconds
-    property var    _expectedVehicleMessage:        null
-    property double _expectedVehicleMessageUntil:   0
+    // DroneHub: messages that a page has asked the vehicle for itself, as "Scripting: stopped" and "Scripting: restarted"
+    // after its own order to restart the scripts. Each is not shown as an error of the vehicle once, and only for a few seconds
+    property var    _expectedVehicleMessages:       []      ///< { pattern, until }, each for one message
     function expectVehicleMessage(pattern, msecs) {
-        _expectedVehicleMessage = pattern
-        _expectedVehicleMessageUntil = Date.now() + msecs
+        const now = Date.now()
+        const still = _expectedVehicleMessages.filter(function(expected) { return expected.until > now })
+        still.push({ "pattern": pattern, "until": now + msecs })
+        _expectedVehicleMessages = still
+    }
+    /// true: a page has asked for it, and it is not expected a second time
+    function _vehicleMessageExpected(message) {
+        const now = Date.now()
+        for (let i = 0; i < _expectedVehicleMessages.length; i++) {
+            const expected = _expectedVehicleMessages[i]
+            if (expected.until > now && expected.pattern.test(message)) {
+                const left = _expectedVehicleMessages.slice()
+                left.splice(i, 1)
+                _expectedVehicleMessages = left
+                return true
+            }
+        }
+        return false
     }
 
     function finishCloseProcess() {
@@ -712,8 +727,7 @@ ApplicationWindow {
         if (suppressCriticalVehicleMessages) {
             return
         }
-        if (_expectedVehicleMessage && Date.now() < _expectedVehicleMessageUntil && _expectedVehicleMessage.test(message)) {
-            _expectedVehicleMessage = null
+        if (_vehicleMessageExpected(message)) {
             return
         }
         if (criticalVehicleMessagePopup.visible || QGroundControl.videoManager.fullScreen) {
