@@ -468,7 +468,8 @@ void VehicleAnswerTest::_oldErrorBeforeTheFirstItem()
     QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 1);
 }
 
-/// An error that comes again at the same item is no accident of the link
+/// An error that comes at the same item three times in a row (PlanManager::_maxBrokenOffInARow) is no accident of the link.
+/// Two can be one on a bad link (#217)
 void VehicleAnswerTest::_downloadThatIsRefusedAtOneItem()
 {
     _connectAndUpload();
@@ -481,7 +482,7 @@ void VehicleAnswerTest::_downloadThatIsRefusedAtOneItem()
     QCOMPARE(errors.count(), 1);
     QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
     QCOMPARE(manager->missionItems().count(), 0);
-    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 2);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 3);
 }
 
 /// Reads the mission from the vehicle, which breaks off each time after an item of `after`: the first attempt after the first
@@ -526,6 +527,45 @@ void VehicleAnswerTest::_downloadThatIsBrokenOffTwiceAtAnItemThatCameBefore()
     }
 }
 
+/// Two accidents in a row at the same item, which the vehicle has not sent in any attempt (#217): as a PX4 that got an old
+/// request late, it says nothing more until the list is asked for again. The third attempt brings the whole plan
+void VehicleAnswerTest::_downloadThatIsBrokenOffTwiceAtAnItemThatNeverCame()
+{
+    _connectAndUpload(6);
+    MissionManager *const manager = _vehicle->missionManager();
+    QCOMPARE(manager->missionItems().count(), 5);   // PX4 does not get the home position
+    QSignalSpy errors(manager, &MissionManager::error);
+    QSignalSpy loaded(manager, &MissionManager::newMissionItemsAvailable);
+    // Item 1 does not come in the first two attempts
+    mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequest1NoResponse, MAV_MISSION_ERROR);
+    QTimer thirdList;
+    (void) connect(&thirdList, &QTimer::timeout, this, [this]() {
+        if (mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION) == 3) {
+            mockLink()->setMissionItemFailureMode(MockLinkMissionItemHandler::FailNone, MAV_MISSION_ERROR);
+        }
+    });
+    thirdList.start(1);
+    // The break comes when item 0 has come and the app waits for item 1. Not by the progress: that is 0 before item 0, too
+    int breaks = 0;
+    QObject context;
+    (void) connect(_vehicle, &Vehicle::mavlinkMessageReceived, &context, [this, &breaks](const mavlink_message_t &message) {
+        if (breaks < 2 && message.msgid == MAVLINK_MSG_ID_MISSION_ITEM_INT && mavlink_msg_mission_item_int_get_seq(&message) == 0
+                && mavlink_msg_mission_item_int_get_mission_type(&message) == MAV_MISSION_TYPE_MISSION) {
+            breaks++;
+            _answer(MAV_MISSION_ERROR);
+        }
+    }, Qt::QueuedConnection);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, 20000);
+    QCOMPARE(breaks, 2);
+    QCOMPARE(errors.count(), 0);
+    QCOMPARE(mockLink()->receivedMissionRequestListCount(MAV_MISSION_TYPE_MISSION), 3);
+    QCOMPARE(manager->missionItems().count(), 5);
+    for (int i = 0; i < 5; ++i) {
+        QCOMPARE(manager->missionItems().at(i)->sequenceNumber(), i);
+    }
+}
+
 /// The same without an end: the app does not go on for ever
 void VehicleAnswerTest::_downloadThatIsAlwaysBrokenOff()
 {
@@ -552,7 +592,7 @@ void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem_data()
 }
 
 /// Another plan is in the vehicle after the first attempt, with one item more, and it refuses item 1 of it. That item 1 of the
-/// plan before had come, or was the place of a break, says nothing about this one: two errors are a refusal, as always
+/// plan before had come, or was the place of a break, says nothing about this one: three errors are a refusal, as always
 void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem()
 {
     QFETCH(int, after);
@@ -576,7 +616,7 @@ void VehicleAnswerTest::_downloadOfAnotherPlanThatIsRefusedAtOneItem()
     QCOMPARE(errors.count(), 1);
     QCOMPARE(errors.first().at(0).toInt(), static_cast<int>(PlanManager::VehicleAckError));
     QCOMPARE(manager->missionItems().count(), 0);
-    QCOMPARE(counts, QList<int>({5, 6, 6}));
+    QCOMPARE(counts, QList<int>({5, 6, 6, 6}));
 }
 
 /// The vehicle answers each MISSION_REQUEST_LIST with an error. The app says so after two of them: 3 s, not 10 s.
