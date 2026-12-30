@@ -31,8 +31,10 @@ public:
         std::chrono::milliseconds listAgainAfter{3000};     ///< without any parameter
         int mostListsUnanswered = 4;
         std::chrono::milliseconds quietAfter{1000};         ///< without a new parameter the list has ended
+        int mostListsMore = 3;                              ///< PX4: so often the same list comes again when more than a fifth of it is missing
         std::chrono::milliseconds readAgainAfter{1500};
         int mostReads = 5;                                  ///< of one parameter
+        std::chrono::milliseconds soonestAgain{300};        ///< a PX4 is asked for a missing one again, however fast it answers
         size_t mostOutstanding = 10;                        ///< ArduPilot keeps 20 requests of all ground stations and drops the others
         int mostRounds = 3;                                 ///< whole lists of one load(): the parameters change meanwhile, or two vehicles have the id
         size_t mostParams = 10000;                          ///< names; ArduCopter has 1400. More are no parameters
