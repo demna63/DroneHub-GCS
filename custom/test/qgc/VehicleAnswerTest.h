@@ -31,6 +31,7 @@ private slots:
     void _oldErrorBeforeTheFirstItem();
     void _downloadThatIsRefusedAtOneItem();
     void _downloadThatIsBrokenOffTwiceAtAnItemThatCameBefore();
+    void _downloadThatIsBrokenOffTwiceAtAnItemThatNeverCame();
     void _downloadThatIsAlwaysBrokenOff();
     void _downloadOfAnotherPlanThatIsRefusedAtOneItem_data();
     void _downloadOfAnotherPlanThatIsRefusedAtOneItem();
