@@ -31,6 +31,7 @@ void tick(asio::steady_timer &timer, EngineParts &parts)
     parts.params.tick();
     parts.roundTrip.tick();
     parts.missions.tick();
+    parts.commands.tick();
     timer.expires_after(kTick);
     timer.async_wait([&timer, &parts](const asio::error_code &error) {
         if (!error) {

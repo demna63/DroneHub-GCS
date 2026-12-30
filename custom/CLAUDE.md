@@ -82,6 +82,13 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   numbers the messages, sends the heartbeat and opens again; QGC gets the same bytes (`EngineTap`). A new kind of link: `EngineTransport`.
 - The heartbeat needs the thread of the screen: `EngineHost` posts `pilotIsThere()` every second, and 3 s after the last one it ends.
   Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
+- `EngineCommands` (E4): switched on, only the engine arms, disarms and changes the mode (`dh::Commands`); QGC asks it first
+  (`Vehicle-orders-through-the-engine.patch`: `sendWorker`, `setFlightMode`, takeoff, mission, pause) and sends none of these itself, also not
+  after an error. Only the emergency stop goes the way of QGC. Force arm is refused. New code orders through `Vehicle`, never past it.
+- Before arming the parameters and the plan are checked. What has changed is shown in `EngineArmCard.qml`; `confirm()` gives the lines back to the
+  engine as they came (`std::string`, never made anew). Until E2 the engine reads the parameters itself, a second time after the app.
+- What changes the mode and goes the way of QGC (go to, orbit, mission start) has to call `Commands::newer()`: the list is in `orderCommand()`.
+- A vehicle whose modes the engine does not know (plane, VTOL, rover) is not armed: it could not be brought back.
 - Not for a real vehicle before E1.5 (error of the engine, emergency stop).
 - After an exception it is `Failed` for good, with `error()`. Whoever uses it shows that and never goes back to the QGC way by itself.
 - One copy of MAVLink: the headers that QGC generates. `engine/cmake/Dependencies.cmake` stops the configure when commit or dialect differ.

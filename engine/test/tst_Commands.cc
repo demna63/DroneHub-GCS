@@ -1303,6 +1303,73 @@ TEST_CASE("to arm: a check that never answers does not stop the next one, and do
     }
 }
 
+TEST_CASE("somebody else in the program orders something newer: nothing older is repeated, and nothing is armed any more")
+{
+    SUBCASE("a mode that is still being repeated") {
+        VehicleWorld world;
+        world.loseModes();
+        world.commands.rtl(1, world.done);
+        world.run(4s);
+        const int before = world.count(kMode);
+        REQUIRE(before >= 2);
+        REQUIRE(before < 5);
+        world.commands.newer(1, "to fly to a place");
+        world.run(60s);
+        CHECK(world.count(kMode) == before);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::Replaced);
+        CHECK(world.told[0].why == "to fly to a place");
+    }
+    SUBCASE("a mode that is done: the next one is no return to the old one") {
+        VehicleWorld world;
+        world.vehicle.mode = 4;
+        world.run(2s);
+        world.commands.rtl(1, world.done);
+        world.run(1s);
+        REQUIRE(world.vehicle.mode == 6);
+        world.commands.newer(1, "to fly to a place");
+        world.vehicle.mode = 4;
+        world.run(5s);
+        CHECK(world.happened.empty());
+    }
+    SUBCASE("to arm and to take off, while they are checked") {
+        for (const bool takesOff : {false, true}) {
+            CAPTURE(takesOff);
+            ConfirmWorld world;
+            world.changed.clear();
+            world.slow = true;
+            world.arm(takesOff);
+            REQUIRE(world.told.empty());
+            world.commands.newer(1, "the emergency stop");
+            REQUIRE(world.told.size() == 1);
+            CHECK(world.told[0].how == How::Replaced);
+            CHECK(world.told[0].why == "the emergency stop");
+            world.answer();
+            world.run(20s);
+            CHECK(world.vehicle.sent.empty());
+        }
+    }
+    SUBCASE("a disarm goes on") {
+        VehicleWorld world;
+        world.vehicle.armed = true;
+        world.run(1s);
+        int lost = 0;
+        world.vehicle.loses = [&lost](const auto &command) { return command.command == kArm && lost++ < 2; };
+        world.disarm();
+        world.commands.newer(1, "to fly to a place");
+        world.run(20s);
+        CHECK(!world.vehicle.armed);
+    }
+    SUBCASE("a vehicle that nobody has ordered anything") {
+        VehicleWorld world;
+        world.commands.newer(1, "to fly to a place");
+        world.commands.newer(77, "to fly to a place");
+        world.run(5s);
+        CHECK(world.told.empty());
+        CHECK(world.vehicle.sent.empty());
+    }
+}
+
 TEST_CASE("takeoff of a PX4 that breaks off: it is looked after for 30 s, as the app does")
 {
     ArmWorld world(MAV_AUTOPILOT_PX4);

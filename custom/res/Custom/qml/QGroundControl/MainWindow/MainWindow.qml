@@ -669,6 +669,7 @@ ApplicationWindow {
 
     BatteryAlertCard { }
     LostVehicleCard { }
+    EngineArmCard { }
 
     PlanDraftCard {
         id:             planDraftCard

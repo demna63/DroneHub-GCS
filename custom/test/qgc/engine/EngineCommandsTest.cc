@@ -1,0 +1,611 @@
+#include "MAVLinkLib.h"          // before the engine, as in all files that need both (engine.cmake)
+
+#include "EngineParts.h"
+
+#include "Decoder.h"
+
+#include "EngineCommandsTest.h"
+
+#include "CustomPlugin.h"
+#include "EngineCommands.h"
+#include "EngineHost.h"
+#include "EngineLinks.h"
+#include "LinkManager.h"
+#include "MultiVehicleManager.h"
+#include "QmlObjectListModel.h"
+#include "UDPLink.h"
+#include "Vehicle.h"
+
+#include <QtCore/QRegularExpression>
+#include <QtNetwork/QUdpSocket>
+#include <QtTest/QTest>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
+
+constexpr int kWaitMsecs = 20000;
+constexpr uint8_t kVehicle = 1;
+constexpr uint32_t kStabilize = 0, kAuto = 3, kGuided = 4, kRtl = 6, kLand = 9;
+
+quint16 freePort()
+{
+    QUdpSocket socket;
+    return socket.bind(QHostAddress::LocalHost, 0) ? socket.localPort() : 0;
+}
+
+CustomPlugin *plugin()
+{
+    return qobject_cast<CustomPlugin *>(QGCCorePlugin::instance());
+}
+
+/// An ArduCopter as far as it is asked for here: a few parameters, an empty plan, and it does what it is ordered. On a thread of its
+/// own; everything of it under `mutex`
+class Copter
+{
+public:
+    explicit Copter(quint16 port, uint8_t type = MAV_TYPE_QUADROTOR) : _port(port), _type(type), _thread([this]() { _run(); }) {}
+    ~Copter()
+    {
+        _stop = true;
+        _thread.join();
+    }
+
+    void set(const std::function<void(Copter &)> &what)
+    {
+        const std::lock_guard lock(_mutex);
+        what(*this);
+    }
+    template <typename Result>
+    Result get(Result Copter::*what) const
+    {
+        const std::lock_guard lock(_mutex);
+        return this->*what;
+    }
+    /// The orders of this kind that have come
+    std::vector<mavlink_command_long_t> orders(uint16_t command) const
+    {
+        const std::lock_guard lock(_mutex);
+        std::vector<mavlink_command_long_t> result;
+        std::copy_if(heard.begin(), heard.end(), std::back_inserter(result), [command](const auto &one) { return one.command == command; });
+        return result;
+    }
+    int count(uint16_t command) const { return int(orders(command).size()); }
+
+    bool armed = false;
+    uint32_t mode = kStabilize;
+    bool answersParams = true;
+    std::map<uint16_t, int> loses;          ///< so many of these do not arrive
+    bool refusesToArm = false;
+    int setModes = 0;                       ///< SET_MODE, the old message
+    std::map<std::string, float> params{{"FS_THR_ENABLE", 1}, {"FENCE_ENABLE", 0}, {"RTL_ALT", 1500}, {"BATT_LOW_VOLT", 10.5f}, {"SOMETHING", 7}};
+    std::vector<mavlink_command_long_t> heard;
+
+private:
+    void _run()
+    {
+        QUdpSocket socket;
+        (void) socket.bind(QHostAddress::LocalHost, 0);
+        _socket = &socket;
+        dh::Decoder decoder;
+        Clock::time_point next = Clock::now();
+        while (!_stop) {
+            if (Clock::now() >= next) {
+                next += 200ms;
+                const std::lock_guard lock(_mutex);
+                _beat();
+            }
+            (void) socket.waitForReadyRead(5);
+            while (socket.hasPendingDatagrams()) {
+                QByteArray data(socket.pendingDatagramSize(), Qt::Uninitialized);
+                (void) socket.readDatagram(data.data(), data.size());
+                decoder.feed({reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())}, [this](const mavlink_message_t &message) {
+                    const std::lock_guard lock(_mutex);
+                    _hears(message);
+                });
+            }
+        }
+    }
+
+    void _beat()
+    {
+        mavlink_message_t message;
+        (void) mavlink_msg_heartbeat_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &message, _type, MAV_AUTOPILOT_ARDUPILOTMEGA,
+                                                 MAV_MODE_FLAG_CUSTOM_MODE_ENABLED | (armed ? MAV_MODE_FLAG_SAFETY_ARMED : 0), mode,
+                                                 _flies ? MAV_STATE_ACTIVE : MAV_STATE_STANDBY);
+        _send(message);
+    }
+
+    void _hears(const mavlink_message_t &message)
+    {
+        mavlink_message_t answer;
+        switch (message.msgid) {
+        case MAVLINK_MSG_ID_TIMESYNC:
+            if (mavlink_msg_timesync_get_tc1(&message) == 0) {
+                const int64_t now = std::chrono::nanoseconds(Clock::now().time_since_epoch()).count();
+                (void) mavlink_msg_timesync_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, now,
+                                                        mavlink_msg_timesync_get_ts1(&message), message.sysid, message.compid);
+                _send(answer);
+            }
+            break;
+        case MAVLINK_MSG_ID_PARAM_REQUEST_LIST:
+            for (auto one = params.begin(); answersParams && one != params.end(); ++one) {
+                _param(*one, uint16_t(std::distance(params.begin(), one)));
+            }
+            break;
+        case MAVLINK_MSG_ID_PARAM_REQUEST_READ: {
+            char name[17] = {};
+            (void) mavlink_msg_param_request_read_get_param_id(&message, name);
+            const int index = mavlink_msg_param_request_read_get_param_index(&message);
+            const auto one = index < 0 ? params.find(name) : index < int(params.size()) ? std::next(params.begin(), index) : params.end();
+            if (answersParams && one != params.end()) {
+                _param(*one, index < 0 ? UINT16_MAX : uint16_t(index));
+            }
+            break;
+        }
+        case MAVLINK_MSG_ID_MISSION_REQUEST_LIST:
+            (void) mavlink_msg_mission_count_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, message.sysid, message.compid, 0,
+                                                         mavlink_msg_mission_request_list_get_mission_type(&message), 0);
+            _send(answer);
+            break;
+        case MAVLINK_MSG_ID_SET_MODE:
+            ++setModes;
+            break;
+        case MAVLINK_MSG_ID_COMMAND_LONG: {
+            mavlink_command_long_t command;
+            mavlink_msg_command_long_decode(&message, &command);
+            _does(command, message);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    void _does(const mavlink_command_long_t &command, const mavlink_message_t &message)
+    {
+        heard.push_back(command);
+        if (const auto lost = loses.find(command.command); lost != loses.end() && lost->second-- > 0) {
+            return;
+        }
+        uint8_t result = MAV_RESULT_ACCEPTED;
+        mavlink_message_t said;
+        switch (command.command) {
+        case MAV_CMD_COMPONENT_ARM_DISARM:
+            if (command.param1 == 1 && refusesToArm) {
+                result = MAV_RESULT_FAILED;
+                const char text[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = "Arm: Compass not calibrated";     // all of it is read
+                (void) mavlink_msg_statustext_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &said, MAV_SEVERITY_CRITICAL, text, 0, 0);
+                _send(said);
+            } else {
+                armed = command.param1 == 1;
+                _flies = _flies && armed;
+            }
+            break;
+        case MAV_CMD_DO_SET_MODE:
+            mode = uint32_t(command.param2);
+            break;
+        case MAV_CMD_NAV_TAKEOFF:
+            _flies = true;
+            break;
+        case MAV_CMD_MISSION_START:
+            mode = kAuto;
+            break;
+        case MAV_CMD_REQUEST_MESSAGE:
+            if (command.param1 == float(MAVLINK_MSG_ID_AUTOPILOT_VERSION)) {
+                mavlink_autopilot_version_t version{};
+                version.uid = 77;
+                version.flight_sw_version = 0x040703ff;
+                (void) mavlink_msg_autopilot_version_encode_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &said, &version);
+                _send(said);
+            } else if (command.param1 == float(MAVLINK_MSG_ID_SYSTEM_TIME)) {
+                const auto since = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - _began + 60s).count();
+                (void) mavlink_msg_system_time_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &said, 0, uint32_t(since));
+                _send(said);
+            } else {
+                result = MAV_RESULT_UNSUPPORTED;
+            }
+            break;
+        default:
+            break;
+        }
+        mavlink_message_t answer;
+        (void) mavlink_msg_command_ack_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, command.command, result, 0, 0, message.sysid, message.compid);
+        _send(answer);
+        _beat();
+    }
+
+    void _param(const std::pair<const std::string, float> &one, uint16_t index)
+    {
+        mavlink_message_t message;
+        char name[16] = {};
+        std::copy_n(one.first.begin(), std::min<size_t>(one.first.size(), sizeof(name)), name);
+        (void) mavlink_msg_param_value_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &message, name, one.second, MAV_PARAM_TYPE_REAL32,
+                                                   uint16_t(params.size()), index);
+        _send(message);
+    }
+
+    void _send(const mavlink_message_t &message)
+    {
+        uint8_t data[MAVLINK_MAX_PACKET_LEN];
+        const uint16_t size = mavlink_msg_to_send_buffer(data, &message);
+        (void) _socket->writeDatagram(reinterpret_cast<const char *>(data), size, QHostAddress::LocalHost, _port);
+    }
+
+    const quint16 _port;
+    const uint8_t _type;
+    const Clock::time_point _began = Clock::now();
+    bool _flies = false;
+    QUdpSocket *_socket = nullptr;
+    mavlink_status_t _status{};
+    mutable std::mutex _mutex;
+    std::atomic<bool> _stop = false;
+    std::thread _thread;            // the last one: it uses all of the others
+};
+
+SharedLinkConfigurationPtr udp(quint16 port)
+{
+    auto *const config = new UDPConfiguration(QStringLiteral("udp of the test"));
+    config->setDynamic(true);
+    config->setLocalPort(port);
+    return LinkManager::instance()->addConfiguration(config);
+}
+
+Vehicle *vehicleOf()
+{
+    return MultiVehicleManager::instance()->getVehicleById(kVehicle);
+}
+
+/// The app is connected with it, and has asked for its plan, so that nothing is being transferred
+bool isThere()
+{
+    return vehicleOf() && vehicleOf()->initialPlanRequestComplete();
+}
+
+const QRegularExpression kAny(QStringLiteral("."));
+
+}  // namespace
+
+#define CONNECT(copter, ...) \
+    const quint16 port = freePort(); \
+    SharedLinkConfigurationPtr config = udp(port); \
+    QVERIFY(LinkManager::instance()->createConnectedLink(config)); \
+    Copter copter(port __VA_OPT__(,) __VA_ARGS__); \
+    QTRY_VERIFY_WITH_TIMEOUT(isThere(), 60000)
+
+#define EVENTUALLY(what) QTRY_VERIFY_WITH_TIMEOUT(what, kWaitMsecs)
+
+void EngineCommandsTest::init()
+{
+    UnitTest::init();
+    MultiVehicleManager::instance()->init();
+    // The small vehicle leaves out much that QGC asks for, and what QGC says of that is not what is tested here
+    for (const char *const category : {"ComponentInformation.CompInfoGeneral", "Vehicle.InitialConnectStateMachine", "Vehicle.Vehicle",
+                                       "FactSystem.ParameterManager", "Vehicle.VehicleLinkManager", "Vehicle.MavCommandQueue", "Utilities.StateMachine",
+                                       "Utilities.StateMachine.RetryableRequestMessageState", "Utilities.QGCStateMachine",
+                                       "ComponentInformation.RequestMetaDataTypeStateMachine", "FirmwarePlugin.APMFirmwarePlugin",
+                                       "AutoPilotPlugins.APMAutoPilotPlugin", "DroneHub.EngineCommands"}) {
+        ignoreLogMessage(category, QtWarningMsg, kAny);
+    }
+    // At the first takeoff QGC reads the barometer of the computer (Vehicle.cc), and most have none
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("[Pp]ressure")));
+    ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression(QStringLiteral("showAppMessage")));
+    ignoreLogMessage("DroneHub.EngineHost", QtInfoMsg, QRegularExpression(QStringLiteral("the engine")));
+    ignoreLogMessage("default", QtInfoMsg, kAny);
+    _linksOfApp = plugin()->engineLinks();
+    _commandsOfApp = plugin()->engineCommands();
+}
+
+void EngineCommandsTest::_engineOn()
+{
+    _host = std::make_unique<EngineHost>();
+    _links = std::make_unique<EngineLinks>(*_host);
+    _commands = std::make_unique<EngineCommands>(*_host);
+    plugin()->setEngineLinks(_links.get());
+    plugin()->setEngineCommands(_commands.get());
+    QVERIFY(_host->start());
+}
+
+void EngineCommandsTest::cleanup()
+{
+    LinkManager::instance()->disconnectAll();
+    QTRY_VERIFY_WITH_TIMEOUT(LinkManager::instance()->links().isEmpty(), kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(MultiVehicleManager::instance()->vehicles()->count(), 0, kWaitMsecs);
+    settleEventLoopForCleanup();
+    plugin()->setEngineLinks(_linksOfApp);
+    plugin()->setEngineCommands(_commandsOfApp);
+    if (_host) {
+        _host->stop();
+    }
+    _commands.reset();
+    _links.reset();
+    _host.reset();
+    UnitTest::cleanup();
+}
+
+/// As it is for everybody who has not switched the engine on
+void EngineCommandsTest::_switchedOffQgcSends()
+{
+    QVERIFY(!plugin()->givesOrders());
+    CONNECT(copter);
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(vehicleOf()->armed());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 1);
+    vehicleOf()->setFlightMode(vehicleOf()->rtlFlightMode());
+    EVENTUALLY(copter.get(&Copter::mode) == kRtl);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 1);
+    QCOMPARE(plugin()->engineCommands()->vehicleId(), 0);
+}
+
+void EngineCommandsTest::_armsOnceAfterTheCheck()
+{
+    _engineOn();
+    QVERIFY(plugin()->givesOrders());
+    CONNECT(copter);
+    vehicleOf()->setArmedShowError(true);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QVERIFY(_commands->checking());
+    EVENTUALLY(vehicleOf()->armed());
+    EVENTUALLY(_commands->vehicleId() == 0);
+    QTest::qWait(5000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 1);
+    QCOMPARE(copter.orders(MAV_CMD_COMPONENT_ARM_DISARM)[0].param1, 1.0f);
+    QCOMPARE(copter.orders(MAV_CMD_COMPONENT_ARM_DISARM)[0].param2, 0.0f);
+}
+
+void EngineCommandsTest::_disarmIsRepeated()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.armed = true; one.loses[MAV_CMD_COMPONENT_ARM_DISARM] = 2; });
+    EVENTUALLY(vehicleOf()->armed());
+    vehicleOf()->setArmedShowError(false);
+    EVENTUALLY(!vehicleOf()->armed());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 3);
+}
+
+void EngineCommandsTest::_refusalIsSaid()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.refusesToArm = true; });
+    expectAppMessage(QRegularExpression(QStringLiteral("not armed.*Compass not calibrated")));
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(copter.count(MAV_CMD_COMPONENT_ARM_DISARM) == 1);
+    EVENTUALLY(_commands->vehicleId() == 0);
+    QTest::qWait(3000);
+    verifyExpectedLogMessage();
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 1);
+    QVERIFY(!vehicleOf()->armed());
+}
+
+void EngineCommandsTest::_whatHasChangedIsAgreedToFirst()
+{
+    _engineOn();
+    CONNECT(copter);
+    vehicleOf()->setArmedShowError(true);       // so the engine knows the parameters
+    EVENTUALLY(vehicleOf()->armed());
+    vehicleOf()->setArmedShowError(false);
+    EVENTUALLY(!vehicleOf()->armed());
+    const int before = copter.count(MAV_CMD_COMPONENT_ARM_DISARM);
+
+    copter.set([](Copter &one) { one.params["RTL_ALT"] = 1000; one.params["BATT_LOW_VOLT"] = 3.3f; one.params["SOMETHING"] = 8; });
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(_commands->vehicleId() == kVehicle && !_commands->checking());
+    QCOMPARE(_commands->toConfirm(), QStringList({QStringLiteral("BATT_LOW_VOLT: 10.5 -> 3.3"), QStringLiteral("RTL_ALT: 1500 -> 1000")}));
+    QTest::qWait(1000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before);
+
+    // To press "arm" once more is not to agree
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(!_commands->checking());
+    QCOMPARE(_commands->toConfirm().size(), 2);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before);
+
+    // Something else has changed meanwhile: the user has not agreed to that
+    copter.set([](Copter &one) { one.params["RTL_ALT"] = 500; });
+    _commands->confirm();
+    QVERIFY(_commands->checking());
+    EVENTUALLY(!_commands->checking());
+    QVERIFY(_commands->toConfirm().contains(QStringLiteral("RTL_ALT: 1000 -> 500")));
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before);
+
+    _commands->confirm();
+    EVENTUALLY(vehicleOf()->armed());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
+    EVENTUALLY(_commands->vehicleId() == 0);
+}
+
+void EngineCommandsTest::_cancelledIsNotArmed()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.answersParams = false; });
+    vehicleOf()->setArmedShowError(true);
+    QVERIFY(_commands->checking());
+    _commands->cancel();
+    QCOMPARE(_commands->vehicleId(), 0);
+    copter.set([](Copter &one) { one.answersParams = true; });
+    QTest::qWait(8000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+}
+
+void EngineCommandsTest::_disarmEndsTheCheck()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.answersParams = false; });
+    vehicleOf()->setArmedShowError(true);
+    vehicleOf()->setArmedShowError(false);
+    QCOMPARE(_commands->vehicleId(), 0);
+    copter.set([](Copter &one) { one.answersParams = true; });
+    QTest::qWait(8000);
+    const auto orders = copter.orders(MAV_CMD_COMPONENT_ARM_DISARM);
+    QVERIFY(std::all_of(orders.begin(), orders.end(), [](const auto &one) { return one.param1 == 0; }));
+    QVERIFY(!copter.get(&Copter::armed));
+}
+
+void EngineCommandsTest::_modeIsRepeatedOnlyByTheEngine()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.loses[MAV_CMD_DO_SET_MODE] = 100; });
+    expectAppMessage(QRegularExpression(QStringLiteral("has not changed to the flight mode RTL")));
+    vehicleOf()->guidedModeRTL(false);          // waits, and would send it 3 times itself
+    QTest::qWait(kWaitMsecs);
+    verifyExpectedLogMessage();
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 5);
+    copter.set([](Copter &one) { one.loses.clear(); });
+    vehicleOf()->guidedModeLand();
+    QCOMPARE(copter.get(&Copter::mode), kLand);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 6);
+    QCOMPARE(copter.get(&Copter::setModes), 0);
+}
+
+/// The place to fly to goes the way of QGC, but the vehicle must not return after it
+void EngineCommandsTest::_somethingNewerEndsTheRepetition()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.loses[MAV_CMD_DO_SET_MODE] = 100; });
+    vehicleOf()->setFlightMode(vehicleOf()->rtlFlightMode());
+    EVENTUALLY(copter.count(MAV_CMD_DO_SET_MODE) == 1);
+    vehicleOf()->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, MAV_CMD_DO_REPOSITION, false, -1.0f, MAV_DO_REPOSITION_FLAGS_CHANGE_MODE);
+    EVENTUALLY(copter.count(MAV_CMD_DO_REPOSITION) == 1);
+    const int before = copter.count(MAV_CMD_DO_SET_MODE);
+    copter.set([](Copter &one) { one.loses.clear(); });
+    QTest::qWait(10000);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), before);
+    QCOMPARE(copter.get(&Copter::mode), kStabilize);
+}
+
+/// MAVLink actions and buttons of a joystick send commands by their number
+void EngineCommandsTest::_rawCommandsComeHereToo()
+{
+    _engineOn();
+    CONNECT(copter);
+    vehicleOf()->sendCommand(MAV_COMP_ID_AUTOPILOT1, MAV_CMD_COMPONENT_ARM_DISARM, true, 1);
+    QVERIFY(_commands->checking());
+    EVENTUALLY(vehicleOf()->armed());
+    copter.set([](Copter &one) { one.loses[MAV_CMD_DO_SET_MODE] = 1; });
+    vehicleOf()->sendCommand(MAV_COMP_ID_AUTOPILOT1, MAV_CMD_DO_SET_MODE, true, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, kLand);
+    EVENTUALLY(copter.get(&Copter::mode) == kLand);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 2);         // QGC does not repeat this one
+}
+
+void EngineCommandsTest::_byForceNothing()
+{
+    _engineOn();
+    CONNECT(copter);
+    expectAppMessage(QRegularExpression(QStringLiteral("Not sent")));
+    vehicleOf()->forceArm();
+    verifyExpectedLogMessage();
+    QTest::qWait(3000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QCOMPARE(_commands->vehicleId(), 0);
+}
+
+void EngineCommandsTest::_emergencyStopGoesTheOldWay()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.answersParams = false; });
+    vehicleOf()->setArmedShowError(true);
+    vehicleOf()->emergencyStop();
+    QVERIFY(vehicleOf()->isMavCommandPending(vehicleOf()->defaultComponentId(), MAV_CMD_COMPONENT_ARM_DISARM));
+    EVENTUALLY(copter.count(MAV_CMD_COMPONENT_ARM_DISARM) == 1);
+    copter.set([](Copter &one) { one.answersParams = true; });
+    QTest::qWait(8000);
+    const auto orders = copter.orders(MAV_CMD_COMPONENT_ARM_DISARM);
+    QCOMPARE(int(orders.size()), 1);            // and what was being checked is not armed any more
+    QCOMPARE(orders[0].param1, 0.0f);
+    QCOMPARE(orders[0].param2, 21196.0f);
+}
+
+void EngineCommandsTest::_takeoff()
+{
+    _engineOn();
+    CONNECT(copter);
+    vehicleOf()->guidedModeTakeoff(12);
+    EVENTUALLY(copter.count(MAV_CMD_NAV_TAKEOFF) == 1);
+    QCOMPARE(copter.orders(MAV_CMD_NAV_TAKEOFF)[0].param7, 12.0f);
+    QCOMPARE(copter.get(&Copter::mode), kGuided);
+    QVERIFY(copter.get(&Copter::armed));
+    EVENTUALLY(_commands->vehicleId() == 0);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 1);
+    QCOMPARE(copter.count(MAV_CMD_NAV_TAKEOFF), 1);
+}
+
+void EngineCommandsTest::_mission()
+{
+    _engineOn();
+    CONNECT(copter);
+    vehicleOf()->startMission();
+    EVENTUALLY(copter.count(MAV_CMD_MISSION_START) == 1);
+    EVENTUALLY(copter.get(&Copter::mode) == kAuto);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 1);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 1);
+    QCOMPARE(copter.orders(MAV_CMD_DO_SET_MODE)[0].param2, float(kGuided));
+    QCOMPARE(_commands->vehicleId(), 0);
+}
+
+void EngineCommandsTest::_missionIsNotStartedInAnotherMode()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.answersParams = false; });
+    vehicleOf()->startMission();
+    EVENTUALLY(vehicleOf()->flightMode() == vehicleOf()->gotoFlightMode());
+    vehicleOf()->setFlightMode(vehicleOf()->landFlightMode());
+    copter.set([](Copter &one) { one.answersParams = true; });
+    QTest::qWait(8000);
+    QCOMPARE(copter.get(&Copter::mode), kLand);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QCOMPARE(copter.count(MAV_CMD_MISSION_START), 0);
+}
+
+/// A plane: the engine could not bring it back
+void EngineCommandsTest::_unknownModesNothingIsArmed()
+{
+    _engineOn();
+    CONNECT(plane, MAV_TYPE_FIXED_WING);
+    expectAppMessage(QRegularExpression(QStringLiteral("does not know the flight modes")));
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(_commands->vehicleId() == 0);
+    verifyExpectedLogMessage();
+    QTest::qWait(3000);
+    QCOMPARE(plane.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+}
+
+void EngineCommandsTest::_afterAnErrorNothingIsSent()
+{
+    _engineOn();
+    CONNECT(copter);
+    ignoreLogMessage("DroneHub.EngineHost", QtCriticalMsg, kAny);
+    QVERIFY(_host->post([](EngineParts &) { throw std::runtime_error("broken on purpose"); }));
+    QTRY_COMPARE_WITH_TIMEOUT(_host->state(), EngineHost::State::Failed, kWaitMsecs);
+    QVERIFY(plugin()->givesOrders());
+    expectAppMessage(QRegularExpression(QStringLiteral("was not sent.*broken on purpose")));
+    vehicleOf()->setArmedShowError(true);
+    verifyExpectedLogMessage();
+    QVERIFY(!vehicleOf()->isMavCommandPending(vehicleOf()->defaultComponentId(), MAV_CMD_COMPONENT_ARM_DISARM));
+    vehicleOf()->setFlightMode(vehicleOf()->rtlFlightMode());
+    QTest::qWait(3000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 0);
+    QCOMPARE(copter.get(&Copter::setModes), 0);
+}
+
+UT_REGISTER_TEST(EngineCommandsTest, TestLabel::Unit)

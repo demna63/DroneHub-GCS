@@ -2,6 +2,104 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ka_GE" sourcelanguage="en">
   <context>
+    <name>EngineCommands</name>
+    <message>
+      <source>Vehicle %1 is armed again, just after it was disarmed. Disarm it, if you did not want that.</source>
+      <translation>დრონი %1 გათიშვისთანავე ისევ დაიქოქა. თუ ეს არ გინდოდათ, გათიშეთ.</translation>
+    </message>
+    <message>
+      <source>Vehicle %1 has left the flight mode that you have just chosen. Look at its mode.</source>
+      <translation>დრონი %1 გავიდა რეჟიმიდან, რომელიც ახლახან აირჩიეთ. შეამოწმეთ მისი რეჟიმი.</translation>
+    </message>
+    <message>
+      <source>Vehicle %1 is still in the mode Takeoff: the next arming makes it take off.</source>
+      <translation>დრონი %1 ისევ აფრენის რეჟიმშია: შემდეგი დაქოქვისას აფრინდება.</translation>
+    </message>
+    <message>
+      <source>The order was not sent: the engine has stopped. %1</source>
+      <translation>ბრძანება არ გაიგზავნა: ძრავა გაჩერებულია. %1</translation>
+    </message>
+    <message>
+      <source>Not sent: the engine neither arms nor disarms a vehicle against its own checks.</source>
+      <translation>არ გაიგზავნა: ძრავა დრონს მისი შემოწმებების გვერდის ავლით არც ქოქავს და არც თიშავს.</translation>
+    </message>
+    <message>
+      <source>The vehicle has not changed to the flight mode %1. %2</source>
+      <translation>დრონი რეჟიმზე „%1“ არ გადავიდა. %2</translation>
+    </message>
+    <message>
+      <source>The vehicle is being checked before arming already.</source>
+      <translation>დრონი დაქოქვამდე უკვე მოწმდება.</translation>
+    </message>
+    <message>
+      <source>Not armed: the plan is being transferred. Arm the vehicle when that is finished.</source>
+      <translation>არ დაიქოქა: გეგმა გადაიცემა. დაქოქეთ, როცა გადაცემა დასრულდება.</translation>
+    </message>
+    <message>
+      <source>The engine does not know the flight modes of this vehicle, so it could not bring it back.</source>
+      <translation>ძრავა ამ დრონის ფრენის რეჟიმებს არ იცნობს, ამიტომ მის დაბრუნებას ვერ შეძლებდა.</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed, but the mission was not started: its flight mode has changed.</source>
+      <translation>დრონი დაქოქილია, მაგრამ მისია არ დაწყებულა: ფრენის რეჟიმი შეიცვალა.</translation>
+    </message>
+    <message>
+      <source>The vehicle was not armed. %1</source>
+      <translation>დრონი არ დაიქოქა. %1</translation>
+    </message>
+    <message>
+      <source>The takeoff has not succeeded. %1</source>
+      <translation>აფრენა ვერ შესრულდა. %1</translation>
+    </message>
+    <message>
+      <source>The mission was not started. %1</source>
+      <translation>მისია არ დაწყებულა. %1</translation>
+    </message>
+    <message>
+      <source>It is not known whether the vehicle is armed: look at it. %1</source>
+      <translation>უცნობია, დაიქოქა თუ არა დრონი: შეამოწმეთ. %1</translation>
+    </message>
+    <message>
+      <source>The vehicle was not disarmed. %1</source>
+      <translation>დრონი არ გაითიშა. %1</translation>
+    </message>
+    <message>
+      <source>Arming</source>
+      <translation>დაქოქვა</translation>
+    </message>
+    <message>
+      <source>Takeoff</source>
+      <translation>აფრენა</translation>
+    </message>
+    <message>
+      <source>Start of the mission</source>
+      <translation>მისიის დაწყება</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineArmCard</name>
+    <message>
+      <source>%1: vehicle %2</source>
+      <translation>%1: დრონი %2</translation>
+    </message>
+    <message>
+      <source>These parameters of the vehicle have changed. It is armed only when you agree to all of them.</source>
+      <translation>დრონის ეს პარამეტრები შეიცვალა. დაიქოქება მხოლოდ მაშინ, თუ ყველას დაეთანხმებით.</translation>
+    </message>
+    <message>
+      <source>The parameters and the plan of the vehicle are being checked.</source>
+      <translation>მოწმდება დრონის პარამეტრები და გეგმა.</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>გაუქმება</translation>
+    </message>
+    <message>
+      <source>Agree and continue</source>
+      <translation>თანხმობა და გაგრძელება</translation>
+    </message>
+  </context>
+  <context>
     <name>FenceCheck</name>
     <message>
       <source>There is no geofence in the vehicle any more. Upload the plan again</source>
