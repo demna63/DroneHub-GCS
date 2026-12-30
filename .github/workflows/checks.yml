@@ -52,6 +52,12 @@ jobs:
       - name: MAVLink actions semantic lint
         run: python3 tools/check-mavlink-actions.py
 
+      # The scripts that run on the vehicle, in Lua 5.4 against an imitation of ArduPilot: what they decide
+      - name: Delivery scripts
+        run: |
+          python3 -m pip install --quiet --break-system-packages lupa
+          python3 delivery/test/test_energy_guard.py
+
       - name: Conflict copies (iCloud/Finder "name 2.ext")
         run: bash tools/check-conflict-copies.sh
 
