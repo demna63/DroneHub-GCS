@@ -228,6 +228,16 @@ int countSince(const std::vector<Drone::Heard> &all, Clock::time_point from)
     return static_cast<int>(std::count_if(all.begin(), all.end(), [from](const Drone::Heard &one) { return one.when >= from; }));
 }
 
+/// A vehicle is deleted some time after it has left the list. Until then the one of the test before takes every link on which its
+/// number is heard, and is deleted with it
+bool noVehicleIsLeft()
+{
+    return QTest::qWaitFor([]() {
+        const QList<Vehicle *> vehicles = MultiVehicleManager::instance()->findChildren<Vehicle *>();       // one is for offline plans
+        return std::none_of(vehicles.begin(), vehicles.end(), [](const Vehicle *vehicle) { return vehicle->id() == kVehicle; });
+    }, kWaitMsecs);
+}
+
 /// How often the user has read it since clearCapturedMessages()
 int timesRead(const QString &text)
 {
@@ -708,6 +718,7 @@ void EngineLinkTest::_errorIsSaidAndNothingGoesTheOldWay()
 /// The pilot thinks that the motors stop, and nothing has left the computer
 void EngineLinkTest::_commandThatIsNotSentIsSaid()
 {
+    QVERIFY(noVehicleIsLeft());
     ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
     _engineOn();
     const quint16 port = freePort();
@@ -718,7 +729,7 @@ void EngineLinkTest::_commandThatIsNotSentIsSaid()
     QTest::qWait(1000);
     LogManager::clearCapturedMessages();
     vehicleOf()->emergencyStop();
-    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("NOT SENT to vehicle %1: Emergency stop. It is heard at two addresses").arg(kVehicle)),
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("NOT SENT to vehicle %1: Emergency stop. Two vehicles have this number").arg(kVehicle)),
                               1, 1000);
     QCOMPARE(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM), 0);
 
@@ -746,6 +757,7 @@ void EngineLinkTest::_commandThatIsNotSentIsSaid()
 /// The sticks come 25 times a second: one text for all of them, and another when it happens again later
 void EngineLinkTest::_streamThatIsNotSentIsSaidOnce()
 {
+    QVERIFY(noVehicleIsLeft());
     ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
     _engineOn();
     const quint16 port = freePort();
@@ -763,11 +775,14 @@ void EngineLinkTest::_streamThatIsNotSentIsSaidOnce()
         QTest::qWait(40);
     }
     QVERIFY(drone.heard(MAVLINK_MSG_ID_MANUAL_CONTROL).empty());
+    // First the engine only knows that there are two addresses, and soon that two vehicles are there
     QCOMPARE(timesRead(QStringLiteral("Nothing is sent to vehicle %1 now. It is heard at two addresses").arg(kVehicle)), 1);
+    QCOMPARE(timesRead(QStringLiteral("Nothing is sent to vehicle %1 now. Two vehicles have this number").arg(kVehicle)), 1);
 }
 
 void EngineLinkTest::_afterAnErrorTheEmergencyStopSaysThatItIsNotSent()
 {
+    QVERIFY(noVehicleIsLeft());
     _engineOn();
     const quint16 port = freePort();
     SharedLinkConfigurationPtr config = udp(port);
@@ -788,6 +803,7 @@ void EngineLinkTest::_afterAnErrorTheEmergencyStopSaysThatItIsNotSent()
 /// Each one that QGC could send, by its own table: were one of them not known to the engine, it would never leave the computer
 void EngineLinkTest::_everyMessageOfTheAppIsKnown()
 {
+    QVERIFY(noVehicleIsLeft());
     static constexpr mavlink_msg_entry_t kAll[] = MAVLINK_MESSAGE_CRCS;
     _engineOn();
     const quint16 port = freePort();
@@ -818,6 +834,7 @@ void EngineLinkTest::_everyMessageOfTheAppIsKnown()
 /// Should a later QGC send one that the engine does not know
 void EngineLinkTest::_unknownMessageIsSaid()
 {
+    QVERIFY(noVehicleIsLeft());
     ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
     _engineOn();
     const quint16 port = freePort();
@@ -837,6 +854,7 @@ void EngineLinkTest::_unknownMessageIsSaid()
 /// It is on, only not yet there: a link of QGC would go past it for as long as the app runs
 void EngineLinkTest::_openedBeforeTheStartIsNoLinkOfQgc()
 {
+    QVERIFY(noVehicleIsLeft());
     ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("not running")));
     const QString key = QString::fromLatin1(EngineHost::kSetting);
     const QVariant before = QSettings().value(key);
