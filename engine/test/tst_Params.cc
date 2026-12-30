@@ -3938,3 +3938,127 @@ TEST_CASE("ArduPilot, not in the list: refused as before, without a question")
     CHECK(world.vehicle.names.empty());
     CHECK(world.vehicle.sets.empty());
 }
+
+// PX4 answers a request for a single one at once and keeps no queue of them. How long an answer takes is a matter of the link, and
+// a request that is lost must not keep its place for long
+
+namespace {
+/// PX4. Of its list `gone` never come. What it sends takes `delay`
+struct SlowLink : ParamWorld
+{
+    using Time = dh::Params::Time;
+    std::chrono::milliseconds delay{200};
+    std::vector<std::pair<Time, mavlink_message_t>> under;
+    std::map<int, std::vector<Time>> asked;             ///< for each index
+    std::function<bool(int index, size_t nth)> loses = [](int, size_t) { return false; };       ///< the nth request for it, from 1
+    size_t mostUnder = 0;                               ///< requests whose answer was still to come
+
+    SlowLink(uint8_t autopilot, int count, std::function<bool(int)> gone) : ParamWorld(ParamVehicle(autopilot, count))
+    {
+        toApp = losesFirst(std::move(gone));
+        toVehicle = [this](const mavlink_message_t &message) {
+            if (!isRead(message) || mavlink_msg_param_request_read_get_param_index(&message) < 0) {
+                return 1;
+            }
+            const int index = mavlink_msg_param_request_read_get_param_index(&message);
+            asked[index].push_back(now);
+            return loses(index, asked[index].size()) ? 0 : 1;
+        };
+        order = [this](std::vector<mavlink_message_t> &coming) {
+            for (const mavlink_message_t &message : std::exchange(coming, {})) {
+                under.emplace_back(now + delay, message);
+            }
+            mostUnder = std::max(mostUnder, size_t(std::count_if(under.begin(), under.end(), [this](const auto &one) {
+                return isValue(one.second) && asked.contains(mavlink_msg_param_value_get_param_index(&one.second));
+            })));
+            std::erase_if(under, [&](const auto &one) {
+                if (one.first > now) {
+                    return false;
+                }
+                coming.push_back(one.second);
+                return true;
+            });
+        };
+    }
+    size_t requests() const
+    {
+        size_t all = 0;
+        for (const auto &[index, times] : asked) {
+            all += times.size();
+        }
+        return all;
+    }
+    /// From the first request for a single one to the end of the list
+    std::chrono::milliseconds timeOfGaps()
+    {
+        CHECK(load().state == State::Complete);
+        REQUIRE_FALSE(asked.empty());
+        Time first = now;
+        for (const auto &[index, times] : asked) {
+            first = std::min(first, times.front());
+        }
+        CHECK(right());
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now - first);
+    }
+};
+} // namespace
+
+TEST_CASE("PX4, a third of the list is missing and nearly half of the requests are lost: those are asked for again as soon as an answer should have come")
+{
+    SlowLink world(kPx4, 960, [](int index) { return index % 3 == 1; });
+    world.loses = [](int index, size_t nth) { return nth == 1 && index % 9 < 4 + index % 2; };
+    const auto took = world.timeOfGaps();
+    CHECK_MESSAGE(took <= 16s, took.count(), " ms");
+    CHECK(world.vehicle.lists == 1);
+    CHECK(world.mostUnder <= 10);
+    CHECK(world.mostAtOnce <= 10);
+}
+
+TEST_CASE("PX4 on a slow link: what takes long is not lost, and nothing is asked for twice")
+{
+    SlowLink world(kPx4, 300, [](int index) { return index % 5 == 1; });
+    world.delay = 1200ms;
+    (void) world.timeOfGaps();
+    CHECK(world.asked.size() == 60);
+    CHECK(world.requests() == 60);
+}
+
+TEST_CASE("PX4, the link gets slow while the missing ones are read: it is noticed, and not asked for everything again and again")
+{
+    SlowLink world(kPx4, 600, [](int index) { return index % 3 == 1; });
+    world.meanwhile = [&]() { world.delay = world.asked.size() > 60 ? 1200ms : 200ms; };
+    (void) world.timeOfGaps();
+    CHECK(world.asked.size() == 200);
+    CHECK_MESSAGE(world.requests() <= 260, world.requests());
+}
+
+TEST_CASE("PX4 is asked five times for each missing one, and waits as long as before for the last answer")
+{
+    for (const bool ever : {true, false}) {
+        CAPTURE(ever);
+        SlowLink world(kPx4, 300, [](int index) { return index % 10 == 1; });
+        world.loses = [ever](int index, size_t nth) { return index == 101 && (nth < 5 || !ever); };
+        const auto status = world.load();
+        CHECK(status.state == (ever ? State::Complete : State::Incomplete));
+        const auto &times = world.asked.at(101);
+        REQUIRE(times.size() == 5);
+        CHECK(times[1] - times[0] < 1500ms);
+        if (!ever) {
+            CHECK(status.missing == std::vector<uint16_t>{101});
+            CHECK(world.now - times[0] >= 7500ms);
+        }
+    }
+}
+
+TEST_CASE("ArduPilot has a queue: a missing one is asked for again after 1.5 s, and not earlier")
+{
+    SlowLink world(kArduPilot, 300, [](int index) { return index % 5 == 1; });
+    world.loses = [](int index, size_t nth) { return nth == 1 && index % 2 == 1; };
+    (void) world.timeOfGaps();
+    for (const auto &[index, times] : world.asked) {
+        for (size_t i = 1; i < times.size(); ++i) {
+            CHECK(times[i] - times[i - 1] >= 1500ms);
+        }
+    }
+    CHECK(world.mostAtOnce <= 10);
+}
