@@ -71,7 +71,7 @@
 +    enum class Answer { None, InProgress, Accepted, Refused } answer = Answer::None;
 +    int round = 0;
 +    int lastRound = roundsWithoutAnswer;
-+    const auto answered = [&answer, &round, &lastRound](int result) {
++    const auto answered = [&](int result) {
 +        answer = (result == MAV_RESULT_ACCEPTED) ? Answer::Accepted
 +               : (result == MAV_RESULT_IN_PROGRESS) ? Answer::InProgress : Answer::Refused;
 +        const int more = (answer == Answer::InProgress) ? roundsWhenInProgress : roundsWhenAccepted;
