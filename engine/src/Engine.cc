@@ -27,6 +27,14 @@ constexpr size_t kCopiesEnough = 8;                     ///< of them: both ways 
 constexpr std::chrono::seconds kCopyWithin{3};          ///< the slower way brings it later, but not later than that
 constexpr std::chrono::seconds kCopiesFor{10};          ///< as old at most: what was the same vehicle then may be another one now
 constexpr size_t kPrintsKept = 1024;
+/// Two that send the same number at the same moment, and it is not the same message, are two vehicles, however much of what
+/// they say is the same (SYS_STATUS and BATTERY_STATUS of two that stand still are, byte for byte). "The same moment" is as
+/// far behind as the last message that was the same at both addresses. A message that one way has lost is not seen at all, so
+/// it says nothing: only one whose number has gone round (256) since could be taken for it, and that is 250 ms only at more
+/// than 1000 messages in a second
+constexpr std::chrono::milliseconds kSameMoment{250};
+constexpr std::chrono::seconds kDiffersFor{30};         ///< so long after that nobody calls them one vehicle
+
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -105,6 +113,7 @@ struct Engine::Count
     Sequence sequence;
     std::deque<Sample> samples;
     std::deque<Print> prints;                   ///< of its last messages, without the heartbeats: see kCopiesAsked
+    std::optional<Clock::duration> behind;      ///< the last message that had come at another address before, came here so much later
 
     void breaks()
     {
@@ -130,6 +139,14 @@ struct Engine::Count
         return found == prints.rend() ? nullptr : &*found;
     }
     bool has(const Print &print) const { return find(print) != nullptr; }
+    /// Another message with the number of this one has come here at that time: see kSameMoment
+    bool hasAnotherAt(const Print &print, Time at) const
+    {
+        return std::any_of(prints.rbegin(), prints.rend(), [&](const Print &own) {
+            const auto apart = own.time < at ? at - own.time : own.time - at;
+            return own.number == print.number && apart <= kSameMoment && (own.id != print.id || own.sum != print.sum);
+        });
+    }
     /// Its last messages have come here too, or were on their way here when they were looked for
     bool copiedBy(const Count &other, Time now) const
     {
@@ -186,6 +203,7 @@ struct Engine::Path
     int again = 0;                              ///< heartbeats from `peer` since another address is there
     bool sameId = false;                        ///< two vehicles have this id: reported, and not over yet
     std::map<Transport::Peer, Count> counts;    ///< of `peer`, also when it is silent for long, of `addresses`, and where only the heartbeat is missing
+    std::optional<Time> differed;               ///< two addresses have said something else under one number: see kSameMoment
 
     int inUse(Time now, Clock::duration silence) const
     {
@@ -197,7 +215,7 @@ struct Engine::Path
     bool oneStream(Time now, Clock::duration silence) const
     {
         const auto own = counts.find(peer);
-        if (own == counts.end() || inUse(now, silence) < 2) {
+        if (own == counts.end() || inUse(now, silence) < 2 || (differed && now - *differed < kDiffersFor)) {
             return false;
         }
         return std::all_of(addresses.begin(), addresses.end(), [&](const auto &entry) {
@@ -624,14 +642,24 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
             // One vehicle on several ways of this link: what has come on another one already is not said twice, and what only
             // this one has brought is not lost. Also before it is known that it is one: the same bytes say nothing new, whoever
             // has sent them. Its heartbeat is taken from the address that messages go to
+            const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
+            const Count::Print print{now, message.msgid, message.seq, message.checksum};
+            for (const auto &[peer, other] : path->second.counts) {
+                if (heartbeat || count == path->second.counts.end() || peer == from || !path->second.addresses.contains(peer)) {
+                    continue;
+                }
+                if (const Count::Print *before = other.find(print)) {
+                    count->second.behind = now - before->time;
+                } else if (count->second.behind && other.hasAnotherAt(print, now - *count->second.behind)) {
+                    path->second.differed = now;        // two vehicles: before it is asked whether it is one
+                }
+            }
             one = path->second.oneStream(now, _config.silentAfter);
             // Whether this one is for those who want to be sure whose message it is, as far as it is known before _saysWho
             const bool sure = (path->second.peer == from || one) && !known->second->sameId()
                 && !known->second->twoAddresses(now, _config.silentAfter);
-            const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
             bool copy = heartbeat && one && from != path->second.peer;
             if (!heartbeat) {
-                const Count::Print print{now, message.msgid, message.seq, message.checksum};
                 for (const auto &[peer, other] : path->second.counts) {
                     if (peer == from || !path->second.addresses.contains(peer)) {
                         continue;
