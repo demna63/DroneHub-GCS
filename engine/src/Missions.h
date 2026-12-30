@@ -10,6 +10,7 @@
 #include "Engine.h"
 #include "MissionItem.h"
 #include "MissionMarks.h"
+#include "Request.h"
 #include "RoundTrip.h"
 
 namespace dh {
@@ -57,10 +58,51 @@ public:
                         ///< nothing when it is another vehicle. It is read again by itself, but not while it is armed
     };
 
+    /// The same as a `why`, for a program that says it in another language
+    struct Cause
+    {
+        enum class Reason {
+            None,
+            // Who it is
+            NeverHeard,
+            Lost,
+            TwoAddresses,       ///< there may be two vehicles with this id
+            AnotherVehicle,     ///< with the same id has come
+            NotIdentified,      ///< it was lost, and has not said its number since
+            // It does not get through
+            NoAnswer,           ///< `item`: to this one
+            LinkRefuses,        ///< nothing could be sent
+            StoppedAsking,      ///< for items, at `item`
+            AsksAgain,          ///< for `item`, too often
+            BeginsAgain,        ///< too often: it is broken off all the time, or the plan changes all the time
+            // The vehicle does not want to
+            Refused,            ///< `result`, and `item` when it is about one
+            Cancelled,          ///< at `item`
+            BreaksOff,          ///< at `item`, again
+            OnlyRounded,        ///< it sends `item` only as a MISSION_ITEM
+            // It may not be sent
+            Armed,
+            MayBeArmed,         ///< the last heartbeat is too old
+            WrongPlan,          ///< something in it is wrong: at `item` of this part, or, without one, in another part
+            NotWrittenDown,     ///< the mark store does not take it
+            AnotherUpload,      ///< is going on
+            // It is there, but
+            AnotherPlan,        ///< not the one that was sent
+            Untrusted,          ///< it is not known whether the whole plan is there
+            Gone,               ///< it was uploaded from here, and there is nothing any more
+            Unverified,         ///< it was not uploaded from here, or somebody has changed it
+        };
+        Reason reason = Reason::None;
+        std::optional<int> item;            ///< as the user counts; 0: the home position
+        std::optional<uint8_t> result;      ///< MAV_MISSION_RESULT
+        bool operator==(const Cause &) const = default;
+    };
+
     struct Status
     {
         State state = State::None;
         std::string why;                    ///< Incomplete, Outdated
+        Cause cause;
         int count = 0;                      ///< how many the vehicle says it has, without the home position
         std::optional<uint32_t> id;         ///< PX4: opaque_id
         int lists = 0;                      ///< requests sent since load()
@@ -112,6 +154,7 @@ public:
         Has has = Has::Unknown;             ///< what is in the vehicle now
         std::optional<int> item;            ///< the one that was refused, as the user counts
         std::string why;                    ///< empty when it is uploaded
+        Cause cause;
         std::vector<MissionDifference> changed;
 
         bool uploaded() const { return how == How::Uploaded || how == How::Changed; }
@@ -122,6 +165,7 @@ public:
     {
         bool ok = false;
         std::string why;
+        std::vector<std::pair<Part, Cause>> causes = {}; ///< of each part that is not good
     };
     using CheckDone = std::function<void(const Checked &)>;
 
@@ -170,11 +214,22 @@ public:
     /// Of the mission. ArduPilot is asked for it only after an upload or a check
     std::optional<Current> current(uint8_t systemId) const;
 
+    /// `changed` is called from tick(), after the answers, at most once for each vehicle: status(), plan(), home(), warnings() or current() say
+    /// something else than at the last tick(). The counters `lists` and `reads` do not count. There is only one; an empty one ends it.
+    /// The first call for a vehicle tells what is there already
+    void onChange(std::function<void(uint8_t systemId)> changed);
+
     void tick();
 
 private:
     struct Table;
     struct Job;
+    struct Shown;
+    struct Why;
+    /// Something that is wrong before arming, or nothing
+    static void _finds(Checked &result, Part part, const Why &wrong);
+    static Why _whyNotSure(const Engine::Vehicle &vehicle);
+    static Why _whyNoAnswer(const Request &request, const std::string &before = {}, std::optional<int> item = {});
 
     Table &_table(uint8_t systemId);
     void _adds(uint8_t systemId, Table &table, Job job);
@@ -182,13 +237,13 @@ private:
     void _nextPart(uint8_t systemId, Table &table);
     void _upload(uint8_t systemId, Job job);
     void _startsPart(uint8_t systemId, Table &table);
-    std::string _mayNotSend(uint8_t systemId, const Table &table) const;
+    Why _mayNotSend(uint8_t systemId, const Table &table) const;
     void _askCount(uint8_t systemId, Table &table);
     bool _sendItem(uint8_t systemId, Part part, const MissionItems &items, int seq, std::vector<int> &times);
     void _tickSending(uint8_t systemId, Table &table);
     void _readsBack(uint8_t systemId, Table &table);
-    void _breaksOff(uint8_t systemId, Table &table, const std::string &why);
-    Uploaded _judged(uint8_t systemId, Table &table, State state, const std::string &why);
+    void _breaksOff(uint8_t systemId, Table &table, const Why &why);
+    Uploaded _judged(uint8_t systemId, Table &table, State state, const Why &why);
 
     std::string _save(Table &table);
     void _takesBack(Table &table, Part part, const MissionMark &before);
@@ -196,7 +251,7 @@ private:
     static bool _untrusted(const Table &table, Part part);
     static bool _gone(const Table &table, Part part);
     static bool _unverified(const Table &table, Part part);
-    static std::string _doubtsAbout(const Table &table, Part part);
+    static Why _doubtsAbout(const Table &table, Part part);
     void _receivedVersion(const mavlink_message_t &message, Table &table);
     void _receivedArmed(uint8_t systemId, Table &table, bool armed);
     void _asksCurrent(Table &table);
@@ -210,7 +265,8 @@ private:
     void _askList(uint8_t systemId, Table &table);
     void _askItem(uint8_t systemId, Table &table);
     void _complete(uint8_t systemId, Table &table);
-    void _ends(uint8_t systemId, Table &table, State state, std::string why = {});
+    void _ends(uint8_t systemId, Table &table, State state, const Why &why);
+    void _saysChanges();
 
     Engine &_engine;
     RoundTrip &_roundTrip;
@@ -221,6 +277,7 @@ private:
     std::map<uint8_t, std::unique_ptr<Table>> _tables;
     std::map<std::string, MissionMarks> _remembered;            ///< by Identity::uid, also what is on the disk
     std::vector<std::function<void()>> _calls;                  ///< for the next tick()
+    std::function<void(uint8_t)> _changed;
 };
 
 } // namespace dh
