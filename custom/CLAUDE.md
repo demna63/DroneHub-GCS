@@ -90,11 +90,12 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Only the `.cc` files there may include headers of the engine (`EngineParts.h`), before those of Qt; order: `MAVLinkLib.h`, engine, Qt.
   A header with `Q_OBJECT` names nothing of the engine but `struct EngineParts;`.
 - Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
-- `EnginePlans` (E3): while it exists, the engine reads mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
+- `EnginePlans` (E3): while it exists, the engine reads, uploads and erases mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
   (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
-  **The app does not create it yet**, also not with the switch on: it cannot upload from here (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
+  `CustomPlugin::init()` creates it with the engine, so only with the switch on. What was begun and not finished is written into `plan-marks` (`dh::MarkFiles`,
+  `AppLocalDataLocation`): after a crash the Fly view warns until the next upload. `Vehicle::setPlanNote` is that warning.
   Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`.
-- `tools/sitl/run.py --engine`: the scenarios with the switch on.
+- `tools/sitl/run.py --engine`: the scenarios with the switch on; what may differ then stands in `with`, under `app with engine`, with its reason.
 
 ## Generated setup pages
 Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from `VehicleConfig/*.json` through

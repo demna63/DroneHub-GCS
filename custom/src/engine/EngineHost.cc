@@ -2,6 +2,7 @@
 #include <asio/steady_timer.hpp>
 
 #include "EngineParts.h"
+#include "MarkFiles.h"
 
 #include "EngineHost.h"
 #include "Fact.h"
@@ -68,13 +69,13 @@ bool EngineHost::switchedOn()
     return QSettings().value(QLatin1StringView(kSetting), false).toBool();
 }
 
-bool EngineHost::start(uint8_t systemId)
+bool EngineHost::start(uint8_t systemId, const QString &marks)
 {
     if (_state != State::Off) {
         return false;
     }
     _state = State::Running;
-    _thread->thread = std::thread([this, systemId]() { _run(systemId); });
+    _thread->thread = std::thread([this, systemId, marks]() { _run(systemId, marks); });
     _pilotIsThere();
     _sign.start();
     qCInfo(EngineHostLog) << "the engine runs";
@@ -120,14 +121,14 @@ void EngineHost::_pilotIsThere()
     }
 }
 
-void EngineHost::_run(uint8_t systemId)
+void EngineHost::_run(uint8_t systemId, const QString &marks)
 {
     try {
         dh::Engine::Config config;
         config.systemId = systemId;
         config.askOnlyWay = true;
         config.pilotSilentAfter = kPilotSilentAfter;
-        EngineParts parts(_thread->loop, config);
+        EngineParts parts(_thread->loop, config, marks.isEmpty() ? nullptr : std::make_unique<dh::MarkFiles>(marks.toStdU16String()));
         asio::steady_timer timer(_thread->loop);
         _thread->parts = &parts;
         tick(timer, parts);

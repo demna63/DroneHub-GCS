@@ -4,16 +4,26 @@
 
 #include "EngineHost.h"
 #include "EnginePlans.h"
+#include "MissionCommandTree.h"
+#include "MultiVehicleManager.h"
 #include "QGCLoggingCategory.h"
+#include "QmlObjectListModel.h"
+#include "Vehicle.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QMetaObject>
 #include <QtCore/QPointer>
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
+#include <cmath>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <utility>
 
 QGC_LOGGING_CATEGORY(EnginePlansLog, "DroneHub.EnginePlans")
@@ -23,6 +33,9 @@ namespace {
 using Part = dh::MissionPart;
 using Reason = dh::Missions::Cause::Reason;
 using Key = std::pair<int, Part>;           ///< the vehicle, and the part of its plan
+
+/// So long without progress, and the pilot reads that it is still being tried. The engine gives up after some 35 s
+constexpr auto kSilent = std::chrono::seconds(10);
 
 /// One part as the app has it: with the home position in front where the vehicle has it as item 0
 struct List
@@ -74,11 +87,55 @@ PlanTransfer::Items itemsForApp(const List &list)
     return items;
 }
 
-QString textOf(const dh::Missions::Status &status)
+/// As PlanManager::_handleMissionRequest sends them. No position: 0, as there
+dh::MissionItem itemForEngine(const MissionItem &item)
 {
-    const dh::Missions::Cause &cause = status.cause;
+    const auto position = [&item](double value) {
+        const double scaled = item.frame() == MAV_FRAME_MISSION ? value : value * 1e7;
+        return std::isfinite(scaled) && std::abs(scaled) <= std::numeric_limits<int32_t>::max() ? int32_t(std::llround(scaled)) : 0;
+    };
+    dh::MissionItem one;
+    one.command = uint16_t(item.command());
+    one.frame = uint8_t(item.frame());
+    one.autocontinue = item.autoContinue();
+    one.params = {float(item.param1()), float(item.param2()), float(item.param3()), float(item.param4())};
+    one.x = position(item.param5());
+    one.y = position(item.param6());
+    one.z = float(item.param7());
+    return one;
+}
+
+QString textOf(const dh::Missions::Cause &cause, const std::string &why)
+{
     const QString text = EnginePlans::causeText(int(cause.reason), cause.item.value_or(-1), cause.result ? int(*cause.result) : -1);
-    return text.isEmpty() ? QString::fromStdString(status.why) : text;
+    return text.isEmpty() ? QString::fromStdString(why) : text;
+}
+
+/// Why, and what the vehicle has now. `command`: the name of the one that the reason is about
+QString textOf(const dh::Missions::Uploaded &part, const QString &command)
+{
+    using Has = dh::Missions::Uploaded::Has;
+    QString why = textOf(part.cause, part.why);
+    if (!command.isEmpty()) {
+        why = QStringLiteral("%1 (%2)").arg(why, command);
+    }
+    if (part.how == dh::Missions::Uploaded::How::NotSent) {
+        return EnginePlans::tr("%1. Nothing was sent to the vehicle").arg(why);
+    }
+    switch (part.has) {
+    case Has::Old:
+        return EnginePlans::tr("%1. The vehicle still has the plan from before").arg(why);
+    case Has::Empty:
+        return EnginePlans::tr("%1. This part of the plan is empty in the vehicle now").arg(why);
+    default:
+        return EnginePlans::tr("%1. It is not known what the vehicle has now. Upload the plan again before the flight").arg(why);
+    }
+}
+
+/// The words of the other plan warning, which stands beside this one
+QString nameOf(Part part)
+{
+    return QCoreApplication::translate("PlanMasterController", part == Part::Mission ? "mission" : part == Part::Fence ? "geofence" : "rally points");
 }
 
 struct PartNow
@@ -87,7 +144,11 @@ struct PartNow
     double progress = 0;
     std::optional<List> list;               ///< only when it is Complete
 };
-using VehicleNow = std::map<Part, PartNow>;
+struct VehicleNow
+{
+    std::map<Part, PartNow> parts;
+    std::vector<Part> untrusted;            ///< neither the old one nor the new one may be there
+};
 
 }  // namespace
 
@@ -114,6 +175,7 @@ struct EnginePlans::Private
         QPointer<QObject> receiver;
         Reply reply;
         double progress = 0;
+        QElapsedTimer silent;               ///< since it began or went on
     };
     struct Watch
     {
@@ -124,11 +186,76 @@ struct EnginePlans::Private
         std::optional<List> latest;         ///< what the vehicle has
     };
 
+    /// On the thread of the engine: uploads or erases that part, and calls the last one when it has ended
+    using Begin = std::function<void(EngineParts &, uint8_t systemId, Part, dh::Missions::UploadDone)>;
+    struct Sending
+    {
+        Key key;
+        bool clears = false;
+        bool nothingStays = false;          ///< of this part, when it is done
+        dh::MissionItems items;             ///< as the app has them, with the home position in front if `home`
+        bool home = false;
+        Begin begin;
+    };
+
+    void send(EnginePlans &plans, Sending sending, QObject *receiver, Reply reply);
+    void sent(EnginePlans &plans, int number, const Sending &sending, const dh::Missions::Uploaded &part, const std::optional<List> &list);
+
     QPointer<EngineHost> host;
     std::shared_ptr<Mailbox> mailbox = std::make_shared<Mailbox>();
     std::map<int, Request> requests;
     std::map<Key, Watch> watches;
+    std::set<Key> unread;                   ///< The last reading has failed: the app has an empty list, and the vehicle perhaps a plan
+    std::map<int, std::vector<Part>> untrusted;
+    std::set<int> silent;                   ///< vehicles that do not answer, while something is still tried
+    QTimer second;                          ///< only while there is a request
     int lastNumber = 0;
+
+    /// The one that the engine is busy with: it does them in this order
+    auto first(int vehicleId)
+    {
+        return std::find_if(requests.begin(), requests.end(), [vehicleId](const auto &entry) { return entry.second.key.first == vehicleId; });
+    }
+
+    void note(int vehicleId) const
+    {
+        Vehicle *const vehicle = MultiVehicleManager::instance()->getVehicleById(vehicleId);
+        if (!vehicle) {
+            return;
+        }
+        QStringList lines;
+        if (silent.contains(vehicleId)) {
+            lines << EnginePlans::tr("The vehicle does not answer about its plan. The app keeps trying");
+        }
+        if (const auto parts = untrusted.find(vehicleId); parts != untrusted.end() && !parts->second.empty()) {
+            QStringList names;
+            for (const Part part : parts->second) {
+                names << nameOf(part);
+            }
+            lines << EnginePlans::tr("An upload was broken off, and the plan in the vehicle may be incomplete: %1. Upload it again before the flight")
+                         .arg(names.join(QStringLiteral(", ")));
+        }
+        vehicle->setPlanNote(lines.join(QLatin1Char('\n')));
+    }
+
+    void silence()
+    {
+        std::set<int> now;
+        for (const auto &[number, request] : requests) {
+            const auto one = first(request.key.first);
+            if (one->first == number && one->second.silent.durationElapsed() >= kSilent) {
+                now.insert(request.key.first);
+            }
+        }
+        std::set<int> all = std::exchange(silent, now);
+        all.insert(now.begin(), now.end());
+        for (const int vehicleId : all) {
+            note(vehicleId);
+        }
+        if (requests.empty()) {
+            second.stop();
+        }
+    }
 
     bool busy(const Key &key) const
     {
@@ -137,8 +264,13 @@ struct EnginePlans::Private
 
     void now(uint8_t systemId, VehicleNow vehicle)
     {
-        for (auto &[part, state] : vehicle) {
+        untrusted[systemId] = vehicle.untrusted;
+        note(systemId);
+        for (auto &[part, state] : vehicle.parts) {
             const Key key(systemId, part);
+            if (state.list) {
+                (void) unread.erase(key);
+            }
             if (const auto watch = watches.find(key); watch != watches.end() && state.list) {
                 watch->second.latest = std::move(state.list);
             }
@@ -146,6 +278,7 @@ struct EnginePlans::Private
             const auto request = std::find_if(requests.begin(), requests.end(), [&key](const auto &entry) { return entry.second.key == key; });
             if (request != requests.end() && state.loading && state.progress > request->second.progress) {
                 request->second.progress = state.progress;
+                request->second.silent.start();
                 if (request->second.receiver) {
                     const Reply reply = request->second.reply;
                     reply.progress(state.progress);
@@ -161,17 +294,28 @@ EnginePlans::EnginePlans(EngineHost *host, QObject *parent)
 {
     _d->host = host;
     _d->mailbox->owner = this;
+    // A PlanManager looks for its PlanTransfer once, when its vehicle is created: one from before would still send by itself
+    MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
+    Q_ASSERT_X(vehicles->vehicles()->count() == 0, "EnginePlans", "there is a vehicle already");
+    (void) connect(vehicles, &MultiVehicleManager::vehicleAdded, this, [this](const Vehicle *vehicle) { _d->note(vehicle->id()); });
+    _d->second.setInterval(std::chrono::seconds(1));
+    (void) connect(&_d->second, &QTimer::timeout, this, [this]() { _d->silence(); });
     (void) connect(host, &EngineHost::stateChanged, this, &EnginePlans::_hostChanged);
     (void) host->post([mailbox = _d->mailbox](EngineParts &parts) {
         parts.missions.onChange([mailbox, &parts](uint8_t systemId) {
             VehicleNow now;
             for (const Part part : dh::kMissionParts) {
                 const dh::Missions::Status status = parts.missions.status(systemId, part);
-                PartNow &one = now[part];
+                PartNow &one = now.parts[part];
                 one.loading = status.state == dh::Missions::State::Loading;
                 one.progress = status.progress;
                 if (status.state == dh::Missions::State::Complete) {
                     one.list = listOf(parts, systemId, part);
+                }
+            }
+            for (const dh::Missions::Warning &warning : parts.missions.warnings(systemId)) {
+                if (warning.kind == dh::Missions::Warning::Kind::Untrusted && warning.part) {
+                    now.untrusted.push_back(*warning.part);
                 }
             }
             mailbox->post([systemId, now](EnginePlans &plans) {
@@ -205,6 +349,7 @@ void EnginePlans::load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, 
                             watch->second.asked = true;
                             watch->second.given = watch->second.latest = list;
                         }
+                        (void) plans._d->unread.erase(request->second.key);
                     }
                     plans._end(number, QString(), itemsForApp(list));
                 });
@@ -217,8 +362,9 @@ void EnginePlans::load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, 
                             watch->second.given.reset();
                             watch->second.latest.reset();
                         }
+                        (void) plans._d->unread.insert(request->second.key);
                     }
-                    plans._end(number, textOf(status), {});
+                    plans._end(number, textOf(status.cause, status.why), {});
                 });
             }
         });
@@ -228,14 +374,97 @@ void EnginePlans::load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, 
     }
 }
 
-void EnginePlans::write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &, QObject *receiver, Reply reply)
+void EnginePlans::write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply)
 {
-    _refuse(vehicleId, part, receiver, std::move(reply));
+    const Vehicle *const vehicle = MultiVehicleManager::instance()->getVehicleById(vehicleId);
+    Private::Sending sending;
+    sending.key = Key(vehicleId, Part(part));
+    sending.home = vehicle && vehicle->apmFirmware() && part == MAV_MISSION_TYPE_MISSION;
+    sending.nothingStays = items.count() <= int(sending.home);
+    for (const MissionItem *const item : items) {
+        sending.items.push_back(itemForEngine(*item));
+    }
+    sending.begin = [all = sending.items, home = sending.home](EngineParts &parts, uint8_t systemId, Part one, dh::Missions::UploadDone done) {
+        dh::MissionPlan plan;
+        plan[one].assign(all.begin() + (home && !all.empty()), all.end());
+        if (one == Part::Mission && !home) {
+            for (dh::MissionItem &item : plan[one]) {
+                if (item.command == MAV_CMD_DO_JUMP) {
+                    item.params[0] += 1;            // PlanManager counts as the vehicle, and the engine as the user
+                }
+            }
+        }
+        // Only this part: the others stay in the vehicle as they are
+        parts.missions.upload(systemId, std::move(plan), home && !all.empty() ? all.front() : dh::MissionItem(), {one}, std::move(done));
+    };
+    _d->send(*this, std::move(sending), receiver, std::move(reply));
 }
 
 void EnginePlans::clear(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply)
 {
-    _refuse(vehicleId, part, receiver, std::move(reply));
+    Private::Sending sending;
+    sending.key = Key(vehicleId, Part(part));
+    sending.clears = true;
+    sending.nothingStays = true;
+    sending.begin = [](EngineParts &parts, uint8_t systemId, Part one, dh::Missions::UploadDone done) {
+        parts.missions.clear(systemId, {one}, std::move(done));
+    };
+    _d->send(*this, std::move(sending), receiver, std::move(reply));
+}
+
+void EnginePlans::Private::send(EnginePlans &plans, Sending sending, QObject *receiver, Reply reply)
+{
+    const Key key = sending.key;
+    const int number = plans._request(key.first, MAV_MISSION_TYPE(key.second), receiver, std::move(reply));
+    if (sending.nothingStays && unread.contains(key)) {
+        // The app shows nothing only because it could not read it: the user would erase what they have never seen
+        plans._endLater(number, tr("The plan in the vehicle could not be read, so it is not erased. Load it from the vehicle first. Nothing was sent to the vehicle"));
+        return;
+    }
+    const bool posted = host && host->post([box = mailbox, number, sending = std::move(sending)](EngineParts &parts) {
+        const auto systemId = uint8_t(sending.key.first);
+        sending.begin(parts, systemId, sending.key.second, [box, number, sending, systemId, &parts](const std::vector<dh::Missions::Uploaded> &all) {
+            std::optional<List> list;
+            if (parts.missions.status(systemId, sending.key.second).state == dh::Missions::State::Complete) {
+                list = listOf(parts, systemId, sending.key.second);
+            }
+            box->post([number, sending, one = all.front(), list](EnginePlans &to) { to._d->sent(to, number, sending, one, list); });
+        });
+    });
+    if (!posted) {
+        plans._endLater(number, tr("The engine of DroneHub is not running. Start the app again"));
+    }
+}
+
+/// `list`: what the vehicle has now, when the engine knows it
+void EnginePlans::Private::sent(EnginePlans &plans, int number, const Sending &sending, const dh::Missions::Uploaded &part, const std::optional<List> &list)
+{
+    if (!requests.contains(number)) {
+        return;
+    }
+    if (part.uploaded()) {
+        (void) unread.erase(sending.key);
+    }
+    if (const auto watch = watches.find(sending.key); watch != watches.end()) {
+        watch->second.asked = true;
+        watch->second.latest = list;
+        if (part.uploaded()) {
+            watch->second.given = list;
+        } else if (sending.clears || sending.key.second != Part::Mission) {
+            watch->second.given.reset();    // The managers have thrown theirs away: they get again what is there. That of the mission has not
+        }
+    }
+    if (part.uploaded()) {
+        plans._end(number, QString(), list ? itemsForApp(*list) : Items());
+        return;
+    }
+    qCWarning(EnginePlansLog) << "not uploaded:" << part.why.c_str();
+    QString command;
+    const int index = part.cause.item.value_or(0) - (sending.home ? 0 : 1);
+    if (part.cause.item.value_or(0) > 0 && index < int(sending.items.size())) {
+        command = MissionCommandTree::instance()->friendlyName(MAV_CMD(sending.items[size_t(index)].command));
+    }
+    plans._end(number, textOf(part, command), {});
 }
 
 void EnginePlans::watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<bool(Items)> changed)
@@ -250,14 +479,13 @@ void EnginePlans::watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver,
 int EnginePlans::_request(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply)
 {
     const int number = ++_d->lastNumber;
-    _d->requests[number] = {Key(vehicleId, Part(part)), receiver, std::move(reply)};
+    Private::Request &request = _d->requests[number];
+    request.key = Key(vehicleId, Part(part));
+    request.receiver = receiver;
+    request.reply = std::move(reply);
+    request.silent.start();
+    _d->second.start();
     return number;
-}
-
-void EnginePlans::_refuse(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply)
-{
-    _endLater(_request(vehicleId, part, receiver, std::move(reply)),
-              tr("The engine of DroneHub cannot upload or erase plans yet. Nothing was sent to the vehicle"));
 }
 
 /// Whatever comes first: the answer of the engine, or that it has stopped
@@ -269,6 +497,10 @@ void EnginePlans::_end(int number, const QString &error, Items items)
     }
     const Private::Request request = std::move(found->second);
     _d->requests.erase(found);
+    if (const auto next = _d->first(request.key.first); next != _d->requests.end()) {
+        next->second.silent.start();                    // it has only waited until now
+    }
+    _d->silence();
     if (request.receiver) {
         request.reply.ended(error, std::move(items));
     }

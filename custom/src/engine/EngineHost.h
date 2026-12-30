@@ -33,8 +33,9 @@ public:
     static constexpr const char *kSetting = "DroneHub/engine";
     static bool switchedOn();
 
-    /// Once. False: it has run already. systemId: of this ground station, for good
-    bool start(uint8_t systemId = 255);
+    /// Once. False: it has run already. systemId: of this ground station, for good. marks: the folder where it writes down which
+    /// uploads have begun, for one app at a time: a second one uploads nothing and says so. Empty: only in the memory, for tests
+    bool start(uint8_t systemId = 255, const QString &marks = QString());
     /// Waits for the thread. What was posted before is done, what comes later is not
     void stop();
 
@@ -53,7 +54,7 @@ signals:
 private:
     struct Thread;
 
-    void _run(uint8_t systemId);
+    void _run(uint8_t systemId, const QString &marks);
     void _pilotIsThere();
     void _failed(const char *what);
 
