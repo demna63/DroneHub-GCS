@@ -22,6 +22,7 @@ private slots:
     void _oneHeartbeatASecondAndNumbersWithoutAGap();
     void _heartbeatEndsWhenTheScreenHangs();
     void _noHeartbeatWhenItIsSwitchedOff();
+    void _deafIsNotLost();
     void _twoAddressesNoCommandTwice();
     void _notForTheEngineYet_data();
     void _notForTheEngineYet();

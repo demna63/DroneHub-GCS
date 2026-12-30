@@ -91,6 +91,8 @@ public:
 
     /// Only this many of its addresses go on
     void speakOn(size_t ways) { _speaking = ways; }
+    /// False: what is sent to it gets lost, but it goes on speaking
+    void hears(bool hears) { _hearing = hears; }
 
     std::vector<Heard> heard(std::optional<uint32_t> message = {}) const
     {
@@ -136,6 +138,9 @@ private:
                 while (ways[i].socket->hasPendingDatagrams()) {
                     QByteArray data(ways[i].socket->pendingDatagramSize(), Qt::Uninitialized);
                     (void) ways[i].socket->readDatagram(data.data(), data.size());
+                    if (!_hearing) {
+                        continue;
+                    }
                     ways[i].decoder.feed({reinterpret_cast<const uint8_t *>(data.constData()), static_cast<size_t>(data.size())},
                                          [&](const mavlink_message_t &message) { _hears(ways, i, message); });
                 }
@@ -185,6 +190,7 @@ private:
     const uint8_t _systemId;
     const bool _signed;
     std::atomic<size_t> _speaking;
+    std::atomic<bool> _hearing = true;
     mavlink_status_t _status{};
     mutable std::mutex _mutex;
     std::vector<Heard> _heard;
@@ -356,6 +362,49 @@ void EngineLinkTest::_noHeartbeatWhenItIsSwitchedOff()
     QVERIFY(drone.heard(MAVLINK_MSG_ID_HEARTBEAT).empty());
     setting->setRawValue(true);
     QTRY_VERIFY_WITH_TIMEOUT(!drone.heard(MAVLINK_MSG_ID_HEARTBEAT).empty(), kWaitMsecs);
+}
+
+/// On the only way too: a vehicle that does not hear us still shows where it flies, and one that is gone does not
+void EngineLinkTest::_deafIsNotLost()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+
+    enum Is { Nothing, Fine, Deaf, Lost, Both };
+    const auto is = [this]() {
+        std::atomic<int> result = Nothing;
+        if (!_host->post([&result](EngineParts &parts) {
+            const auto vehicle = parts.engine.vehicle(kVehicle);
+            result = !vehicle ? Both : vehicle->lost ? (vehicle->deaf ? Both : Lost) : (vehicle->deaf ? Deaf : Fine);
+        })) {
+            return int(Nothing);
+        }
+        while (result == Nothing) {
+            QThread::msleep(1);
+        }
+        return result.load();
+    };
+    QTest::qWait(5000);                                 // longer than it takes to call a way deaf
+    QCOMPARE(is(), int(Fine));
+
+    drone.hears(false);
+    QTRY_COMPARE_WITH_TIMEOUT(is(), int(Deaf), kWaitMsecs);
+    QTest::qWait(3000);
+    QCOMPARE(is(), int(Deaf));
+    QVERIFY(!vehicleOf()->vehicleLinkManager()->communicationLost());
+
+    drone.hears(true);
+    QTRY_COMPARE_WITH_TIMEOUT(is(), int(Fine), kWaitMsecs);
+
+    drone.speakOn(0);
+    drone.hears(false);
+    QTRY_COMPARE_WITH_TIMEOUT(is(), int(Lost), kWaitMsecs);
+    QTest::qWait(3000);
+    QCOMPARE(is(), int(Lost));
 }
 
 /// UDPLink of QGC writes everything to each address (#155)
