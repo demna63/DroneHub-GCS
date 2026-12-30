@@ -135,9 +135,10 @@ class JudgeTest(unittest.TestCase):
         for took, reading in ((30.1, 0), (31, 2), (40, 20), (64, 33)):
             self.assertIn('only', Judge.too_slow(took, reading), (took, reading))
 
-    def slow(self, *states, most=3, ends=True):
-        """Judge.reads() with OPEN at 0.5 s and an engine whose parameters are in these states, one after the other"""
+    def slow(self, *states, most=65, ends=True):
+        """Judge.reads() with a clock of its own: 5 s between two questions. The parameters are in these states, one after the other"""
         problems, states, done = [], list(states), {'kind': 'CommandEnded', 'id': 7, 'how': 'done'}
+        now = [0.0]
 
         def ask(name, timeout, **arguments):
             if name == 'arm':
@@ -146,17 +147,19 @@ class JudgeTest(unittest.TestCase):
             return {'state': states.pop(0)}
         run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), wrong=problems.append, proxy=SimpleNamespace(use=lambda rule: rule),
                               app=SimpleNamespace(ask=ask), state=lambda: {'events': [{**done, 'id': 6}] + [done] * (ends and not states)})
-        with mock.patch('run_commands.OPEN', 0.5):
+        clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda _: now.append(now.pop() + 5))
+        with mock.patch('run_commands.time', clock):
             self.assertEqual(Judge(run, None).reads('arm', most, agreed=['A']), done)
         return problems
 
     def test_asks_meanwhile_whether_parameters_are_read(self):
-        self.assertEqual(self.slow('complete'), [])                                     # 0.1 s
-        self.assertEqual(self.slow('complete', *['loading'] * 8, 'complete'), [])       # 1 s, 0.7 s of them
-        self.assertEqual(len(self.slow(*['complete'] * 8)), 1)
-        self.assertEqual(len(self.slow('loading', 'loading', *['complete'] * 6)), 1)
-        with self.assertRaisesRegex(Failed, 'no answer in 0.4 s'):
-            self.slow(*['loading'] * 20, most=0.4, ends=False)
+        self.assertEqual(self.slow('complete'), [])                                     # 5 s
+        self.assertEqual(self.slow(*['complete'] * 6), [])                              # 30 s
+        self.assertEqual(self.slow('complete', *['loading'] * 8, 'complete'), [])       # 50 s, 35 s of them
+        self.assertEqual(len(self.slow(*['complete'] * 7)), 1)                          # 35 s
+        self.assertEqual(len(self.slow('loading', 'loading', *['complete'] * 6)), 1)    # 40 s, 5 s of them
+        with self.assertRaisesRegex(Failed, 'no answer in 65 s, 65.0 s of them'):
+            self.slow(*['loading'] * 20, ends=False)
 
     def test_wrong(self):
         done = {'ok': True, 'how': 'done', 'sent': 1}
