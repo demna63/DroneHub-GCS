@@ -1,0 +1,9 @@
+{
+  "Px4TakeoffTest": [
+    ["_allArrives", "_answerIsLost", "_answerIsLostAndTheModeComesLater", "_commandIsLost", "_commandIsLostInTheModeTakeoff", "_modeIsSeenTooLate",
+     "_takeoffIsRefused", "_armIsLost", "_theWaitForArmingIsWhole", "_armIsRefused", "_answerToArmIsLost", "_armedByAnotherBeforeHold",
+     "_anotherModeBeforeHold", "_armedByTheUserBeforeHold", "_armedByAnotherBetweenTheTries", "_anotherModeBetweenTheTries", "_holdIsLost"],
+    ["_whatIsSaidWithLand", "_theUserChoosesAnotherMode", "_acceptedAfterTheUserHasChosen", "_aTakeoffThatGoesOnIsSaid", "_commandComesLate",
+     "_commandComesLateAfterHold", "_takeoffOfAnotherMuchLater"]
+  ]
+}
