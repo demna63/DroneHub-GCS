@@ -65,6 +65,12 @@ jobs:
               - custom/CMakeLists.txt
               - custom/src/StagedParameters.*
               - custom/src/CustomPlugin.*
+              - custom/src/engine/**
+              # How the engine is built into the app. What is in its .cc files changes nothing in it before it has a link there
+              - engine/CMakeLists.txt
+              - engine/cmake/**
+              - engine/src/*.h
+              - engine/transports/*.h
               - custom/src/FenceCheck.*
               - custom/res/Custom/qml/QGroundControl/Controls/FlyViewToolBar.qml
               - custom/res/Custom/qml/QGroundControl/Controls/SliderSwitch.qml
@@ -84,12 +90,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/ and engine/
         run: |
           git clone --recursive --branch "$QGC_TAG" --depth 1 \
             https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
           rm -rf qgroundcontrol/custom
           cp -R custom qgroundcontrol/custom
+          cp -R engine qgroundcontrol/engine          # a part of the app (custom/src/engine/engine.cmake)
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts
           cp translations/qgc_json_ka.ts qgroundcontrol/translations/qgc_json_ka.ts
@@ -223,12 +230,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/
+      - name: Clone QGroundControl (${{ env.QGC_TAG }}) + wire custom/ and engine/
         run: |
           git clone --recursive --branch "$QGC_TAG" --depth 1 \
             https://github.com/mavlink/qgroundcontrol.git qgroundcontrol
           rm -rf qgroundcontrol/custom
           cp -R custom qgroundcontrol/custom
+          cp -R engine qgroundcontrol/engine          # a part of the app (custom/src/engine/engine.cmake)
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_ka.ts
           cp translations/qgc_ka.ts qgroundcontrol/translations/qgc_source_ka.ts
           cp translations/qgc_json_ka.ts qgroundcontrol/translations/qgc_json_ka.ts
@@ -333,7 +341,7 @@ jobs:
         run: |
           mkdir -p unit-logs
           bad=0
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest FlyActionsUITest; do
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest FlyActionsUITest EngineHostTest; do
             timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
               || { echo "::error::$test has failed"; bad=1; }
             grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true
@@ -449,6 +457,10 @@ jobs:
           fi
           xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} \
             --group ${{ matrix.group }} --work sitl-work
+          if [ "${{ matrix.group }}" = link ]; then      # and nothing changes with the engine of DroneHub switched on
+            xvfb-run -a tools/sitl/run.py qgroundcontrol/build/Release/DroneHubGCS --vehicle ${{ matrix.vehicle }} \
+              --engine --work sitl-work params-clean mission-clean arm-disarm
+          fi
 
       - name: The stack of what has crashed
         if: always()

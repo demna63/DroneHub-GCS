@@ -40,6 +40,7 @@ core QGC ფაილს პირდაპირ **არ** ვცვლით 
 1. **`custom/src/`** — `CustomPlugin` (QGCCorePlugin subclass) + `CustomOptions` + DHGM ინტეგრაცია
    (`CotForwarder`, `DhgmSettings`) + `CustomOsmAutoLoader`. აქ ხდება defaults,
    settings-enum თარგმანი (`adjustSettingMetaData`), palette, locale, font, brand.
+   `custom/src/engine/` — ჩვენი ძრავა (`engine/`) აპის შიგნით, ნაგულისხმევად გამორთული. CI-ში `engine/` `custom/`-ის გვერდით კოპირდება.
 2. **custom QML override** (`custom/res/Custom/qml/...`) — ცვლის core QML-ს file-sync-ით
    (`custom/CMakeLists.txt`: `DRONEHUB_*_SRC|DST` → core წყაროებში კოპირდება build-/configure-დროს).
    configure-time sync ავტომატურია (ყველა `DRONEHUB_*_SRC/_DST` წყვილი; `custom/` `src/`-მდე კონფიგურირდება).

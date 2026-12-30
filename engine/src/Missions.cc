@@ -5,9 +5,10 @@
 #include <cstring>
 #include <deque>
 #include <iterator>
+#include <tuple>
+#include <utility>
 
 #include "Identity.h"
-#include "Request.h"
 
 namespace dh {
 
@@ -45,13 +46,6 @@ void toAutopilot(Values &values, uint8_t systemId, MissionPart part)
 
 bool isArduPilot(uint8_t autopilot) { return autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA; }
 
-/// Empty: whoever has this id now is the one that had it all the time
-std::string whyNotSure(const Engine::Vehicle &vehicle)
-{
-    return vehicle.lost ? "the vehicle was lost" : vehicle.sameId || vehicle.twoAddresses
-        ? "it is heard at two addresses: there may be two vehicles with this id" : std::string();
-}
-
 std::string text(float value)
 {
     char buffer[32];
@@ -80,6 +74,58 @@ std::deque<MissionPart> eachOnce(const std::vector<MissionPart> &parts)
 
 } // namespace
 
+using Reason = Missions::Cause::Reason;
+
+/// For people and for programs
+struct Missions::Why
+{
+    std::string text;
+    Cause cause;
+    bool empty() const { return text.empty(); }
+};
+
+/// Empty: whoever has this id now is the one that had it all the time
+Missions::Why Missions::_whyNotSure(const Engine::Vehicle &vehicle)
+{
+    return vehicle.lost ? Why{"the vehicle was lost", {Reason::Lost, {}, {}}}
+        : vehicle.sameId || vehicle.twoAddresses ? Why{"it is heard at two addresses: there may be two vehicles with this id", {Reason::TwoAddresses, {}, {}}}
+        : Why();
+}
+
+Missions::Why Missions::_whyNoAnswer(const Request &request, const std::string &before, std::optional<int> item)
+{
+    return {before + request.reason(), {request.refused > 0 ? Reason::LinkRefuses : Reason::NoAnswer, item, {}}};
+}
+
+void Missions::_finds(Checked &result, Part part, const Why &wrong)
+{
+    if (!wrong.empty()) {
+        result.why += (result.why.empty() ? "" : "; ") + wrong.text;
+        result.causes.push_back({part, wrong.cause});
+        result.ok = false;
+    }
+}
+
+/// What a user can see of a vehicle, to find out whether it is something else than before
+struct Missions::Shown
+{
+    struct One
+    {
+        State state = State::None;
+        std::string why;
+        Cause cause;
+        int count = 0;
+        std::optional<uint32_t> id;
+        double progress = 0;
+        int version = 0;                    ///< of the items
+        bool operator==(const One &) const = default;
+    };
+    std::array<One, kMissionParts.size()> parts;
+    std::vector<std::tuple<Warning::Kind, std::optional<Part>, std::string>> warnings;
+    std::optional<std::pair<int, std::optional<int>>> current;
+    bool operator==(const Shown &) const = default;
+};
+
 /// What is done with a vehicle, one after the other
 struct Missions::Job
 {
@@ -100,7 +146,7 @@ struct Missions::Job
     LoadDone loaded;
 
     // Check
-    std::string wrong;
+    Checked result{true, {}};
     bool readAll = true;
     CheckDone checked;
 };
@@ -115,6 +161,7 @@ struct Missions::Table
         Status status;
         MissionItems items;                 ///< as the user counts, from the last time that it was complete
         uint32_t print = 0;                 ///< missionId() of them
+        int version = 0;                    ///< one more whenever they are set
         bool known = false;                 ///< it was complete once: that there are no items means that there are none
     };
     /// A part that is uploaded
@@ -132,7 +179,7 @@ struct Missions::Table
         bool confirmed = false;             ///< PX4: with the right id
         bool refused = false;
         std::optional<int> item;            ///< refused, as the user counts
-        std::string why;
+        Why why;
         std::optional<uint32_t> old;        ///< the print of what was there
         MissionMark before;
     };
@@ -148,6 +195,7 @@ struct Missions::Table
     const Read &of(Part part) const { return parts[size_t(part)]; }
 
     std::array<Read, kMissionParts.size()> parts;
+    Shown shown;                            ///< at the last tick
     std::optional<MissionItem> home;
 
     MissionMarks marks;
@@ -350,7 +398,7 @@ void Missions::_nextPart(uint8_t systemId, Table &table)
     if (job.kind == Job::Kind::Check) {
         table.checkedAt = job.readAll ? std::optional(_now()) : std::nullopt;
         if (job.checked) {
-            _calls.push_back([done = std::move(job.checked), result = Checked{job.wrong.empty(), job.wrong}]() { done(result); });
+            _calls.push_back([done = std::move(job.checked), result = std::move(job.result)]() { done(result); });
         }
     }
     table.jobs.pop_front();
@@ -395,13 +443,14 @@ void Missions::clear(uint8_t systemId, std::vector<Part> parts, UploadDone done)
 
 void Missions::_upload(uint8_t systemId, Job job)
 {
-    const auto refuses = [&](const std::string &why, std::optional<MissionProblem> problem = {}) {
+    const auto refuses = [&](const Why &why, std::optional<MissionProblem> problem = {}) {
         for (const Part part : job.parts) {
             Uploaded one;
             one.part = part;
-            one.why = why;
+            one.why = why.text;
+            one.cause = why.cause;
             if (problem && problem->part == part) {
-                one.item = problem->item;
+                one.item = one.cause.item = problem->item;
                 one.why = problem->why;
             }
             job.results.push_back(one);
@@ -414,20 +463,20 @@ void Missions::_upload(uint8_t systemId, Job job)
     };
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
-        refuses("this vehicle was never heard");
+        refuses({"this vehicle was never heard", {Reason::NeverHeard, {}, {}}});
         return;
     }
     if (const auto problem = findMissionProblem(vehicle->autopilot, job.plan)) {
-        refuses(std::string("not sent, because something is wrong in the ") + missionPartName(problem->part), problem);
+        refuses({std::string("not sent, because something is wrong in the ") + missionPartName(problem->part), {Reason::WrongPlan, {}, {}}}, problem);
         return;
     }
     if (const std::string why = _store ? _store->problem() : std::string(); !why.empty()) {
-        refuses("it cannot be written down that an upload has begun: " + why);
+        refuses({"it cannot be written down that an upload has begun: " + why, {Reason::NotWrittenDown, {}, {}}});
         return;
     }
     Table &table = _table(systemId);
     if (std::any_of(table.jobs.begin(), table.jobs.end(), [](const Job &one) { return one.kind == Job::Kind::Upload; })) {
-        refuses("another upload to this vehicle is going on");
+        refuses({"another upload to this vehicle is going on", {Reason::AnotherUpload, {}, {}}});
         return;
     }
     if (job.parts.empty()) {
@@ -442,7 +491,11 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
 {
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
-        _calls.push_back([done = std::move(done)]() { done({false, "this vehicle was never heard"}); });
+        Checked result{false, "this vehicle was never heard"};
+        for (const Part part : kMissionParts) {
+            result.causes.push_back({part, {Reason::NeverHeard, {}, {}}});
+        }
+        _calls.push_back([done = std::move(done), result]() { done(result); });
         return;
     }
     Table &table = _table(systemId);
@@ -455,12 +508,10 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
             return status.state == State::Complete && ids[size_t(part)] != 0 && status.id == ids[size_t(part)];       // 0: not known
         });
         if (same) {
-            Checked result;
+            Checked result{true, {}};
             for (const Part part : kMissionParts) {
-                const std::string wrong = _doubtsAbout(table, part);
-                result.why += (result.why.empty() || wrong.empty() ? "" : "; ") + wrong;
+                _finds(result, part, _doubtsAbout(table, part));
             }
-            result.ok = result.why.empty();
             _calls.push_back([done = std::move(done), result]() { done(result); });
             return;
         }
@@ -501,6 +552,11 @@ std::optional<Missions::Current> Missions::current(uint8_t systemId) const
     }
     const mavlink_mission_current_t &has = *found->second->current;
     return Current{missionItemNumber(vehicle->autopilot, Part::Mission, has.seq), has.total == UINT16_MAX ? std::nullopt : std::optional<int>(int(has.total))};
+}
+
+void Missions::onChange(std::function<void(uint8_t systemId)> changed)
+{
+    _changed = std::move(changed);
 }
 
 Missions::Status Missions::status(uint8_t systemId, Part part) const
@@ -708,21 +764,23 @@ void Missions::_complete(uint8_t systemId, Table &table)
         table.home = homeIsItem0(autopilot, part) && !table.fresh.empty() ? std::optional(table.fresh.front()) : std::nullopt;
     }
     Table::Read &read = table.of(part);
+    ++read.version;
     read.items = part == Part::Mission ? missionFromVehicle(autopilot, std::move(table.fresh)) : std::move(table.fresh);
     read.print = missionId(read.items);
     read.known = true;
     read.status.count = int(read.items.size());
     read.status.id = table.id ? std::optional(table.id) : std::nullopt;
-    _ends(systemId, table, State::Complete);
+    _ends(systemId, table, State::Complete, {});
 }
 
 /// A part was read, or could not be
-void Missions::_ends(uint8_t systemId, Table &table, State state, std::string why)
+void Missions::_ends(uint8_t systemId, Table &table, State state, const Why &why)
 {
     const Part part = table.part();
     Status &status = table.of(part).status;
     status.state = state;
-    status.why = why;
+    status.why = why.text;
+    status.cause = why.cause;
     if (state == State::Complete) {
         status.progress = 1;
     }
@@ -739,8 +797,7 @@ void Missions::_ends(uint8_t systemId, Table &table, State state, std::string wh
     if (job.kind == Job::Kind::Check) {
         const auto vehicle = _engine.vehicle(systemId);
         const bool failed = state != State::Complete;
-        const std::string wrong = failed ? std::string(missionPartName(part)) + ": it cannot be read: " + why : _doubtsAbout(table, part);
-        job.wrong += (job.wrong.empty() || wrong.empty() ? "" : "; ") + wrong;
+        _finds(job.result, part, failed ? Why{std::string(missionPartName(part)) + ": it cannot be read: " + why.text, why.cause} : _doubtsAbout(table, part));
         job.readAll = job.readAll && !failed;
         // PX4 says its ids all the time, so there is nothing that could go unnoticed
         if (std::exchange(table.mark(part).recheckFailed, failed && vehicle && isArduPilot(vehicle->autopilot)) != table.mark(part).recheckFailed) {
@@ -751,20 +808,20 @@ void Missions::_ends(uint8_t systemId, Table &table, State state, std::string wh
 }
 
 /// Why nothing may be written to it now. Empty: it may
-std::string Missions::_mayNotSend(uint8_t systemId, const Table &table) const
+Missions::Why Missions::_mayNotSend(uint8_t systemId, const Table &table) const
 {
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
-        return "this vehicle was never heard";
+        return {"this vehicle was never heard", {Reason::NeverHeard, {}, {}}};
     }
-    if (std::string why = whyNotSure(*vehicle); !why.empty()) {
+    if (Why why = _whyNotSure(*vehicle); !why.empty()) {
         return why;
     }
     if (table.armed) {
-        return "the vehicle is armed";
+        return {"the vehicle is armed", {Reason::Armed, {}, {}}};
     }
     if (!table.heartbeat || _now() - *table.heartbeat > _config.heartbeatAtMost) {
-        return "its last heartbeat is too old: it may be armed";
+        return {"its last heartbeat is too old: it may be armed", {Reason::MayBeArmed, {}, {}}};
     }
     return {};
 }
@@ -773,9 +830,9 @@ void Missions::_startsPart(uint8_t systemId, Table &table)
 {
     Job &job = table.jobs.front();
     const Part part = table.part();
-    std::string why = _mayNotSend(systemId, table);
+    Why why = _mayNotSend(systemId, table);
     if (why.empty() && !table.identity.uid.empty() && table.identity.doubt) {
-        why = "it was lost and has not said its number since: it may not be the same vehicle";      // whose would the mark be?
+        why = {"it was lost and has not said its number since: it may not be the same vehicle", {Reason::NotIdentified, {}, {}}};    // whose would the mark be?
     }
     if (why.empty()) {
         const uint8_t autopilot = _engine.vehicle(systemId)->autopilot;
@@ -800,8 +857,8 @@ void Missions::_startsPart(uint8_t systemId, Table &table)
         mark.sent = job.plan[part];
         mark.changed.clear();
         mark.changesUnknown = false;
-        why = _save(table);
-        if (why.empty()) {
+        const std::string notSaved = _save(table);
+        if (notSaved.empty()) {
             table.of(part).status = {};
             table.of(part).status.state = State::Loading;
             table.beginsPart(_now());
@@ -810,11 +867,12 @@ void Missions::_startsPart(uint8_t systemId, Table &table)
             return;
         }
         _takesBack(table, part, table.sending.before);
-        why = "it cannot be written down that an upload has begun: " + why;
+        why = {"it cannot be written down that an upload has begun: " + notSaved, {Reason::NotWrittenDown, {}, {}}};
     }
     Uploaded one;
     one.part = part;
-    one.why = why;
+    one.why = why.text;
+    one.cause = why.cause;
     job.results.push_back(one);
     _nextPart(systemId, table);
 }
@@ -887,7 +945,7 @@ void Missions::_receivedRequest(const mavlink_message_t &message, Table &table)
         if (seq >= int(sending.items.size()) || table.request.tries == 0) {
             return;
         }
-        if (const std::string why = _mayNotSend(systemId, table); !why.empty()) {
+        if (const Why why = _mayNotSend(systemId, table); !why.empty()) {
             _breaksOff(systemId, table, why);
             return;
         }
@@ -899,8 +957,8 @@ void Missions::_receivedRequest(const mavlink_message_t &message, Table &table)
         sending.asked = std::max(sending.asked, seq);
         table.gets(double(seq) / double(sending.items.size()) / 2);     // it has the ones before
         if (!_sendItem(systemId, part, sending.items, seq, sending.times)) {
-            sending.why = "the vehicle asks for the item #" + std::to_string(missionItemNumber(_engine.vehicle(systemId)->autopilot, part, seq))
-                + " again and again";
+            const int item = missionItemNumber(_engine.vehicle(systemId)->autopilot, part, seq);
+            sending.why = {"the vehicle asks for the item #" + std::to_string(item) + " again and again", {Reason::AsksAgain, item, {}}};
             _readsBack(systemId, table);
             return;
         }
@@ -942,7 +1000,7 @@ void Missions::_receivedVerdict(const mavlink_message_t &message, Table &table)
         return;                                 // to a copy
     }
     if (table.phase == Table::Phase::Count && busy) {
-        sending.why = std::string("the vehicle does not take it: ") + resultText(values.type);       // asked again
+        sending.why = {std::string("the vehicle does not take it: ") + resultText(values.type), {Reason::Refused, {}, values.type}};     // asked again
         return;
     }
     if (!sending.refusal) {
@@ -955,26 +1013,28 @@ void Missions::_tickSending(uint8_t systemId, Table &table)
 {
     const Time now = _now();
     Table::Sending &sending = table.sending;
-    if (const std::string why = _mayNotSend(systemId, table); !why.empty()) {
+    if (const Why why = _mayNotSend(systemId, table); !why.empty()) {
         _breaksOff(systemId, table, why);
         return;
     }
     const auto wait = _roundTrip.wait(systemId);
-    const std::string asked = "#" + std::to_string(missionItemNumber(_engine.vehicle(systemId)->autopilot, table.part(), sending.asked));
+    const int number = missionItemNumber(_engine.vehicle(systemId)->autopilot, table.part(), sending.asked);
+    const std::string asked = "#" + std::to_string(number);
     if (sending.refusal) {
         if (now - sending.refusedAt < wait) {
             return;
         }
         const uint8_t result = *sending.refusal;
         if (result == MAV_MISSION_OPERATION_CANCELLED) {
-            sending.why = "the vehicle has cancelled it, waiting for the item " + asked;
+            sending.why = {"the vehicle has cancelled it, waiting for the item " + asked, {Reason::Cancelled, number, {}}};
         } else {
             sending.refused = true;
             const bool item = sending.asked >= 0 && result != MAV_MISSION_NO_SPACE;
             if (item) {
-                sending.item = missionItemNumber(_engine.vehicle(systemId)->autopilot, table.part(), sending.asked);
+                sending.item = number;
             }
-            sending.why = (item ? asked + " is refused by the vehicle: " : std::string("refused by the vehicle: ")) + resultText(result);
+            sending.why = {(item ? asked + " is refused by the vehicle: " : std::string("refused by the vehicle: ")) + resultText(result),
+                           {Reason::Refused, sending.item, result}};
         }
         _readsBack(systemId, table);
         return;
@@ -984,7 +1044,7 @@ void Missions::_tickSending(uint8_t systemId, Table &table)
         if (sending.all && silent >= wait) {
             _readsBack(systemId, table);        // the last answer is lost, or there is none
         } else if (silent >= _config.silentAfter + _roundTrip.measured(systemId).value_or(std::chrono::milliseconds(0))) {
-            sending.why = "the vehicle has stopped asking for items at " + asked;
+            sending.why = {"the vehicle has stopped asking for items at " + asked, {Reason::StoppedAsking, number, {}}};
             _readsBack(systemId, table);
         }
         return;
@@ -994,7 +1054,7 @@ void Missions::_tickSending(uint8_t systemId, Table &table)
     }
     if (table.request.over(_config.mostCounts)) {
         if (sending.why.empty() || table.request.refused > 0) {
-            sending.why = table.request.reason();
+            sending.why = _whyNoAnswer(table.request);
         }
         if (table.request.tries == 0) {
             _breaksOff(systemId, table, sending.why);
@@ -1030,7 +1090,7 @@ void Missions::_readsBack(uint8_t systemId, Table &table)
 }
 
 /// An upload cannot go on: nothing more is sent, of any part
-void Missions::_breaksOff(uint8_t systemId, Table &table, const std::string &why)
+void Missions::_breaksOff(uint8_t systemId, Table &table, const Why &why)
 {
     using Phase = Table::Phase;
     Job &job = table.jobs.front();
@@ -1039,7 +1099,8 @@ void Missions::_breaksOff(uint8_t systemId, Table &table, const std::string &why
     Uploaded one;
     if (sent) {
         table.of(part).status.state = State::Incomplete;
-        table.of(part).status.why = why;
+        table.of(part).status.why = why.text;
+        table.of(part).status.cause = why.cause;
         one = _judged(systemId, table, State::Incomplete, why);
         table.rereads = true;
     } else {
@@ -1047,17 +1108,20 @@ void Missions::_breaksOff(uint8_t systemId, Table &table, const std::string &why
             table.mark(part) = table.sending.before;
             (void) _save(table);
             table.of(part).status.state = State::Incomplete;
-            table.of(part).status.why = why;
+            table.of(part).status.why = why.text;
+            table.of(part).status.cause = why.cause;
         }
         one.part = part;
-        one.why = why;
+        one.why = why.text;
+        one.cause = why.cause;
     }
     job.results.push_back(one);
     while (job.parts.size() > 1) {
         job.parts.pop_front();
         Uploaded next;
         next.part = table.part();
-        next.why = why;
+        next.why = why.text;
+        next.cause = why.cause;
         job.results.push_back(next);
     }
     table.fresh.clear();
@@ -1065,7 +1129,7 @@ void Missions::_breaksOff(uint8_t systemId, Table &table, const std::string &why
 }
 
 /// What has become of the part that was uploaded, from what is in the vehicle now
-Missions::Uploaded Missions::_judged(uint8_t systemId, Table &table, State state, const std::string &why)
+Missions::Uploaded Missions::_judged(uint8_t systemId, Table &table, State state, const Why &why)
 {
     const Part part = table.part();
     const Table::Read &read = table.of(part);
@@ -1084,7 +1148,9 @@ Missions::Uploaded Missions::_judged(uint8_t systemId, Table &table, State state
             mark.changesUnknown = true;
         } else {                            // the mark stays: Uploading
             one.how = Uploaded::How::Unknown;
-            one.why = sending.why.empty() || sending.why == why ? why : sending.why + "; and it cannot be read: " + why;
+            const bool twice = sending.why.empty() || sending.why.text == why.text;
+            one.why = twice ? why.text : sending.why.text + "; and it cannot be read: " + why.text;
+            one.cause = twice ? why.cause : sending.why.cause;
         }
     } else if (const MissionCompared compared = compareMission(vehicle ? vehicle->autopilot : uint8_t(0), part, wanted, read.items);
                compared.other.empty()) {
@@ -1100,7 +1166,8 @@ Missions::Uploaded Missions::_judged(uint8_t systemId, Table &table, State state
         one.how = sending.refused ? Uploaded::How::Refused : Uploaded::How::Failed;
         one.has = old ? Uploaded::Has::Old : read.items.empty() ? Uploaded::Has::Empty : sending.old ? Uploaded::Has::Mixed : Uploaded::Has::Unknown;
         one.item = sending.item;
-        one.why = !sending.why.empty() ? sending.why : (sending.accepted ? "the vehicle has said that it has it, but " : "") + compared.other;
+        one.cause = !sending.why.empty() ? sending.why.cause : Cause{Reason::AnotherPlan, {}, {}};
+        one.why = !sending.why.empty() ? sending.why.text : (sending.accepted ? "the vehicle has said that it has it, but " : "") + compared.other;
         const bool recheckFailed = mark.recheckFailed;
         if (old && sending.before.state != MissionMark::State::Uploading) {
             mark = sending.before;
@@ -1205,11 +1272,12 @@ bool Missions::_unverified(const Table &table, Part part)
     return mark.state != MissionMark::State::Verified || mark.print != read.print;
 }
 
-std::string Missions::_doubtsAbout(const Table &table, Part part)
+Missions::Why Missions::_doubtsAbout(const Table &table, Part part)
 {
-    return _untrusted(table, part) ? std::string(missionPartName(part)) + ": it is not known whether the whole plan is in the vehicle"
-        : _gone(table, part) ? std::string(missionPartName(part)) + ": it was uploaded from here, and is not in the vehicle any more"
-        : _unverified(table, part) ? std::string(missionPartName(part)) + ": it was not uploaded from here, or it was changed since" : std::string();
+    const std::string name = missionPartName(part);
+    return _untrusted(table, part) ? Why{name + ": it is not known whether the whole plan is in the vehicle", {Reason::Untrusted, {}, {}}}
+        : _gone(table, part) ? Why{name + ": it was uploaded from here, and is not in the vehicle any more", {Reason::Gone, {}, {}}}
+        : _unverified(table, part) ? Why{name + ": it was not uploaded from here, or it was changed since", {Reason::Unverified, {}, {}}} : Why();
 }
 
 /// True: it is not about a transfer
@@ -1261,6 +1329,7 @@ void Missions::_receivedVersion(const mavlink_message_t &message, Table &table)
         table.marksLoaded = false;
         table.home.reset();
         for (Table::Read &read : table.parts) {
+            ++read.version;
             read.items.clear();
             read.print = missionId({});
             read.known = false;
@@ -1268,6 +1337,7 @@ void Missions::_receivedVersion(const mavlink_message_t &message, Table &table)
                 read.status = {};
                 read.status.state = State::Outdated;
                 read.status.why = "another vehicle with this id has come";
+                read.status.cause = {Reason::AnotherVehicle, {}, {}};
             }
         }
         table.rereads = true;
@@ -1316,12 +1386,13 @@ void Missions::_tickVehicle(uint8_t systemId, Table &table)
     if (!vehicle) {
         return;
     }
-    if (const std::string why = whyNotSure(*vehicle); !why.empty()) {
+    if (const Why why = _whyNotSure(*vehicle); !why.empty()) {
         table.identity.lost();
         for (Table::Read &read : table.parts) {
             if (read.status.state == State::Complete) {
                 read.status.state = State::Outdated;
-                read.status.why = why;
+                read.status.why = why.text;
+                read.status.cause = why.cause;
                 table.rereads = true;
             }
         }
@@ -1380,6 +1451,37 @@ void Missions::tick()
     for (const auto &call : std::exchange(_calls, {})) {
         call();                                 // it may ask for the next thing
     }
+    _saysChanges();
+}
+
+void Missions::_saysChanges()
+{
+    if (!_changed) {
+        return;
+    }
+    std::vector<uint8_t> others;
+    for (const auto &[systemId, table] : _tables) {
+        Shown now;
+        for (const Part part : kMissionParts) {
+            const Table::Read &read = table->of(part);
+            now.parts[size_t(part)] = {read.status.state, read.status.why, read.status.cause, read.status.count, read.status.id, read.status.progress, read.version};
+        }
+        for (Warning &one : warnings(systemId)) {
+            now.warnings.emplace_back(one.kind, one.part, std::move(one.text));
+        }
+        if (const auto at = current(systemId)) {
+            now.current = std::pair(at->item, at->total);
+        }
+        if (now != table->shown) {
+            table->shown = std::move(now);
+            others.push_back(systemId);
+        }
+    }
+    for (const uint8_t systemId : others) {
+        if (const auto changed = _changed) {    // a copy: it may set another one, or none
+            changed(systemId);
+        }
+    }
 }
 
 void Missions::_tick(uint8_t systemId, Table &table)
@@ -1387,12 +1489,12 @@ void Missions::_tick(uint8_t systemId, Table &table)
     using Phase = Table::Phase;
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
-    if (const std::string why = vehicle ? whyNotSure(*vehicle) : "this vehicle was never heard"; !why.empty()) {
+    if (const Why why = vehicle ? _whyNotSure(*vehicle) : Why{"this vehicle was never heard", {Reason::NeverHeard, {}, {}}}; !why.empty()) {
         while (!table.jobs.empty()) {
             if (table.uploads()) {
                 _breaksOff(systemId, table, why);
             } else {
-                _ends(systemId, table, State::Incomplete, vehicle ? why + ", while its plan was read" : why);
+                _ends(systemId, table, State::Incomplete, {vehicle ? why.text + ", while its plan was read" : why.text, why.cause});
                 table.rereads = vehicle.has_value();
             }
         }
@@ -1417,7 +1519,8 @@ void Missions::_tick(uint8_t systemId, Table &table)
         return;
     }
     if (table.restarts > _config.mostRestarts) {
-        _ends(systemId, table, State::Incomplete, "it was begun again and again: the vehicle breaks it off, or its plan changes all the time");
+        _ends(systemId, table, State::Incomplete, {"it was begun again and again: the vehicle breaks it off, or its plan changes all the time",
+                                                   {Reason::BeginsAgain, {}, {}}});
         return;
     }
 
@@ -1426,7 +1529,7 @@ void Missions::_tick(uint8_t systemId, Table &table)
     if (table.brokenOff && now - *table.brokenOff >= _config.againAfter) {
         const int at = int(table.fresh.size());
         if (std::exchange(table.brokenOffAt, at) == at && at >= table.mostCame) {
-            _ends(systemId, table, State::Incomplete, "the vehicle breaks it off at " + item);
+            _ends(systemId, table, State::Incomplete, {"the vehicle breaks it off at " + item, {Reason::BreaksOff, number, {}}});
         } else {
             table.beginsAgain(now, std::chrono::milliseconds(0));
         }
@@ -1438,15 +1541,17 @@ void Missions::_tick(uint8_t systemId, Table &table)
     if (table.phase == Phase::List) {
         if (table.request.over(_config.mostLists)) {
             _ends(systemId, table, State::Incomplete, table.refusal && table.request.refused == 0
-                  ? std::string("the vehicle does not say how many items it has: ") + resultText(*table.refusal) : std::string(table.request.reason()));
+                  ? Why{std::string("the vehicle does not say how many items it has: ") + resultText(*table.refusal), {Reason::Refused, {}, *table.refusal}}
+                  : _whyNoAnswer(table.request));
         } else {
             _askList(systemId, table);
         }
     } else if (table.maybeOff && table.request.tries >= 2) {
         table.beginsAgain(now, std::chrono::milliseconds(0));       // it was broken off: PX4 does not answer any more
     } else if (table.request.over(_config.mostReads)) {
-        _ends(systemId, table, State::Incomplete, table.oldForm ? "the vehicle sends " + item + " only as a MISSION_ITEM, whose position is rounded"
-              : item + " is missing: " + table.request.reason());
+        _ends(systemId, table, State::Incomplete, table.oldForm
+              ? Why{"the vehicle sends " + item + " only as a MISSION_ITEM, whose position is rounded", {Reason::OnlyRounded, number, {}}}
+              : _whyNoAnswer(table.request, item + " is missing: ", number));
     } else {
         _askItem(systemId, table);
     }

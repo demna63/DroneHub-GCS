@@ -244,6 +244,8 @@ class Plan(Program):
         self.assertEqual(answer['params'], 3)
         states = self.ask('mission_state', system=1)
         self.assertEqual([states[part]['state'] for part in ('mission', 'fence', 'rally')], ['complete', 'incomplete', 'complete'])
+        self.assertEqual([states[part]['cause'] for part in ('mission', 'fence', 'rally')],
+                         [None, {'reason': 'no-answer', 'item': None, 'result': None}, None])
 
     def test_foreign_items_are_a_warning(self):
         self.vehicle.plan[2][0] = self.vehicle.plan[0][1]
@@ -373,6 +375,8 @@ class Upload(Program):
         answer = self.ask('upload_mission', **{**PLAN, 'mission': PLAN['mission'][:2] + [wrong]})
         self.assertEqual((answer['ok'], answer['uploaded'], answer['not_uploaded']), (False, [], ['mission', 'fence', 'rally']), answer)
         self.assertIn('mission: #3', answer['message'])
+        self.assertEqual(answer['causes'], {'mission': {'reason': 'wrong-plan', 'item': 3, 'result': None},
+                                            **{part: {'reason': 'wrong-plan', 'item': None, 'result': None} for part in ('fence', 'rally')}})
         self.assertTrue(answer['warning'])
         self.assertEqual(self.vehicle.uploads, [])
 
