@@ -21,12 +21,23 @@ namespace {
 /// UDP port that nobody sends to takes about 20 s, far more than this
 constexpr int kEndsMsecs = 5000;
 
-/// Nobody sends to this port
-QString silentStream()
+/// Nobody sends to this port, and no other program gets it while this is there: the tests open it again and again, and a program
+/// that asks for any free port, as the proxy of the SITL scenarios does, could take it between two openings (#233)
+class SilentStream
 {
-    QUdpSocket socket;
-    return socket.bind(QHostAddress::LocalHost, 0) ? QStringLiteral("udp://127.0.0.1:%1").arg(socket.localPort()) : QString();
-}
+public:
+    SilentStream()
+    {
+        // FFmpeg opens the port besides this socket only when both of them say that they share it: here, and `reuse` there
+        (void) _socket.bind(QHostAddress::LocalHost, 0, QAbstractSocket::ShareAddress | QAbstractSocket::ReuseAddressHint);
+    }
+
+    bool isValid() const { return _socket.state() == QAbstractSocket::BoundState; }
+    QString uri() const { return QStringLiteral("udp://127.0.0.1:%1?reuse=1").arg(_socket.localPort()); }
+
+private:
+    QUdpSocket _socket;
+};
 
 QMediaPlayer *playerOf(const QtMultimediaReceiver &receiver)
 {
@@ -56,13 +67,13 @@ void VideoStopTest::init()
 /// is what the user waits for (#141)
 void VideoStopTest::_stopEndsTheOpening()
 {
-    const QString uri = silentStream();
-    QVERIFY(!uri.isEmpty());
+    const SilentStream stream;
+    QVERIFY(stream.isValid());
     QVERIFY(QThreadPool::globalInstance()->waitForDone(kEndsMsecs));
 
     QtMultimediaReceiver receiver;
     QSignalSpy stopped(&receiver, &VideoReceiver::onStopComplete);
-    receiver.setUri(uri);
+    receiver.setUri(stream.uri());
     receiver.start(3);
     QVERIFY(opens(receiver));
 
@@ -74,11 +85,11 @@ void VideoStopTest::_stopEndsTheOpening()
 /// VideoManager starts a receiver again after each stop
 void VideoStopTest::_opensAgainAfterStop()
 {
-    const QString uri = silentStream();
-    QVERIFY(!uri.isEmpty());
+    const SilentStream stream;
+    QVERIFY(stream.isValid());
 
     QtMultimediaReceiver receiver;
-    receiver.setUri(uri);
+    receiver.setUri(stream.uri());
     receiver.start(3);
     QVERIFY(opens(receiver));
     receiver.stop();
@@ -94,8 +105,8 @@ void VideoStopTest::_opensAgainAfterStop()
 void VideoStopTest::_stopEndsEveryTime()
 {
     constexpr int kStops = 300;
-    const QString uri = silentStream();
-    QVERIFY(!uri.isEmpty());
+    const SilentStream stream;
+    QVERIFY(stream.isValid());
 
     // A stop that does not end holds this thread for good, and no packet frees it: only the end of the app is left
     std::atomic<int> stopping = 0;  // the number of the stop that is going on, 0 between two
@@ -120,7 +131,7 @@ void VideoStopTest::_stopEndsEveryTime()
     });
 
     QtMultimediaReceiver receiver;
-    receiver.setUri(uri);
+    receiver.setUri(stream.uri());
     for (int i = 1; i <= kStops; ++i) {
         receiver.start(3);
         QVERIFY(opens(receiver));
