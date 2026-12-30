@@ -279,8 +279,8 @@ port, and `tools/check-no-test-driver.sh` looks for it in every package that `bu
   ```
   A late "accepted" of an upload ended the next download with an error, and one request that came late on PX4 did, too. Now
   the app waits after such an error for another answer (without one it is an error as before), ignores an old "accepted", and
-  reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times. A second error at the same
-  item, or two attempts in a row to begin that only an error has answered, are a refusal: the user hears of it (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
+  reads again when PX4 breaks off, 0.25 s later so that old requests do not end that, too, at most 10 times. A third error in a row at the same
+  item that has never come (two can be an accident of a bad link, #217), or two attempts in a row to begin that only an error has answered, are a refusal: the user hears of it (`custom/patches/PlanManager-repeated-and-late-ack.patch`, test `VehicleAnswerTest`).
 - When the last `MISSION_ACK` of an upload was lost the app said that the mission was not uploaded, and did not send the geofence and
   the rally points. The vehicle had the mission. Now the app reads the part back, compares it, and says "uploaded" when it is there.
   When it cannot be read the app says that it does not know (scenario `mission-ack-lost`, test `VehicleAnswerTest`). Compared is

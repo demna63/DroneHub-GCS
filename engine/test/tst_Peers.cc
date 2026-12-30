@@ -1198,3 +1198,30 @@ TEST_CASE("one vehicle on two ways, and both lose messages: what one way has los
     }
     CHECK(refused == 0);
 }
+
+// Found in the review of #277 (b7): what differed before the first message that was the same was compared with nothing
+TEST_CASE("two vehicles, their numbers fall together, first they say their own things and then 10 messages that are the same")
+{
+    for (int own = 20; own <= 60; own += 10) {
+        CAPTURE(own);
+        ManyWorld world;
+        Vehicle one, two;
+        int said = 0, sent = 0;
+        for (auto passed = 0ms; passed < 60s; passed += 50ms) {
+            world.now += 50ms;
+            if (passed % 1000ms == 0ms) {
+                world.wire->handler->received(one.heartbeat(), 1);
+                world.wire->handler->received(two.heartbeat(), 2);
+            }
+            const bool same = said % (own + 10) >= own;
+            ++said;
+            world.wire->handler->received(one.text(((same ? "s" : "a") + std::to_string(said)).c_str()), 1);
+            world.wire->handler->received(two.text(((same ? "s" : "b") + std::to_string(said)).c_str()), 2);
+            world.engine.tick();
+            if (world.engine.send(commandTo(1)) && passed > 500ms) {
+                ++sent;
+            }
+        }
+        CHECK(sent == 0);
+    }
+}
