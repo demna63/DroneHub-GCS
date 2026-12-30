@@ -215,7 +215,8 @@ class Judge:
 
     def arm(self, own=(), expected='done'):
         """own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
-        names is agreed to, and only if nothing else is in it. expected None: with a bad link it may also end otherwise"""
+        names is agreed to, and only if nothing else is in it. expected None: with a bad link it may also end otherwise, but an
+        order that is not sent has a reason"""
         answer = self.ask('arm')
         waits = answer.get('to_confirm') or []
         if waits:
@@ -224,9 +225,13 @@ class Judge:
                 self.run.wrong(f'arm: {sorted(others)} changed, and nobody has done it: {answer}')
                 return answer
             answer = self.ask('arm', agreed=waits)
-            self.run.check(not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
+            # With a bad link the check before arming may also fail, and then what was agreed to is named again
+            failed = expected is None and answer.get('how') == 'not_sent'
+            self.run.check(failed or not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
         if expected:
             self.run.check(answer.get('how') == expected, f'arm: {answer}, expected {expected}')
+        elif answer.get('how') == 'not_sent':
+            self.run.check(bool(answer.get('why')), f'arm: not sent, and no reason is said: {answer}')
         return answer
 
     def refused(self, answer, result, *words):
@@ -517,7 +522,9 @@ def commands_bad_link(run, judge):
             lost[name] = lost.get(name, 0) + count
         run.proxy.disorder({})
     run.check(lost.get('COMMAND_LONG', 0) >= 10 and lost.get('COMMAND_ACK', 0) >= 10, f'lost: {lost}: the step proves nothing')
-    run.check(all(answer.get('sent') == 1 for answer in arms), f'not every order to arm was sent: the step proves less than it says: {arms}')
+    # Not all of them: three heartbeats lost in a row, and the vehicle counts as lost (3.5 s). The parameters and the plan are then
+    # read again, and until they are there the engine does not arm
+    run.check(any(answer.get('sent') for answer in arms), f'no order to arm was sent: the step proves nothing: {arms}')
     judge.ask('disarm', 'done')
 
 

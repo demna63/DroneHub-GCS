@@ -172,7 +172,11 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(len(self.armed(unknown)[0]), 1)
         self.assertEqual(self.armed(waits, unknown, expected=None), ([], [{}, {'agreed': ['A: 1 -> 2']}]))
         self.assertTrue(self.armed(waits, own=(), expected=None)[0])
-        self.assertTrue(self.armed(waits, waits, expected=None)[0])
+        # The check before arming failed. Without a reason it is wrong
+        self.assertEqual(self.armed(waits, {**waits, 'why': 'the vehicle is lost'}, expected=None)[0], [])
+        self.assertEqual(self.armed({**waits, 'to_confirm': [], 'why': 'the vehicle is lost'}, expected=None)[0], [])
+        self.assertEqual(len(self.armed(waits, waits, expected=None)[0]), 1)
+        self.assertEqual(len(self.armed(waits, {**unknown, 'to_confirm': ['A: 1 -> 2']}, expected=None)[0]), 1)
         self.assertTrue(self.armed({**unknown, 'sent': 2}, expected=None)[0])
 
     def down(self, takes, armed):
