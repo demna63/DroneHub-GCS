@@ -59,6 +59,8 @@ jobs:
               - .github/workflows/sitl.yml
               - tools/sitl/**
               - tools/check-params-sitl.py
+              - tools/unit-test-parts.json
+              - tools/check-unit-test-parts.py
               - tools/check-no-test-driver.sh
               - custom/test/driver/**
               - custom/test/qgc/**
@@ -341,12 +343,23 @@ jobs:
         run: |
           mkdir -p unit-logs
           bad=0
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest Px4TakeoffTest ArmingAnswerTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest EngineParamsTest ParameterTransferTest; do
-            timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$test --allow-multiple > unit-logs/$test.log 2>&1 \
-              || { echo "::error::$test has failed"; bad=1; }
-            grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$test.log || true
-            grep -qaE '^Totals: ([3-9]|[0-9]{2,}) passed, 0 failed' unit-logs/$test.log \
-              || { echo "::error::$test: no result, or no case was run"; bad=1; }
+          # The test, the name of its log, and the test functions to run (QGC_TEST_FUNCTIONS; none: all of them)
+          run_one() {
+            QGC_TEST_FUNCTIONS="$3" timeout 300 qgroundcontrol/build/Debug/DroneHubGCS --unittest:$1 --allow-multiple > unit-logs/$2.log 2>&1 \
+              || { echo "::error::$2 has failed"; bad=1; }
+            grep -aE '^(FAIL!|Totals)|^ +(Actual|Expected|Loc)' unit-logs/$2.log || true
+            grep -qaE '^Totals: ([3-9]|[0-9]{2,}) passed, 0 failed' unit-logs/$2.log \
+              || { echo "::error::$2: no result, or no case was run"; bad=1; }
+          }
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest ArmingAnswerTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest EngineParamsTest ParameterTransferTest; do
+            run_one $test $test ""
+          done
+          # Px4TakeoffTest took 290 of the 300 s in one run. In parts, with the same 300 s for each: tools/unit-test-parts.json, and
+          # tools/check-unit-test-parts.py (checks.yml) sees to it that every test function is in one of them
+          mapfile -t parts < <(python3 tools/check-unit-test-parts.py --list Px4TakeoffTest)
+          [ "${#parts[@]}" -ge 2 ] || { echo "::error::Px4TakeoffTest: its parts were not read"; bad=1; }
+          for i in "${!parts[@]}"; do
+            run_one Px4TakeoffTest "Px4TakeoffTest-$((i + 1))" "${parts[$i]}"
           done
           exit $bad
 
