@@ -12,7 +12,9 @@
         <file alias="dronehub-mark-glass-small.svg">res/dronehub-mark-glass-small.svg</file>
         <file alias="dhg-logo-dark.png">res/dhg-logo-dark.png</file>
         <file alias="dggcs-logo-original.png">res/dggcs-logo-original.png</file>
-        <file alias="DroneHubMarkWhite.svg">res/DroneHubMarkWhite.svg</file>
+        <!-- The alias stays: a patch and MainWindow.qml use it -->
+        <file alias="DroneHubMarkWhite.svg">res/amirant-mark-white.svg</file>
+        <file alias="amirant-mark-white.svg">res/amirant-mark-white.svg</file>
     </qresource>
 
     <!-- ქართული ფონტი — addApplicationFont(":/custom/fonts/NotoSansGeorgian.ttf") -->
@@ -26,10 +28,10 @@
     <!-- QGC-ის ლოგოების ჩანაცვლება: CustomOverrideInterceptor qrc:/res/<x> → qrc:/Custom/res/<x>
          (რუკის GCS მარკერი FlightMap.qml, Select View dropdown, APM Follow, Settings ხატულა). -->
     <qresource prefix="/Custom/res">
-        <file alias="QGCLogoFull.svg">res/DroneHubGcsMarker.svg</file>
-        <file alias="QGCLogoArrow.svg">res/DroneHubGcsArrow.svg</file>
-        <file alias="QGCLogoWhite.svg">res/DroneHubMarkWhite.svg</file>
-        <file alias="QGCLogoWhite">res/DroneHubMarkWhite.svg</file>
+        <file alias="QGCLogoFull.svg">res/amirant-gcs-marker.svg</file>
+        <file alias="QGCLogoArrow.svg">res/amirant-gcs-arrow.svg</file>
+        <file alias="QGCLogoWhite.svg">res/amirant-mark-white.svg</file>
+        <file alias="QGCLogoWhite">res/amirant-mark-white.svg</file>
     </qresource>
 
     <!-- qgc_ka.ts: TTS-ის ქართული→ინგლისური fallback (SpeechEnglishFallback, lazy-load) -->

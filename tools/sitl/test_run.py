@@ -6,7 +6,7 @@ from collections import Counter
 from proxy import TO_APP, TO_VEHICLE, Loss
 from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
-from vehicles import ENGINES, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
+from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -248,6 +248,19 @@ class CheckTest(unittest.TestCase):
             self.assertWrong('MIS_TOTAL changed', others({'MIS_TOTAL': a}, {'MIS_TOTAL': b}))
         self.assertWrong('C changed', others({'C': 0.0}, {'C': 1.0}))
         self.assertWrong('C changed', others({'C': 0.0}, {}))
+
+    def test_the_declination_that_px4_keeps_by_itself(self):
+        """#264: only this change, and to the value of the place where the simulation is"""
+        scenario = scenario_for({'may_change': '^$', 'steps': []}, 'px4')
+        kept = PX4.by_itself['EKF2_MAG_DECL'][1]
+
+        def others(a, b):
+            return check_others(scenario, set(), {'EKF2_MAG_DECL': a}, {'EKF2_MAG_DECL': b})
+        self.assertEqual(others(0.0, kept) + others(kept, kept) + others(0.0, 0.0), [])
+        for a, b in ((0.0, 7.5), (0.0, -kept), (kept, 0.0), (1.0, kept)):
+            self.assertWrong('EKF2_MAG_DECL changed', others(a, b))
+        again = scenario_for({'may_change': '^$', 'steps': []}, 'arducopter')
+        self.assertWrong('EKF2_MAG_DECL changed', check_others(again, set(), {'EKF2_MAG_DECL': 0.0}, {'EKF2_MAG_DECL': kept}))
 
 
 if __name__ == '__main__':

@@ -55,7 +55,7 @@
           1
         ]
       },
-      "message": "(აფრენა შეუძლებელია: ძრავების ჩართვა ვერ მოხერხდა|Unable to takeoff: Vehicle failed to arm)\\.",
+      "message": "(არმირება არ დადასტურდა, აპარატი შეიძლება შეიარაღებული იყოს|Arming was not confirmed: the vehicle may be armed)\\.",
       "vehicle": {
         "armed": false,
         "landed": true

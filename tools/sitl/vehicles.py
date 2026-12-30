@@ -86,6 +86,7 @@ class Simulator:
 
 class ArduCopter(Simulator):
     name = 'arducopter'
+    by_itself = {}
     # Pinned: a new version must arrive as a change of this file, not as a surprise in an unrelated run.
     version = '4.7.3'
     totals = {'MIS_TOTAL', 'FENCE_TOTAL', 'RALLY_TOTAL'}    # parameters in which it counts the items of the plan
@@ -150,6 +151,10 @@ class PX4(Simulator):
     totals = frozenset()
     home_is_item_0 = False
     most_item_sends = 21        # it asks again for an item every 250 ms, for 5 s
+    # What it writes once after every start, at a moment of its own and without telling anybody: {name: [from, to]}, as may_become
+    # of a scenario, and for every scenario. EKF2_MAG_DECL: EKF2 keeps the magnetic declination of the place as soon as it knows
+    # where it is (EKF2::UpdateMagCalibration, commit_no_notification). The value is the one of HOME: another one is a fault (#264)
+    by_itself = {'EKF2_MAG_DECL': [0, 7.502898216247559]}
     modes = {2: ['takeoff'], 3: ['goto', 'hold'], 4: ['mission'], 5: ['rtl'], 6: ['land']}      # sub modes of AUTO
     # The official image of the tag px4io/px4-sitl:v1.18.0. Only its files are used, nothing runs in a container.
     image = 'px4io/px4-sitl@sha256:2d6aedd3dd89f238b08afc64bcbbcba9150e579549f342e405a8279a4a175c13'
@@ -233,8 +238,13 @@ ENGINES = {'dh-engine'}       # what `ready` says of each; the app has no expect
 
 
 def scenario_for(scenario, name):
-    """The scenario as the vehicle `name` gets it: what stands in `on` for it takes the place of the common values."""
-    return _own(scenario, 'on', name, VEHICLES.keys(), 'vehicle')
+    """The scenario as the vehicle `name` gets it: what stands in `on` for it takes the place of the common values. What the
+    vehicle changes by itself in every run (by_itself) may become so in each scenario; what the scenario says of the same
+    parameter counts."""
+    own = _own(scenario, 'on', name, VEHICLES.keys(), 'vehicle')
+    if by_itself := VEHICLES[name].by_itself:
+        own['may_become'] = {**by_itself, **own.get('may_become', {})}
+    return own
 
 
 def scenario_switched(scenario, name, switched_on):
