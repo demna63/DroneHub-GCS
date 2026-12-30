@@ -13,7 +13,7 @@ from collections import namedtuple
 
 from run_link import Failed, main, mavlink
 from flight import READER, Watcher
-from proxy import TO_VEHICLE, VEHICLE, Loss, Progress
+from proxy import TO_APP, TO_VEHICLE, VEHICLE, Disorder, Loss, Progress
 from run import wait_for_home
 from vehicles import HOME
 
@@ -39,6 +39,9 @@ MODES = {
 HOLD = {'arducopter': 'brake', 'px4': 'hold'}
 BASE = {'arducopter': 'guided', 'px4': 'hold'}          # it can be armed in this one
 MISSION = {'arducopter': 'auto', 'px4': 'mission'}
+# What PX4 changes by itself once it was armed: it counts the flights, and writes down which sensors its estimator has on
+# (it knows one GNSS, not two: 8191 becomes 8189). Before the first arming nothing may have changed
+OWN = {'arducopter': (), 'px4': ('COM_FLIGHT_UUID', 'EKF2_SENS_EN')}
 
 Order = namedtuple('Order', 'time command params component confirmation')
 State = namedtuple('State', 'time armed mode')
@@ -210,9 +213,9 @@ class Judge:
             check(answer.get('how') == expected, f'{what}: {answer}, expected {expected}')
         return answer
 
-    def arm(self, own=()):
-        """Armed. own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
-        names is agreed to, and only if nothing else is in it"""
+    def arm(self, own=(), expected='done'):
+        """own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
+        names is agreed to, and only if nothing else is in it. expected None: with a bad link it may also end otherwise"""
         answer = self.ask('arm')
         waits = answer.get('to_confirm') or []
         if waits:
@@ -222,7 +225,8 @@ class Judge:
                 return answer
             answer = self.ask('arm', agreed=waits)
             self.run.check(not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
-        self.run.check(answer.get('how') == 'done', f'arm: {answer}, expected done')
+        if expected:
+            self.run.check(answer.get('how') == expected, f'arm: {answer}, expected {expected}')
         return answer
 
     def refused(self, answer, result, *words):
@@ -372,10 +376,7 @@ def arm_ack_lost(run, judge):
 @scenario
 def arm_in_progress(run, judge):
     """The vehicle says first that it has begun, and what it has really said 1 s and 4 s later: it is not asked again"""
-    # What PX4 changes by itself once it was armed: it counts the flights, and writes down which sensors its estimator has on
-    # (it knows one GNSS, not two: 8191 becomes 8189). Before the first arming nothing may have changed
-    own = {'COM_FLIGHT_UUID', 'EKF2_SENS_EN'} if run.vehicle.name == 'px4' else ()
-    for ms, changed in ((1000, ()), (4000, own)):
+    for ms, changed in ((1000, ()), (4000, OWN[run.vehicle.name])):
         rule = Progress('MAV_CMD_COMPONENT_ARM_DISARM', ms)
         run.proxy.in_progress(rule)
         judge.arm(changed)
@@ -499,6 +500,27 @@ def disarm_in_air(run, judge):
     judge.on_ground()
 
 
+@scenario
+def commands_bad_link(run, judge):
+    """A quarter is lost, two of five come twice, late and out of order: `unknown` may be said, nothing untrue"""
+    modes = ['rtl', HOLD[run.vehicle.name], 'land', BASE[run.vehicle.name]]
+    lost, arms = {}, []
+    for seed in range(1, 4):
+        run.proxy.disorder({direction: Disorder(seed=seed, dup=0.4, delay=50, jitter=100, reorder=3) for direction in (TO_APP, TO_VEHICLE)})
+        judge.lose(seed=seed, share=0.25)
+        for _ in range(2):
+            arms.append(judge.arm(OWN[run.vehicle.name] if arms else (), expected=None))
+            judge.ask('disarm')
+            for mode in modes:
+                judge.ask('set_mode', mode=mode)
+        for name, count in judge.lose().lost.items():
+            lost[name] = lost.get(name, 0) + count
+        run.proxy.disorder({})
+    run.check(lost.get('COMMAND_LONG', 0) >= 10 and lost.get('COMMAND_ACK', 0) >= 10, f'lost: {lost}: the step proves nothing')
+    run.check(all(answer.get('sent') == 1 for answer in arms), f'not every order to arm was sent: the step proves less than it says: {arms}')
+    judge.ask('disarm', 'done')
+
+
 def is_lost(state):
     return bool(state['vehicles']) and state['vehicles'][0]['lost']
 
@@ -560,7 +582,7 @@ def commands_other_station(run, judge):
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (
     arm_disarm, arm_reason, arm_lost, arm_ack_lost, arm_in_progress, arm_late_copy, mode_all, mode_refused, mode_newer, rtl_lost_once,
-    land_never_arrives, disarm_in_air, commands_cut, commands_other_station)}
+    land_never_arrives, disarm_in_air, commands_bad_link, commands_cut, commands_other_station)}
 
 if __name__ == '__main__':
     main(SCENARIOS, __doc__)
