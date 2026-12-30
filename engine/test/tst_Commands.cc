@@ -1004,7 +1004,7 @@ TEST_CASE("takeoff of a PX4 that breaks off: Hold does not come through, or some
         CHECK(world.happened[0].kind == Event::Kind::StaysInTakeoff);
     }
     SUBCASE("somebody arms it: it flies, and is not sent to Hold any more") {
-        while (world.count(kMode) == 0 && world.now.time_since_epoch() < 10min) {
+        while (world.count(kMode) == 0 && world.now < dh::Engine::Time{1000s} + 10min) {
             world.run(10ms);
         }
         const int before = world.count(kMode);
@@ -1183,6 +1183,169 @@ TEST_CASE("who is told that it was not armed may end the commands")
     world.run(3s);
     CHECK(!commands);
     CHECK(told == 1);
+}
+
+namespace {
+/// The check says only once what has changed: what it has read is what is known from then on
+struct ConfirmWorld : ArmWorld
+{
+    std::vector<std::string> changed{"RTL_ALT: 30 -> 10"};
+
+    explicit ConfirmWorld(uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA) : ArmWorld(autopilot)
+    {
+        commands.checkBy([this](uint8_t, auto say) {
+            answer = [this, say]() { say(ok, ok ? "" : "no", std::exchange(changed, {})); };
+            if (!slow) {
+                answer();
+            }
+        });
+    }
+    void arm(bool takesOff, const std::vector<std::string> &agreed = {})
+    {
+        takesOff ? commands.takeoff(1, 10, done, agreed) : commands.arm(1, done, agreed);
+        take();
+        run(8s);
+    }
+};
+} // namespace
+
+TEST_CASE("to arm: what has changed must be confirmed first, however often it is ordered")
+{
+    for (const bool takesOff : {false, true}) {
+        CAPTURE(takesOff);
+        const std::vector<std::string> all{"RTL_ALT: 30 -> 10"};
+        ConfirmWorld world;
+        for (int times = 0; times < 3; ++times) {
+            world.told.clear();
+            world.arm(takesOff);
+            REQUIRE(world.told.size() == 1);
+            CHECK(world.told[0].how == How::NotSent);
+            CHECK(world.told[0].why.find(all[0]) != std::string::npos);
+            CHECK(world.told[0].toConfirm == all);
+        }
+        CHECK(world.vehicle.sent.empty());
+        world.told.clear();
+        world.arm(takesOff, all);
+        CHECK(world.arms() == 1);
+        REQUIRE(!world.told.empty());
+        CHECK(world.told[0].how != How::NotSent);
+        CHECK(world.told[0].toConfirm.empty());
+    }
+}
+
+TEST_CASE("to arm: who has agreed to one change has not agreed to another one")
+{
+    ConfirmWorld world;
+    const std::string first = "RTL_ALT: 30 -> 10";
+    const std::string second = "RTL_ALT: 10 -> 5";
+    world.arm(false);
+    world.changed = {second};
+    world.told.clear();
+    world.arm(false, {first});
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::NotSent);
+    CHECK(world.told[0].toConfirm == std::vector<std::string>{first, second});
+    CHECK(world.arms() == 0);
+    world.told.clear();
+    world.arm(false, {second, first, "something else"});
+    CHECK(world.arms() == 1);
+}
+
+TEST_CASE("to arm: a change is not forgotten when the check says no, or answers when nobody waits for it any more")
+{
+    ConfirmWorld world;
+    SUBCASE("it says no") {
+        world.ok = false;
+        world.arm(false);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].why == "no");
+        CHECK(world.told[0].toConfirm.size() == 1);
+        world.ok = true;
+    }
+    SUBCASE("the user has disarmed meanwhile") {
+        world.slow = true;
+        world.arm(false);
+        world.disarm();
+        world.run(2s);
+        world.answer();
+        world.slow = false;
+    }
+    world.told.clear();
+    world.arm(false);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::NotSent);
+    CHECK(world.told[0].toConfirm.size() == 1);
+    CHECK(world.arms() == 0);
+}
+
+TEST_CASE("to arm: a check that never answers does not stop the next one, and does not arm when it does answer")
+{
+    for (const bool takesOff : {false, true}) {
+        CAPTURE(takesOff);
+        ConfirmWorld world;
+        world.changed.clear();
+        world.slow = true;
+        world.arm(takesOff);
+        CHECK(world.told.empty());
+        world.run(40s);
+        CHECK(world.told.empty());                  // over a slow radio the whole list of a PX4 takes its time
+        world.run(20s);
+        REQUIRE(world.told.size() == 1);
+        CHECK(world.told[0].how == How::NotSent);
+        CHECK(world.told[0].why != "");
+        const auto late = world.answer;
+        late();
+        world.run(5s);
+        CHECK(world.vehicle.sent.empty());
+        world.slow = false;
+        world.arm(takesOff);
+        CHECK(world.arms() == 1);
+    }
+}
+
+TEST_CASE("takeoff of a PX4 that breaks off: it is looked after for 30 s, as the app does")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
+    world.takeoff();
+    while (world.told.empty() && world.now < dh::Engine::Time{1000s} + 10min) {
+        world.run(10ms);
+    }
+    REQUIRE(world.told.size() == 1);
+    bool back = true;
+    SUBCASE("the command comes 25 s later") { world.run(25s); }
+    SUBCASE("somebody chooses it 35 s later: that is not ours") { world.run(35s); back = false; }
+    world.vehicle.mode = kPx4Takeoff;
+    world.run(5s);
+    CHECK(world.vehicle.mode == (back ? px4(4, 3) : kPx4Takeoff));
+    CHECK(world.count(kMode) == (back ? 1 : 0));
+    CHECK(world.arms() == 0);
+}
+
+TEST_CASE("takeoff of a PX4 that breaks off: what the user orders while it is brought back is repeated as always")
+{
+    ArmWorld world(MAV_AUTOPILOT_PX4);
+    world.vehicle.loses = [](const auto &command) { return command.command == kMode || command.command == kArm; };
+    world.takeoff();
+    while (world.count(kMode) == 0 && world.now < dh::Engine::Time{1000s} + 10min) {
+        world.run(10ms);
+    }
+    REQUIRE(world.count(kMode) == 1);
+    const auto armed = [&world]() {
+        world.vehicle.armed = true;
+        world.beat(world.vehicle);
+        world.run(50ms);
+    };
+    SUBCASE("before it is armed") {
+        world.setMode("rtl");
+        armed();
+    }
+    SUBCASE("after it is armed") {
+        armed();
+        world.setMode("rtl");
+    }
+    world.run(60s);
+    CHECK(world.count(kMode) == 1 + 5);
 }
 
 TEST_SUITE_END();

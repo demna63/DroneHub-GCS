@@ -71,6 +71,27 @@ its own, before and after; one that is another then changes by itself.
 | `mission-late-count` | a copy of `MISSION_COUNT` comes after the end and opens the upload again: the vehicle gets the same items, and the plan can be read at once |
 | `mission-before-arm` | `check_before_arm` is good after an upload. PX4 lists three more names by its check of the first plan: the scenario waits until the vehicle has calibrated its barometer (30 s at most) and until it has them (20 s), and they need not be confirmed. Another station changes a parameter and the engine does not hear of it: it has to be confirmed. Then another station uploads a plan: not good. On PX4 `CAL_BARO0_OFF` may change too, because it calibrates by itself, and then that has to be confirmed |
 
+`run_commands.py`, with the same arguments, checks how the engine arms, disarms and changes the mode. It starts `dh-engine
+--allow-commands`. Another ground station on a link of its own reads what has really happened and makes the takeoffs: every answer of
+the engine is compared with it, `sent` with what the proxy has seen, and to arm may be sent only once.
+
+| Scenario | What must hold |
+|---|---|
+| `arm-disarm` | arm, disarm, and disarm once more: done, each sent once |
+| `arm-reason` | the battery is under its limit (ArduCopter), there are no satellites (PX4): refused with the reason of the vehicle |
+| `arm-lost` | the order to arm is lost: `unknown`, never sent again. The user can arm again only when the first one cannot arrive any more |
+| `arm-ack-lost` | only the answers are lost: done, because the heartbeat shows it |
+| `arm-in-progress` | the answer comes 1 s and 4 s after an `IN_PROGRESS` (made up by the proxy): sent once. After the first arming PX4 has changed `COM_FLIGHT_UUID` and `EKF2_SENS_EN` by itself: if the engine waits because of that, exactly these are agreed to; any other change is an error |
+| `arm-late-copy` | a copy of the order to arm comes after the vehicle is disarmed: `ArmedAgain`, and nothing is sent |
+| `mode-all` | every mode, disarmed and armed on the ground: what the engine says is what the other station sees, and a refusal has a reason |
+| `mode-refused` | in the air, to a mission that is not there: refused with the reason, and the vehicle stays where it is |
+| `mode-newer` | RTL is lost, and the user wants to hold before it is repeated: RTL is not sent any more |
+| `rtl-lost-once` | in the air, the first order is lost: done with the second one |
+| `land-never-arrives` | in the air, no order arrives: said after 5, and the next one of the user works |
+| `disarm-in-air` | refused with a reason, and the vehicle stays in the air |
+| `commands-cut` | the link is gone with the order, once after it has arrived and once before: `unknown`, and nothing is sent by itself when it is back |
+| `commands-other-station` | another station arms and changes the mode: said, with `by: other`. When it does what our own lost order wants, that one is done |
+
 How much is lost is checked only in the unit tests: the proxy loses the first transmission of a message, not a share of all.
 
 CI runs all of them also with ASan + UBSan. `check_logs.py <work>` then looks for a sanitizer in every `app.log`, where the

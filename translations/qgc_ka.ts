@@ -2,6 +2,145 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ka_GE" sourcelanguage="en">
   <context>
+    <name>EnginePlans</name>
+    <message>
+      <source>The engine of DroneHub is not running. Start the app again</source>
+      <translation>DroneHub-ის ძრავა არ მუშაობს. აპი თავიდან გაუშვით</translation>
+    </message>
+    <message>
+      <source>The engine of DroneHub has failed: %1. Start the app again</source>
+      <translation>DroneHub-ის ძრავა შეცდომით გაჩერდა: %1. აპი თავიდან გაუშვით</translation>
+    </message>
+    <message>
+      <source>The engine of DroneHub cannot upload or erase plans yet. Nothing was sent to the vehicle</source>
+      <translation>DroneHub-ის ძრავას გეგმის ატვირთვა და წაშლა ჯერ არ შეუძლია. დრონს არაფერი გაეგზავნა</translation>
+    </message>
+    <message>
+      <source>The engine has not heard this vehicle</source>
+      <translation>ძრავას ამ დრონისგან ჯერ არაფერი მიუღია</translation>
+    </message>
+    <message>
+      <source>The connection to the vehicle is lost</source>
+      <translation>დრონთან კავშირი დაიკარგა</translation>
+    </message>
+    <message>
+      <source>The vehicle is heard at two addresses. There may be two vehicles with the same number</source>
+      <translation>დრონი ორი მისამართიდან ისმის. შეიძლება ერთი ნომრით ორი დრონი იყოს</translation>
+    </message>
+    <message>
+      <source>Another vehicle with the same number has come</source>
+      <translation>იმავე ნომრით სხვა დრონი გამოჩნდა</translation>
+    </message>
+    <message>
+      <source>After the connection was lost it is not certain that this is the same vehicle</source>
+      <translation>კავშირის დაკარგვის შემდეგ უცნობია, იგივე დრონია თუ არა</translation>
+    </message>
+    <message>
+      <source>The vehicle does not answer</source>
+      <translation>დრონი არ პასუხობს</translation>
+    </message>
+    <message>
+      <source>Nothing could be sent over the link</source>
+      <translation>კავშირით გაგზავნა ვერ მოხერხდა</translation>
+    </message>
+    <message>
+      <source>The vehicle has stopped asking for the plan</source>
+      <translation>დრონმა გეგმის მოთხოვნა შეწყვიტა</translation>
+    </message>
+    <message>
+      <source>The vehicle asks for the same item again and again</source>
+      <translation>დრონი ერთსა და იმავე ელემენტს ისევ და ისევ ითხოვს</translation>
+    </message>
+    <message>
+      <source>The transfer was broken off too often</source>
+      <translation>გადაცემა ზედმეტად ბევრჯერ შეწყდა</translation>
+    </message>
+    <message>
+      <source>The vehicle has refused it</source>
+      <translation>დრონმა უარი თქვა</translation>
+    </message>
+    <message>
+      <source>The vehicle has cancelled the transfer</source>
+      <translation>დრონმა გადაცემა გააუქმა</translation>
+    </message>
+    <message>
+      <source>The vehicle breaks the transfer off at the same item</source>
+      <translation>დრონი გადაცემას ერთსა და იმავე ელემენტზე წყვეტს</translation>
+    </message>
+    <message>
+      <source>The vehicle sends the position only rounded</source>
+      <translation>დრონი კოორდინატს მხოლოდ დამრგვალებულს აგზავნის</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed. A plan can be changed only when it is disarmed</source>
+      <translation>დრონი armed მდგომარეობაშია. გეგმის შეცვლა მხოლოდ disarm-ის შემდეგ შეიძლება</translation>
+    </message>
+    <message>
+      <source>It is not known whether the vehicle is armed</source>
+      <translation>უცნობია, არის თუ არა დრონი armed მდგომარეობაში</translation>
+    </message>
+    <message>
+      <source>There is a mistake in the plan</source>
+      <translation>გეგმაში შეცდომაა</translation>
+    </message>
+    <message>
+      <source>The state of the upload could not be saved on this computer</source>
+      <translation>ატვირთვის მდგომარეობა ამ კომპიუტერზე ვერ შეინახა</translation>
+    </message>
+    <message>
+      <source>Another upload is going on</source>
+      <translation>სხვა ატვირთვა მიმდინარეობს</translation>
+    </message>
+    <message>
+      <source>The vehicle has another plan than the one that was sent</source>
+      <translation>დრონში სხვა გეგმაა და არა ის, რომელიც გაიგზავნა</translation>
+    </message>
+    <message>
+      <source>It is not known whether the whole plan is in the vehicle</source>
+      <translation>უცნობია, დრონში გეგმა სრულად არის თუ არა</translation>
+    </message>
+    <message>
+      <source>The uploaded plan is not in the vehicle any more</source>
+      <translation>ატვირთული გეგმა დრონში აღარ არის</translation>
+    </message>
+    <message>
+      <source>The plan in the vehicle was not uploaded from here, or somebody has changed it</source>
+      <translation>დრონში არსებული გეგმა აქედან არ არის ატვირთული ან ვიღაცამ შეცვალა</translation>
+    </message>
+    <message>
+      <source>%1: it does not support this altitude or coordinate frame</source>
+      <translation>%1: სიმაღლის ან კოორდინატების ეს ათვლა არ არის მხარდაჭერილი</translation>
+    </message>
+    <message>
+      <source>%1: it does not support this command</source>
+      <translation>%1: ეს ბრძანება არ არის მხარდაჭერილი</translation>
+    </message>
+    <message>
+      <source>%1: there is no room for so many items</source>
+      <translation>%1: ამდენი ელემენტისთვის ადგილი არ არის</translation>
+    </message>
+    <message>
+      <source>%1: a value is not valid</source>
+      <translation>%1: ერთ-ერთი მნიშვნელობა არასწორია</translation>
+    </message>
+    <message>
+      <source>%1: it takes no plan from this station now</source>
+      <translation>%1: ამ სადგურიდან გეგმას ახლა არ იღებს</translation>
+    </message>
+    <message>
+      <source>%1 (code %2)</source>
+      <translation>%1 (კოდი %2)</translation>
+    </message>
+    <message>
+      <source>%1. Home position</source>
+      <translation>%1. Home პოზიცია</translation>
+    </message>
+    <message>
+      <source>%1. Item %2</source>
+      <translation>%1. ელემენტი %2</translation>
+    </message>
+  </context>
+  <context>
     <name>FenceCheck</name>
     <message>
       <source>There is no geofence in the vehicle any more. Upload the plan again</source>
@@ -21986,6 +22125,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
   <context>
     <name>PlanManager</name>
     <message>
+      <source>The app is closing</source>
+      <translation>აპი იხურება</translation>
+    </message>
+    <message>
       <location filename="../qgroundcontrol/src/MissionManager/PlanManager.cc" line="+175"/>
       <source>Internal error occurred during Mission Item communication: _ackTimeOut:_expectedAck == AckNone</source>
       <translation>მისიის პუნქტის კომუნიკაციისას მოხდა შიდა შეცდომა: _ackTimeOut:_expectedAck == AckNone</translation>
@@ -27423,6 +27566,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
   <context>
     <name>VehicleSigningController</name>
     <message>
+      <source>Signing does not work with the new engine yet.</source>
+      <translation>ხელმოწერა ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+    <message>
       <location filename="../qgroundcontrol/src/Vehicle/VehicleSigningController.cc" line="+92"/>
       <source>Vehicle %1: %2</source>
       <translation>აპარატი %1: %2</translation>
@@ -28819,6 +28966,63 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Last position %1</source>
       <translation>ბოლო პოზიცია %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineTransport</name>
+    <message>
+      <source>High latency links do not work with the new engine yet.</source>
+      <translation>High latency კავშირი ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+    <message>
+      <source>USB on Android does not work with the new engine yet.</source>
+      <translation>Android-ის USB ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+    <message>
+      <source>The new engine opens a serial port only with 8 data bits, no parity, 1 stop bit, no flow control and DTR on.</source>
+      <translation>ახალი ძრავა Serial პორტს მხოლოდ ამ პარამეტრებით ხსნის: 8 data bit, parity-ის გარეშე, 1 stop bit, flow control-ის გარეშე, ჩართული DTR.</translation>
+    </message>
+    <message>
+      <source>This kind of link does not work with the new engine yet.</source>
+      <translation>ეს კავშირი ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineLink</name>
+    <message>
+      <source>the address of &quot;%1&quot; was not found</source>
+      <translation>„%1“-ის მისამართი ვერ მოიძებნა</translation>
+    </message>
+    <message>
+      <source>the engine is not running</source>
+      <translation>ძრავა არ მუშაობს</translation>
+    </message>
+    <message>
+      <source>Link Error</source>
+      <translation>კავშირის შეცდომა</translation>
+    </message>
+    <message>
+      <source>Link %1: %2</source>
+      <translation>კავშირი %1: %2</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineLinks</name>
+    <message>
+      <source>The new engine uses the changed MAVLink System ID only after a restart of the app.</source>
+      <translation>შეცვლილ MAVLink System ID-ს ახალი ძრავა მხოლოდ აპის გადატვირთვის შემდეგ გამოიყენებს.</translation>
+    </message>
+    <message>
+      <source>Link %1 was not opened. %2</source>
+      <translation>კავშირი %1 არ გაიხსნა. %2</translation>
+    </message>
+    <message>
+      <source>Vehicle %1 signs its messages and asks for signed ones. The new engine cannot sign yet: the vehicle may ignore all commands.</source>
+      <translation>აპარატი %1 ხელმოწერილ შეტყობინებებს გზავნის და ხელმოწერას ითხოვს. ახალმა ძრავამ ხელმოწერა ჯერ არ იცის: აპარატმა შეიძლება ყველა ბრძანება უგულებელყოს.</translation>
+    </message>
+    <message>
+      <source>The engine has stopped because of an error: %1. Nothing is sent to the vehicle any more. Restart the app when the vehicle is safe.</source>
+      <translation>ძრავა შეცდომის გამო გაჩერდა: %1. აპარატს აღარაფერი ეგზავნება. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება.</translation>
     </message>
   </context>
 </TS>

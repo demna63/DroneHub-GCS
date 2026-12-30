@@ -2,6 +2,7 @@
 
 #include <QtCore/QObject>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
 
 #include <atomic>
 #include <functional>
@@ -15,7 +16,8 @@ struct EngineParts;
 /// from one way of talking to the other. After an error it stays off and says so (Failed): whoever uses it must show that,
 /// and must not go back to the old way by itself.
 ///
-/// It has no link yet, so it sends nothing, not even a heartbeat.
+/// It has the links that EngineLinks gives it. Its heartbeat says that the pilot is there: it ends 3 s after the thread of
+/// this object, the one of the screen, has given its last sign, and it does not begin when the user has switched the heartbeat off.
 class EngineHost : public QObject
 {
     Q_OBJECT
@@ -31,8 +33,8 @@ public:
     static constexpr const char *kSetting = "DroneHub/engine";
     static bool switchedOn();
 
-    /// Once. False: it has run already
-    bool start();
+    /// Once. False: it has run already. systemId: of this ground station, for good
+    bool start(uint8_t systemId = 255);
     /// Waits for the thread. What was posted before is done, what comes later is not
     void stop();
 
@@ -51,9 +53,11 @@ signals:
 private:
     struct Thread;
 
-    void _run();
+    void _run(uint8_t systemId);
+    void _pilotIsThere();
     void _failed(const char *what);
 
     std::unique_ptr<Thread> _thread;
     std::atomic<State> _state = State::Off;
+    QTimer _sign;                       ///< of the pilot's side
 };
