@@ -20,6 +20,9 @@ from vehicles import HOME
 ARM, MODE = mavlink.MAV_CMD_COMPONENT_ARM_DISARM, mavlink.MAV_CMD_DO_SET_MODE
 ARM_KEY, MODE_KEY = 'COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM', 'COMMAND_LONG:MAV_CMD_DO_SET_MODE'
 OPEN = 30                   # seconds for the answer to a command: 5 times at most 6 s
+# Only commands-bad-link, only to arm, and only PX4: before that the engine reads its whole list again, and its check may take 60 s as
+# long as parameters come (Commands.cc: kChecks, kNoParam). Measured: 1 of 82 answers took more than 30 s. See Judge.too_slow()
+OPEN_READING = 65
 MOST = 5                    # how often disarm, RTL, Land and Hold are sent in all; to arm: once
 AIR = 10                    # m, where the other station takes the vehicle
 
@@ -192,12 +195,42 @@ class Judge:
         """From now on; returns the rule that ends"""
         return self.run.proxy.use(Rule(self.orders, **loss))
 
-    def ask(self, command, expected=None, **arguments):
+    def reads(self, command, most, **arguments):
+        """As App.ask(), and meanwhile the engine is asked whether it reads parameters: its answer comes as an event"""
+        start = last = time.monotonic()
+        first = self.run.app.ask(command, 5, system=1, wait=False, **arguments)
+        if 'id' not in first:
+            raise Failed(f'{command}: {first}')
+        reading, was = 0.0, False
+        while True:
+            answer = next((event for event in self.run.state()['events'] if event['kind'] == 'CommandEnded' and event.get('id') == first['id']), None)
+            now = time.monotonic()
+            if answer:
+                if problem := self.too_slow(now - start, reading):
+                    self.run.wrong(f'{command}: {problem}: {answer}')
+                return answer
+            if now - start > most:
+                raise Failed(f'{command}: no answer in {most} s, {reading:.1f} s of them parameters were read')
+            reads = self.run.app.ask('params_state', 5, system=1)['state'] == 'loading'
+            reading += now - last if reads and was else 0
+            last, was = now, reads
+            time.sleep(0.1)
+
+    @staticmethod
+    def too_slow(took, reading):
+        """More than OPEN is right only because of the parameters: most of the time they were read, and all else took no longer than OPEN"""
+        if took > OPEN and (reading <= took / 2 or took - reading > OPEN):
+            return f'the answer took {took:.1f} s, and only {reading:.1f} s of them parameters were read'
+
+    def ask(self, command, expected=None, most=OPEN, **arguments):
         """The engine commands, and what it says is compared with what the other station sees"""
         name = arguments.get('mode')
         number, first = (MODE, None) if command == 'set_mode' else (ARM, int(command == 'arm'))
         before, start = len(self.orders), time.monotonic()
-        answer = self.run.app.ask(command, OPEN, system=1, **arguments)
+        if most > OPEN:
+            answer = self.reads(command, most, **arguments)
+        else:
+            answer = self.run.app.ask(command, most, system=1, **arguments)
         self.station.fresh()
         what = f'{command} {name or ""}'.strip()
         seen = [state.mode == self.modes[name] if command == 'set_mode' else state.armed == bool(first)
@@ -213,18 +246,18 @@ class Judge:
             check(answer.get('how') == expected, f'{what}: {answer}, expected {expected}')
         return answer
 
-    def arm(self, own=(), expected='done'):
+    def arm(self, own=(), expected='done', most=OPEN):
         """own: the parameters that the vehicle changes by itself. When the engine waits because of a change, exactly what it
         names is agreed to, and only if nothing else is in it. expected None: with a bad link it may also end otherwise, but an
         order that is not sent has a reason"""
-        answer = self.ask('arm')
+        answer = self.ask('arm', most=most)
         waits = answer.get('to_confirm') or []
         if waits:
             self.run.check(answer.get('how') == 'not_sent', f'arm: {answer}, but nobody has agreed to the change')
             if others := {change.split(':')[0] for change in waits} - set(own):
                 self.run.wrong(f'arm: {sorted(others)} changed, and nobody has done it: {answer}')
                 return answer
-            answer = self.ask('arm', agreed=waits)
+            answer = self.ask('arm', most=most, agreed=waits)
             # With a bad link the check before arming may also fail, and then what was agreed to is named again
             failed = expected is None and answer.get('how') == 'not_sent'
             self.run.check(failed or not answer.get('to_confirm'), f'arm: agreed to {waits}, and it still waits: {answer}')
@@ -509,12 +542,12 @@ def disarm_in_air(run, judge):
 def commands_bad_link(run, judge):
     """A quarter is lost, two of five come twice, late and out of order: `unknown` may be said, nothing untrue"""
     modes = ['rtl', HOLD[run.vehicle.name], 'land', BASE[run.vehicle.name]]
-    lost, arms = {}, []
+    lost, arms, most = {}, [], OPEN_READING if run.vehicle.name == 'px4' else OPEN
     for seed in range(1, 4):
         run.proxy.disorder({direction: Disorder(seed=seed, dup=0.4, delay=50, jitter=100, reorder=3) for direction in (TO_APP, TO_VEHICLE)})
         judge.lose(seed=seed, share=0.25)
         for _ in range(2):
-            arms.append(judge.arm(OWN[run.vehicle.name] if arms else (), expected=None))
+            arms.append(judge.arm(OWN[run.vehicle.name] if arms else (), expected=None, most=most))
             judge.ask('disarm')
             for mode in modes:
                 judge.ask('set_mode', mode=mode)
@@ -526,11 +559,6 @@ def commands_bad_link(run, judge):
     # read again, and until they are there the engine does not arm
     run.check(any(answer.get('sent') for answer in arms), f'no order to arm was sent: the step proves nothing: {arms}')
     judge.ask('disarm', 'done')
-
-
-# With PX4 the engine reads the whole list again before it arms, and on this link that does not always end within OPEN (1 of 12).
-# It comes when the check before arming goes on only as long as parameters come
-commands_bad_link.only = 'arducopter'
 
 
 def is_lost(state):
