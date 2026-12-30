@@ -95,8 +95,8 @@ class Station(Watcher):
         params = (*params, *(0,) * (7 - len(params)))
         self.link.sendall(mavlink.MAVLink_command_long_message(1, 1, command, 0, *params).pack(self.sender))
 
-    def order(self, command, *params, timeout=5):
-        """Sent once: this link loses nothing"""
+    def result(self, command, *params, timeout=5):
+        """What the vehicle says to an order. Sent once: this link loses nothing"""
         with self.changed:
             before = len(self.answers)
         self.send(command, *params)
@@ -104,8 +104,11 @@ class Station(Watcher):
         def answer():
             return next((result for number, result in self.answers[before:] if number == command), None)
         self.wait(f'an answer to the command {command} of the other station', lambda: answer() is not None, timeout)
-        if answer() != mavlink.MAV_RESULT_ACCEPTED:
-            raise Failed(f'the vehicle refuses the command {command} of the other station ({answer()}): the step proves nothing')
+        return answer()
+
+    def order(self, command, *params):
+        if (result := self.result(command, *params)) != mavlink.MAV_RESULT_ACCEPTED:
+            raise Failed(f'the vehicle refuses the command {command} of the other station ({result}): the step proves nothing')
 
     def wait(self, what, so, timeout, steady=0, ask=()):
         """Until `so` has held for `steady` seconds. ask: numbers of messages that do not come by themselves"""
@@ -137,8 +140,12 @@ class Station(Watcher):
         parts = (custom_mode >> 16 & 0xff, custom_mode >> 24) if self.vehicle.name == 'px4' else (custom_mode, 0)
         self.order(MODE, mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, *parts)
 
-    def arm(self, armed=True):
-        self.order(ARM, int(armed))
+    def arm(self):
+        self.order(ARM, 1)
+
+    def disarm(self):
+        """Whether the vehicle does it. In the air it does not"""
+        return self.result(ARM, 0) == mavlink.MAV_RESULT_ACCEPTED
 
 
 def sent_of(orders, command, first=None):
@@ -244,9 +251,9 @@ class Judge:
         said = [event for event in self.run.state()['events'] if event['time'] >= after]
         self.run.wrong(f'no {kind} {fields} in {timeout} s: {said}')
 
-    def landed(self, armed=False):
+    def landed(self):
         now = self.station.now
-        return now.get('landed') and now.get('armed') == armed
+        return now.get('landed') and now.get('armed') is False
 
     def ready(self):
         """It can be armed: the vehicle says so"""
@@ -276,6 +283,17 @@ class Judge:
             if not self.flies():
                 raise Failed(f'the vehicle does not stay where it was: {self.station.now}')
             time.sleep(0.05)
+
+    def down(self):
+        """The other station disarms it. The vehicle decides whether it is on the ground, not what it said up to 1 s ago: armed on
+        the ground, PX4 can believe that it has taken off, and then it has to land"""
+        if self.station.disarm():
+            # ArduCopter disarms by itself after 10 s on the ground, and looks only ten times a second whether it is armed. If it
+            # is armed again before it has looked, it goes on counting and disarms in the middle of a later step
+            self.run.check(not self.station.fresh().armed, 'the other station has disarmed it, and it is armed')
+        else:
+            self.station.set_mode(self.modes['land'])
+            self.on_ground()
 
     def on_ground(self, timeout=60):
         self.station.wait('landed and disarmed', self.landed, timeout)
@@ -402,14 +420,7 @@ def mode_all(run, judge):
     refused = []
     for mode in modes:
         if station.now['armed']:        # from the one before
-            if not judge.landed(armed=True):
-                station.set_mode(modes['land'])
-                judge.on_ground()
-            else:
-                station.arm(False)
-                # ArduCopter disarms by itself after 10 s on the ground, and looks only ten times a second whether it is armed. If
-                # it is armed again before it has looked, it goes on counting and disarms in the middle of a later step
-                run.check(not station.fresh().armed, 'the other station has disarmed it, and it is armed')
+            judge.down()
         station.set_mode(modes[BASE[run.vehicle.name]])
         station.arm()
         station.wait('armed', lambda: station.now['armed'], 5)
@@ -523,7 +534,7 @@ def commands_other_station(run, judge):
     base, hold = BASE[run.vehicle.name], HOLD[run.vehicle.name]
     judge.ask('set_mode', 'done', mode=base)
     before = len(judge.orders)
-    steps = (('ArmedChanged', station.arm), ('ArmedChanged', lambda: station.arm(False)),
+    steps = (('ArmedChanged', station.arm), ('ArmedChanged', lambda: station.order(ARM, 0)),
              ('ModeChanged', lambda: station.set_mode(modes['rtl'])))
     for kind, act in steps:
         start = time.monotonic()

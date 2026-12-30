@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from run_commands import ARM, MODE, SCENARIOS, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
+from run_commands import ARM, MODE, MODES, SCENARIOS, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
 
 
 def long(command, param1=0.0, system=1, component=1, **other):
@@ -165,6 +165,23 @@ class JudgeTest(unittest.TestCase):
                 problems, asked = self.armed(*answers, own=own)
                 self.assertTrue(problems)
                 self.assertEqual(len(asked), times)
+
+    def down(self, takes, armed):
+        """Judge.down() with a vehicle that takes the order to disarm or not: (what was done, what is wrong)"""
+        done, problems = [], []
+        station = SimpleNamespace(now={'armed': True, 'landed': True}, disarm=lambda: done.append('disarm') or takes, set_mode=done.append,
+                                  fresh=lambda: State(time.monotonic(), armed, 0))
+        run = SimpleNamespace(vehicle=SimpleNamespace(name='px4'), check=lambda right, text: right or problems.append(text),
+                              proxy=SimpleNamespace(use=lambda rule: rule))
+        judge = Judge(run, station)
+        judge.on_ground = lambda: done.append('on the ground')
+        judge.down()
+        return done, len(problems)
+
+    def test_lands_when_the_vehicle_does_not_disarm(self):
+        self.assertEqual(self.down(True, False), (['disarm'], 0))
+        self.assertEqual(self.down(True, True), (['disarm'], 1))
+        self.assertEqual(self.down(False, True), (['disarm', MODES['px4']['land'], 'on the ground'], 0))
 
     def test_the_reason_has_to_be_the_one_of_the_vehicle(self):
         problems = []
