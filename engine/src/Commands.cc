@@ -1,5 +1,6 @@
 #include "Commands.h"
 
+#include <cmath>
 #include <utility>
 
 namespace dh {
@@ -8,6 +9,12 @@ namespace {
 
 constexpr uint16_t kDisarm = MAV_CMD_COMPONENT_ARM_DISARM;
 constexpr uint16_t kSetMode = MAV_CMD_DO_SET_MODE;
+constexpr uint32_t kPx4Takeoff = 4 << 16 | 2 << 24;
+constexpr std::chrono::seconds kOldHeight{3};
+constexpr std::chrono::seconds kRises{15};             ///< from the arming until it has left the ground: the motors start slowly
+
+constexpr const char *kWouldTakeOff = "the vehicle is in the mode Takeoff: armed, it would take off. Choose another mode first";
+constexpr const char *kOtherMode = "another mode was chosen meanwhile";
 
 bool bringsHome(const Mode &mode) { return mode.name == "rtl" || mode.name == "land"; }
 
@@ -39,6 +46,30 @@ struct Commands::Known
     std::map<uint32_t, Time> late;          ///< modes that we have ordered: until then a copy of that may still come
     std::optional<Change> changed;          ///< by us just now
     std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
+
+    std::optional<bool> armed;              ///< of the last HEARTBEAT
+    std::map<bool, Time> lateArm;           ///< what we have ordered, to arm or to disarm: until then a change to that is by us
+    float seaLevel = 0;                     ///< m, where it is, above the sea
+    std::optional<Time> seaLevelAt;
+
+    /// To arm or to take off, from the check to the end
+    struct Flow
+    {
+        enum class Step { Check, Prepare, Arm, TakeOff, Rise };
+
+        int id = 0;
+        bool takesOff = false, px4 = false;
+        float height = 0;
+        Done done{};
+        Step step = Step::Check;
+        uint32_t before = 0;                ///< the mode when it was ordered
+        uint32_t ours = 0;                  ///< the mode in which it takes off
+        bool reached = false;               ///< has been in that one
+        int sent = 0;
+        std::optional<Time> until{};        ///< to leave the ground
+    };
+    std::optional<Flow> flow;
+    std::optional<Time> back;               ///< a PX4 that may still go into the mode Takeoff: not to be left there. Until then at least
 };
 
 /// The words of the vehicle as they are. "[...]": something is missing there
@@ -75,6 +106,7 @@ Commands::Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> n
     };
     listen(MAVLINK_MSG_ID_HEARTBEAT, &Commands::_heartbeat);
     listen(MAVLINK_MSG_ID_EXTENDED_SYS_STATE, &Commands::_landed);
+    listen(MAVLINK_MSG_ID_GLOBAL_POSITION_INT, &Commands::_height);
 }
 
 Commands::~Commands()
@@ -101,13 +133,20 @@ std::vector<Mode> Commands::modes(uint8_t systemId) const
 
 void Commands::disarm(uint8_t systemId, Done done)
 {
+    const std::shared_ptr<bool> alive = _alive;
+    _stopFlow(systemId, "a newer command: to disarm");
+    if (!*alive) {
+        return;
+    }
     // In the air it is refused, and to return or to land must not end with that
     if (const Known &known = _known[systemId]; !known.orders.empty() && !known.orders.rbegin()->second.home) {
         _sender.stop(systemId, kSetMode, "a newer command: to disarm");
     }
+    _known[systemId].lateArm[false] = _late(systemId);
     _send({.systemId = systemId, .command = kDisarm, .params = {0}, .most = 5, .isSo = [](const auto &state) { return !state.armed; },
            .newest = true, .evenIfSilent = true},
           [this, systemId, done = std::move(done)](const Result &result) {
+              _known[systemId].lateArm[false] = _late(systemId);
               if (result.how == How::Done) {
                   _known[systemId].disarmed = _late(systemId);
               }
@@ -116,6 +155,250 @@ void Commands::disarm(uint8_t systemId, Done done)
 }
 
 void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
+{
+    const std::shared_ptr<bool> alive = _alive;
+    if (const auto known = _known.find(systemId); known != _known.end() && known->second.flow && known->second.flow->takesOff) {
+        _stopFlow(systemId, "a newer command: another mode");
+        if (!*alive) {
+            return;
+        }
+    }
+    _orderMode(systemId, name, std::move(done));
+}
+
+void Commands::arm(uint8_t systemId, Done done) { _begin(systemId, false, 0, std::move(done)); }
+
+void Commands::takeoff(uint8_t systemId, float height, Done done) { _begin(systemId, true, height, std::move(done)); }
+
+/// What the vehicle said before the check is known again after it: in _step()
+void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done)
+{
+    const auto no = [&done](const std::string &why) { done({.why = why}); };
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        return no(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
+    }
+    Known &known = _known[systemId];
+    if (known.flow) {
+        return no("the vehicle is being armed already");
+    }
+    if (!_beforeArm) {
+        return no("nobody can check whether the plan in the vehicle is the one that you know");
+    }
+    Known::Flow flow{.id = ++_flows, .takesOff = takesOff, .px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4, .height = height,
+                     .before = vehicle->customMode};
+    if (flow.px4 && vehicle->customMode == kPx4Takeoff) {
+        return no(kWouldTakeOff);
+    }
+    if (takesOff) {
+        const auto guided = modeNamed(vehicle->autopilot, vehicle->type, "guided");
+        if (!isMulticopter(vehicle->type) || (!flow.px4 && !guided)) {
+            return no("only a multicopter takes off this way");
+        }
+        if (!std::isfinite(height) || height <= 0) {
+            return no("the height must be more than 0 m");
+        }
+        if (known.armed.value_or(true)) {
+            return no(known.armed ? "the vehicle is armed already" : "whether the vehicle is armed is not known yet");
+        }
+        flow.ours = flow.px4 ? kPx4Takeoff : guided->customMode;
+        flow.reached = flow.before == flow.ours;
+    }
+    flow.done = std::move(done);
+    known.flow = std::move(flow);
+    known.flies = known.flies && !takesOff;         // it stands disarmed
+    const int id = known.flow->id;
+    // A copy: who checks may set another one, or end us
+    const BeforeArm check = _beforeArm;
+    check(systemId, [this, alive = std::weak_ptr(_alive), systemId, id](bool ok, const std::string &why) {
+        const auto lives = alive.lock();
+        if (!lives || !*lives) {
+            return;
+        }
+        const std::optional<Known::Flow> &now = _known[systemId].flow;
+        if (!now || now->id != id || now->step != Known::Flow::Step::Check) {
+            return;
+        }
+        if (!ok) {
+            return _endFlow(systemId, {.why = why.empty() ? "the check before arming has failed" : why});
+        }
+        _step(systemId, id);
+    });
+}
+
+/// The next one. Not when somebody has chosen another mode since the last one, or the vehicle is armed by somebody else
+void Commands::_step(uint8_t systemId, int id)
+{
+    using Step = Known::Flow::Step;
+    Known &known = _known[systemId];
+    Known::Flow &flow = *known.flow;
+    const auto next = [this, systemId, id](const Result &result) { _next(systemId, id, result); };
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle) {
+        return _endFlow(systemId, {.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
+    }
+    if (!flow.takesOff) {
+        if (flow.px4 && vehicle->customMode == kPx4Takeoff) {
+            return _endFlow(systemId, {.why = kWouldTakeOff});
+        }
+        flow.step = Step::Arm;
+        return _orderArm(systemId, next);
+    }
+    if (vehicle->customMode != (flow.step == Step::Check ? flow.before : flow.ours)) {
+        return _endFlow(systemId, {.how = How::Replaced, .why = kOtherMode});
+    }
+    if (known.armed != (flow.step == Step::Arm)) {
+        return _endFlow(systemId, {.how = How::Replaced, .why = known.armed == true ? "somebody else has armed the vehicle" : "the vehicle is disarmed again"});
+    }
+    const auto takeOff = [&](CommandSender::Order order) {
+        order.systemId = systemId;
+        order.command = MAV_CMD_NAV_TAKEOFF;
+        order.most = 1;
+        ++flow.sent;
+        _send(std::move(order), next);
+    };
+    switch (flow.step) {
+    case Step::Check:
+        flow.step = Step::Prepare;
+        if (!flow.px4) {
+            return _orderMode(systemId, "guided", next);
+        }
+        if (!known.seaLevelAt || _now() - *known.seaLevelAt > kOldHeight) {
+            return _endFlow(systemId, {.why = "how high the vehicle stands above the sea is not known"});
+        }
+        // NaN: where it is
+        return takeOff({.params = {0, 0, 0, NAN, NAN, NAN, known.seaLevel + flow.height}, .isSo = [](const auto &state) { return state.mode == kPx4Takeoff; }});
+    case Step::Prepare:
+        flow.step = Step::Arm;
+        return _orderArm(systemId, next);
+    case Step::Arm:
+        flow.step = flow.px4 ? Step::Rise : Step::TakeOff;
+        flow.until = _now() + kRises;
+        if (!flow.px4) {
+            takeOff({.params = {0, 0, 0, 0, 0, 0, flow.height}});
+        }
+        return;
+    case Step::TakeOff:
+    case Step::Rise:
+        return;
+    }
+}
+
+/// The result of a step
+void Commands::_next(uint8_t systemId, int id, const Result &result)
+{
+    using Step = Known::Flow::Step;
+    std::optional<Known::Flow> &flow = _known[systemId].flow;
+    if (!flow || flow->id != id) {
+        return;
+    }
+    if (!flow->takesOff) {
+        return _endFlow(systemId, result);
+    }
+    if (flow->step == Step::TakeOff) {
+        // Accepted, or nobody knows: whether it leaves the ground is seen
+        if (result.how == How::Done || result.how == How::Unknown) {
+            flow->step = Step::Rise;
+            return;
+        }
+        Result refused = result;
+        refused.why += std::string(refused.why.empty() ? "" : "; ") + "the vehicle is armed";
+        return _endFlow(systemId, std::move(refused));
+    }
+    if (result.how != How::Done) {
+        return _endFlow(systemId, result);
+    }
+    _step(systemId, id);
+}
+
+void Commands::_endFlow(uint8_t systemId, Result result)
+{
+    Known &known = _known[systemId];
+    const Known::Flow flow = std::move(*known.flow);
+    known.flow.reset();
+    if (flow.takesOff && flow.px4 && flow.sent > 0 && result.how != How::Done) {
+        known.back = _late(systemId);
+    }
+    flow.done(result);
+}
+
+/// Nothing more is sent of it
+void Commands::_stopFlow(uint8_t systemId, const std::string &why)
+{
+    const auto known = _known.find(systemId);
+    if (known == _known.end() || !known->second.flow) {
+        return;
+    }
+    if (known->second.flow->takesOff) {
+        for (const uint16_t command : {kDisarm, uint16_t(MAV_CMD_NAV_TAKEOFF), kSetMode}) {
+            _sender.stop(systemId, command, why);
+        }
+    } else if (known->second.flow->step != Known::Flow::Step::Check) {
+        return;                             // it is sent: how it ends is said by the sender
+    }
+    _endFlow(systemId, {.how = How::Replaced, .why = why});
+}
+
+void Commands::_tickFlow(uint8_t systemId)
+{
+    using Step = Known::Flow::Step;
+    Known &known = _known[systemId];
+    if (known.flow && known.flow->takesOff) {
+        const Known::Flow &flow = *known.flow;
+        const bool begun = flow.step != Step::Check;
+        if (flow.until && known.flies) {
+            return _endFlow(systemId, {.how = How::Done, .sent = 1});
+        }
+        if (known.mode && *known.mode != flow.ours && (flow.reached || *known.mode != flow.before)) {
+            return _stopFlow(systemId, kOtherMode);
+        }
+        if (begun && flow.step == Step::Rise && known.armed == false) {
+            return _endFlow(systemId, {.how = How::NotDone, .why = "the vehicle was disarmed before it left the ground", .sent = 1});
+        }
+        if (flow.step == Step::Rise && _now() >= *flow.until) {
+            return _endFlow(systemId, {.how = How::Unknown, .why = "the vehicle is armed, but does not show that it has left the ground", .sent = 1});
+        }
+        return;
+    }
+    if (!known.back || known.flow || !known.orders.empty()) {
+        return;
+    }
+    if (known.armed == true || known.mode != kPx4Takeoff) {
+        if (known.armed == true || _now() >= *known.back) {
+            known.back.reset();
+        }
+        return;
+    }
+    known.back.reset();
+    _orderMode(systemId, "hold", [this, systemId](const Result &result) {
+        const Known &now = _known[systemId];
+        if (result.how != How::Done && now.mode == kPx4Takeoff && now.armed == false) {
+            _happened.push_back({.kind = Event::Kind::StaysInTakeoff, .systemId = systemId});
+        }
+    });
+}
+
+/// Once: a late copy arms what was disarmed meanwhile
+void Commands::_orderArm(uint8_t systemId, Done done)
+{
+    _known[systemId].lateArm[true] = _late(systemId);
+    _send({.systemId = systemId, .command = kDisarm, .params = {1}, .most = 1, .isSo = [](const auto &state) { return state.armed; }},
+          [this, systemId, done = std::move(done)](const Result &result) {
+              if (result.sent > 0) {
+                  _known[systemId].lateArm[true] = _late(systemId);
+              }
+              done(result);
+          });
+}
+
+void Commands::_height(const mavlink_message_t &message)
+{
+    Known &known = _known[message.sysid];
+    known.seaLevel = float(mavlink_msg_global_position_int_get_alt(&message)) / 1000;
+    known.seaLevelAt = _now();
+}
+
+void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
 {
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
@@ -238,8 +521,20 @@ void Commands::_heartbeat(const mavlink_message_t &message)
     Known &known = _known[message.sysid];
     std::erase_if(known.late, [now](const auto &one) { return now >= one.second; });
 
+    const auto ours = [now](const auto &late, auto to) { const auto one = late.find(to); return one != late.end() && now < one->second; };
+    if (known.armed && *known.armed != armed) {
+        _happened.push_back({.kind = Event::Kind::ArmedChanged, .systemId = message.sysid, .armed = armed, .byUs = ours(known.lateArm, armed)});
+    }
+    known.armed = armed;
     if (values.autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA && isMulticopter(values.type) && (values.system_status == MAV_STATE_ACTIVE || values.system_status == MAV_STATE_STANDBY)) {
         known.flies = values.system_status == MAV_STATE_ACTIVE;         // it says so all the time, and by EXTENDED_SYS_STATE only when asked
+    }
+    if (known.mode && *known.mode != mode) {
+        const bool byUs = known.ordered() == mode || known.late.contains(mode) || (known.flow && known.flow->sent > 0 && mode == known.flow->ours);
+        _happened.push_back({.kind = Event::Kind::ModeChanged, .systemId = message.sysid, .from = *known.mode, .to = mode, .armed = armed, .byUs = byUs});
+    }
+    if (known.flow && mode == known.flow->ours) {
+        known.flow->reached = true;
     }
 
     // A mode that nobody here has ordered: the last wish is not ours. Whether the pilot or the vehicle itself has chosen it,
@@ -281,6 +576,16 @@ void Commands::tick()
     }
     if (!*alive) {
         return;
+    }
+    std::vector<uint8_t> all;
+    for (const auto &[systemId, known] : _known) {
+        all.push_back(systemId);
+    }
+    for (const uint8_t systemId : all) {
+        _tickFlow(systemId);
+        if (!*alive) {
+            return;
+        }
     }
     for (const Event &event : std::exchange(_happened, {})) {
         if (const auto handler = _onEvent) {

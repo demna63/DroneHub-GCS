@@ -80,7 +80,7 @@ target_link_libraries(dh_files PUBLIC dh_missions PRIVATE dh_json)
 dh_warnings(dh_files)
 
 add_executable(dh-engine app/main.cc)
-target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_files dh_json)
+target_link_libraries(dh-engine PRIVATE dh_transports dh_params dh_commands dh_files dh_json)
 dh_warnings(dh-engine)
 
 enable_testing()

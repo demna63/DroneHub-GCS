@@ -35,7 +35,9 @@ class Vehicle(threading.Thread):
         self.items = []                 # MISSION_ITEM_INT: (part, number, frame, y)
         self.stops_at = None            # (part, number): it does not ask any further
         self.armed = False
-        self.state = mavlink.MAV_STATE_STANDBY
+        self.mode, self.state = 0, mavlink.MAV_STATE_STANDBY
+        self.orders = []                # COMMAND_LONG but questions: (command, param1, param2, param7)
+        self.result = mavlink.MAV_RESULT_ACCEPTED
         self.missing = set()            # parameters that do not come
         self.going = True
         self.link = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -58,7 +60,7 @@ class Vehicle(threading.Thread):
     def run(self):
         while self.going:
             self.mav.heartbeat_send(mavlink.MAV_TYPE_QUADROTOR, mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA,
-                                    1 | (128 if self.armed else 0), 0, self.state)
+                                    1 | (128 if self.armed else 0), self.mode, self.state)
             try:
                 data = self.link.recv(65535)
             except (TimeoutError, ConnectionError):
@@ -105,6 +107,19 @@ class Vehicle(threading.Thread):
                 self.mav.mission_ack_send(255, 190, 0, part)
         elif kind == 'COMMAND_LONG' and message.command == 512 and message.param1 == 148:
             self.mav.autopilot_version_send(0, 0, 0, 0, 0, [0] * 8, [0] * 8, [0] * 8, 0, 0, 4711)
+        elif kind == 'COMMAND_LONG' and message.command in (400, 176, 22):
+            self.orders.append((message.command, message.param1, message.param2, message.param7))
+            if self.result is None:
+                return
+            if self.result != mavlink.MAV_RESULT_ACCEPTED:
+                self.mav.statustext_send(mavlink.MAV_SEVERITY_CRITICAL, b'Arm: Battery 1 below minimum arming voltage')
+            elif message.command == 400:
+                self.armed = message.param1 == 1
+            elif message.command == 176:
+                self.mode = int(message.param2)
+            else:
+                self.state = mavlink.MAV_STATE_ACTIVE
+            self.mav.command_ack_send(message.command, self.result, 0, 0, 255, 190)
         elif kind == 'PARAM_SET':
             self.sets.append(message.param_id)
             if message.param_id in self.refuses:
@@ -444,6 +459,87 @@ class Upload(Program):
             self.end()
             self.program = first
         self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])
+
+
+class Commands(Program):
+    """What moves the vehicle: only with --allow-commands"""
+
+    def start(self, *arguments):
+        super().start('--allow-commands')
+
+    def setUp(self):
+        super().setUp()
+        self.vehicle.values['FENCE_ALT_MAX'] = 100.0
+        self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
+        self.assertTrue(self.ask('upload_mission', **PLAN)['ok'])       # one that is not from here is not trusted
+
+    def test_a_plan_that_is_not_from_here(self):
+        self.vehicle.plan[0][1] = (16, 3, 426611234, 446400987, 99.0)
+        answer = self.ask('arm', system=1)
+        self.assertEqual((answer['ok'], answer['how']), (False, 'not_sent'), answer)
+        self.assertIn('mission', answer['message'])
+        self.assertEqual(self.vehicle.orders, [])
+
+    def test_arm_mode_disarm(self):
+        for command, arguments, order in (('arm', {}, (400, 1, 0, 0)), ('set_mode', {'mode': 'loiter'}, (176, 1, 5, 0)), ('disarm', {}, (400, 0, 0, 0))):
+            answer = self.ask(command, system=1, **arguments)
+            self.assertEqual((answer['ok'], answer['how'], answer['sent']), (True, 'done', 1), answer)
+            self.assertEqual(self.vehicle.orders[-1], order)
+        self.assertEqual(len(self.vehicle.orders), 3)
+        events = [(one['kind'], one['by']) for one in self.ask('state')['events'] if one['kind'] in ('ArmedChanged', 'ModeChanged')]
+        self.assertEqual(events, [('ArmedChanged', 'us'), ('ModeChanged', 'us'), ('ArmedChanged', 'us')])
+
+    def test_takeoff(self):
+        answer = self.ask('takeoff', system=1, height=10)
+        self.assertEqual((answer['ok'], answer['how']), (True, 'done'), answer)
+        self.assertEqual(self.vehicle.orders, [(176, 1, 4, 0), (400, 1, 0, 0), (22, 0, 0, 10)])
+
+    def test_the_vehicle_refuses_and_says_why(self):
+        self.vehicle.result = mavlink.MAV_RESULT_FAILED
+        answer = self.ask('arm', system=1)
+        self.assertEqual((answer['ok'], answer['how'], answer['result']), (False, 'refused', 'FAILED'), answer)
+        self.assertEqual(answer['reasons'], ['Arm: Battery 1 below minimum arming voltage'])
+
+    def test_the_check_before_arming_stops_it(self):
+        self.vehicle.mute.add('FENCE_ALT_MAX')
+        answer = self.ask('arm', system=1)
+        self.assertEqual((answer['ok'], answer['how'], answer['sent']), (False, 'not_sent', 0), answer)
+        self.assertIn('parameters', answer['message'])
+        self.assertEqual(self.vehicle.orders, [])
+
+    def test_what_has_changed_is_said_and_does_not_stop_it(self):
+        """A PX4 changes some by itself with each flight"""
+        self.vehicle.values['FENCE_ALT_MAX'] = 80.0             # and it says nothing
+        answer = self.ask('arm', system=1)
+        self.assertEqual((answer['ok'], answer['how'], answer['confirm']), (True, 'done', True), answer)
+        self.assertEqual(answer['changed'], ['FENCE_ALT_MAX'])
+
+    def test_not_waited_for(self):
+        self.vehicle.result = None                              # it does not answer
+        first = self.ask('set_mode', system=1, mode='rtl', wait=False)
+        self.assertTrue(first['ok'])
+        self.vehicle.result = mavlink.MAV_RESULT_ACCEPTED
+        self.assertEqual(self.ask('set_mode', system=1, mode='brake')['how'], 'done')
+        ended = [(one['id'], one['how']) for one in self.ask('state')['events'] if one['kind'] == 'CommandEnded']
+        self.assertEqual(ended, [(first['id'], 'replaced')])
+
+    def test_the_modes(self):
+        modes = self.ask('modes', system=1)['modes']
+        self.assertIn('rtl', modes)
+        self.assertNotIn('turtle', modes)
+        answer = self.ask('set_mode', system=1, mode='turtle')
+        self.assertEqual((answer['ok'], answer['how']), (False, 'not_sent'), answer)
+        self.assertEqual(self.vehicle.orders, [])
+
+
+class NoCommands(Program):
+    def test_not_allowed(self):
+        self.assertTrue(self.ask('connect', udp_port=self.port, units='metric')['ok'])
+        for command, arguments in (('arm', {}), ('disarm', {}), ('set_mode', {'mode': 'rtl'}), ('takeoff', {'height': 10})):
+            answer = self.ask(command, system=1, **arguments)
+            self.assertFalse(answer['ok'], answer)
+            self.assertIn('--allow-commands', answer['error'])
+        self.assertEqual(self.vehicle.orders, [])
 
 
 if __name__ == '__main__':
