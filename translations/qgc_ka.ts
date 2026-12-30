@@ -27423,6 +27423,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
   <context>
     <name>VehicleSigningController</name>
     <message>
+      <source>Signing does not work with the new engine yet.</source>
+      <translation>ხელმოწერა ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+    <message>
       <location filename="../qgroundcontrol/src/Vehicle/VehicleSigningController.cc" line="+92"/>
       <source>Vehicle %1: %2</source>
       <translation>აპარატი %1: %2</translation>
@@ -28819,6 +28823,63 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>Last position %1</source>
       <translation>ბოლო პოზიცია %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineTransport</name>
+    <message>
+      <source>High latency links do not work with the new engine yet.</source>
+      <translation>High latency კავშირი ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+    <message>
+      <source>USB on Android does not work with the new engine yet.</source>
+      <translation>Android-ის USB ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+    <message>
+      <source>The new engine opens a serial port only with 8 data bits, no parity, 1 stop bit, no flow control and DTR on.</source>
+      <translation>ახალი ძრავა Serial პორტს მხოლოდ ამ პარამეტრებით ხსნის: 8 data bit, parity-ის გარეშე, 1 stop bit, flow control-ის გარეშე, ჩართული DTR.</translation>
+    </message>
+    <message>
+      <source>This kind of link does not work with the new engine yet.</source>
+      <translation>ეს კავშირი ახალი ძრავით ჯერ არ მუშაობს.</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineLink</name>
+    <message>
+      <source>the address of &quot;%1&quot; was not found</source>
+      <translation>„%1“-ის მისამართი ვერ მოიძებნა</translation>
+    </message>
+    <message>
+      <source>the engine is not running</source>
+      <translation>ძრავა არ მუშაობს</translation>
+    </message>
+    <message>
+      <source>Link Error</source>
+      <translation>კავშირის შეცდომა</translation>
+    </message>
+    <message>
+      <source>Link %1: %2</source>
+      <translation>კავშირი %1: %2</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineLinks</name>
+    <message>
+      <source>The new engine uses the changed MAVLink System ID only after a restart of the app.</source>
+      <translation>შეცვლილ MAVLink System ID-ს ახალი ძრავა მხოლოდ აპის გადატვირთვის შემდეგ გამოიყენებს.</translation>
+    </message>
+    <message>
+      <source>Link %1 was not opened. %2</source>
+      <translation>კავშირი %1 არ გაიხსნა. %2</translation>
+    </message>
+    <message>
+      <source>Vehicle %1 signs its messages and asks for signed ones. The new engine cannot sign yet: the vehicle may ignore all commands.</source>
+      <translation>აპარატი %1 ხელმოწერილ შეტყობინებებს გზავნის და ხელმოწერას ითხოვს. ახალმა ძრავამ ხელმოწერა ჯერ არ იცის: აპარატმა შეიძლება ყველა ბრძანება უგულებელყოს.</translation>
+    </message>
+    <message>
+      <source>The engine has stopped because of an error: %1. Nothing is sent to the vehicle any more. Restart the app when the vehicle is safe.</source>
+      <translation>ძრავა შეცდომის გამო გაჩერდა: %1. აპარატს აღარაფერი ეგზავნება. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება.</translation>
     </message>
   </context>
 </TS>
