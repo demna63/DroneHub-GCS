@@ -388,7 +388,7 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         const auto modes = parts.commands.modes(id);
         if (modes.empty()) {
             // Who has armed it could not bring it back
-            return ends({.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.")});
+            return ends({.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back."), .toConfirm = {}});
         }
         if (const auto onEngine = _onEngine.lock()) {
             onEngine->numbers[id] = number;
