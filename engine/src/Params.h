@@ -145,6 +145,7 @@ public:
         std::string name;
         How how = How::NotSent;
         Why why;
+        bool unlisted = false;      ///< it is not in list(), and was asked for by its name
     };
     using WriteResult = std::vector<Written>;       ///< in the order of the changes
 
