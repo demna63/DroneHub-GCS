@@ -1004,7 +1004,7 @@ TEST_CASE("takeoff of a PX4 that breaks off: Hold does not come through, or some
         CHECK(world.happened[0].kind == Event::Kind::StaysInTakeoff);
     }
     SUBCASE("somebody arms it: it flies, and is not sent to Hold any more") {
-        while (world.count(kMode) == 0 && world.now.time_since_epoch() < 10min) {
+        while (world.count(kMode) == 0 && world.now < dh::Engine::Time{1000s} + 10min) {
             world.run(10ms);
         }
         const int before = world.count(kMode);
@@ -1308,7 +1308,7 @@ TEST_CASE("takeoff of a PX4 that breaks off: it is looked after for 30 s, as the
     ArmWorld world(MAV_AUTOPILOT_PX4);
     world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
     world.takeoff();
-    while (world.told.empty() && world.now.time_since_epoch() < 10min) {
+    while (world.told.empty() && world.now < dh::Engine::Time{1000s} + 10min) {
         world.run(10ms);
     }
     REQUIRE(world.told.size() == 1);
