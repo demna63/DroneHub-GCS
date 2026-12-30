@@ -1,0 +1,238 @@
+#include "EnginePlansWorld.h"
+
+#include "EnginePlansTest.h"
+
+EnginePlansFixture::EnginePlansFixture(QObject *parent) : VehicleTestManualConnect(parent) {}
+EnginePlansFixture::~EnginePlansFixture() = default;
+
+void EnginePlansFixture::init()
+{
+    VehicleTestManualConnect::init();
+    ignoreLogMessage("ComponentInformation.CompInfoGeneral", QtWarningMsg, QRegularExpression("schema validation"));
+    ignoreLogMessage("default", QtInfoMsg, QRegularExpression("."));
+    ignoreLogMessage("DroneHub.EnginePlans", QtWarningMsg, QRegularExpression("^\"?not read:"));
+    // What the pilot reads. The cases look at the same texts in PlanManager::error
+    ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("transfer failed"));
+}
+
+void EnginePlansFixture::cleanup()
+{
+    if (_bridge) {
+        _bridge->detach();
+    }
+    VehicleTestManualConnect::cleanup();
+    _plans.reset();
+    _host.reset();
+    _bridge.reset();
+    QVERIFY(!PlanTransfer::instance());
+}
+
+void EnginePlansFixture::_startEngine()
+{
+    _host = std::make_unique<EngineHost>();
+    QVERIFY(_host->start());
+    _plans = std::make_unique<EnginePlans>(_host.get());
+    QCOMPARE(PlanTransfer::instance(), static_cast<PlanTransfer *>(_plans.get()));
+    _bridge = std::make_unique<MockBridge>();
+    _bridge->addTo(*_host);
+}
+
+void EnginePlansFixture::_connect(MAV_AUTOPILOT autopilot)
+{
+    if (!_bridge) {
+        _bridge = std::make_unique<MockBridge>();       // only counts
+    }
+    // As _connectMockLink(), but the link of the engine is there at once: it has to hear the vehicle before its plan is read
+    QSignalSpy vehicle(MultiVehicleManager::instance(), &MultiVehicleManager::activeVehicleChanged);
+    _mockLink = autopilot == MAV_AUTOPILOT_PX4 ? MockLink::startPX4MockLink() : MockLink::startAPMArduCopterMockLink();
+    QVERIFY(_mockLink);
+    (void) connect(_mockLink, &QObject::destroyed, this, [this]() { _mockLink = nullptr; });
+    _bridge->attach(_mockLink);
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicle.isEmpty(), kWaitMsecs);
+    _vehicle = MultiVehicleManager::instance()->activeVehicle();
+    QVERIFY(_vehicle);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->initialPlanRequestComplete(), 4 * kWaitMsecs);
+}
+
+void EnginePlansTest::_offKeepsTheOldWay()
+{
+    QVERIFY(!PlanTransfer::instance());
+    _connect(MAV_AUTOPILOT_PX4);
+    put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(MAV_AUTOPILOT_PX4));
+    const int before = _bridge->byApp();
+    QVERIFY(before > 0);
+    QVERIFY(readWith(_vehicle->missionManager()));
+    QCOMPARE(_vehicle->missionManager()->missionItems().count(), missionOf(MAV_AUTOPILOT_PX4).count());
+    QVERIFY(_bridge->byApp() > before);
+}
+
+void EnginePlansTest::_readsTheSameAsTheOldWay_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::newRow("PX4") << int(MAV_AUTOPILOT_PX4);
+    QTest::newRow("ArduPilot") << int(MAV_AUTOPILOT_ARDUPILOTMEGA);
+}
+
+/// The items to the last digit, and the signals in their order: once by PlanManager itself, once by the engine
+void EnginePlansTest::_readsTheSameAsTheOldWay()
+{
+    QFETCH(const int, autopilot);
+    const auto which = MAV_AUTOPILOT(autopilot);
+    struct Read { QStringList items, said, errors; double progress = 0; };
+    const auto readAll = [this, which]() {
+        QMap<int, Read> all;
+        _connect(which);
+        if (QTest::currentTestFailed()) {
+            return all;
+        }
+        put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(which));
+        put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf());
+        put(_mockLink, MAV_MISSION_TYPE_RALLY, rallyOf());
+        for (const MAV_MISSION_TYPE part : kParts) {
+            PlanManager *const manager = managerOf(_vehicle, part);
+            const Signals heard(manager);
+            (void) readWith(manager);
+            all[part] = {textOf(manager->missionItems()), heard.said, heard.errors, heard.last};
+        }
+        return all;
+    };
+    const QMap<int, Read> old = readAll();
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(old[MAV_MISSION_TYPE_MISSION].items.count(), missionOf(which).count());
+    _bridge->detach();
+    _disconnectMockLink();
+    _bridge.reset();
+
+    _startEngine();
+    const QMap<int, Read> now = readAll();
+    QVERIFY(!QTest::currentTestFailed());
+    for (const MAV_MISSION_TYPE part : kParts) {
+        QCOMPARE(now[part].items, old[part].items);
+        QCOMPARE(now[part].said, old[part].said);
+        QCOMPARE(now[part].errors, QStringList());
+        QCOMPARE(now[part].progress, 1.0);
+    }
+    QVERIFY(_bridge->byEngine() > 0);
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
+/// A check of the geofence is cancelled by an upload of the user. Its answer comes all the same, later, when something else is asked for
+void EnginePlansTest::_anOldAnswerEndsNothing()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_PX4);
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete);
+    QVERIFY(manager->checkVehicle(false));
+    manager->loadFromVehicle();                         // cancels it
+    QCOMPARE(loaded.count(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+    QCOMPARE(manager->missionItems().count(), 6);
+    QCOMPARE(manager->polygons().count(), 1);
+    QCOMPARE(manager->circles().count(), 1);
+    QTest::qWait(1000);
+    QCOMPARE(loaded.count(), 1);
+}
+
+/// While the vehicle was away somebody has uploaded another mission. The engine reads it by itself, and the app has it without a question
+void EnginePlansTest::_missionChangedInTheVehicle()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(MAV_AUTOPILOT_ARDUPILOTMEGA));
+    MissionManager *const manager = _vehicle->missionManager();
+    QVERIFY(readWith(manager));
+    const int before = manager->missionItems().count();
+
+    QSignalSpy available(manager, &MissionManager::newMissionItemsAvailable);
+    const Signals heard(manager);
+    const auto away = [this](const std::function<void()> &meanwhile) {
+        _bridge->breaks(true);
+        QTest::qWait(4000);                             // longer than Engine::Config::lostAfter
+        meanwhile();
+        const int asked = _bridge->byEngine();
+        _bridge->breaks(false);
+        QTRY_VERIFY_WITH_TIMEOUT(_bridge->byEngine() > asked, kWaitMsecs);
+        QTest::qWait(3000);
+    };
+    away([]() {});
+    QCOMPARE(available.count(), 0);                     // the same as before: nobody is disturbed
+    away([this]() { put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(MAV_AUTOPILOT_ARDUPILOTMEGA, 6)); });
+    QCOMPARE(available.count(), 1);
+    QCOMPARE(manager->missionItems().count(), before + 3);
+    QCOMPARE(heard.said, QStringList({"items"}));       // no transfer of the user, so no progress of one
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
+/// The geofence that was read stays the one that the vehicle should have. FenceCheck warns because of vehicleChecked
+void EnginePlansTest::_geoFenceChangedInTheVehicle()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+
+    _bridge->breaks(true);
+    QTest::qWait(4000);
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, {});
+    checked.clear();
+    _bridge->breaks(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckNoneInVehicle));
+    QCOMPARE(loaded.count(), 1);
+    // And again when it is asked: it has not become the right one
+    checked.clear();
+    bool begun = false;                                 // FenceCheck may be asking just now
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(false)), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckNoneInVehicle));
+}
+
+/// The pilot reads them. A reason that the engine gets later has to get its text too
+void EnginePlansTest::_everyReasonHasAGeorgianText()
+{
+    QFile file(QStringLiteral(":/custom/i18n/qgc_ka.ts"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QMap<QString, QString> georgian;
+    QXmlStreamReader xml(&file);
+    QString context, source;
+    while (!xml.atEnd()) {
+        if (xml.readNext() != QXmlStreamReader::StartElement) {
+            continue;
+        }
+        if (xml.name() == QStringLiteral("name")) {
+            context = xml.readElementText();
+        } else if (xml.name() == QStringLiteral("source")) {
+            source = xml.readElementText();
+        } else if (xml.name() == QStringLiteral("translation") && context == QStringLiteral("EnginePlans")) {
+            georgian[source] = xml.readElementText();
+        }
+    }
+    const QRegularExpression letter(QStringLiteral("[\u10D0-\u10FF]"));
+    using Reason = dh::Missions::Cause::Reason;
+    QVERIFY(EnginePlans::causeText(int(Reason::None)).isEmpty());
+    QStringList seen;
+    for (int reason = 1; reason <= int(Reason::Unverified); ++reason) {
+        const QString text = EnginePlans::causeText(reason);
+        QVERIFY2(!text.isEmpty(), qPrintable(QStringLiteral("reason %1 has no text").arg(reason)));
+        QVERIFY2(!seen.contains(text), qPrintable(text));
+        seen << text;
+        QVERIFY2(georgian.value(text).contains(letter), qPrintable(text));
+    }
+    QVERIFY(EnginePlans::causeText(int(Reason::Unverified) + 1).isEmpty());
+    for (const QString &text : georgian.keys()) {       // the ones with a place for something else keep it
+        QVERIFY2(georgian[text].contains(letter), qPrintable(text));
+        for (const QString &place : {QStringLiteral("%1"), QStringLiteral("%2")}) {
+            QCOMPARE(georgian[text].contains(place), text.contains(place));
+        }
+    }
+    QCOMPARE(EnginePlans::causeText(int(Reason::Refused), 4, MAV_MISSION_UNSUPPORTED),
+             QStringLiteral("The vehicle has refused it: it does not support this command. Item 4"));
+    QCOMPARE(EnginePlans::causeText(int(Reason::NoAnswer), 0), QStringLiteral("The vehicle does not answer. Home position"));
+}
+
+UT_REGISTER_TEST(EnginePlansTest, TestLabel::Integration, TestLabel::Vehicle)
