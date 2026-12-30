@@ -672,7 +672,20 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
                     continue;
                 }
                 if (const Count::Print *before = other.find(print)) {
-                    count->second.behind = now - before->time;
+                    const Clock::duration behind = now - before->time;
+                    const auto until = count->second.behind;
+                    count->second.behind = behind;
+                    // What came before it was known how far behind this address is was compared with nothing: its last
+                    // messages are looked at again, also when it is another distance now (review of #277, b7)
+                    if (!until || std::max(*until, behind) - std::min(*until, behind) > kSameMoment) {
+                        const auto &prints = count->second.prints;
+                        const auto first = prints.size() > kCopiesAsked ? prints.end() - std::ptrdiff_t(kCopiesAsked) : prints.begin();
+                        if (std::any_of(first, prints.end(), [&](const Count::Print &own) {
+                                return !other.has(own) && other.hasAnotherAt(own, own.time - behind);
+                            })) {
+                            path->second.differed = now;
+                        }
+                    }
                 } else if (count->second.behind && other.hasAnotherAt(print, now - *count->second.behind)) {
                     path->second.differed = now;        // two vehicles: before it is asked whether it is one
                 }
