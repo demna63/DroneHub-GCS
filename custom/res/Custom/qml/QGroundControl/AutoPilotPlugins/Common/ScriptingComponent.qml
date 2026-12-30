@@ -35,7 +35,10 @@ StagedSetupPage {
             readonly property real   _k:                ScreenTools.defaultFontPixelHeight / 16
             /// Kept of the messages, the oldest go first
             readonly property int    _mostMessages:     100
-            property bool            _onlyScripts:      true
+            // What a script says itself (gcs:send_text) looks like any other message of the vehicle, so all are shown first.
+            // The other choice leaves only what the Lua system of ArduPilot says: errors of a script, memory, restarts
+            property bool            _onlyScripts:      false
+            property int             _fromLua:          0       ///< how many of `messages` the Lua system has said
 
             /// Parameters of the scripting itself and the ones a script reads. Shown when the vehicle has them
             readonly property var _settings: [
@@ -104,13 +107,20 @@ StagedSetupPage {
 
                 function onTextMessageReceived(sysid, componentid, severity, text, description) {
                     if (messages.count >= root._mostMessages) {
+                        if (messages.get(0).script) {
+                            root._fromLua--
+                        }
                         messages.remove(0)
+                    }
+                    const fromLua = root.fromScripting(text)
+                    if (fromLua) {
+                        root._fromLua++
                     }
                     messages.append({
                         "stamp":    Qt.formatTime(new Date(), "hh:mm:ss"),
                         "body":     text,
                         "severity": severity,
-                        "script":   root.fromScripting(text)
+                        "script":   fromLua
                     })
                 }
             }
@@ -326,25 +336,26 @@ StagedSetupPage {
                     heading:            qsTr("Messages")
 
                     ParamNote { text: qsTr("Messages that arrive while this page is open. Nothing is kept after it is closed.") }
+                    ParamNote { text: qsTr("What a script says itself looks like any other message of the vehicle, so it is only in the list of all messages.") }
 
                     RowLayout {
                         Layout.fillWidth:   true
                         spacing:            Math.round(10 * root._k)
 
                         SettingButton {
-                            text:       root._onlyScripts ? qsTr("Show all messages") : qsTr("Show only scripts")
+                            text:       root._onlyScripts ? qsTr("Show all messages") : qsTr("Show only messages of the Lua system")
                             onClicked:  root._onlyScripts = !root._onlyScripts
                         }
                         SettingButton {
                             text:       qsTr("Clear")
                             enabled:    messages.count > 0
-                            onClicked:  messages.clear()
+                            onClicked:  { messages.clear(); root._fromLua = 0 }
                         }
                         Item { Layout.fillWidth: true }
                     }
 
                     ParamNote {
-                        visible:    messages.count === 0
+                        visible:    (root._onlyScripts ? root._fromLua : messages.count) === 0
                         text:       qsTr("No messages yet")
                     }
 

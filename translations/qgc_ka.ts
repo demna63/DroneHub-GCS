@@ -24610,8 +24610,13 @@ Click 'Ok' to upload the Plan anyway.</source>
     </message>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
-      <source>Show only scripts</source>
-      <translation>მხოლოდ სკრიპტების ჩვენება</translation>
+      <source>Show only messages of the Lua system</source>
+      <translation>მხოლოდ Lua-ს სისტემის შეტყობინებები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>What a script says itself looks like any other message of the vehicle, so it is only in the list of all messages.</source>
+      <translation>სკრიპტის საკუთარი შეტყობინება აპარატის ნებისმიერ სხვა შეტყობინებას ჰგავს, ამიტომ ის მხოლოდ ყველა შეტყობინების სიაში ჩანს.</translation>
     </message>
     <message>
       <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
