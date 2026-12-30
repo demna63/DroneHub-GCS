@@ -21,7 +21,7 @@ index b6d4987..7d03ff3 100644
 -            QGC::showAppMessage(tr("Vehicle did not respond to command: %1").arg(friendlyName));
 +            // DroneHub: it did respond when it has said that it is working on the command, and it may still be
 +            QGC::showAppMessage(commandEntry.inProgress
-+                ? tr("The vehicle has accepted the command but has not reported the result: %1").arg(friendlyName)
++                ? tr("The vehicle has received the command but has not reported the result: %1").arg(friendlyName)
 +                : tr("Vehicle did not respond to command: %1").arg(friendlyName));
          }
          return;

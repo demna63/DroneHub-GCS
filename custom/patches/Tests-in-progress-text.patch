@@ -1,0 +1,13 @@
+diff --git a/test/Vehicle/SendMavCommandWithSignallingTest.cc b/test/Vehicle/SendMavCommandWithSignallingTest.cc
+--- a/test/Vehicle/SendMavCommandWithSignallingTest.cc
++++ b/test/Vehicle/SendMavCommandWithSignallingTest.cc
+@@ -78,7 +78,8 @@ void SendMavCommandWithSignallingTest::_performTestCases()
+ {
+     // Some test cases send showError=true and get a failed result, producing showAppMessage debug logs.
+     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
+-                     QRegularExpression("command failed|did not respond to command"));
++                     // DroneHub: after MAV_RESULT_IN_PROGRESS and then silence the app says that the result has not come (#227)
++                     QRegularExpression("command failed|did not respond to command|has not reported the result"));
+     // No-response test cases exhaust command retries, producing MavCommandQueue warnings.
+     ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg,
+                      QRegularExpression("Giving up sending command after max retries:"));

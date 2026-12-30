@@ -984,7 +984,7 @@ void VehicleAnswerTest::_silenceAfterInProgressIsSaidAsItIs_data()
     QTest::addColumn<bool>("inProgress");
     QTest::addColumn<QString>("text");
     QTest::newRow("no answer at all") << false << QStringLiteral("Vehicle did not respond to command: ");
-    QTest::newRow("in progress, then silence") << true << QStringLiteral("The vehicle has accepted the command but has not reported the result: ");
+    QTest::newRow("in progress, then silence") << true << QStringLiteral("The vehicle has received the command but has not reported the result: ");
 }
 
 /// The wait still ends. "Did not respond" is only true when there was no answer at all
