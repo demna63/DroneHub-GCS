@@ -31,6 +31,7 @@ struct CommandSender::Open
     Order order;
     Done done;
     bool once = false;
+    std::string stopped{};          ///< why it is not sent any more
 
     int tries = 0;
     int refusedByLink = 0;          ///< since the last try
@@ -112,6 +113,7 @@ struct CommandSender::Work
     void close();
     void send(Order order, Done done);
     bool open(uint8_t systemId, uint16_t command) const;
+    void stop(uint8_t systemId, uint16_t command, const std::string &why);
     void tick();
 
 private:
@@ -168,6 +170,8 @@ void CommandSender::tick()
     work->tick();
 }
 
+void CommandSender::stop(uint8_t systemId, uint16_t command, const std::string &why) { _work->stop(systemId, command, why); }
+
 bool CommandSender::open(uint8_t systemId, uint16_t command) const { return _work->open(systemId, command); }
 
 void CommandSender::Work::close()
@@ -221,6 +225,9 @@ void CommandSender::Work::_take(Order order, Done done)
     if (order.command == MAV_CMD_COMPONENT_ARM_DISARM && !isPlainArmOrDisarm(order)) {
         return notSent("only to arm or to disarm, and not by force");
     }
+    if (order.command == MAV_CMD_REQUEST_MESSAGE && order.params[1] != 0 && !order.isAnswer) {
+        return notSent("it is not said which of these messages is the answer");
+    }
     if (!_engine.vehicle(order.systemId)) {
         return notSent(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
     }
@@ -265,6 +272,21 @@ void CommandSender::Work::_take(Order order, Done done)
         _begin(known, std::move(one));
     } else {
         known.waiting.push_back(std::move(one));
+    }
+}
+
+void CommandSender::Work::stop(uint8_t systemId, uint16_t command, const std::string &why)
+{
+    const auto known = _known.find(systemId);
+    if (known == _known.end()) {
+        return;
+    }
+    for (std::list<Open> *const list : {&known->second.open, &known->second.waiting}) {
+        for (Open &one : *list) {
+            if (one.order.command == command && one.stopped.empty()) {
+                one.stopped = why;
+            }
+        }
     }
 }
 
@@ -367,7 +389,8 @@ void CommandSender::Work::_any(const mavlink_message_t &message)
         return;
     }
     for (Open &one : known->second.open) {
-        one.shows |= one.tries > 0 && one.order.command == MAV_CMD_REQUEST_MESSAGE && one.order.params[0] == float(message.msgid);
+        one.shows |= one.tries > 0 && one.order.command == MAV_CMD_REQUEST_MESSAGE && one.order.params[0] == float(message.msgid)
+            && (!one.order.isAnswer || one.order.isAnswer(message));
     }
 }
 
@@ -413,9 +436,15 @@ void CommandSender::Work::_ack(const mavlink_message_t &message)
     }
     Open &one = *found;
     // One before has no answer yet, and may never get one. If this is its answer, it says nothing about the new one; the
-    // HEARTBEAT decides, or the next answer. Or it comes too soon: the link has made two of the command before, and this is the second answer to it
+    // HEARTBEAT decides, or the next answer. Or it comes too soon: the link has made two of the command before, and this is the
+    // second answer to it
     if ((to && *to != one.number) || (one.mixed && quickest && now - one.first < *quickest / 2)) {
         one.doubtful = true;
+        // What nobody can see the end of may break when it is sent again: a calibration begins anew
+        if (values.result == MAV_RESULT_IN_PROGRESS && !one.order.isSo) {
+            one.progress = true;
+            one.progressUntil = now + std::max(_config.progress, _roundTrip.wait(message.sysid));
+        }
         return;
     }
     switch (values.result) {
@@ -452,7 +481,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
 {
     const Time now = _now();
     const uint8_t systemId = one.order.systemId;
-    const auto ends = [&one](How how, const char *why = "") { return Result{.how = how, .result = one.result, .why = why, .sent = one.tries}; };
+    const auto ends = [&one](How how, const std::string &why = {}) { return Result{.how = how, .result = one.result, .why = why, .sent = one.tries}; };
 
     if (one.shows || (one.accepted && !one.order.isSo)) {
         return ends(How::Done);
@@ -466,6 +495,9 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
 
     const bool linkRefuses = one.refusedByLink > 0 && (one.once || one.refusedByLink >= one.order.most);
     if (one.tries == 0) {
+        if (!one.stopped.empty()) {
+            return ends(How::NotSent, one.stopped);
+        }
         if (linkRefuses) {
             return ends(How::NotSent, "the link does not take it");
         }
@@ -496,6 +528,9 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
     }
     if (now - one.last < _roundTrip.wait(systemId, one.tries - 1)) {
         return {};
+    }
+    if (!one.stopped.empty()) {
+        return ends(How::Replaced, one.stopped);
     }
     if (!one.once && !one.progress && one.tries < one.order.most && !linkRefuses) {
         if (one.refusedByLink == 0 || now - one.tried >= _config.refusedAgain) {
@@ -559,6 +594,10 @@ void CommandSender::Work::_judgeAll()
         while (!known.waiting.empty() && known.open.size() < _config.mostOpen) {
             Open next = std::move(known.waiting.front());
             known.waiting.pop_front();
+            if (!next.stopped.empty()) {
+                _end(known, next, {.how = How::NotSent, .why = next.stopped});
+                continue;
+            }
             if (!next.order.evenIfSilent && (!known.heard || now - *known.heard > _config.old)) {
                 _end(known, next, {.how = How::NotSent, .why = "how the vehicle is now is not known: nothing was heard of it lately"});
                 continue;
