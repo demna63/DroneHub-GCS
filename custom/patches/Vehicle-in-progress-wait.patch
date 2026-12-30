@@ -1,0 +1,70 @@
+diff --git a/src/Vehicle/MavCommandQueue.cc b/src/Vehicle/MavCommandQueue.cc
+index b6d4987..7d03ff3 100644
+--- a/src/Vehicle/MavCommandQueue.cc
++++ b/src/Vehicle/MavCommandQueue.cc
+@@ -199,6 +199,11 @@ int MavCommandQueue::_ackTimeoutMSecs()
+     return QGC::runningUnitTests() ? kTestAckTimeoutMs : 1200;
+ }
+ 
++int MavCommandQueue::_inProgressTimeoutMSecs()
++{
++    return QGC::runningUnitTests() ? kTestInProgressTimeoutMs : 5000;
++}
++
+ bool MavCommandQueue::_shouldRetry(MAV_CMD command)
+ {
+     switch (command) {
+@@ -383,7 +388,10 @@ void MavCommandQueue::_sendFromList(int index)
+             emit commandResult(_vehicle->id(), commandEntry.targetCompId, commandEntry.command, MAV_RESULT_FAILED, MavCmdResultFailureNoResponseToCommand);
+         }
+         if (commandEntry.showError) {
+-            QGC::showAppMessage(tr("Vehicle did not respond to command: %1").arg(friendlyName));
++            // DroneHub: it did respond when it has said that it is working on the command, and it may still be
++            QGC::showAppMessage(commandEntry.inProgress
++                ? tr("The vehicle has accepted the command but has not reported the result: %1").arg(friendlyName)
++                : tr("Vehicle did not respond to command: %1").arg(friendlyName));
+         }
+         return;
+     }
+@@ -519,6 +527,10 @@ void MavCommandQueue::handleCommandAck(const mavlink_message_t& message, const m
+             MavCommandListEntry_t& commandEntryRef = _list[entryIndex];
+             commandEntryRef.maxTries = 1;         // Vehicle responded to command so don't retry
+             commandEntryRef.elapsedTimer.start(); // We've heard from vehicle, restart elapsed timer for no ack received timeout
++            // DroneHub: and wait for the result as long as work on a command may take, after each of these answers. A link
++            // with high latency has a longer time already
++            commandEntryRef.inProgress = true;
++            commandEntryRef.ackTimeoutMSecs = qMax(commandEntryRef.ackTimeoutMSecs, _inProgressTimeoutMSecs());
+             commandEntry = commandEntryRef;
+         }
+ 
+diff --git a/src/Vehicle/MavCommandQueue.h b/src/Vehicle/MavCommandQueue.h
+index db49c18..f88bf78 100644
+--- a/src/Vehicle/MavCommandQueue.h
++++ b/src/Vehicle/MavCommandQueue.h
+@@ -64,6 +64,8 @@ class MavCommandQueue : public QObject, public VehicleTypes
+     static constexpr int kTestAckTimeoutMs = 500;
+     static constexpr int kMaxRetryCount = 3;
+     static constexpr int kTestMaxWaitMs = kTestAckTimeoutMs * kMaxRetryCount * 2;
++    /// DroneHub: see _inProgressTimeoutMSecs(). Longer than a first answer may take, shorter than the tests may wait
++    static constexpr int kTestInProgressTimeoutMs = 2000;
+ 
+ signals:
+     /// Emitted for every terminal ack that has no user-provided resultHandler.
+@@ -91,6 +93,7 @@ private slots:
+         int                     tryCount            = 0;
+         QElapsedTimer           elapsedTimer;
+         int                     ackTimeoutMSecs     = 0;
++        bool                    inProgress          = false;   ///< DroneHub: the vehicle has said MAV_RESULT_IN_PROGRESS
+     } MavCommandListEntry_t;
+ 
+     void sendCommandWithLambdaFallbackWorker(std::function<void()> lambda, bool commandInt, int compId, MAV_CMD command, MAV_FRAME frame, bool showError, float param1, float param2, float param3, float param4, double param5, double param6, float param7);
+@@ -100,6 +103,9 @@ private slots:
+     static bool _canBeDuplicated(MAV_CMD command);
+     static int _responseCheckIntervalMSecs();
+     static int _ackTimeoutMSecs();
++    /// DroneHub: how long the result is waited for after each MAV_RESULT_IN_PROGRESS. The vehicle has the command and is
++    /// working on it: the 1.2 s for a first answer are far too short for that (MAVLink command protocol)
++    static int _inProgressTimeoutMSecs();
+     static QString _formatCommand(MAV_CMD command, float param1);
+ 
+     Vehicle*                         _vehicle = nullptr;

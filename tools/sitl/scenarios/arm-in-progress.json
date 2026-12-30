@@ -1,12 +1,5 @@
 {
   "about": "The vehicle says first that it is working on the command, and gives its answer 1 s later, then 4 s later. After MAV_RESULT_IN_PROGRESS the app must wait at least 5 s before it says that there is no answer.",
-  "known_failure": {
-    "issue": 227,
-    "why": "after MAV_RESULT_IN_PROGRESS the app waits as long as before it, 1.2 s",
-    "problems": [
-      "5 act: the user reads: '(აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): Arm/Disarm'"
-    ]
-  },
   "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
   "may_become": {
     "MIS_TOTAL": [
