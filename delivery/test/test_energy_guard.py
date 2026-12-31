@@ -402,7 +402,7 @@ class EnergyGuardTest(unittest.TestCase):
         # 280 m north of the point, flying east: in 5 s it is 284 m from it, still inside
         flight = Flight(consumed=7000, north=1280, rally=[[1000, 0]], params={'RALLY_LIMIT_KM': 0.3})
         flight.set('over_ground', [0, 10])
-        flight.seconds(1)
+        flight.seconds(5)                           # more than the three checks after which it acts
         self.assertEqual(flight.orders, [])
         # Out of it, to the north, from the same place: the last chance
         flight.set('over_ground', [10, 0])
