@@ -858,17 +858,22 @@ def link_two_addresses(run):
 
 def link_two_vehicles_one_port(run):
     """The other side of link-two-addresses: two vehicles with one id on one port, each from its own address. They do not count as one
-    on two ways: it is said, and nothing is sent to them as long as both are there"""
+    on two ways: it is said, and nothing is sent to them as long as both are there, also when both fall silent for longer than the 5 s after
+    which an address does not count any more (#304). When only one comes back, that one gets commands again"""
+    def refused(seconds, when):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_SYSTEM_TIME)
+            run.check(answer.get('error') == 'two vehicles have this id', f'{when}: a command should be refused: {answer}')
+            time.sleep(0.5)
+
     ask_for_telemetry(run)
     with second_vehicle(run) as (other, _):
         other.app = run.proxy.app
         run.connect()
         run.wait('two vehicles are noticed', lambda s: s['vehicles'][0]['same_id'], 10)
         start = time.monotonic()
-        while time.monotonic() < start + 30:
-            answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_SYSTEM_TIME)
-            run.check(answer.get('error') == 'two vehicles have this id', f'a command should be refused: {answer}')
-            time.sleep(0.5)
+        refused(30, 'both are there')
         for name, proxy in (('first', run.proxy), ('other', other)):
             sent = [s.name for s in proxy.since(start, TO_VEHICLE) if s.name == 'COMMAND_LONG']
             beats = sum(s.name == 'HEARTBEAT' and s.component == 1 for s in proxy.since(start, TO_APP))
@@ -876,6 +881,27 @@ def link_two_vehicles_one_port(run):
             run.check(beats >= 20, f'the {name} vehicle: {beats} heartbeats, so this proves too little')
         state = run.state()
         run.check(state['vehicles'][0]['same_id'] and 'SameIdEnded' not in kinds_of(state), f'events: {kinds_of(state)}')
+
+        start = time.monotonic()
+        run.proxy.cut = other.cut = True
+        refused(8, 'both are silent')
+        run.proxy.cut = other.cut = False
+        refused(10, 'both are back')
+        for name, proxy in (('first', run.proxy), ('other', other)):
+            sent = [s.name for s in proxy.since(start, TO_VEHICLE) if s.name == 'COMMAND_LONG']
+            run.check(not sent, f'the {name} vehicle got {len(sent)} commands when both were silent, or after that')
+        state = run.state()
+        run.check(kinds_of(state).count('SameIdOnLink') == 1 and 'SameIdEnded' not in kinds_of(state), f'events after the silence: {kinds_of(state)}')
+
+        run.proxy.cut = other.cut = True
+        refused(8, 'both are silent again')
+        other.cut = False
+        refused(3, 'only one is back, for less than 5 s')
+        run.wait('only one is left', lambda s: not s['vehicles'][0]['same_id'], 10)
+        start = time.monotonic()
+        run.answers('only one is left')
+        went = [s.name for s in other.since(start, TO_VEHICLE)].count('COMMAND_LONG')
+        run.check(went == 1, f'the command went {went} times to the one that is back')
 
 
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut,
