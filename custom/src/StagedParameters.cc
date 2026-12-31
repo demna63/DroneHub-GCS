@@ -339,6 +339,13 @@ void StagedParameters::_start(bool inFlight)
     if (!canWrite() || _entries.isEmpty() || !_vehicle) {
         return;
     }
+    if (ParameterTransfer::instance() && _vehicle->parameterManager()->pendingWrites()) {
+        // The engine writes one after the other. Behind a file these changes would wait in its queue, and the 15 s for the
+        // answer of the vehicle would run out before anything was sent: "not confirmed", and written all the same later
+        _message = tr("Other parameters are still being written. Write these when that has ended");
+        _notify();
+        return;
+    }
     _inFlight = inFlight;
     for (Entry &entry : _entries) {
         entry.error.clear();

@@ -28421,6 +28421,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>დრონმა არ დაადასტურა: %1</translation>
     </message>
     <message>
+      <source>Other parameters are still being written. Write these when that has ended</source>
+      <translation>სხვა პარამეტრები ჯერ კიდევ იწერება. ესენი მისი დასრულების შემდეგ ჩაწერეთ</translation>
+    </message>
+    <message>
       <source>Not confirmed</source>
       <translation>დაუდასტურებელია</translation>
     </message>
