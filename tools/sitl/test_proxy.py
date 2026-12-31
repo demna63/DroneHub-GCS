@@ -151,6 +151,21 @@ class ProxyTest(unittest.TestCase):
         self.vehicle.close()
         self.assertIsNone(self.proxy.error)
 
+    def test_who_has_sent_each_heartbeat(self):
+        mav = mavlink.MAVLink(None, srcSystem=255, srcComponent=190)
+        beat = mavlink.MAVLink_heartbeat_message(mavlink.MAV_TYPE_GCS, mavlink.MAV_AUTOPILOT_INVALID, 0, 0, 0, 3)
+        self.vehicle.sendto(b'x', ('127.0.0.1', self.port))
+        _, side = self.app.recvfrom(100)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:        # another link of the app
+            second.bind(('127.0.0.1', 0))
+            for number, link in ((7, self.app), (8, self.app), (30, second)):
+                mav.seq = number
+                link.sendto(beat.pack(mav), side)
+                self.vehicle.recvfrom(100)
+            self.assertEqual(self.proxy.heartbeats_from, [(link.getsockname(), '255/190', number)
+                                                          for link, number in ((self.app, 7), (self.app, 8), (second, 30))])
+        self.assertEqual(len(self.proxy.heartbeats), 3)
+
     def test_bytes_are_unchanged_both_ways_also_when_a_message_is_cut(self):
         mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
         sent = param_set('WP_ACC', 2.6).pack(mav)

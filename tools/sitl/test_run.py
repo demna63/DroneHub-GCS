@@ -69,6 +69,15 @@ class CheckTest(unittest.TestCase):
             self.assertWrong('say nothing', check_engine(True, 'Running', seen))        # too few to judge
             self.assertEqual(check_engine(True, 'Running', seen + [seen[-1] + n for n in (1, 2, 3)]), [])
 
+    def test_who_sent_too_many_heartbeats_is_said(self):
+        fast, app = [n / 2 for n in range(10)], ('127.0.0.1', 50000)
+        one = [(app, '255/190', number) for number in range(3, 13)]
+        two = [(('127.0.0.1', 50000 + n % 2), '255/190', n) for n in range(10)]
+        self.assertWrong('127.0.0.1:50000 255/190 numbers 3, 4, 5, 6, 7, 8, 9, 10, 11, 12', check_engine(True, 'Running', fast, heartbeats_from=one))
+        self.assertWrong('from 127.0.0.1:50000 255/190 numbers 0, 2, 4, 6, 8; 127.0.0.1:50001 255/190 numbers 1, 3, 5, 7, 9',
+                         check_engine(True, 'Running', fast, heartbeats_from=two))
+        self.assertEqual(check_engine(True, 'Running', [n * 1.0 for n in range(10)], heartbeats_from=two), [])      # only words, no rule
+
     def test_an_app_that_is_always_too_fast_is_seen(self):
         for rate in (2.0, 1.35):
             for number in (10, 11, 30):

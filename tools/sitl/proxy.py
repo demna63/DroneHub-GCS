@@ -251,6 +251,7 @@ class Proxy:
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
         self.heartbeats = []        # when the app has sent one, lost or not
+        self.heartbeats_from = []   # of each: (the address it came from, 'system/component', its number)
         self.app_wrote = None       # when the last bytes of any kind came from the app
         self.lock = threading.Lock()
         self.error = None
@@ -318,20 +319,21 @@ class Proxy:
                         self.vehicle = sender
                         self._take(TO_APP, data)
                     elif self.vehicle:
-                        self._take(TO_VEHICLE, data)
+                        self._take(TO_VEHICLE, data, sender)
                 self._send(TO_APP, self.app_side, self.app)
                 self._send(TO_VEHICLE, self.vehicle_side, self.vehicle)
         except Exception as error:      # said by the runner: a dead proxy would look like a dead link
             self.error = error
 
-    def _take(self, direction, data):
+    def _take(self, direction, data, sender=None):
         if direction == TO_VEHICLE:
             self.app_wrote = time.monotonic()
         # Message by message: the simulator writes a stream, and one packet can hold many messages or a part
         for message in self.parsers[direction].parse_buffer(data) or []:
             with self.lock:
                 if direction == TO_VEHICLE and message.get_type() == 'HEARTBEAT':
-                    self.heartbeats.append(time.monotonic())
+                    self.heartbeats_from.append((sender, f'{message.get_srcSystem()}/{message.get_srcComponent()}', message.get_seq()))
+                    self.heartbeats.append(time.monotonic())        # last: who waits for so many finds the other one, too
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
                 if not lost and not self.cut:
                     now = time.monotonic()
