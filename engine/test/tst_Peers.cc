@@ -1225,3 +1225,48 @@ TEST_CASE("two vehicles, their numbers fall together, first they say their own t
         CHECK(sent == 0);
     }
 }
+
+// Found by sitl with ArduCopter (about 100 messages a second: its numbers go round in 2.2 to 2.5 s, less than kCopyWithin), and shown
+// without a simulator in the review of #277 (b7): the unchanged SYS_STATUS of the round before was taken for the copy
+TEST_CASE("one vehicle, two ways, 100 messages a second: a message that is the same after 256 others is no copy")
+{
+    for (const auto late : {0ms, 20ms, 300ms, 900ms}) {
+        CAPTURE(late.count());
+        ManyWorld world;
+        Vehicle vehicle;
+        std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+        int said = 0, refused = 0, asked = 0, heard = 0, counted = 0;
+        (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT, .certain = true}, [&](const mavlink_message_t &, int) { ++heard; });
+        for (auto passed = 0ms; passed < 60s; passed += 10ms) {
+            world.now += 10ms;
+            Bytes data;
+            if (said % 100 == 0) {
+                data = vehicle.heartbeat();
+            } else {        // 256 messages make a round: what has the same place in it says the same, for one of ten
+                const int place = said % 256;
+                data = vehicle.text((place % 10 == 5 ? "s" + std::to_string(place) : "a" + std::to_string(said)).c_str());
+                counted += passed > 5s;
+            }
+            ++said;
+            if (passed <= 5s) {
+                heard = 0;
+            }
+            world.wire->handler->received(data, 1);
+            slow.push_back({world.now + late, data});
+            while (!slow.empty() && slow.front().first <= world.now) {
+                world.wire->handler->received(slow.front().second, 2);
+                slow.pop_front();
+            }
+            world.engine.tick();
+            if (passed > 5s) {
+                ++asked;
+                refused += !world.engine.send(commandTo(1));
+            }
+        }
+        CHECK(asked > 0);
+        CHECK(refused == 0);
+        CHECK(heard >= counted * 99 / 100);             // who wants to be sure whose message it is
+        CHECK(heard <= counted);
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+    }
+}
