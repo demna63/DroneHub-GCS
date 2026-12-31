@@ -37,15 +37,23 @@ const std::set<std::string> kImportantInPx4{
     "GF_ACTION", "GF_MAX_HOR_DIST", "GF_MAX_VER_DIST", "RTL_RETURN_ALT", "COM_ARM_WO_GPS", "CBRK_SUPPLY_CHK"};
 
 /// A PX4 counts its flights and its time in the air in them, and says so to nobody. Another count decides nothing. The others
-/// that its hash leaves out are calibrations and the like (px4Volatile()): those have to be confirmed, but for the offsets that
-/// it learns itself (itselfInPx4())
+/// that its hash leaves out are calibrations and the like (px4Volatile()): those have to be confirmed, but for what it writes
+/// itself (itselfInPx4())
 const std::set<std::string> kCountsInPx4{"COM_FLIGHT_UUID", "LND_FLIGHT_T_HI", "LND_FLIGHT_T_LO"};
 
-/// What a PX4 (1.18.0) writes itself: its counts, and the offsets that it learns after a flight or when it has a position:
-/// CAL_MAGn_[XYZ]OFF (SENS_MAG_AUTOCAL), CAL_ACCn_[XYZ]OFF and CAL_GYROn_[XYZ]OFF (SENS_IMU_AUTOCAL), CAL_BAROn_OFF
-/// (SENS_BAR_AUTOCAL). Another value of one is said, and nobody has to confirm it: a pilot can do nothing about it, and a card
-/// that comes before every flight is read by nobody (#295). A scale and the like only a person's calibration writes: that has
-/// to be confirmed
+/// The declination where it is: its estimator writes it once after it is switched on, when it knows its place and the one
+/// that is stored differs by more than 0.1 degrees (EKF2_DECL_TYPE, 3 unless it is set)
+const std::string kDeclinationInPx4 = "EKF2_MAG_DECL";
+
+/// What a PX4 (1.18.0) writes itself: its counts, the declination, and the offsets of its sensors:
+/// - CAL_MAGn_[XYZ]OFF: after a flight, from what its estimator has learned (with or without SENS_MAG_AUTOCAL, which is only
+///   for the first value of a compass that was never calibrated);
+/// - CAL_ACCn_[XYZ]OFF and CAL_GYROn_[XYZ]OFF: SENS_IMU_AUTOCAL;
+/// - CAL_BAROn_OFF: of the second barometer and the ones after it each time it is switched on, and with SENS_BAR_AUTOCAL
+///   from the height of the GNSS.
+/// Another value of one is said, and nobody has to confirm it: a pilot can do nothing about it, and a card that comes before
+/// every flight is read by nobody (#295). A scale and the like only a person's calibration writes: that has to be confirmed.
+/// Not here: ASPD_SCALE_n, which it writes when it is disarmed, with a sensor of the airspeed (a plane, a VTOL: #292)
 bool itselfInPx4(const std::string &name)
 {
     const auto offset = [&](std::string_view sensor, bool axis) {
@@ -56,7 +64,7 @@ bool itselfInPx4(const std::string &name)
         const std::string_view rest = std::string_view(name).substr(at + 2);
         return axis ? (rest[0] >= 'X' && rest[0] <= 'Z' && rest.substr(1) == "OFF") : rest == "OFF";
     };
-    return kCountsInPx4.contains(name) || offset("CAL_MAG", true) || offset("CAL_ACC", true) || offset("CAL_GYRO", true)
+    return kCountsInPx4.contains(name) || name == kDeclinationInPx4 || offset("CAL_MAG", true) || offset("CAL_ACC", true) || offset("CAL_GYRO", true)
            || offset("CAL_BARO", false);
 }
 
