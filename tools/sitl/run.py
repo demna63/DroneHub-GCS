@@ -561,7 +561,7 @@ def main():
     parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9',
                         help='for runs at the same time: its own ports; give each its own --work too')
     parser.add_argument('--engine', action='store_true',
-                        help='with the engine of DroneHub in the app switched on. What it does otherwise stands in `with`, and why')
+                        help='with the engine of DroneHub in the app switched on. What it does otherwise stands in `engine_on`, and why')
     arguments = parser.parse_args()
     if arguments.group and arguments.scenarios:
         parser.error('names or a group, not both')

@@ -108,4 +108,22 @@ void EnginePlansUploadTest::_theOtherPartsStay()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+/// The engine reads every upload back itself. The check of GeoFenceManager does not do it a second time on the same slow link
+void EnginePlansUploadTest::_fenceIsReadBackOnce()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QTest::qWait(300);
+    const int before = _bridge->byEngine();
+    const QStringList said = saidBy(manager, [manager]() { sendFence(manager, 20); });
+    QVERIFY2(said.contains("sent"), qPrintable(said.join(' ')));
+    constexpr int kItems = 4;                           // three corners and a circle
+    constexpr int kUpload = 1 + kItems;                 // the count, the items
+    constexpr int kReading = 1 + kItems + 1;            // the request, those of the items, the answer
+    const int sent = _bridge->byEngine() - before;
+    QVERIFY2(sent >= kUpload + kReading && sent < kUpload + 2 * kReading, qPrintable(QString::number(sent)));
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
 UT_REGISTER_TEST(EnginePlansUploadTest, TestLabel::Integration, TestLabel::Vehicle)

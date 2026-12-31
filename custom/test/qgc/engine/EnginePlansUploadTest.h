@@ -13,4 +13,5 @@ private slots:
     void _showsWhatTheVehicleHas_data();
     void _showsWhatTheVehicleHas();
     void _theOtherPartsStay();
+    void _fenceIsReadBackOnce();
 };
