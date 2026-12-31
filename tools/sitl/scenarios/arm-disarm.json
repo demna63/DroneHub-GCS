@@ -119,6 +119,18 @@
             ]
           }
         }
+      },
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE; that it was sent is not enough, a heartbeat has to show the mode",
+          "changes_mode": "goto"
+        },
+        "px4": {
+          "why": "With the first arming PX4 has written into EKF2_SENS_EN which sensors its estimator has on: it knows one GNSS, not two. The engine arms only when the user agrees to a change. Any other change is a fault",
+          "agrees": [
+            "EKF2_SENS_EN: 8191 -> 8189"
+          ]
+        }
       }
     },
     {
@@ -159,6 +171,22 @@
               1
             ]
           }
+        }
+      },
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE; that it was sent is not enough, a heartbeat has to show the mode",
+          "changes_mode": "land"
+        },
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE; that it was sent is not enough, a heartbeat has to show the mode. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "land"
         }
       }
     }

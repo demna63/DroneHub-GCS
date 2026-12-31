@@ -236,6 +236,7 @@ public:
             std::string name;
             std::optional<Param> before;    ///< in list() when the check began, or before the vehicle was lost. Empty: it was not there
             std::optional<Param> now;       ///< Empty: it is there no more
+            bool confirm = false;           ///< somebody has to agree to this one. The others are only said
         };
         bool ok = false;                        ///< the vehicle has answered for all of them
         Why why;                        ///< when it is not ok

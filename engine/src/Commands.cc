@@ -176,6 +176,20 @@ void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
     _orderMode(systemId, name, std::move(done));
 }
 
+void Commands::newer(uint8_t systemId, const std::string &why)
+{
+    const auto known = _known.find(systemId);
+    if (known == _known.end()) {
+        return;
+    }
+    known->second.changed.reset();          // the next mode is not a return to the one before
+    const std::shared_ptr<bool> alive = _alive;
+    _stopFlow(systemId, why);
+    if (*alive) {
+        _sender.stop(systemId, kSetMode, why);
+    }
+}
+
 void Commands::arm(uint8_t systemId, Done done, std::vector<std::string> agreed)
 {
     _begin(systemId, false, 0, std::move(done), std::move(agreed));

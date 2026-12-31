@@ -103,6 +103,7 @@ class Watcher:
             self.texts.append(message.text)
 
 
+AGREES = 30                 # seconds for the engine to check the parameters and the plan before it asks
 APP_AGREES = 5              # seconds for the app to show what the vehicle says
 ALTITUDE_UNIT = {'metric': ('m', 1.0), 'imperial': ('ft', 0.3048)}
 
@@ -227,6 +228,23 @@ def too_early(step, watcher, start):
         [f'the mode {step["vehicle"]["mode"]} came after {after} s, not before {step["not_before"]} s']
 
 
+def not_changed(step, watcher, start):
+    """`changes_mode`: that the command was sent is not enough. The vehicle must have said in a HEARTBEAT that it is in this mode now"""
+    if 'changes_mode' not in step:
+        return []
+    came = [mode for mode, when in watcher.modes if when >= start]
+    return [] if any(step['changes_mode'] in mode for mode in came) else \
+        [f'no heartbeat has said that the mode has become {step["changes_mode"]}, but: {came}']
+
+
+def agree(app, step):
+    """`agrees`: the app asks before it arms, because these parameters have changed. Exactly these, or nothing is agreed to"""
+    if 'agrees' not in step:
+        return []
+    answer = app.ask('agree', timeout=AGREES + 10, lines=step['agrees'], within=AGREES)
+    return [f'not agreed: {answer["error"]}'] if 'error' in answer else []
+
+
 def places(step, watcher, mission, numbering):
     """Each waypoint was reported where it is and at the height that the step names (the one in the mission could be wrong
     too), and each item in its time after the one before (the first: after arming)"""
@@ -261,12 +279,14 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
             return answer, [f'the altitude is {answer.get("altitude")} on the slider, not {step.get("altitude")}']
         if 'reason' in step:
             return answer, refusal(app, step, answer, watcher)
+        if problems := agree(app, step):
+            return answer, problems
     problems += wait(step, watcher, HOME[:2], numbering)
     if problems:
         problems += [f'the vehicle says {watcher.texts[-5:]}, the app {app.ask("state")}']
     if watcher.highest > step.get('highest', math.inf):
         problems.append(f'it was {watcher.highest:.1f} m high, not more than {step["highest"]}')
-    problems += places(step, watcher, mission, numbering) + too_early(step, watcher, start)
+    problems += places(step, watcher, mission, numbering) + too_early(step, watcher, start) + not_changed(step, watcher, start)
     state, wrong = app_agrees(app, watcher, link_lost, step.get('app_within', APP_AGREES), step.get('status'), units,
                               step.get('message'))
     problems += wrong

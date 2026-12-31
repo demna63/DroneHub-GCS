@@ -1,0 +1,16 @@
+--- a/src/Vehicle/MavCommandQueue.cc
++++ b/src/Vehicle/MavCommandQueue.cc
+@@ -510,6 +510,13 @@
+ 
+ void MavCommandQueue::handleCommandAck(const mavlink_message_t& message, const mavlink_command_ack_t& ack)
+ {
++    // DroneHub: the answer to the same command of another ground station is not ours, whatever it says: its refusal was shown
++    // as a refusal of what the pilot here had ordered, and its "accepted" ended our wait (#287). 0: the vehicle does not say
++    // for whom, as an older one: the fields are an extension
++    if ((ack.target_system != 0) && (ack.target_system != MAVLinkProtocol::instance()->getSystemId())) {
++        return;
++    }
++
+     int entryIndex = findEntryIndex(message.compid, static_cast<MAV_CMD>(ack.command));
+     if (entryIndex == -1) {
+         QString rawCommandName = MissionCommandTree::instance()->rawName(static_cast<MAV_CMD>(ack.command));

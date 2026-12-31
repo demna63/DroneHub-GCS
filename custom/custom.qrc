@@ -78,6 +78,7 @@
         <file alias="BatteryAlertCard.qml">res/Custom/BatteryAlertCard.qml</file>
         <file alias="PlanDraftCard.qml">res/Custom/PlanDraftCard.qml</file>
         <file alias="LostVehicleCard.qml">res/Custom/LostVehicleCard.qml</file>
+        <file alias="EngineArmCard.qml">res/Custom/EngineArmCard.qml</file>
         <file alias="LostVehicleMapItem.qml">res/Custom/LostVehicleMapItem.qml</file>
         <file alias="SearchButton.qml">res/Custom/SearchButton.qml</file>
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>
@@ -134,6 +135,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml</file>
         <file alias="QGroundControl/VehicleSetup/VehicleSummary.qml">res/Custom/qml/QGroundControl/VehicleSetup/VehicleSummary.qml</file>
         <file alias="QGroundControl/Controls/ToolIndicatorPage.qml">res/Custom/qml/QGroundControl/Controls/ToolIndicatorPage.qml</file>
         <file alias="QGroundControl/MainWindow/MainWindow.qml">res/Custom/qml/QGroundControl/MainWindow/MainWindow.qml</file>

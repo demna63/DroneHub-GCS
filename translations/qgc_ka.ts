@@ -2,6 +2,108 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ka_GE" sourcelanguage="en">
   <context>
+    <name>EngineCommands</name>
+    <message>
+      <source>Vehicle %1 is armed again, just after it was disarmed. Disarm it, if you did not want that.</source>
+      <translation>დრონი %1 გათიშვისთანავე ისევ დაიქოქა. თუ ეს არ გინდოდათ, გათიშეთ.</translation>
+    </message>
+    <message>
+      <source>Vehicle %1 has left the flight mode that you have just chosen. Look at its mode.</source>
+      <translation>დრონი %1 გავიდა რეჟიმიდან, რომელიც ახლახან აირჩიეთ. შეამოწმეთ მისი რეჟიმი.</translation>
+    </message>
+    <message>
+      <source>Vehicle %1 is still in the mode Takeoff: the next arming makes it take off.</source>
+      <translation>დრონი %1 ისევ აფრენის რეჟიმშია: შემდეგი დაქოქვისას აფრინდება.</translation>
+    </message>
+    <message>
+      <source>The order was not sent: the engine has stopped. %1</source>
+      <translation>ბრძანება არ გაიგზავნა: ძრავა გაჩერებულია. %1</translation>
+    </message>
+    <message>
+      <source>Not sent: the engine neither arms nor disarms a vehicle against its own checks.</source>
+      <translation>არ გაიგზავნა: ძრავა დრონს მისი შემოწმებების გვერდის ავლით არც ქოქავს და არც თიშავს.</translation>
+    </message>
+    <message>
+      <source>The vehicle has not changed to the flight mode %1. %2</source>
+      <translation>დრონი რეჟიმზე „%1“ არ გადავიდა. %2</translation>
+    </message>
+    <message>
+      <source>The vehicle is being checked before arming already.</source>
+      <translation>დრონი დაქოქვამდე უკვე მოწმდება.</translation>
+    </message>
+    <message>
+      <source>Not armed: the plan is being transferred. Arm the vehicle when that is finished.</source>
+      <translation>არ დაიქოქა: გეგმა გადაიცემა. დაქოქეთ, როცა გადაცემა დასრულდება.</translation>
+    </message>
+    <message>
+      <source>The engine does not know the flight modes of this vehicle, so it could not bring it back.</source>
+      <translation>ძრავა ამ დრონის ფრენის რეჟიმებს არ იცნობს, ამიტომ მის დაბრუნებას ვერ შეძლებდა.</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed, but the mission was not started: its flight mode has changed.</source>
+      <translation>დრონი დაქოქილია, მაგრამ მისია არ დაწყებულა: ფრენის რეჟიმი შეიცვალა.</translation>
+    </message>
+    <message>
+      <source>The vehicle was not armed. %1</source>
+      <translation>დრონი არ დაიქოქა. %1</translation>
+    </message>
+    <message>
+      <source>The takeoff has not succeeded. %1</source>
+      <translation>აფრენა ვერ შესრულდა. %1</translation>
+    </message>
+    <message>
+      <source>The mission was not started. %1</source>
+      <translation>მისია არ დაწყებულა. %1</translation>
+    </message>
+    <message>
+      <source>It is not known whether the vehicle is armed: look at it. %1</source>
+      <translation>უცნობია, დაიქოქა თუ არა დრონი: შეამოწმეთ. %1</translation>
+    </message>
+    <message>
+      <source>The vehicle was not disarmed. %1</source>
+      <translation>დრონი არ გაითიშა. %1</translation>
+    </message>
+    <message>
+      <source>Arming</source>
+      <translation>დაქოქვა</translation>
+    </message>
+    <message>
+      <source>Takeoff</source>
+      <translation>აფრენა</translation>
+    </message>
+    <message>
+      <source>Start of the mission</source>
+      <translation>მისიის დაწყება</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineArmCard</name>
+    <message>
+      <source>%1: vehicle %2</source>
+      <translation>%1: დრონი %2</translation>
+    </message>
+    <message>
+      <source>These parameters of the vehicle have changed. It is armed only when you agree to all of them.</source>
+      <translation>დრონის ეს პარამეტრები შეიცვალა. დაიქოქება მხოლოდ მაშინ, თუ ყველას დაეთანხმებით.</translation>
+    </message>
+    <message>
+      <source>The parameters of the vehicle are being read: %1 of %2.</source>
+      <translation>იკითხება დრონის პარამეტრები: %1, სულ %2.</translation>
+    </message>
+    <message>
+      <source>The parameters and the plan of the vehicle are being checked.</source>
+      <translation>მოწმდება დრონის პარამეტრები და გეგმა.</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>გაუქმება</translation>
+    </message>
+    <message>
+      <source>Agree and continue</source>
+      <translation>თანხმობა და გაგრძელება</translation>
+    </message>
+  </context>
+  <context>
     <name>EnginePlans</name>
     <message>
       <source>The engine of DroneHub is not running. Start the app again</source>
@@ -24597,6 +24699,81 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/Common/ScriptingComponent.h" line="+14"/>
       <source>Provides access to onboard script management.</source>
       <translation>ბორტზე სკრიპტების მართვაზე წვდომა.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Requires vehicle reboot</source>
+      <translation>საჭიროებს აპარატის გადატვირთვას</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Scripts on the vehicle</source>
+      <translation>სკრიპტები აპარატზე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Restart was sent to the vehicle</source>
+      <translation>გადატვირთვის ბრძანება აპარატს გაეგზავნა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Refresh list</source>
+      <translation>სიის განახლება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Restart scripts</source>
+      <translation>სკრიპტების გადატვირთვა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Scripts cannot be restarted while the vehicle is armed.</source>
+      <translation>სკრიპტების გადატვირთვა შეუძლებელია, სანამ აპარატი არმირებულია.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Restart stops every script and starts them again from the files on the vehicle.</source>
+      <translation>გადატვირთვა ყველა სკრიპტს აჩერებს და აპარატზე არსებული ფაილებიდან თავიდან უშვებს.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Script settings</source>
+      <translation>სკრიპტების პარამეტრები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Messages</source>
+      <translation>შეტყობინებები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Messages that arrive while this page is open. Nothing is kept after it is closed.</source>
+      <translation>შეტყობინებები, რომლებიც ამ გვერდის გახსნის დროს მოდის. დახურვის შემდეგ არაფერი ინახება.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Show all messages</source>
+      <translation>ყველა შეტყობინების ჩვენება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Show only messages of the Lua system</source>
+      <translation>მხოლოდ Lua-ს სისტემის შეტყობინებები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>What a script says itself looks like any other message of the vehicle, so it is only in the list of all messages.</source>
+      <translation>სკრიპტის საკუთარი შეტყობინება აპარატის ნებისმიერ სხვა შეტყობინებას ჰგავს, ამიტომ ის მხოლოდ ყველა შეტყობინების სიაში ჩანს.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>Clear</source>
+      <translation>გასუფთავება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml" line="+1"/>
+      <source>No messages yet</source>
+      <translation>შეტყობინება ჯერ არ არის</translation>
     </message>
   </context>
   <context>

@@ -247,6 +247,12 @@ def scenario_for(scenario, name):
     return own
 
 
+def scenario_switched(scenario, name, switched_on):
+    """What stands in `engine_on` for the vehicle `name` counts only while the engine inside the app is switched on: then it takes
+    the place of the usual values. After scenario_for."""
+    return _own(scenario, 'engine_on', name if switched_on else None, VEHICLES.keys(), 'vehicle')
+
+
 def scenario_with(scenario, engine):
     """The scenario for what answers the commands: what stands in `with` for it takes the place of the values of the app.
     After scenario_for."""

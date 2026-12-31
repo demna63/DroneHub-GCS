@@ -24,7 +24,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 import flight
 import plan
 from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Progress, Proxy
-from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_with, stop
+from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_switched, scenario_with, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCENARIOS = HERE / 'scenarios'
@@ -173,14 +173,24 @@ def check_commands(step, loss, log):
     return problems
 
 
-# The timer of the app may be 5% early: with the one more at the start, six can come at 5 / (4 * 0.95) = 1.32 a second, seven at 1.26
-ENOUGH_HEARTBEATS = 7
+# Two things make the first seconds look faster than one a second: the one more when the app finds the vehicle, and a first one that
+# comes late, 0.4 s in CI (6 in 4.6 s are 1.304 a second). With a timer that is 5% early besides, ten come at 9 / (8 * 0.95 - 0.4) =
+# 1.25 a second at most
+ENOUGH_HEARTBEATS = 10
 
 
-def check_engine(on, state, heartbeats, broken=False):
+def who_sent(heartbeats_from):
+    """'127.0.0.1:50000 255/190 numbers 3, 4, 60': two in a row from one link of the app, or two links, each with numbers of its own"""
+    numbers = {}
+    for address, ids, number in heartbeats_from[:20]:
+        numbers.setdefault((address, ids), []).append(str(number))
+    return '; '.join(f'{address[0]}:{address[1]} {ids} numbers {", ".join(of)}' for (address, ids), of in numbers.items())
+
+
+def check_engine(on, state, heartbeats, broken=False, heartbeats_from=()):
     """The engine of DroneHub in the app (EngineHost) runs only when it was switched on, and nothing of it reaches the vehicle:
     the heartbeat comes from the app alone, once a second. heartbeats: when each has come.
-    broken: the scenario has broken it (break_engine).
+    broken: the scenario has broken it (break_engine). heartbeats_from: Proxy.heartbeats_from, only for the text.
     The app sends one more at once when it finds the vehicle, at any point of its second: with few of them the rate says nothing"""
     expected = 'Failed' if broken else 'Running' if on else 'Off'
     problems = [] if state == expected else [f'the engine in the app is {state!r}, not {expected!r}']
@@ -188,7 +198,8 @@ def check_engine(on, state, heartbeats, broken=False):
         return problems + [f'{len(heartbeats)} heartbeats of the app say nothing about how often they come']
     rate = (len(heartbeats) - 1) / (heartbeats[-1] - heartbeats[0])
     when = [round(beat - heartbeats[0], 2) for beat in heartbeats[:20]]
-    return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s'] if rate > 1.3 else [])
+    who = f', from {who_sent(heartbeats_from)}' if heartbeats_from else ''
+    return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s{who}'] if rate > 1.3 else [])
 
 
 # seconds: what the engine had in hand when it broke is on its way through two sockets
@@ -347,7 +358,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
         app = App(app_path, work, engine=engine)
-        scenario = scenario_with(scenario, app.engine)
+        scenario = scenario_with(scenario_switched(scenario, vehicle.name, engine), app.engine)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
             if step['do'] in flight.STEPS:
@@ -453,7 +464,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             end = time.monotonic() + 10
             while len(proxy.heartbeats) < ENOUGH_HEARTBEATS and time.monotonic() < end:     # a short scenario
                 time.sleep(0.1)
-            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats, broke is not None)
+            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats, broke is not None,
+                                     proxy.heartbeats_from)
         if broke is not None:
             problems += check_silence(broke, proxy.app_wrote)
         if watcher:

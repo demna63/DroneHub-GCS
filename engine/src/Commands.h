@@ -86,6 +86,9 @@ public:
     void setMode(uint8_t systemId, std::string_view name, Done done);       ///< Mode::name
     void rtl(uint8_t systemId, Done done) { setMode(systemId, "rtl", std::move(done)); }
     void land(uint8_t systemId, Done done) { setMode(systemId, "land", std::move(done)); }
+    /// Somebody else in the program sends this vehicle something newer that does not come through here: to fly to a place, to start the
+    /// mission, the emergency stop. No older mode is repeated after it, and what is only being checked is not armed. To disarm goes on
+    void newer(uint8_t systemId, const std::string &why);
 
     /// What a check says. `toConfirm`: what has changed and nobody has seen, such as "RTL_ALT: 30 -> 10"
     class Answer

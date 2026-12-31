@@ -50,7 +50,7 @@
  #include <QtCore/QRegularExpression>
  #include <QtCore/QStandardPaths>
  #include <QtCore/QThread>
-@@ -219,28 +220,46 @@
+@@ -219,28 +220,77 @@
      return _toolIndicatorList;
  }
  
@@ -66,13 +66,44 @@
 +    // every 1.0 to 1.25 s, so when one was late the pilot read "rejected" while the vehicle took off
 +    constexpr int roundsWithoutAnswer = 15;     // of 100 ms, as upstream
 +    constexpr int roundsWhenAccepted = 30;      // time for one more heartbeat, should one be lost
-+    enum class Answer { None, Accepted, Refused } answer = Answer::None;
++    constexpr int roundsWhenInProgress = 55;    // the vehicle has the command: no shorter than the 5 s of the command queue
++    // "In progress" keeps the wait up only so long, however often it is said: the screen stands still meanwhile. An "accepted"
++    // that comes in that time always has its roundsWhenAccepted for the heartbeat after it, so the longest wait is the sum of
++    // both, 13 s. Before, it had what was left of 10 s, and the app said "not confirmed" about a vehicle that had armed (#287)
++    constexpr int roundsInProgressAtMost = 100;
++    enum class Answer { None, InProgress, Accepted, Refused } answer = Answer::None;
++    int round = 0;
++    int lastRound = roundsWithoutAnswer;
++    const auto answered = [&](int result) {
++        answer = (result == MAV_RESULT_ACCEPTED) ? Answer::Accepted
++               : (result == MAV_RESULT_IN_PROGRESS) ? Answer::InProgress : Answer::Refused;
++        if (answer == Answer::InProgress) {
++            lastRound = qMax(lastRound, qMin(round + roundsWhenInProgress, roundsInProgressAtMost));
++        } else {
++            lastRound = qMax(lastRound, round + roundsWhenAccepted);
++        }
++    };
 +    const QPointer<Vehicle> stillThere(vehicle);
 +    QObject context;
-+    (void) connect(vehicle, &Vehicle::mavCommandResult, &context, [&answer](int, int, int command, int result, int failureCode) {
++    (void) connect(vehicle, &Vehicle::mavCommandResult, &context, [&answered](int, int, int command, int result, int failureCode) {
 +        // Without an answer, or when another arming is on its way, nobody has refused
 +        if ((command == MAV_CMD_COMPONENT_ARM_DISARM) && (failureCode == Vehicle::MavCmdResultCommandResultOnly)) {
-+            answer = (result == MAV_RESULT_ACCEPTED) ? Answer::Accepted : Answer::Refused;
++            answered(result);
++        }
++    });
++    // The queue says nothing of "in progress", and nothing of the result once it has given up waiting for it
++    (void) connect(vehicle, &Vehicle::mavlinkMessageReceived, &context, [vehicle, &answer, &answered](const mavlink_message_t &message) {
++        if ((message.msgid != MAVLINK_MSG_ID_COMMAND_ACK) || (message.compid != vehicle->defaultComponentId())) {
++            return;
++        }
++        mavlink_command_ack_t ack{};
++        mavlink_msg_command_ack_decode(&message, &ack);
++        // For another ground station: not our answer, whatever it says (#287). 0: the vehicle does not say for whom, as an older one
++        if ((ack.target_system != 0) && (ack.target_system != MAVLinkProtocol::instance()->getSystemId())) {
++            return;
++        }
++        if ((ack.command == MAV_CMD_COMPONENT_ARM_DISARM) && ((ack.result == MAV_RESULT_IN_PROGRESS) || (answer == Answer::InProgress))) {
++            answered(ack.result);
 +        }
 +    });
  
@@ -84,7 +115,7 @@
 -        if (vehicle->armed()) {
 -            vehicleArmed = true;
 +    // Rounds and not a clock: what has come while the app was busy is read before it gives up
-+    for (int i = 0; i < ((answer == Answer::Accepted) ? roundsWhenAccepted : roundsWithoutAnswer); i++) {
++    for (; round < lastRound; round++) {
 +        if (vehicle->armed() || (answer == Answer::Refused)) {
              break;
          }
