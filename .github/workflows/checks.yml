@@ -57,6 +57,7 @@ jobs:
         run: |
           python3 -m pip install --quiet --break-system-packages lupa
           python3 delivery/test/test_energy_guard.py
+          python3 delivery/test/test_delivery.py
 
       # A Qt test that CI runs in parts: every test function is in exactly one of them
       - name: Parts of the long unit tests
