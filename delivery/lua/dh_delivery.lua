@@ -13,7 +13,7 @@
     settle   for DHDL_SETTLE_S seconds in a row: not more than DHDL_RADIUS from the place, not tilted more than DHDL_TILT, not
              faster than 0.5 m/s over ground, at the height, and the wind not above DHDL_WIND
     release  the servo with the function DHDL_SRV_FN goes to DHDL_PWM_OPEN for DHDL_OPEN_S seconds, then to DHDL_PWM_SHUT
-    up       back to where it began
+    up       back to the height of the waypoint, or to where it began when that was higher
 
   It refuses, climbs back with what it carries, and says why: when it has no rangefinder that looks down, when that does not
   see the ground where the command begins or loses it on the way down, when the ground is more than DHDL_MAX_DN below, when it
@@ -30,7 +30,7 @@
     ENABLE      0: does nothing. 1: acts on its command in a mission, and puts the servo to PWM_SHUT when it is switched on
     CMD         the number in "command" of NAV_SCRIPT_TIME that is meant for this script (default 1)
     ALT         m above the ground for the release when arg1 is 0 (default 3)
-    MAX_DN      m that it may descend at most (default 20)
+    MAX_DN      m that it may descend at most, from the height that it climbs back to (default 20)
     RADIUS      m from the waypoint at most when it releases (default 2)
     TILT        degrees of roll or pitch at most (default 10)
     WIND        m/s of estimated wind at most. 0: not checked (default 0)
@@ -84,6 +84,7 @@ local shut_once = false     -- the servo was put to "shut" after the script was 
 local opened_at = {}        -- items of the mission at which the servo has opened in this flight
 
 local NAV_WAYPOINT, NAV_SPLINE_WAYPOINT = 16, 82
+local FRAME_ABOVE_SEA, FRAME_ABOVE_HOME, FRAME_ABOVE_SEA_INT, FRAME_ABOVE_HOME_INT = 0, 3, 5, 6     -- MAV_FRAME_GLOBAL...
 
 local function now_ms()
     return millis():tofloat()
@@ -111,7 +112,7 @@ end
 
 --- Sends the vehicle to `height` m above the sea, above the place. Returns whether the vehicle has taken it
 local function go_to(height)
-    local target = run.place:copy()
+    local target = (run.above or run.place):copy()
     target:alt(math.floor(height * 100 + 0.5))
     run.target = height
     return vehicle:set_target_location(target)
@@ -164,7 +165,8 @@ local function not_settled(here, range)
     return nil
 end
 
---- The waypoint before the command that runs, at the height of `here`, or nil
+--- The waypoint before the command that runs, at the height of `here`, or nil. And its own height in m above the sea, when the
+--- mission gives that above home or above the sea: above the terrain it is not known here
 local function waypoint_before(here, index)
     local item = index and index > 0 and mission:get_item(index - 1)
     if not item or (item:command() ~= NAV_WAYPOINT and item:command() ~= NAV_SPLINE_WAYPOINT) or (item:x() == 0 and item:y() == 0) then
@@ -173,24 +175,46 @@ local function waypoint_before(here, index)
     local place = here:copy()
     place:lat(item:x())
     place:lng(item:y())
-    return place
+    local height = nil
+    local frame = item:frame()
+    if frame == FRAME_ABOVE_HOME or frame == FRAME_ABOVE_HOME_INT then
+        local home = ahrs:get_home()
+        height = home and height_of(home) + item:z()
+    elseif frame == FRAME_ABOVE_SEA or frame == FRAME_ABOVE_SEA_INT then
+        height = item:z()
+    end
+    return place, height
 end
 
 local function begin(id, arg1)
     local here = ahrs:get_location()
     run = {id = id, began_ms = now_ms(), stage = "down", opened = false}
+    -- Refused before it has gone down. Low down (the item was begun anew after another mode) it first climbs to the height of
+    -- the waypoint, straight up where it is: the next item of the mission is flown from there, and not from 4 m
     local function refuse(why)
         say(SEV_CRITICAL, "refused: " .. why)
+        if here and run.top and height_of(here) < run.top - 1 then
+            run.refused = why
+            run.above = here
+            run.stage = "up"
+            run.up_since = now_ms()
+            if go_to(run.top) then
+                return
+            end
+            say(SEV_CRITICAL, "the climb back was not taken")
+        end
         finish()
     end
     if not here then
         return refuse("no position")
     end
     run.index = mission:get_current_nav_index()
-    run.place = waypoint_before(here, run.index)
+    local waypoint_height
+    run.place, waypoint_height = waypoint_before(here, run.index)
     if not run.place then
         return refuse("no waypoint before the command")
     end
+    run.top = math.max(height_of(here), waypoint_height or height_of(here))
     -- After another mode ArduPilot begins the item anew when Auto is taken again, wherever the vehicle is then
     local away = here:get_distance(run.place)
     if away > ARRIVE:get() then
@@ -199,7 +223,6 @@ local function begin(id, arg1)
     if opened_at[run.index] then
         return refuse("the servo has opened here before")
     end
-    run.top = height_of(here)
     run.release = (arg1 and arg1 > 0) and arg1 or ALT:get()
     run.floor = run.top - math.max(0, MAX_DN:get())
     if not rangefinder:has_orientation(DOWN) then
@@ -337,7 +360,7 @@ local function update()
         end
     elseif run.stage == "up" then
         if math.abs(height_of(here) - run.top) < 1 then
-            if run.refused then
+            if run.refused and not opened_at[run.index] then
                 say(SEV_WARNING, "back up, the load is still on board")
             else
                 say(SEV_INFO, "back up, the mission goes on")

@@ -22,6 +22,7 @@ sim = {
     has_rangefinder = true, range_most = 40, range_says = true,
     roll = 0, pitch = 0, over_ground = {0, 0}, wind = nil, takes_target = true, target = nil,
     armed = true, index = 3, wp_north = 100, wp_east = 50, before = 16,      -- the item before the command: a waypoint there
+    home_height = 1000, wp_above_home = 20, wp_frame = 3,                    -- 3: its height is above home
 }
 local function place(north, east, height)
     local l = {north = north, east = east, height = height}
@@ -50,6 +51,7 @@ gcs = {}
 function gcs:send_text(severity, text) sim.texts[#sim.texts + 1] = severity .. " " .. text end
 ahrs = {}
 function ahrs:get_location() if sim.has_location then return place(sim.north, sim.east, sim.height) end end
+function ahrs:get_home() return place(0, 0, sim.home_height) end
 function ahrs:get_roll() return math.rad(sim.roll) end
 function ahrs:get_pitch() return math.rad(sim.pitch) end
 function ahrs:groundspeed_vector()
@@ -74,6 +76,8 @@ function mission:get_item(index)
     function item:command() return sim.before end
     function item:x() return sim.wp_north end
     function item:y() return sim.wp_east end
+    function item:z() return sim.wp_above_home end
+    function item:frame() return sim.wp_frame end
     return item
 end
 rangefinder = {}
@@ -90,9 +94,12 @@ function vehicle:nav_script_time() if sim.id then return sim.id, sim.cmd, sim.ar
 function vehicle:nav_script_time_done(id) sim.done[#sim.done + 1] = id; if id == sim.id then sim.id = nil end end
 function vehicle:set_target_location(target)
     if not sim.takes_target then return false end
-    assert(target.north == sim.wp_north and target.east == sim.wp_east, "the target is not above the waypoint")
     sim.target = target.height
     sim.targets[#sim.targets + 1] = target.height
+    sim.target_north, sim.target_east = target.north, target.east
+    if not sim.elsewhere then
+        assert(target.north == sim.wp_north and target.east == sim.wp_east, "the target is not above the waypoint")
+    end
     return true
 end
 '''
@@ -350,11 +357,11 @@ class DeliveryTest(unittest.TestCase):
         flight.seconds(2)
         targets = len(flight.targets)
         flight.command(arg1=4, id=8)
-        flight.seconds(2)
-        self.assertEqual(flight.done, [8])
-        self.assertEqual(len(flight.targets), targets)
+        self.assertTrue(flight.seconds(60, lambda: flight.done == [8]), flight.texts)
+        self.assertGreaterEqual(min(flight.targets[targets:]), 1019)        # only up, to the height of the waypoint
         self.assertEqual(flight.servo.count(OPEN), 1)
         self.assertEqual(len(flight.said('refused: the servo has opened here before')), 1)
+        self.assertEqual(flight.said('the load is still on board'), [])     # it is not
         # The next flight is another one
         flight.set('armed', False)
         flight.seconds(1)
@@ -388,6 +395,54 @@ class DeliveryTest(unittest.TestCase):
         self.assertTrue(flight.seconds(30, lambda: bool(flight.done)), flight.texts)
         self.assertEqual(flight.servo, [SHUT])
         self.assertEqual(len(flight.said('refused: not at the height')), 1)
+
+    def test_it_climbs_back_to_the_height_of_the_waypoint_and_not_to_where_the_command_happened_to_begin(self):
+        # Found in SITL by the review of #300: after RTL halfway down and Auto again at the place, "where it began" was 9.7 m and
+        # not the 15 m of the waypoint, and the vehicle went on to the next waypoint from there
+        flight = Flight(height=1010)                            # the waypoint is 20 m above home, 1020 m
+        flight.command(arg1=4)
+        self.assertIsNotNone(self.delivered(flight))
+        self.assertAlmostEqual(flight.sim.height, 1020, delta=1)
+
+    def test_a_command_that_is_refused_low_down_climbs_to_the_height_of_the_waypoint_before_the_mission_goes_on(self):
+        for why, north, before, words in (
+                ('the servo has opened here before', 100, True, 'refused: the servo has opened here before'),
+                ('too far from the waypoint', 130, False, 'refused: 30 m from its waypoint'),
+        ):
+            with self.subTest(why=why):
+                flight = Flight(params={'OPEN_S': 5})
+                if before:
+                    flight.command(arg1=4, id=7)
+                    self.assertTrue(flight.seconds(60, lambda: OPEN in flight.servo))
+                    flight.set('id', None)                      # Loiter, with the servo open, 4 m above the ground
+                    flight.seconds(2)
+                else:
+                    flight.set('height', 1006)
+                flight.set('north', north)
+                flight.set('elsewhere', True)
+                low = flight.sim.height
+                self.assertLess(low, 1010)
+                flight.command(arg1=4, id=8)
+                flight.seconds(1)
+                self.assertEqual(len(flight.said(words)), 1)
+                self.assertEqual(flight.done, [])               # not yet: it climbs first
+                self.assertTrue(flight.seconds(60, lambda: flight.done == [8]), flight.texts)
+                self.assertAlmostEqual(flight.sim.height, 1020, delta=1)
+                self.assertEqual((flight.sim.target_north, flight.sim.target_east), (north, 50))    # straight up, where it is
+                self.assertGreaterEqual(min(flight.targets[-1:]), 1019)
+                self.assertEqual(flight.servo.count(OPEN), 1 if before else 0)
+
+    def test_a_waypoint_whose_height_is_above_the_terrain_gives_no_height_to_climb_to_so_where_it_began_counts(self):
+        flight = Flight(height=1010, wp_frame=10)
+        flight.command(arg1=4)
+        self.assertIsNotNone(self.delivered(flight))
+        self.assertAlmostEqual(flight.sim.height, 1010, delta=1)
+
+    def test_a_vehicle_above_the_waypoint_goes_back_up_to_where_it_was(self):
+        flight = Flight(height=1024, params={'MAX_DN': 30})
+        flight.command(arg1=4)
+        self.assertIsNotNone(self.delivered(flight))
+        self.assertAlmostEqual(flight.sim.height, 1024, delta=1)
 
     def test_a_command_for_another_script_is_left_alone(self):
         flight = Flight()
