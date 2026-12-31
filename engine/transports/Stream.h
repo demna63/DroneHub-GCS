@@ -64,7 +64,7 @@ public:
                 return;
             }
             _waiting.push_back({now, {data.begin(), data.end()}, kind});
-        } else if (false) {         // the next commit: Kind::First
+        } else if (kind == Kind::First) {
             // Room is made by the others, from the end: they are a transfer that asks again, and the order is asked for once
             while (_waitingBytes + data.size() > kMostWaiting) {
                 const auto last = std::find_if(_waiting.rbegin(), _waiting.rend(), [](const Message &message) { return message.kind == Kind::Other; });

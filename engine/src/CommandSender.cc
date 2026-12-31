@@ -326,7 +326,8 @@ void CommandSender::Work::_transmit(Known &known, Open &one)
     values.param7 = one.order.params[6];
     mavlink_message_t message{};
     (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
-    const bool sent = bool(_engine.send(message));      // the link may close at this, and somebody may end us
+    // Before a transfer that waits on the same link (#306). The link may close at this, and somebody may end us
+    const bool sent = bool(_engine.sendFirst(message));
     if (_closed) {
         return;
     }
