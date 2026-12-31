@@ -121,3 +121,6 @@ generated pages; `ParamAssign` = which channel carries a function (RCn_OPTION, S
 a table, `ParamChip` = flag. A Fact without a name (FactBitset, FactFloatAsBool of the Actuators) cannot be staged:
 stage its `sourceFact`. Still direct on purpose: calibration, motor test, sensor orientation (calibration needs it in
 the vehicle), PID tuning.
+Lua scripts (ArduPilot): `AutoPilotPlugins/Common/ScriptingComponent.qml` is a whole override through the interceptor (no `_SRC/_DST` pair); the hunk for the
+same file in `SetupPages-staged.patch` stays, but is not what runs. Files go by MAVFTP (`FTPController`) and act at once, as does "Restart scripts"
+(`MAV_CMD_SCRIPTING` 42701, `SCRIPTING_CMD_STOP_AND_RESTART` 3; never while armed). `SCR_*` are staged. The messages are only those that come while the page is open.

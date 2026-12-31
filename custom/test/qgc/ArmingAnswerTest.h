@@ -10,6 +10,9 @@ class ArmingAnswerTest : public VehicleTestManualConnect
 {
     Q_OBJECT
 
+public:
+    struct Later { int msecs; int result; };
+
 private slots:
     void init() override;
     void cleanup() override;
@@ -25,6 +28,7 @@ private:
     QStringList _said(qsizetype since) const;
 
     int _answer = MAV_RESULT_ACCEPTED;      ///< to the arming, -1: none
+    QList<Later> _later;                    ///< what the vehicle answers after that
     int _armedAfterMs = 0;                  ///< the app hears so long after the command that the vehicle is armed, -1: never
     mavlink_heartbeat_t _heartbeat{};       ///< the last one of the vehicle
     QList<int> _commands;                   ///< what the app has sent
