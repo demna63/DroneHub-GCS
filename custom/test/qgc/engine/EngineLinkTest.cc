@@ -1075,8 +1075,12 @@ void EngineLinkTest::_seenIsNotCalledGood()
     QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, config->name()), kLost, kWaitMsecs);
     drone.speakOn(1);
     QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 2, kWaitMsecs);     // it is heard again, no more
-    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, config->name()), kSeen, kWaitMsecs);
+    // Seen, until the engine has found that it still does not hear us: that takes a second or two, and on a slow computer it is
+    // found before anybody has looked here. What must never stand there is that it answers
+    QString shown;
+    QTRY_VERIFY_WITH_TIMEOUT((shown = textOf(*_links, config->name())) == kSeen || shown == kDeaf, kWaitMsecs);
     QTRY_COMPARE_WITH_TIMEOUT(warningOf(*_links), kDoesNotReach, 2 * kWaitMsecs);
+    QCOMPARE(textOf(*_links, config->name()), kDeaf);
     QCOMPARE(oneAnswer(), QString());
     QCOMPARE(lost.count(), 2);
 }
