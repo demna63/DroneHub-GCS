@@ -245,13 +245,13 @@ def flown(arguments, result, link):
     result['back_up'] = {'above_home': round(state['position'][2], 2)}
     opened = [one for one in result['servo'] if one['pwm'] == OPEN]
     high_again = state['position'][2] > arguments.height - 2
+    if arguments.off_while_open:
+        return len(opened) == 1 and state['pwm'] == SHUT and bool(said('switched off after the servo had opened'))
     if arguments.expect == 'released':
         return (len(opened) == 1 and state['pwm'] == SHUT and opened[0]['range'] is not None
                 and abs(opened[0]['range'] - arguments.release) <= 0.6 and opened[0]['from_place'] <= 2.5
                 and result['lowest_above_home'] is not None and result['lowest_above_home'] > arguments.release - 1 and high_again
                 and bool(said('released')) and bool(said('back up, the mission goes on')) and not said('refused'))
-    if arguments.off_while_open:
-        return len(opened) == 1 and state['pwm'] == SHUT and bool(said('switched off after the servo had opened'))
     if arguments.expect == 'refused':
         if arguments.lose_range and result['lowest_above_home'] < result['lost_at'] - 2.5:
             result['failed'] = 'it went on down without the ground in sight'
