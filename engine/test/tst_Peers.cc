@@ -1273,6 +1273,77 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: a message that is the s
 
 // Found by sitl with ArduCopter (link-two-addresses 4/6), and shown without a simulator in the review of #277 (b7): half a round
 // was counted from the end of the list of the other address, and that list grows old when its way is silent
+namespace {
+struct BothSilent
+{
+    int sent = 0;
+    int refused = 0;
+    int told = 0;       ///< SameIdOnLink
+};
+
+/// 100 messages a second for a minute, every tenth the same in the next round of the numbers. Both ways are cut after 20 s, for `silent`
+BothSilent bothSilent(bool two, std::chrono::milliseconds silent, std::chrono::milliseconds late)
+{
+    ManyWorld world;
+    Vehicle a, b;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    BothSilent result;
+    int said = 0;
+    for (auto passed = 0ms; passed < 60s; passed += 10ms, ++said) {
+        world.now += 10ms;
+        Bytes first, second;
+        if (said % 100 == 0) {
+            first = a.heartbeat();
+            second = b.heartbeat();
+        } else {
+            const int place = said % 256;
+            const bool same = place % 10 == 5;          // two of one kind say this one alike, too
+            const std::string what = same ? "s" + std::to_string(place) : std::to_string(said);
+            first = a.text((same ? what : "a" + what).c_str());
+            second = b.text((same ? what : "b" + what).c_str());
+        }
+        if (passed < 20s || passed >= 20s + silent) {
+            world.wire->handler->received(first, 1);
+            slow.push_back({world.now + late, two ? second : first});
+        }
+        while (!slow.empty() && slow.front().first <= world.now) {
+            world.wire->handler->received(slow.front().second, 2);
+            slow.pop_front();
+        }
+        world.engine.tick();
+        if (passed > 5s) {
+            ++(world.engine.send(commandTo(1)) ? result.sent : result.refused);
+        }
+    }
+    result.told = world.count(Kind::SameIdOnLink);
+    return result;
+}
+}
+
+// Found in the review of #277: half a round was counted by the messages that came. What both ways lost was not counted, so a message
+// of the round before was taken for the copy, and the vehicle for two: nothing was sent for 38 s after both ways were back
+TEST_CASE("one vehicle, two ways, 100 messages a second: both are silent for a while and come back")
+{
+    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms)}) {
+        const BothSilent result = bothSilent(false, silent, late);
+        CAPTURE(silent.count());
+        CAPTURE(late.count());
+        CHECK(result.refused <= 150);           // 1.5 s, when both ways are there again
+        CHECK(result.told == 0);
+    }
+}
+
+TEST_CASE("two vehicles with one id, 100 messages a second: both are silent for a while and come back, and nothing is sent")
+{
+    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms)}) {
+        const BothSilent result = bothSilent(true, silent, late);
+        CAPTURE(silent.count());
+        CAPTURE(late.count());
+        CHECK(result.sent == 0);
+        CHECK(result.told > 0);
+    }
+}
+
 TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent for a while and comes back")
 {
     // b7's test had 36 cases of 80 s (3 delays, 6 silences): with ASan that took about 18 minutes on a Mac, and all of them
