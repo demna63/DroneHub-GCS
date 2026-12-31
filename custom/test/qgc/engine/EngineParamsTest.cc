@@ -917,6 +917,52 @@ void EngineParamsTest::_fileIsNotWrittenToAnArmedVehicle()
     _mockLink->setArmed(false);
 }
 
+/// Behind a file the changes of the user would wait in the queue of the engine, and "the vehicle did not confirm" would be said of
+/// one that was not sent yet and is written later all the same
+void EngineParamsTest::_changesWaitForAFileThatIsBeingWritten()
+{
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    int inFile = 0;
+    QFile file(_store->filePath("long.params"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    for (const QString &name : manager->parameterNames(kAutopilot).filter(QRegularExpression("^(FW|EKF2|COM)_"))) {
+        Fact *const fact = manager->getParameter(kAutopilot, name);
+        if (fact->type() == FactMetaData::valueTypeFloat && fact->rawValue().toFloat() != 0) {
+            (void) file.write(QStringLiteral("%1\t1\t%2\t%3\t%4\n").arg(_vehicle->id()).arg(name)
+                              .arg(QString::number(double(fact->rawValue().toFloat() * 1.01f), 'g', 9)).arg(int(MAV_PARAM_TYPE_REAL32)).toUtf8());
+            ++inFile;
+        }
+    }
+    file.close();
+    QVERIFY(inFile > 30);
+
+    StagedParameters staged;
+    staged.init();
+    Fact *const gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    const float old = gain->rawValue().toFloat();
+    QCOMPARE(staged.setRaw(gain, old * 1.2f), QString());
+    QSignalSpy failed(manager, &ParameterManager::_paramSetFailure);
+    ParameterEditorController controller;
+    QVERIFY(controller.buildDiffFromFile(file.fileName()));
+    controller.sendDiff();
+    QVERIFY(manager->pendingWrites());
+    staged.write();
+    QVERIFY(!staged.writing());
+    QVERIFY(!staged.failed());
+    QVERIFY2(staged.message().contains("still being written"), qPrintable(staged.message()));
+    QCOMPARE(staged.count(), 1);                // it is still there, to be written afterwards
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->pendingWrites(), 120000);
+    QCOMPARE(failed.count(), 0);
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_ROLLRATE_P").toFloat(), old);
+    staged.write();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 20000);
+    QVERIFY2(!staged.failed(), qPrintable(staged.message()));
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_ROLLRATE_P").toFloat(), old * 1.2f);
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
 /// Every write ends with a reason, and the screen does not keep what nobody has confirmed
 void EngineParamsTest::_engineFailsWhileItWrites()
 {

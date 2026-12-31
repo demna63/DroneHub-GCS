@@ -45,6 +45,7 @@ private slots:
     void _fileIsWritten();
     void _fileIsNotWrittenToAnArmedVehicle_data();
     void _fileIsNotWrittenToAnArmedVehicle();
+    void _changesWaitForAFileThatIsBeingWritten();
     void _engineFailsWhileItWrites();
     void _vehicleGoesWhileItIsWritten();
     void _engineGoesBeforeTheVehicle();
