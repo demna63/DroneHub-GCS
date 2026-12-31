@@ -108,6 +108,36 @@ void EnginePlansUploadTest::_theOtherPartsStay()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+/// "Remove all" of the geofence erases the geofence, and neither the mission nor the rally points: each part is erased for itself
+void EnginePlansUploadTest::_erasingOnePartLeavesTheOthers()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(MAV_AUTOPILOT_ARDUPILOTMEGA).mid(0, 5));
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf());
+    put(_mockLink, MAV_MISSION_TYPE_RALLY, rallyOf());
+    QList<QStringList> before;
+    for (const MAV_MISSION_TYPE part : {MAV_MISSION_TYPE_MISSION, MAV_MISSION_TYPE_FENCE, MAV_MISSION_TYPE_RALLY}) {
+        QVERIFY(readWith(managerOf(_vehicle, part)));
+        before << textOf(managerOf(_vehicle, part)->missionItems());
+    }
+    QVERIFY(!before[0].isEmpty() && !before[1].isEmpty() && !before[2].isEmpty());
+
+    GeoFenceManager *const fence = _vehicle->geoFenceManager();
+    const QStringList said = saidBy(fence, [fence]() { fence->removeAll(); });
+    QVERIFY2(said.contains("erased"), qPrintable(said.join(' ')));
+
+    QList<QStringList> after;       // read again from the vehicle: what the app remembers proves nothing
+    for (const MAV_MISSION_TYPE part : {MAV_MISSION_TYPE_MISSION, MAV_MISSION_TYPE_FENCE, MAV_MISSION_TYPE_RALLY}) {
+        QVERIFY(readWith(managerOf(_vehicle, part)));
+        after << textOf(managerOf(_vehicle, part)->missionItems());
+    }
+    QCOMPARE(after[0], before[0]);
+    QVERIFY2(after[1].isEmpty(), qPrintable(after[1].join(' ')));
+    QCOMPARE(after[2], before[2]);
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
 /// The engine reads every upload back itself. The check of GeoFenceManager does not do it a second time on the same slow link
 void EnginePlansUploadTest::_fenceIsReadBackOnce()
 {
