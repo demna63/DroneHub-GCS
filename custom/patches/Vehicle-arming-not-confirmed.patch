@@ -67,10 +67,10 @@
 +    constexpr int roundsWithoutAnswer = 15;     // of 100 ms, as upstream
 +    constexpr int roundsWhenAccepted = 30;      // time for one more heartbeat, should one be lost
 +    constexpr int roundsWhenInProgress = 55;    // the vehicle has the command: no shorter than the 5 s of the command queue
-+    // "In progress" keeps the wait up only so long, however often it is said: an "accepted" that comes while the app still waits
-+    // has its roundsWhenAccepted for the heartbeat then, and not what was left of roundsAtMost (#287)
-+    constexpr int roundsInProgressAtMost = 70;
-+    constexpr int roundsAtMost = roundsInProgressAtMost + roundsWhenAccepted;   // the screen stands still meanwhile
++    // "In progress" keeps the wait up only so long, however often it is said: the screen stands still meanwhile. An "accepted"
++    // that comes in that time always has its roundsWhenAccepted for the heartbeat after it, so the longest wait is the sum of
++    // both, 13 s. Before, it had what was left of 10 s, and the app said "not confirmed" about a vehicle that had armed (#287)
++    constexpr int roundsInProgressAtMost = 100;
 +    enum class Answer { None, InProgress, Accepted, Refused } answer = Answer::None;
 +    int round = 0;
 +    int lastRound = roundsWithoutAnswer;
@@ -80,7 +80,7 @@
 +        if (answer == Answer::InProgress) {
 +            lastRound = qMax(lastRound, qMin(round + roundsWhenInProgress, roundsInProgressAtMost));
 +        } else {
-+            lastRound = qMin(qMax(lastRound, round + roundsWhenAccepted), roundsAtMost);
++            lastRound = qMax(lastRound, round + roundsWhenAccepted);
 +        }
 +    };
 +    const QPointer<Vehicle> stillThere(vehicle);
