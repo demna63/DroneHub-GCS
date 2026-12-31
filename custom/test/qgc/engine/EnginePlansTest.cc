@@ -10,7 +10,7 @@ void EnginePlansFixture::init()
     VehicleTestManualConnect::init();
     ignoreLogMessage("ComponentInformation.CompInfoGeneral", QtWarningMsg, QRegularExpression("schema validation"));
     ignoreLogMessage("default", QtInfoMsg, QRegularExpression("."));
-    ignoreLogMessage("DroneHub.EnginePlans", QtWarningMsg, QRegularExpression("^\"?not read:"));
+    ignoreLogMessage("DroneHub.EnginePlans", QtWarningMsg, QRegularExpression("^\"?not (read|uploaded):"));
     // What the pilot reads. The cases look at the same texts in PlanManager::error
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("transfer failed"));
 }

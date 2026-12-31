@@ -96,37 +96,6 @@ void EnginePlansErrorsTest::_neverTheOldWay()
     QCOMPARE(_bridge->byEngine(), engine);
 }
 
-void EnginePlansErrorsTest::_uploadAndEraseAreRefused()
-{
-    _startEngine();
-    _connect(MAV_AUTOPILOT_PX4);
-    put(_mockLink, MAV_MISSION_TYPE_MISSION, missionOf(MAV_AUTOPILOT_PX4));
-    MissionManager *const manager = _vehicle->missionManager();
-    QVERIFY(readWith(manager));
-    const QStringList before = textOf(manager->missionItems());
-    const int engine = _bridge->byEngine();
-    {
-        const Signals heard(manager);
-        manager->writeMissionItems({new MissionItem(0, MAV_CMD_NAV_WAYPOINT, MAV_FRAME_GLOBAL, 0, 0, 0, 0, 1, 2, 3, true, false),
-                                    new MissionItem(1, MAV_CMD_NAV_LAND, MAV_FRAME_GLOBAL, 0, 0, 0, 0, 1, 2, 3, true, false)});
-        QVERIFY(manager->inProgress());
-        QTRY_VERIFY_WITH_TIMEOUT(!manager->inProgress(), kWaitMsecs);
-        QCOMPARE(heard.said, QStringList({"begins", "error", "ends", "not sent"}));
-        QVERIFY2(heard.errors.first().contains("Nothing was sent"), qPrintable(heard.errors.first()));
-        QCOMPARE(textOf(manager->missionItems()), before);
-    }
-    {
-        const Signals heard(manager);
-        manager->removeAll();
-        QTRY_VERIFY_WITH_TIMEOUT(!manager->inProgress(), kWaitMsecs);
-        QCOMPARE(heard.said, QStringList({"begins", "error", "ends", "not erased"}));
-    }
-    QCOMPARE(_bridge->byApp(), 0);
-    QCOMPARE(_bridge->byEngine(), engine);
-    QVERIFY(readWith(manager));                         // the vehicle still has it
-    QCOMPARE(textOf(manager->missionItems()), before);
-}
-
 /// The answer finds nobody, and touches nothing that is gone (ASan)
 void EnginePlansErrorsTest::_vehicleGoesInTheMiddle()
 {

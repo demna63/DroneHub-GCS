@@ -86,12 +86,13 @@ class App:
     # build, as the ones with the test driver are
     SETTINGS = pathlib.Path('.config', 'dronehub.ge' if sys.platform == 'darwin' else 'DroneHub Georgia', 'DroneHubGCS Daily.ini')
 
-    def __init__(self, path, work, arguments=(), engine=False):
-        """engine: the app starts with the engine of DroneHub switched on (EngineHost)"""
+    def __init__(self, path, work, arguments=(), engine=False, again=False):
+        """engine: the app starts with the engine of DroneHub switched on (EngineHost). again: with all that the one before has left"""
         # A home of its own: no settings and no parameter cache of an earlier run
         home = work / 'home'
-        home.mkdir()
-        if engine:
+        if not again:
+            home.mkdir()
+        if engine and not again:
             (home / self.SETTINGS).parent.mkdir(parents=True)
             (home / self.SETTINGS).write_text('[DroneHub]\nengine=true\n')
         environment = {k: v for k, v in os.environ.items() if not k.startswith('XDG_')}
@@ -100,7 +101,7 @@ class App:
                            QT_QPA_PLATFORM=os.environ.get('QT_QPA_PLATFORM', 'offscreen'))
         self.log = work / 'app.log'
         self.answers = queue.Queue()
-        with open(self.log, 'w') as log:
+        with open(self.log, 'a') as log:
             self.process = subprocess.Popen([path, *arguments], cwd=work, env=environment, text=True, errors='replace',
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
         threading.Thread(target=self._read, daemon=True).start()
@@ -126,12 +127,21 @@ class App:
         return answer
 
     def ask(self, command, timeout=120, **arguments):
+        self.tell(command, **arguments)
+        return self._answer(command, timeout)
+
+    def tell(self, command, **arguments):
+        """Without waiting for the answer"""
         try:
             self.process.stdin.write(json.dumps({'cmd': command, **arguments}) + '\n')
             self.process.stdin.flush()
         except BrokenPipeError:
             raise Failed(f'{command}: the app ended ({self.process.wait()})') from None
-        return self._answer(command, timeout)
+
+    def kill(self):
+        """As when the computer goes off: it can save nothing any more"""
+        self.process.kill()
+        self.process.wait()
 
     def close(self):
         """True when it ended by itself."""
@@ -149,7 +159,7 @@ def check_sent(step, loss, most_items=MOST_SENDS):
     """In every step: no PARAM_SET but for the values of this step, no plan but in an upload, nothing without end."""
     unasked = sorted(key for key in loss.seen
                      if key.startswith('PARAM_SET:') and key.split(':', 1)[1] not in step.get('values', {}))
-    if step['do'] != 'upload_mission':
+    if step['do'] not in ('upload_mission', 'app_killed', 'resume_mission'):
         unasked += sorted(key for key in loss.seen if key.split(':')[0] in PLAN_WRITES and not key.endswith(':to app'))
     if step['do'] != 'act' or not step.get('offered', True):
         unasked += sorted(FLIGHT_COMMANDS & loss.seen.keys())
@@ -200,6 +210,14 @@ def check_engine(on, state, heartbeats, broken=False, heartbeats_from=()):
     when = [round(beat - heartbeats[0], 2) for beat in heartbeats[:20]]
     who = f', from {who_sent(heartbeats_from)}' if heartbeats_from else ''
     return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s{who}'] if rate > 1.3 else [])
+
+
+def check_plans(on, through_engine):
+    """Who sends the plans of this vehicle: `through_engine` lists the parts that the engine transfers (`state` of the app). With the
+    engine on it has to be all three, and none without it: a vehicle that was made before the engine took the plans over would send
+    them itself, beside the engine"""
+    expected = ['mission', 'fence', 'rally'] if on else []
+    return [] if through_engine == expected else [f'the plans go through the engine for {through_engine!r}, not for {expected!r}']
 
 
 # seconds: what the engine had in hand when it broke is on its way through two sockets
@@ -273,14 +291,45 @@ def check_set_params(step, answer, loss, before, after):
 FENCE_STEPS = {'other_station_clears_fence', 'fence_warning', 'arm_dialog'}
 
 
-def fence_warning(app, expected):
+def killed_while_sending(app, step, loss, timeout=60):
+    """The app begins to upload the plan of this step and is killed before the end. One item must never arrive, or it would be done first"""
+    app.tell('upload_mission', **plan.command(step))
+    end = time.monotonic() + timeout
+    while not loss.lost:
+        if time.monotonic() > end:
+            raise Failed('the upload has not come to the item that is lost')
+        time.sleep(0.05)
+    app.kill()
+
+
+def fence_warning(app, expected, command='fence_warning'):
     """What the Fly view shows without any action of the user. The app may take its time, but not longer than this."""
     end = time.monotonic() + FENCE_NOTICED
     while True:
-        answer = app.ask('fence_warning')
+        answer = app.ask(command)
         if 'error' in answer or bool(answer['warning']) == expected or time.monotonic() > end:
             return answer
         time.sleep(0.5)
+
+
+def check_plan_warning(step, answer):
+    if 'error' in answer:
+        return [f'refused: {answer["error"]}']
+    return [] if bool(answer['warning']) == step['expected'] else \
+        [f'the user should {"" if step["expected"] else "not "}be warned about the plan, shown is: {answer["warning"]!r}']
+
+
+def check_kept(step, before, after):
+    """`keeps` of app_killed: whether the vehicle still has the mission of the last upload, `before`, whole. The warning depends on it"""
+    kept = not plan.WRONG['mission'](before, after['mission'])
+    return [] if kept == step['keeps'] else [f'the vehicle has {"kept" if kept else "not kept"} the mission from before']
+
+
+def check_resumed(step, answer, after):
+    """The step has the mission that is to be there afterwards, and the geofence and the rally points that must stay"""
+    if not answer.get('ok'):
+        return [f'not resumed: {answer}']
+    return [f'{part}: {text}' for part, wrong in plan.WRONG.items() for text in wrong(step, after[part])]
 
 
 def check_fence_warning(step, answer):
@@ -367,7 +416,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 watcher.close()
                 watcher = None
                 raise Failed('a flight must be the end of the scenario')
-            proxy.use(Loss(**step.get('loss', {})))
+            losing = Loss(**step.get('loss', {}))
+            proxy.use(losing)
             rules, proofs = disorder_of(scenario, step)
             proxy.disorder(rules)
             progress = Progress(**step['progress']) if 'progress' in step else None
@@ -393,6 +443,16 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                     raise Failed(f'the scenario changes nothing with {already}')
                 answer = app.ask('upload_mission', **plan.command(step))
                 asked |= vehicle.totals        # what they count is compared item by item
+            elif step['do'] == 'app_killed':
+                killed_while_sending(app, step, losing)
+                asked |= vehicle.totals
+                app = App(app_path, work, engine=engine, again=True)
+                answer = app.ask('connect', udp_port=ports.app, units=units)
+            elif step['do'] == 'resume_mission':
+                answer = app.ask('resume_mission', item=step['item'])
+                asked |= vehicle.totals
+            elif step['do'] == 'plan_warning':
+                answer = fence_warning(app, step['expected'], 'plan_warning')
             elif step['do'] == 'download_mission':
                 answer = app.ask('download_mission')
             elif step['do'] == 'compare_params':
@@ -438,7 +498,11 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                     problems.append(f'{name}: no {kind} was lost, so the step proves nothing about it')
             if step['do'] in FENCE_STEPS:
                 problems += [f'{name}: {p}' for p in check_fence_warning(step, answer)]
-            if step['do'] in ('connect', 'connect_params'):
+            if step['do'] == 'plan_warning':
+                problems += [f'{name}: {p}' for p in check_plan_warning(step, answer)]
+            if step['do'] == 'app_killed':
+                problems += [f'{name}: {p}' for p in check_kept(step, uploaded, plan.read(simulator))]
+            if step['do'] in ('connect', 'connect_params', 'app_killed'):
                 if not answer['ok']:
                     problems.append(f'{name}: {answer}')
             elif step['do'] in flight.STEPS:
@@ -448,6 +512,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 wait_for_home(simulator)
                 if step['do'] == 'download_mission':
                     problems += [f'{name}: {p}' for p in plan.check_download(uploaded, answer, loss, vehicle.home_is_item_0)]
+                if step['do'] == 'resume_mission':
+                    problems += [f'{name}: {p}' for p in check_resumed(step, answer, plan.read(simulator))]
                 if step['do'] == 'upload_mission':
                     uploaded = step
                     problems += [f'{name}: {p}' for p in plan.check_upload(step, answer, plan.read(simulator))]
@@ -464,8 +530,9 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             end = time.monotonic() + 10
             while len(proxy.heartbeats) < ENOUGH_HEARTBEATS and time.monotonic() < end:     # a short scenario
                 time.sleep(0.1)
-            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats, broke is not None,
-                                     proxy.heartbeats_from)
+            state = app.ask('state')
+            problems += check_engine(engine, state.get('engine'), proxy.heartbeats, broke is not None, proxy.heartbeats_from)
+            problems += check_plans(engine, state.get('plans_through_engine'))
         if broke is not None:
             problems += check_silence(broke, proxy.app_wrote)
         if watcher:
@@ -503,7 +570,7 @@ def main():
     parser.add_argument('--instance', type=int, default=0, choices=range(10), metavar='0..9',
                         help='for runs at the same time: its own ports; give each its own --work too')
     parser.add_argument('--engine', action='store_true',
-                        help='with the engine of DroneHub in the app switched on. Nothing else may change')
+                        help='with the engine of DroneHub in the app switched on. What it does otherwise stands in `engine_on`, and why')
     arguments = parser.parse_args()
     if arguments.group and arguments.scenarios:
         parser.error('names or a group, not both')

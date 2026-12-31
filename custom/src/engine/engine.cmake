@@ -39,7 +39,7 @@ function(_dronehub_add_engine)
         add_compile_options(-fsanitize=thread)
     endif()
     add_subdirectory("${_dh_engine}" "${CMAKE_BINARY_DIR}/dronehub-engine" EXCLUDE_FROM_ALL)
-    foreach(_lib IN ITEMS dh_link dh_params dh_missions dh_modes dh_commands dh_reasons dh_transports)
+    foreach(_lib IN ITEMS dh_link dh_params dh_missions dh_files dh_modes dh_commands dh_reasons dh_transports)
         add_dependencies(${_lib} mavlink)
     endforeach()
 endfunction()
@@ -58,7 +58,7 @@ function(_dronehub_sees_engine)
     set(_system "$<IF:$<CXX_COMPILER_ID:MSVC>,/external:I,-isystem>")
     set_source_files_properties(${ARGN} DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTIES
         SKIP_PRECOMPILE_HEADERS ON      # Qt would come first
-        INCLUDE_DIRECTORIES "${DRONEHUB_ENGINE_DIR}/src;${DRONEHUB_ENGINE_DIR}/transports"
+        INCLUDE_DIRECTORIES "${DRONEHUB_ENGINE_DIR}/src;${DRONEHUB_ENGINE_DIR}/files;${DRONEHUB_ENGINE_DIR}/transports"
         COMPILE_DEFINITIONS "$<TARGET_PROPERTY:dh_mavlink,INTERFACE_COMPILE_DEFINITIONS>;$<TARGET_PROPERTY:dh_asio,INTERFACE_COMPILE_DEFINITIONS>"
         COMPILE_OPTIONS "${_system};$<TARGET_PROPERTY:dh_asio,INTERFACE_INCLUDE_DIRECTORIES>;${_system};$<TARGET_PROPERTY:dh_mavlink,INTERFACE_INCLUDE_DIRECTORIES>")
 endfunction()
@@ -73,7 +73,7 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/CustomPlugin.cc" "$
 # at the app it depends on the policy CMP0131 of the place that creates the app, and with CMake 3.31 on Linux all came in
 add_library(dronehub_engine_link INTERFACE)
 target_link_libraries(dronehub_engine_link INTERFACE
-    $<LINK_ONLY:dh_transports> $<LINK_ONLY:dh_commands> $<LINK_ONLY:dh_params> $<LINK_ONLY:dh_missions> $<LINK_ONLY:dh_link>)
+    $<LINK_ONLY:dh_transports> $<LINK_ONLY:dh_commands> $<LINK_ONLY:dh_params> $<LINK_ONLY:dh_files> $<LINK_ONLY:dh_missions> $<LINK_ONLY:dh_link>)
 # The app exists only after the root file has created it
 function(_dronehub_link_engine)
     target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE dronehub_engine_link)
