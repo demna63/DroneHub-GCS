@@ -264,7 +264,7 @@ TEST_CASE("5 s after the last heartbeat from the second address it is over: said
     CHECK(world.count(Kind::SameIdOnLink) == 1);
 }
 
-TEST_CASE("two vehicles with one id: also over when both are silent, or when their link is removed")
+TEST_CASE("two vehicles with one id: not over when both are silent (#304), but when one of them comes back, or when their link is removed")
 {
     ManyWorld world;
     Vehicle one, two;
@@ -277,7 +277,25 @@ TEST_CASE("two vehicles with one id: also over when both are silent, or when the
     SUBCASE("silent") {
         world.pass(5s);
         CHECK(world.engine.vehicle(1)->lost);
-        CHECK(world.engine.send(commandTo(1)));
+        CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+        CHECK(world.count(Kind::SameIdEnded) == 0);
+        SUBCASE("for long") {
+            world.pass(60s);
+            CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+            CHECK(world.count(Kind::SameIdEnded) == 0);
+            return;
+        }
+        SUBCASE("only one comes back: over when it was alone for 5 s, and not later than 6 s") {
+            const auto back = world.now;
+            const auto second = [&]() { world.wire->handler->received(two.heartbeat(), 2); };
+            while (!world.engine.send(commandTo(1)) && world.now - back < 20s) {
+                world.pass(1s, second);
+            }
+            CHECK(world.now - back >= 5s);
+            CHECK(world.now - back <= 6s);
+            CHECK(world.wire->takeSent(1).back().msgid == MAVLINK_MSG_ID_HEARTBEAT);
+            CHECK(world.wire->takeSent(2).back().msgid == MAVLINK_MSG_ID_COMMAND_LONG);
+        }
     }
     SUBCASE("removed") { world.engine.removeLink(world.id); }
     CHECK(world.count(Kind::SameIdEnded) == 1);
