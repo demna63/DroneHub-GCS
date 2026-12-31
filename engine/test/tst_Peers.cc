@@ -264,7 +264,7 @@ TEST_CASE("5 s after the last heartbeat from the second address it is over: said
     CHECK(world.count(Kind::SameIdOnLink) == 1);
 }
 
-TEST_CASE("two vehicles with one id: also over when both are silent, or when their link is removed")
+TEST_CASE("two vehicles with one id: not over when both are silent (#304), but when one of them comes back, or when their link is removed")
 {
     ManyWorld world;
     Vehicle one, two;
@@ -277,7 +277,25 @@ TEST_CASE("two vehicles with one id: also over when both are silent, or when the
     SUBCASE("silent") {
         world.pass(5s);
         CHECK(world.engine.vehicle(1)->lost);
-        CHECK(world.engine.send(commandTo(1)));
+        CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+        CHECK(world.count(Kind::SameIdEnded) == 0);
+        SUBCASE("for long") {
+            world.pass(60s);
+            CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+            CHECK(world.count(Kind::SameIdEnded) == 0);
+            return;
+        }
+        SUBCASE("only one comes back: over when it was alone for 5 s, and not later than 6 s") {
+            const auto back = world.now;
+            const auto second = [&]() { world.wire->handler->received(two.heartbeat(), 2); };
+            while (!world.engine.send(commandTo(1)) && world.now - back < 20s) {
+                world.pass(1s, second);
+            }
+            CHECK(world.now - back >= 5s);
+            CHECK(world.now - back <= 6s);
+            CHECK(world.wire->takeSent(1).back().msgid == MAVLINK_MSG_ID_HEARTBEAT);
+            CHECK(world.wire->takeSent(2).back().msgid == MAVLINK_MSG_ID_COMMAND_LONG);
+        }
     }
     SUBCASE("removed") { world.engine.removeLink(world.id); }
     CHECK(world.count(Kind::SameIdEnded) == 1);
@@ -1385,4 +1403,109 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent f
         CHECK(refused <= 50);               // half a second, when the way is there again
         CHECK(world.count(Kind::SameIdOnLink) == 0);
     }
+}
+
+namespace {
+/// Two vehicles with one id at two addresses, 100 messages a second each, the heartbeats `offset` apart. Every 10 ms a command is tried
+struct TwoSilent
+{
+    ManyWorld world;
+    Vehicle a, b;
+    int offset = 0, said = 0;
+    size_t toFirst = 0, toSecond = 0;           ///< what has gone out on the wire, but for the heartbeats
+    int taken = 0;                              ///< by send()
+
+    void step(bool first, bool second)
+    {
+        world.now += 10ms;
+        const Bytes one = said % 100 == 0 ? a.heartbeat() : a.text(("a" + std::to_string(said)).c_str());
+        const Bytes two = said % 100 == offset ? b.heartbeat() : b.text(("b" + std::to_string(said)).c_str());
+        ++said;
+        if (first) world.wire->handler->received(one, 1);
+        if (second) world.wire->handler->received(two, 2);
+        world.engine.tick();
+        taken += bool(world.engine.send(commandTo(1)));
+        const auto commands = [&](dh::Transport::Peer peer) {
+            size_t count = 0;
+            for (const mavlink_message_t &message : world.wire->takeSent(peer)) count += message.msgid == MAVLINK_MSG_ID_COMMAND_LONG;
+            return count;
+        };
+        toFirst += commands(1);
+        toSecond += commands(2);
+    }
+    void run(std::chrono::milliseconds time, bool first, bool second)
+    {
+        for (auto passed = 0ms; passed < time; passed += 10ms) step(first, second);
+    }
+    /// Both are there for 20 s, and it is known that they are two
+    void begin(int apart)
+    {
+        offset = apart;
+        run(20s, true, true);
+        REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+        taken = 0;
+        toFirst = toSecond = 0;
+    }
+};
+}
+
+// #304: 5 s after both had fallen silent the engine forgot that they were two, and every command went to the one that was heard last
+TEST_CASE("two vehicles with one id: both are silent for longer than 5 s and come back: nothing is sent, on the wire too")
+{
+    for (const auto silent : {4500ms, 6000ms, 8000ms, 15000ms, 40000ms}) for (const int offset : {0, 50}) {
+        CAPTURE(silent.count());
+        CAPTURE(offset);
+        TwoSilent two;
+        two.begin(offset);
+        two.run(silent, false, false);
+        CHECK(two.taken == 0);
+        two.run(20s, true, true);
+        CHECK(two.taken == 0);
+        CHECK(two.toFirst + two.toSecond == 0);
+        CHECK(two.world.count(Kind::SameIdOnLink) == 1);
+        CHECK(two.world.count(Kind::SameIdEnded) == 0);
+    }
+}
+
+TEST_CASE("two vehicles with one id: both are silent, and only one comes back: it gets commands when it was alone for 5 s")
+{
+    for (const auto silent : {6000ms, 8000ms, 40000ms}) {
+        CAPTURE(silent.count());
+        TwoSilent two;
+        two.begin(50);
+        two.run(silent, false, false);
+        two.run(4s, false, true);
+        CHECK(two.taken == 0);
+        two.run(8s, false, true);
+        CHECK(two.taken > 500);
+        CHECK(two.toFirst == 0);
+        CHECK(two.toSecond == size_t(two.taken));
+        CHECK(two.world.count(Kind::SameIdEnded) == 1);
+    }
+}
+
+TEST_CASE("two vehicles with one id: one of them goes for good: the other one gets commands after 5 s, as before")
+{
+    TwoSilent two;
+    two.begin(50);
+    two.run(4s, true, false);
+    CHECK(two.taken == 0);
+    two.run(3s, true, false);
+    CHECK(two.taken > 150);
+    CHECK(two.toFirst == size_t(two.taken));
+    CHECK(two.toSecond == 0);
+}
+
+TEST_CASE("two vehicles with one id on a link that falls silent, and one of them is heard on another link: it gets commands there")
+{
+    TwoSilent two;
+    const auto [other, id] = two.world.link();
+    two.begin(50);
+    for (int i = 0; i < 1200; ++i) {
+        if (i % 100 == 0) other->handler->received(two.a.heartbeat());
+        two.step(false, false);
+    }
+    CHECK(two.taken > 400);
+    CHECK(two.toFirst + two.toSecond == 0);
+    CHECK(other->takeSent().size() >= size_t(two.taken));
 }

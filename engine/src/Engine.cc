@@ -248,6 +248,7 @@ struct Engine::Path
     {
         Time last;
         Clock::duration gap{};                  ///< between its last two heartbeats
+        Time since;                             ///< heard from then on without a silence
 
         /// Silent only after `silence`, or, where the heartbeat is rarer than that, when it has not come twice
         bool inUse(Time now, Clock::duration silence) const { return now - last < (gap < silence ? silence : gap * 5 / 2); }
@@ -286,8 +287,31 @@ struct Engine::Path
     }
     /// Heard at two addresses, and nobody knows whether it is one vehicle: it has moved, or there are two
     bool inDoubt(Time now, Clock::duration silence) const { return inUse(now, silence) > 1 && !oneStream(now, silence); }
-    /// What the time that has passed changes. True: there were two vehicles, and now there is only one, or none
-    bool settle(Time now, Clock::duration silence)
+    /// Heard at an address here for `silence` without a break, and that after `after` and after the last word of those that are silent now.
+    /// Two that fall silent one shortly after the other are not one that is left
+    bool hearsLong(Time after, Time now, Clock::duration silence) const
+    {
+        for (const auto &[from, address] : addresses) {
+            if (!address.inUse(now, silence)) {
+                after = std::max(after, address.last);
+            }
+        }
+        return std::any_of(addresses.begin(), addresses.end(), [&](const auto &entry) {
+            const Address &address = entry.second;
+            // Until its next heartbeat is due it is there. One that came after a silence says nothing of the next
+            const Time until = address.last > address.since && now - address.last <= address.gap ? now : address.last;
+            return address.inUse(now, silence) && until - std::max(after, address.since) >= silence;
+        });
+    }
+    /// One vehicle is
+    bool hearsOne(Time after, Time now, Clock::duration silence) const
+    {
+        return !sameId && !inDoubt(now, silence) && hearsLong(after, now, silence);
+    }
+    /// What the time that has passed changes. True: there were two vehicles, and now there is only one. That nobody is heard any more
+    /// does not end it: both may be there, and nobody knows which one a command would get to (#304). Only when one was heard for
+    /// `silence` and the other one not, here or on another link (`elsewhere`)
+    bool settle(Time now, Clock::duration silence, bool elsewhere)
     {
         std::erase_if(addresses, [&](const auto &entry) { return !entry.second.inUse(now, std::max<Clock::duration>(silence, kRemember)); });
         const auto current = addresses.find(peer);
@@ -301,6 +325,9 @@ struct Engine::Path
             return false;
         }
         again = 0;
+        if (sameId && !elsewhere && !hearsLong(Time::min(), now, silence) && !oneStream(now, silence)) {
+            return false;
+        }
         return std::exchange(sameId, false);
     }
     /// After settle(). True: two vehicles have this id, and it was not said yet. One that has moved is not heard at its old
@@ -308,6 +335,9 @@ struct Engine::Path
     bool heartbeatFrom(Transport::Peer from, Time now, Clock::duration silence)
     {
         const auto [entry, isNew] = addresses.try_emplace(from);
+        if (isNew || !entry->second.inUse(now, silence)) {
+            entry->second.since = now;
+        }
         entry->second.gap = isNew ? Clock::duration::zero() : now - entry->second.last;
         entry->second.last = lastHeartbeat = now;
         Count &count = counts[from];
@@ -361,6 +391,12 @@ struct Engine::Known
     bool sameId() const
     {
         return ways.two() || std::any_of(paths.begin(), paths.end(), [](const auto &entry) { return entry.second.sameId; });
+    }
+    /// On another link than this one, after the last word on this one
+    bool hearsOneBut(LinkId link, Time now, Clock::duration silence) const
+    {
+        const Time after = paths.at(link).lastHeartbeat;
+        return std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.first != link && entry.second.hearsOne(after, now, silence); });
     }
     bool twoAddresses(Time now, Clock::duration silence) const
     {
@@ -503,7 +539,7 @@ void Engine::tick()
         for (auto &[id, path] : known->paths) {
             const bool before = known->sameId();
             const Transport::Peer peer = path.peer;
-            (void) path.settle(now, _config.silentAfter);
+            (void) path.settle(now, _config.silentAfter, known->hearsOneBut(id, now, _config.silentAfter));
             if (path.peer != peer) {
                 known->ways.forget(id);
             }
@@ -814,7 +850,7 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     // Only then somebody else may be there. Not after each lost heartbeat: who does not hear us cannot say the number again
     const bool back = std::exchange(path.closed, false) || now - path.lastHeartbeat >= _config.silentAfter;
     bool before = known->sameId();
-    (void) path.settle(now, _config.silentAfter);
+    (void) path.settle(now, _config.silentAfter, known->hearsOneBut(link.id, now, _config.silentAfter));
     _sameId(*known, before, link.id);
     before = known->sameId();
     (void) path.heartbeatFrom(from, now, _config.silentAfter);
