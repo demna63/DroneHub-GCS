@@ -5,7 +5,9 @@ vehicle and needs no ground station.
 
 Rules for every script here:
 
-- It never arms, never takes off and never goes on past a limit. It only turns back or lands.
+- It never arms, never takes off and never goes on past a limit. It only turns back or lands. The one that delivers is the
+  exception that the mission asks for: it descends at the place that the mission names, by not more than its limit, and climbs
+  back.
 - When the pilot takes another mode after the script has acted, the script says so and does nothing more in that flight.
 - Every decision is said with `gcs:send_text`, with the numbers it was made from, so that it is in the app and in the log.
 - Limits are parameters, not numbers in the code. A script is switched off until its `_ENABLE` is 1.
@@ -14,9 +16,9 @@ Rules for every script here:
 | script | what it does | state |
 |---|---|---|
 | `lua/dh_energy_guard.lua` | RTL when the battery no longer covers the way back and the reserve | unit tests and ArduCopter 4.7 in the simulator (below): **not for a real vehicle yet** |
+| `lua/dh_delivery.lua` | at a `NAV_SCRIPT_TIME` of the mission: down to a height above the ground, the servo opens and shuts, back up; refuses and climbs back with the load when it cannot do that well | unit tests only. **Never loaded by an ArduPilot yet, not even in the simulator** |
 
-Planned: the delivery itself (descend, release by servo, check, climb), what to do when the link is lost by where the vehicle
-is, and a guard for wind and icing.
+Planned: what to do when the link is lost by where the vehicle is, and a guard for wind and icing.
 
 ## Tests
 
@@ -25,6 +27,7 @@ what the script decides. That ArduPilot loads it and does what it orders is for 
 without propellers.
 
     python3 delivery/test/test_energy_guard.py
+    python3 delivery/test/test_delivery.py
 
 ### In the simulator
 
@@ -72,3 +75,24 @@ What this says:
   stopping and turning, the wait above home, 15 % for what is not counted (`DHEG_MORE`), and what it flies on while it waits for
   three checks.
 - A simulator has no icing, no cold battery and no gusts. Limits for a real vehicle come from its own flight log.
+
+## The delivery (`dh_delivery.lua`)
+
+In the mission, after the waypoint above the place: `NAV_SCRIPT_TIME` with `command` = `DHDL_CMD` (1), `arg1` = the height of
+the release above the ground in metres (0: `DHDL_ALT`), and a timeout of 0 or more than `DHDL_TIME_S`. The parameters and what
+each stage waits for stand at the top of the script.
+
+What has to be known before it is used:
+
+- **It needs a rangefinder that looks down.** In the mountains the height above home says nothing about the ground at the place.
+  Without one it refuses at once. Above the range of the rangefinder it descends without it, by not more than `DHDL_MAX_DN`
+  (20 m): put the waypoint above the place lower than that plus the height of the release, or it refuses.
+- **"released" means that the servo has opened**, not that the load has left: no sensor tells the script.
+- When it refuses, it climbs back and the mission goes on **with the load on board**. Plan the mission so that this is safe: the
+  way back has to be flown with the weight too.
+- When the pilot or a failsafe takes another mode, it shuts the servo and does nothing more. That includes the RTL of the
+  energy guard: the delivery does not look at the battery itself.
+- The servo is put to `DHDL_PWM_SHUT` when the script is switched on. Set `DHDL_PWM_OPEN` and `DHDL_PWM_SHUT` for the latch on
+  the vehicle before the first flight, on the ground, without a load.
+- Not checked yet: all of it in the simulator and on a vehicle. The names of what ArduPilot gives a script are taken from
+  `libraries/AP_Scripting/docs/docs.lua` and `examples/copter-nav-script-time.lua` of ArduPilot.
