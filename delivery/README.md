@@ -59,8 +59,10 @@ What this says:
   suddenly the whole way home. The script counts where RTL really goes, and before the vehicle leaves the circle of a rally point
   it turns back to it unless the way home is covered. A route with rally points farther apart than the limit has stretches
   where only home counts: plan them with that, or set the limit for the route.
-- Where the circle of the next rally point begins before this one ends, the script flies on. Where it does not, it turns back
-  to the point at its edge when the way home is not covered: such a route ends there, and that is meant.
+- Where the circle of the next rally point begins before this one ends, the script flies on: it looks where the vehicle will
+  be in 5 s, in the direction that it flies in, and whether RTL still goes to a rally point from there. Where there is a gap
+  between the circles, it turns back to the point at its edge when the way home is not covered: such a route ends there,
+  and that is meant. Rally points on a route have to be less than twice `RALLY_LIMIT_KM` apart, with room for the turns.
 - The ground at a rally point may be lower than home. The vehicle does not know by how much: `DHEG_RALLY_DN`.
 
 - **Without a wind estimate the script is no protection against a headwind.** A copter has one only with the drag parameters

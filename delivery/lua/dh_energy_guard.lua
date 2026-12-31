@@ -146,16 +146,15 @@ end
 local ABOVE_HOME = 1    -- Location::AltFrame
 
 --- Where RTL goes, as AP_Rally::calc_best_rally_or_home_location decides it. Returns the place, the distance, and for a rally
---- point its height above home (nil for home), how many metres the vehicle may still go away from it before RTL goes home
---- instead (nil without a limit), and how far the next rally point is (nil: there is one only). `home_only`: as if there
---- were no rally points
+--- point its height above home (nil for home) and how many metres the vehicle may still go away from it before RTL goes
+--- home instead (nil without a limit). `home_only`: as if there were no rally points
 local function way_back(here, home_only)
     local home = ahrs:get_home()
     local to_home = here:get_distance(home)
     if home_only then
         return home, to_home, nil, nil
     end
-    local nearest, to_nearest, to_next = nil, nil, nil
+    local nearest, to_nearest = nil, nil
     local index = 0
     while true do
         local point = rally:get_rally_location(index)
@@ -164,9 +163,7 @@ local function way_back(here, home_only)
         end
         local to_point = here:get_distance(point)
         if not to_nearest or to_point < to_nearest then
-            nearest, to_nearest, to_next = point, to_point, to_nearest
-        elseif not to_next or to_point < to_next then
-            to_next = to_point
+            nearest, to_nearest = point, to_point
         end
         index = index + 1
     end
@@ -187,8 +184,7 @@ local function way_back(here, home_only)
         above_home = copy:alt() / 100
     end
     -- Beyond the limit RTL goes home whatever RALLY_INCL_HOME says (AP_Rally::find_nearest_rally_point)
-    return nearest, to_nearest, above_home, limit > 0 and (limit * 1000 - to_nearest) or nil,
-           (limit > 0 and to_next) and (limit * 1000 - to_next) or nil
+    return nearest, to_nearest, above_home, limit > 0 and (limit * 1000 - to_nearest) or nil
 end
 
 --- m/s against the vehicle on the way to `target`. 0 when the EKF has no wind estimate
@@ -224,7 +220,7 @@ local function needed(here, height, home_only)
         end
         return nil
     end
-    local target, distance, rally_height, to_edge, to_next_edge = way_back(here, home_only)
+    local target, distance, rally_height, to_edge = way_back(here, home_only)
     -- RTL flies at the highest of where it is, RTL_ALT and the height of the rally point (mode_rtl.cpp)
     local return_height = math.max(height, rtl_height() or 0, rally_height or 0)
     -- Down to the ground, which at a rally point may be lower than home
@@ -236,7 +232,7 @@ local function needed(here, height, home_only)
     local against = headwind(here, target)
     local amps = average_amps * (1 + WIND_K:get() * against / speed)
     -- Not counted with more current: climbing and descending are short, and the reserve is for what is not counted
-    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against, to_edge, to_next_edge
+    return seconds, amps * seconds / 3.6 * (1 + math.max(0, MORE:get()) / 100), distance, against, to_edge
 end
 
 local function update()
@@ -302,7 +298,7 @@ local function update()
         return update, PERIOD_MS
     end
 
-    local seconds, back_mah, distance, against, to_edge, to_next_edge = needed(here, height)
+    local seconds, back_mah, distance, against, to_edge = needed(here, height)
     if not seconds then
         return update, PERIOD_MS
     end
@@ -321,8 +317,18 @@ local function update()
     end
     local ahead = flies * (HOLDS + 2) * (PERIOD_MS / 1000)
     local last_chance = false
-    -- Not when the circle of the next rally point begins before this one ends: there RTL goes to that one
-    if to_edge and to_edge < ahead and not (to_next_edge and to_next_edge >= ahead) then
+    local leaves = to_edge and to_edge < ahead
+    -- Where it will be then, in the direction that it flies in: when RTL still goes to a rally point from there, this one or the
+    -- next one whose circle begins before this one ends, nothing is left behind. Standing still it has no direction, and
+    -- then the edge alone counts
+    if leaves and over_ground and over_ground:length() > 0.5 then
+        local there = here:copy()
+        local stretch = ahead / over_ground:length()
+        there:offset(over_ground:x() * stretch, over_ground:y() * stretch)
+        local _, _, rally_there = way_back(there)
+        leaves = rally_there == nil
+    end
+    if leaves then
         local home_seconds, home_mah = needed(here, height, true)
         if home_seconds and left - home_mah - 2 * HOLDS * (PERIOD_MS / 1000) * home_mah / home_seconds < reserve then
             last_chance = true
