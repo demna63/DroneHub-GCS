@@ -971,6 +971,11 @@ void Engine::_report()
     _reporting = false;
 }
 
+bool Engine::useLink(uint8_t, LinkId)
+{
+    return false;                               // not written yet
+}
+
 std::vector<Engine::Vehicle> Engine::vehicles() const
 {
     std::vector<Vehicle> all;
