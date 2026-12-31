@@ -37,6 +37,7 @@ private slots:
 
 private:
     friend class EngineLinks;
+    friend class EngineState;
     struct OnEngine;
 
     bool _connect() override;
@@ -54,6 +55,8 @@ private:
     std::shared_ptr<OnEngine> _onEngine;    ///< what of it is on the thread of the engine
     QHash<QString, QString> _addresses;     ///< of the host names
     int _lookups = 0;
+    int _engineId = -1;                     ///< its number there, once it has one
+    QString _reason;                        ///< why it is closed. Empty: it is open, or was not yet
     std::atomic<bool> _connected = false;
     bool _everOpen = false;
     bool _said = false;

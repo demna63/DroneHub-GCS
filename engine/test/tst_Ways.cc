@@ -1470,3 +1470,82 @@ TEST_CASE("ways: while the way in use answers, the order to stop the motors goes
     CHECK(world.a.commands == a + 1);
     CHECK(world.b.commands == b);
 }
+
+TEST_CASE("ways: the pilot can choose the way, and it stays while the vehicle is heard there")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    REQUIRE(world.used() == world.a.id);
+    CHECK(world.engine.useLink(1, world.b.id));
+    CHECK(world.used() == world.b.id);
+    CHECK(world.count(Kind::LinkChanged) == 1);
+    CHECK(world.events.back().link == world.b.id);
+    CHECK(world.events.back().text == "it was chosen by hand");
+    const int before = world.b.commands;
+    world.commandsFor(20);
+    world.run(1s);
+    CHECK(world.b.commands == before + 20);
+    CHECK(world.used() == world.b.id);
+
+    CHECK(world.engine.useLink(1, world.b.id));         // it is that one already
+    CHECK(world.count(Kind::LinkChanged) == 1);
+
+    world.b.up = world.b.down = false;                  // chosen or not: a dead one is left
+    world.run(4600ms);
+    CHECK(world.used() == world.a.id);
+    CHECK(world.count(Kind::VehicleLost) == 0);
+}
+
+TEST_CASE("ways: a way on which the vehicle is not heard cannot be chosen")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    CHECK_FALSE(world.engine.useLink(2, world.b.id));   // no such vehicle
+    CHECK_FALSE(world.engine.useLink(1, 77));           // no such link
+    world.b.down = false;
+    world.run(4600ms);
+    CHECK_FALSE(world.engine.useLink(1, world.b.id));
+    CHECK(world.used() == world.a.id);
+    world.a.down = false;
+    world.run(4600ms);
+    REQUIRE(world.engine.vehicle(1)->lost);
+    CHECK_FALSE(world.engine.useLink(1, world.a.id));
+    CHECK(world.count(Kind::LinkChanged) == 0);
+}
+
+TEST_CASE("ways: while two vehicles have one id no way can be chosen: nobody knows which of them would be meant")
+{
+    WaysWorld world;
+    const Way &a = world.way(world.craft({.number = 1}));
+    const Way &b = world.way(world.craft({.number = 2}));
+    world.run(3s);
+    REQUIRE(world.engine.vehicle(1)->sameId);
+    REQUIRE(world.engine.vehicle(1)->link == a.id);
+    CHECK_FALSE(world.engine.useLink(1, b.id));
+    CHECK(world.engine.vehicle(1)->link == a.id);
+    CHECK(world.command() == Why::SameId);
+}
+
+TEST_CASE("ways: when the vehicle does not hear us and the engine does not know who is on the other way, the pilot can choose it")
+{
+    WaysWorld world;
+    Craft &one = world.craft({.number = 0, .saysNumber = false, .saysTime = false});
+    Way &a = world.way(one);
+    world.run(5s);
+    Craft &same = world.craft({.number = 0, .saysNumber = false});
+    Way &b = world.way(same);
+    world.run(3s);
+    one.saysTime = true;
+    world.run(3s);
+    a.up = false;
+    world.run(6s);
+    INFO("deaf: ", world.engine.vehicle(1)->deaf, ", on ", world.engine.vehicle(1)->link);
+    REQUIRE(world.engine.vehicle(1)->link == a.id);
+    REQUIRE(world.engine.vehicle(1)->deaf);
+    CHECK(world.engine.useLink(1, b.id));
+    CHECK_FALSE(world.engine.vehicle(1)->deaf);
+    CHECK(world.command() == Why::Sent);
+    world.run(10s);
+    CHECK(world.engine.vehicle(1)->link == b.id);
+    CHECK(b.commands == 1);
+}

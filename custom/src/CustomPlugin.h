@@ -119,6 +119,10 @@ public:
     bool createLink(std::shared_ptr<LinkConfiguration>& config, std::shared_ptr<LinkInterface>& link) final;
     bool carriesVehicles(const LinkInterface* link) const final;
 
+    /// The links to the vehicles as the engine sees them (EngineState). Null in a build without it
+    Q_PROPERTY(QObject* engineState READ engineState CONSTANT)
+    QObject* engineState() const;
+
     /// Orders to arm, to disarm and to change the mode, given by the engine (EngineCommands). Null in a build without it
     Q_PROPERTY(QObject* engineCommands READ engineCommandsObject CONSTANT)
     QObject* engineCommandsObject() const;

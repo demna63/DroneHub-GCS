@@ -7,12 +7,15 @@
 #include "EngineHost.h"
 #include "EngineLink.h"
 #include "EngineLinks.h"
+#include "EngineState.h"
 #include "Fact.h"
 #include "MavlinkSettings.h"
 #include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
 
 #include <QtCore/QMetaObject>
+
+#include <algorithm>
 
 QGC_LOGGING_CATEGORY(EngineLinksLog, "DroneHub.EngineLinks")
 
@@ -21,6 +24,7 @@ EngineLinks::EngineLinks(EngineHost &host, QObject *parent)
     , _host(host)
     , _switchedOn(EngineHost::switchedOn())
 {
+    _state = new EngineState(host, *this);
     (void) connect(&_host, &EngineHost::stateChanged, this, &EngineLinks::_hostChanged);
 }
 
@@ -65,6 +69,19 @@ quint64 EngineLinks::_add(EngineLink *link)
 {
     (void) _links.insert(++_lastTicket, link);
     return _lastTicket;
+}
+
+EngineLink *EngineLinks::_byEngineId(int id) const
+{
+    const auto found = std::find_if(_links.begin(), _links.end(), [id](const EngineLink *link) { return link->_engineId == id; });
+    return found == _links.end() ? nullptr : *found;
+}
+
+QList<EngineLink *> EngineLinks::_inOrder() const
+{
+    QList<EngineLink *> result = _links.values();
+    std::sort(result.begin(), result.end(), [](const EngineLink *a, const EngineLink *b) { return a->_ticket < b->_ticket; });
+    return result;
 }
 
 void EngineLinks::_tell(quint64 ticket, std::function<void(EngineLink &)> what)

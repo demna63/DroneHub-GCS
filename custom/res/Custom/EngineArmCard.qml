@@ -11,7 +11,7 @@ Popup {
     id:             card
     parent:         Overlay.overlay
     x:              Math.round((parent.width - width) / 2)
-    y:              Math.round(ScreenTools.toolbarHeight + 12 * _k)
+    y:              Math.round(ScreenTools.toolbarHeight + 12 * _k) + globals.linkWarningHeight
     width:          Math.min(Math.round(520 * _k), parent.width - Math.round(24 * _k))
     height:         Math.min(implicitHeight, parent.height - y - Math.round(8 * _k))
     padding:        Math.round(18 * _k)

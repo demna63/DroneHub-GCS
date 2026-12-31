@@ -1,0 +1,109 @@
+--- a/src/Vehicle/VehicleLinkManager.cc
++++ b/src/Vehicle/VehicleLinkManager.cc
+@@ -45,10 +45,49 @@
+         return;
+     }
+ 
++    // DroneHub: any message counts here, and a camera would keep a vehicle whose autopilot is silent. The engine knows better
++    if (link->isEngineLink()) {
++        return;
++    }
++
+     LinkInfo_t &linkInfo = _rgLinkInfo[linkIndex];
+     linkInfo.heartbeatElapsedTimer.restart();
+     if (_rgLinkInfo[linkIndex].commLost) {
++        _commRegainedOnLink(link);
++    }
++}
++
++void VehicleLinkManager::engineSays(const QList<const LinkInterface*> &heard, const LinkInterface *primary)
++{
++    // First what is heard again: else one that takes over from another would seem to come too late
++    QList<LinkInterface*> regained;
++    bool silent = false;
++    for (LinkInfo_t &linkInfo: _rgLinkInfo) {
++        LinkInterface *const link = linkInfo.link.get();
++        if (!link->isEngineLink()) {
++            continue;
++        }
++        linkInfo.engineSilent = !heard.contains(link);
++        if (linkInfo.engineSilent) {
++            silent = silent || !linkInfo.commLost;
++        } else {
++            linkInfo.heartbeatElapsedTimer.restart();
++            if (linkInfo.commLost) {
++                regained.append(link);
++            }
++        }
++    }
++    for (LinkInterface *const link: regained) {
+         _commRegainedOnLink(link);
++    }
++    if (silent) {
++        _commLostCheck();
++    }
++
++    const int linkIndex = _containsLinkIndex(primary);
++    if (linkIndex != -1 && _primaryLink.lock().get() != primary) {
++        _primaryLink = _rgLinkInfo[linkIndex].link;
++        emit primaryLinkChanged();
+     }
+ }
+ 
+@@ -108,7 +147,7 @@
+ 
+     bool linkStatusChange = false;
+     for (LinkInfo_t &linkInfo: _rgLinkInfo) {
+-        if (!linkInfo.commLost && !linkInfo.link->linkConfiguration()->isHighLatency() && (linkInfo.heartbeatElapsedTimer.elapsed() > heartbeatTimeout)) {
++        if (!linkInfo.commLost && !linkInfo.link->linkConfiguration()->isHighLatency() && (linkInfo.engineSilent || (linkInfo.heartbeatElapsedTimer.elapsed() > heartbeatTimeout))) {
+             linkInfo.commLost = true;
+             linkStatusChange = true;
+ 
+@@ -306,6 +345,11 @@
+     SharedLinkInterfacePtr primaryLink = _primaryLink.lock();
+     const int linkIndex = _containsLinkIndex(primaryLink.get());
+ 
++    // DroneHub: the engine chooses among its own, and messages go where it wants, whatever is primary here
++    if ((linkIndex != -1) && primaryLink->isEngineLink()) {
++        return false;
++    }
++
+     if ((linkIndex != -1) && !_rgLinkInfo[linkIndex].commLost && !primaryLink->linkConfiguration()->isHighLatency()) {
+         // Current priority link is still valid
+         return false;
+@@ -387,6 +431,10 @@
+ {
+     for (const LinkInfo_t& linkInfo: _rgLinkInfo) {
+         if (linkInfo.link->linkConfiguration()->name() == name) {
++            if (linkInfo.link->isEngineLink()) {
++                emit engineLinkWanted(_vehicle->id(), linkInfo.link.get());     // DroneHub
++                return;
++            }
+             _primaryLink = linkInfo.link;
+             emit primaryLinkChanged();
+         }
+--- a/src/Vehicle/VehicleLinkManager.h
++++ b/src/Vehicle/VehicleLinkManager.h
+@@ -45,7 +45,14 @@
+     void setCommunicationLostEnabled(bool communicationLostEnabled);
+     void closeVehicle();
+ 
++    /// DroneHub: its engine has its links open, and only it knows on which of them the autopilot is heard, and on which one messages
++    /// go to it (null: that is not known). To be called again and again: a link of the engine of which nothing is said counts as lost
++    /// after the same time as any other
++    void engineSays(const QList<const LinkInterface*> &heard, const LinkInterface *primary);
++
+ signals:
++    /// DroneHub: the user has chosen this link of the engine. The engine decides, and engineSays() tells
++    void engineLinkWanted(int vehicleId, LinkInterface *link);
+     void primaryLinkChanged();
+     void allLinksRemoved(Vehicle *vehicle);
+     void communicationLostChanged(bool communicationLost);
+@@ -69,6 +76,7 @@
+     struct LinkInfo_t {
+         SharedLinkInterfacePtr link;
+         bool commLost = false;
++        bool engineSilent = false;                          ///< DroneHub: its engine does not hear the vehicle there
+         QElapsedTimer heartbeatElapsedTimer;
+     };
+ 

@@ -396,7 +396,7 @@ Item {
     GuidedActionConfirm {
         id:                         guidedActionConfirm
         anchors.top:                parent.bottom
-        anchors.topMargin:          Theme.spacingUnit
+        anchors.topMargin:          Theme.spacingUnit + globals.linkWarningHeight
         anchors.horizontalCenter:   parent.horizontalCenter
         compact:                    ScreenTools.isMobile || ScreenTools.isFakeMobile || parent.width < 900
         // Clear of the tool strip on the left and the value slider on the right

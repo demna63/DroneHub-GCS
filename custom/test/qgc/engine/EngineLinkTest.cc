@@ -12,6 +12,7 @@
 #include "EngineHost.h"
 #include "EngineLink.h"
 #include "EngineLinks.h"
+#include "EngineState.h"
 #include "Fact.h"
 #include "LinkManager.h"
 #include "LogManager.h"
@@ -32,6 +33,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QSet>
 #include <QtCore/QThread>
+#include <QtCore/QTimer>
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
 #include <QtNetwork/QUdpSocket>
@@ -106,6 +108,16 @@ public:
     }
     /// False: what is sent to it gets lost, but it goes on speaking
     void hears(bool hears) { _hearing = hears; }
+    /// It answers one TIMESYNC, and hears nothing after that
+    void hearsOnce()
+    {
+        _once = true;
+        _hearing = true;
+    }
+    /// Its autopilot is silent, and its camera goes on
+    void onlyCamera(bool only) { _onlyCamera = only; }
+    /// Another vehicle: its clock is another one
+    void clockIsAhead(std::chrono::nanoseconds by) { _ahead = by.count(); }
 
     std::vector<Heard> heard(std::optional<uint32_t> message = {}) const
     {
@@ -140,8 +152,13 @@ private:
             if (Clock::now() >= next) {
                 next += 200ms;
                 mavlink_message_t message;
-                (void) mavlink_msg_heartbeat_pack_status(_systemId, MAV_COMP_ID_AUTOPILOT1, &_status, &message, MAV_TYPE_QUADROTOR,
-                                                         MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 0, MAV_STATE_STANDBY);
+                if (_onlyCamera) {
+                    (void) mavlink_msg_heartbeat_pack_status(_systemId, MAV_COMP_ID_CAMERA, &_status, &message, MAV_TYPE_CAMERA,
+                                                             MAV_AUTOPILOT_INVALID, 0, 0, MAV_STATE_ACTIVE);
+                } else {
+                    (void) mavlink_msg_heartbeat_pack_status(_systemId, MAV_COMP_ID_AUTOPILOT1, &_status, &message, MAV_TYPE_QUADROTOR,
+                                                             MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 0, MAV_STATE_STANDBY);
+                }
                 for (size_t i = _first; i < _speaking; ++i) {
                     _send(ways[i], message);
                 }
@@ -170,10 +187,13 @@ private:
         }
         mavlink_message_t answer;
         if (message.msgid == MAVLINK_MSG_ID_TIMESYNC && mavlink_msg_timesync_get_tc1(&message) == 0) {
-            const int64_t now = std::chrono::nanoseconds(Clock::now().time_since_epoch()).count();
+            const int64_t now = std::chrono::nanoseconds(Clock::now().time_since_epoch()).count() + _ahead;
             (void) mavlink_msg_timesync_pack_status(_systemId, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, now,
                                                     mavlink_msg_timesync_get_ts1(&message), message.sysid, message.compid);
             _send(ways[way], answer);
+            if (_once.exchange(false)) {
+                _hearing = false;
+            }
         }
     }
 
@@ -205,6 +225,9 @@ private:
     std::atomic<size_t> _speaking;
     std::atomic<size_t> _first = 0;
     std::atomic<bool> _hearing = true;
+    std::atomic<bool> _once = false;
+    std::atomic<bool> _onlyCamera = false;
+    std::atomic<int64_t> _ahead = 0;
     mavlink_status_t _status{};
     mutable std::mutex _mutex;
     std::vector<Heard> _heard;
@@ -272,6 +295,32 @@ int timesRead(const QString &text)
         return one.message.contains(QStringLiteral("showAppMessage")) && one.message.contains(text);
     }));
 }
+
+/// What stands on the screen of the links to the vehicle
+QString warningOf(const EngineLinks &links, int id = kVehicle)
+{
+    return links.state()->vehicles().value(QString::number(id)).toMap().value(QStringLiteral("warning")).toString();
+}
+QVariantList waysOf(const EngineLinks &links, int id = kVehicle)
+{
+    return links.state()->vehicles().value(QString::number(id)).toMap().value(QStringLiteral("ways")).toList();
+}
+QVariantMap wayOf(const EngineLinks &links, const QString &name)
+{
+    for (const QVariant &way : waysOf(links)) {
+        if (way.toMap().value(QStringLiteral("name")) == name) {
+            return way.toMap();
+        }
+    }
+    return {};
+}
+QString textOf(const EngineLinks &links, const QString &name) { return wayOf(links, name).value(QStringLiteral("text")).toString(); }
+
+const QString kSeen = QStringLiteral("The vehicle is seen");
+const QString kAnswers = QStringLiteral("The vehicle answers us");
+const QString kDeaf = QStringLiteral("The vehicle does not hear us");
+const QString kLost = QStringLiteral("The connection is lost");
+const QString kDoesNotReach = QStringLiteral("The vehicle is seen, but commands do not reach it.");
 
 void write(const SharedLinkConfigurationPtr &config, const mavlink_message_t &message)
 {
@@ -913,6 +962,296 @@ void EngineLinkTest::_openedBeforeTheStartIsNoLinkOfQgc()
     plugin()->setEngineLinks(_links.get());
     QSettings().setValue(key, false);
     QVERIFY(!plugin()->carriesVehicles(&old));
+}
+
+/// Said once when it goes and once when it is back, and it stays the same vehicle
+void EngineLinkTest::_tcpIsLostOnceAndBackOnce()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral(".")));
+    _engineOn();
+    auto server = std::make_unique<QTcpServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost));
+    const quint16 port = server->serverPort();
+    SharedLinkConfigurationPtr config = tcp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+
+    std::unique_ptr<QTcpSocket> socket;
+    QTimer beat;
+    (void) connect(&beat, &QTimer::timeout, this, [&]() {
+        if (!socket) {
+            return;
+        }
+        mavlink_message_t message;
+        (void) mavlink_msg_heartbeat_pack(kVehicle, MAV_COMP_ID_AUTOPILOT1, &message, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4,
+                                          MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, 0, MAV_STATE_STANDBY);
+        uint8_t data[MAVLINK_MAX_PACKET_LEN];
+        const qint64 size = mavlink_msg_to_send_buffer(data, &message);
+        (void) socket->write(reinterpret_cast<const char *>(data), size);
+    });
+    beat.start(200);
+    QTRY_VERIFY_WITH_TIMEOUT(server->hasPendingConnections(), kWaitMsecs);
+    socket.reset(server->nextPendingConnection());
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    Vehicle *const vehicle = vehicleOf();
+    QSignalSpy lost(vehicle->vehicleLinkManager(), &VehicleLinkManager::communicationLostChanged);
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, config->name()), kSeen, kWaitMsecs);
+    QTest::qWait(1000);
+    QCOMPARE(lost.count(), 0);
+
+    server->close();
+    socket->abort();
+    socket.reset();
+    QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 1, kWaitMsecs);
+    QVERIFY(vehicle->vehicleLinkManager()->communicationLost());
+    QTRY_VERIFY_WITH_TIMEOUT(textOf(*_links, config->name()).startsWith(kLost + QStringLiteral(": ")), kWaitMsecs);     // with the reason
+    QTest::qWait(3000);
+    QCOMPARE(vehicleOf(), vehicle);
+
+    server = std::make_unique<QTcpServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost, port));
+    QTRY_VERIFY_WITH_TIMEOUT(server->hasPendingConnections(), kWaitMsecs);
+    socket.reset(server->nextPendingConnection());
+    QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 2, kWaitMsecs);
+    QVERIFY(!vehicle->vehicleLinkManager()->communicationLost());
+    QTest::qWait(3000);
+    QCOMPARE(lost.count(), 2);
+    QCOMPARE(vehicleOf(), vehicle);
+    QCOMPARE(textOf(*_links, config->name()), kSeen);           // it never answers
+    beat.stop();
+}
+
+/// The end of the warning is no good news: the only way is deaf, one answer comes, and then none any more
+void EngineLinkTest::_seenIsNotCalledGood()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, config->name()), kAnswers, kWaitMsecs);
+    QSignalSpy lost(vehicleOf()->vehicleLinkManager(), &VehicleLinkManager::communicationLostChanged);
+
+    drone.hears(false);
+    QTRY_COMPARE_WITH_TIMEOUT(warningOf(*_links), kDoesNotReach, kWaitMsecs);
+    QCOMPARE(_links->state()->warnings(), QStringList(kDoesNotReach));
+    QCOMPARE(textOf(*_links, config->name()), kDeaf);
+
+    LogManager::clearCapturedMessages();
+    const auto oneAnswer = [&]() {
+        drone.hearsOnce();
+        QElapsedTimer since;
+        since.start();
+        bool gone = false;
+        qint64 answered = 0;
+        while (since.elapsed() < 20000) {
+            QTest::qWait(50);
+            const QString text = textOf(*_links, config->name());
+            if (!warningOf(*_links).isEmpty()) {
+                if (gone) {
+                    break;                                      // and it is said again
+                }
+                continue;
+            }
+            if (!gone) {
+                gone = true;
+                answered = since.elapsed();
+            }
+            // Nothing better than that, and that it answers only as long as the answer is new
+            if (text != kSeen && !(text == kAnswers && since.elapsed() - answered < 4500)) {
+                return QStringLiteral("%1 after %2 ms").arg(text).arg(since.elapsed() - answered);
+            }
+        }
+        return !gone ? QStringLiteral("the warning stayed") : warningOf(*_links) == kDoesNotReach ? QString() : QStringLiteral("no warning again");
+    };
+    QCOMPARE(oneAnswer(), QString());
+    QCOMPARE(lost.count(), 0);                                  // so nobody has said "regained"
+    QCOMPARE(timesRead(QStringLiteral("regained")), 0);
+
+    // The same after it was gone
+    drone.speakOn(0);
+    QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 1, kWaitMsecs);
+    QCOMPARE(warningOf(*_links), QString());
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, config->name()), kLost, kWaitMsecs);
+    drone.speakOn(1);
+    QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 2, kWaitMsecs);     // it is heard again, no more
+    // Seen, until the engine has found that it still does not hear us: that takes a second or two, and on a slow computer it is
+    // found before anybody has looked here. What must never stand there is that it answers
+    QString shown;
+    QTRY_VERIFY_WITH_TIMEOUT((shown = textOf(*_links, config->name())) == kSeen || shown == kDeaf, kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(warningOf(*_links), kDoesNotReach, 2 * kWaitMsecs);
+    QCOMPARE(textOf(*_links, config->name()), kDeaf);
+    QCOMPARE(oneAnswer(), QString());
+    QCOMPARE(lost.count(), 2);
+}
+
+/// Only the autopilot counts: with a camera that goes on talking the vehicle is lost all the same
+void EngineLinkTest::_cameraIsNoVehicle()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const VehicleLinkManager *const manager = vehicleOf()->vehicleLinkManager();
+    QTest::qWait(3000);
+    QVERIFY(!manager->communicationLost());
+    drone.onlyCamera(true);
+    QTRY_VERIFY_WITH_TIMEOUT(manager->communicationLost(), kWaitMsecs);
+    QTest::qWait(2000);
+    QVERIFY(manager->communicationLost());
+    drone.onlyCamera(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->communicationLost(), kWaitMsecs);
+}
+
+/// One of two links falls silent: which one is used now is said, and the old one stays in the list
+void EngineLinkTest::_switchedLinkIsSaidAndTheOldOneStaysInTheList()
+{
+    _engineOn();
+    const quint16 portA = freePort();
+    const quint16 portB = freePort();
+    SharedLinkConfigurationPtr a = udp(portA, QStringLiteral("radio"));
+    SharedLinkConfigurationPtr b = udp(portB, QStringLiteral("wifi"));
+    QVERIFY(LinkManager::instance()->createConnectedLink(a));
+    QVERIFY(LinkManager::instance()->createConnectedLink(b));
+    Drone first(portA);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const Drone second(portB);
+    QTRY_COMPARE_WITH_TIMEOUT(waysOf(*_links).size(), 2, kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, b->name()), kAnswers, kWaitMsecs);
+    VehicleLinkManager *const manager = vehicleOf()->vehicleLinkManager();
+    QVERIFY(wayOf(*_links, a->name()).value(QStringLiteral("main")).toBool());
+    QVERIFY(!wayOf(*_links, b->name()).value(QStringLiteral("main")).toBool());
+    QCOMPARE(manager->primaryLinkName(), a->name());
+    QCOMPARE(warningOf(*_links), QString());
+    QSignalSpy lost(manager, &VehicleLinkManager::communicationLostChanged);
+
+    LogManager::clearCapturedMessages();
+    first.speakOn(0);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->primaryLinkName(), b->name(), kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("Communication switched: wifi")), 1, kWaitMsecs);
+    QTest::qWait(15000);                                        // the engine forgets an address after 10 s
+    QCOMPARE(waysOf(*_links).size(), 2);
+    QCOMPARE(textOf(*_links, a->name()), kLost);
+    QVERIFY(wayOf(*_links, b->name()).value(QStringLiteral("main")).toBool());
+    QCOMPARE(timesRead(QStringLiteral("switched")), 1);
+    QCOMPARE(timesRead(QStringLiteral("Switching")), 0);        // QGC says nothing beside it
+    QCOMPARE(lost.count(), 0);
+}
+
+/// To a link where the vehicle is heard, and to no other
+void EngineLinkTest::_wayIsChosenByHand()
+{
+    _engineOn();
+    const quint16 portA = freePort();
+    const quint16 portB = freePort();
+    SharedLinkConfigurationPtr a = udp(portA, QStringLiteral("radio"));
+    SharedLinkConfigurationPtr b = udp(portB, QStringLiteral("wifi"));
+    QVERIFY(LinkManager::instance()->createConnectedLink(a));
+    QVERIFY(LinkManager::instance()->createConnectedLink(b));
+    Drone first(portA);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const Drone second(portB);
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, b->name()), kAnswers, kWaitMsecs);
+    VehicleLinkManager *const manager = vehicleOf()->vehicleLinkManager();
+    QCOMPARE(manager->primaryLinkName(), a->name());
+
+    LogManager::clearCapturedMessages();
+    manager->setPrimaryLinkByName(b->name());
+    QTRY_COMPARE_WITH_TIMEOUT(manager->primaryLinkName(), b->name(), kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("Communication switched: wifi")), 1, kWaitMsecs);
+    vehicleOf()->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, MAV_CMD_USER_3, false, 1.0f);
+    QTRY_VERIFY_WITH_TIMEOUT(second.commands(MAV_CMD_USER_3) > 0, kWaitMsecs);
+    QCOMPARE(first.commands(MAV_CMD_USER_3), 0);
+
+    first.speakOn(0);
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, a->name()), kLost, kWaitMsecs);
+    manager->setPrimaryLinkByName(a->name());
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("The link was not changed to radio")), 1, kWaitMsecs);
+    QTest::qWait(1500);
+    QCOMPARE(manager->primaryLinkName(), b->name());
+}
+
+void EngineLinkTest::_twoAddressesAreSaid()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    Drone drone(port, 2);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!warningOf(*_links).isEmpty(), kWaitMsecs);
+    QVERIFY(isInDoubt(*_host, false) || isInDoubt(*_host, true));
+    const QString text = warningOf(*_links);
+    QVERIFY2(text.contains(QStringLiteral("two addresses")) || text.contains(QStringLiteral("same number (1)")), qPrintable(text));
+    QCOMPARE(waysOf(*_links).size(), 1);                        // it is one link
+    drone.speakOn(1);
+    QTRY_COMPARE_WITH_TIMEOUT(warningOf(*_links), QString(), 2 * kWaitMsecs);
+}
+
+void EngineLinkTest::_twoVehiclesOfOneNumberAreSaid()
+{
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("was not sent")));
+    _engineOn();
+    const quint16 portA = freePort();
+    const quint16 portB = freePort();
+    SharedLinkConfigurationPtr a = udp(portA, QStringLiteral("radio"));
+    SharedLinkConfigurationPtr b = udp(portB, QStringLiteral("wifi"));
+    QVERIFY(LinkManager::instance()->createConnectedLink(a));
+    QVERIFY(LinkManager::instance()->createConnectedLink(b));
+    const Drone first(portA);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    Drone second(portB, 1, kVehicle);
+    second.clockIsAhead(1h);
+    QTRY_COMPARE_WITH_TIMEOUT(warningOf(*_links),
+                              QStringLiteral("Two vehicles have the same number (1). Commands are sent to neither. Disconnect one of them."), 2 * kWaitMsecs);
+    VehicleLinkManager *const manager = vehicleOf()->vehicleLinkManager();
+    const QString before = manager->primaryLinkName();
+    LogManager::clearCapturedMessages();
+    manager->setPrimaryLinkByName(before == a->name() ? b->name() : a->name());
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("The link was not changed")), 1, kWaitMsecs);
+    QTest::qWait(1500);
+    QCOMPARE(manager->primaryLinkName(), before);
+    QVERIFY(!warningOf(*_links).isEmpty());
+}
+
+void EngineLinkTest::_afterAnErrorTheVehicleIsLost()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(textOf(*_links, config->name()), kAnswers, kWaitMsecs);
+    expectLogMessage("DroneHub.EngineHost", QtCriticalMsg, QRegularExpression(QStringLiteral("broken on purpose")));
+    QVERIFY(_host->post([](EngineParts &) { throw std::runtime_error("broken on purpose"); }));
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf()->vehicleLinkManager()->communicationLost(), kWaitMsecs);
+    verifyExpectedLogMessage();
+    QCOMPARE(textOf(*_links, config->name()), kLost);
+    QTest::qWait(3000);
+    QVERIFY(vehicleOf()->vehicleLinkManager()->communicationLost());
+}
+
+/// An engine that hangs tells nothing any more, and that must not look as if the vehicle were still heard
+void EngineLinkTest::_qgcCallsALinkLostWhenTheEngineSaysNothing()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    QTest::qWait(1500);
+    QVERIFY(!vehicleOf()->vehicleLinkManager()->communicationLost());
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    const bool lost = QTest::qWaitFor([]() { return vehicleOf()->vehicleLinkManager()->communicationLost(); }, kWaitMsecs);
+    go.set_value();
+    QVERIFY(lost);
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicleOf()->vehicleLinkManager()->communicationLost(), kWaitMsecs);
 }
 
 UT_REGISTER_TEST(EngineLinkTest, TestLabel::Unit)

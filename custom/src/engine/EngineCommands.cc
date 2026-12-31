@@ -36,6 +36,8 @@ using How = dh::Commands::How;
 
 constexpr float kEmergencyStop = 21196;         ///< param2 of MAV_CMD_COMPONENT_ARM_DISARM
 constexpr auto kLooksEvery = std::chrono::milliseconds(100);
+/// A vehicle that is just back says in a second or two that it is the same one. Longer than this, and the pilot has to read why
+constexpr auto kSaysWhoItIs = std::chrono::seconds(10);
 
 /// All digits that the value has: two that are not the same never look the same
 std::string numberText(const dh::Params::Param &param)
@@ -98,6 +100,8 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     {
         uint8_t systemId;
         dh::Commands::Answer answer;
+        std::optional<std::chrono::steady_clock::time_point> notKnownSince{};   ///< the first answer that it is not known which vehicle this is
+        bool asked = false;                 ///< it has an answer that was none, and is asked again: not at once
     };
 
     explicit OnEngine(EngineParts &itsParts) : parts(itsParts), timer(itsParts.loop) {}
@@ -141,7 +145,7 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     {
         std::vector<Check> ready;
         std::erase_if(waiting, [&](Check &one) {
-            if (parts.params.status(one.systemId).state == dh::Params::State::Loading) {
+            if (parts.params.status(one.systemId).state == dh::Params::State::Loading || std::exchange(one.asked, false)) {
                 return false;
             }
             ready.push_back(std::move(one));
@@ -167,6 +171,22 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
         parts.params.checkBeforeArm(one.systemId, [self = weak_from_this(), one](const dh::Params::ArmCheck &params) {
             const auto alive = self.lock();
             if (!alive) {
+                return;
+            }
+            // The vehicle is just back. First it is asked whether it is the same one, then its list is read again, and only then
+            // can anybody say what has changed since it was lost. Whoever arms in these seconds waits for that like for any list
+            // that is being read, and is not told to try again. A vehicle that does not say who it is: that is said after a while
+            const auto now = std::chrono::steady_clock::now();
+            const bool notKnown = params.why.reason == dh::Params::Reason::NotIdentified
+                && now - one.notKnownSince.value_or(now) < kSaysWhoItIs;
+            if (!params.ok && (params.why.reason == dh::Params::Reason::BeingRead || notKnown)) {
+                Check again = one;
+                again.notKnownSince = one.notKnownSince.value_or(now);
+                again.asked = true;
+                alive->waiting.push_back(std::move(again));
+                if (alive->waiting.size() == 1) {
+                    alive->look();
+                }
                 return;
             }
             alive->parts.missions.checkBeforeArm(one.systemId, [self, one, params](const dh::Missions::Checked &plan) {

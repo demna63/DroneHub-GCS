@@ -161,6 +161,11 @@ public:
     std::vector<Vehicle> vehicles() const;
     std::optional<Vehicle> vehicle(uint8_t systemId) const;
 
+    /// The pilot chooses the link on which messages go to this vehicle. False, and nothing changes: it is not heard there, or two
+    /// vehicles have its id. The choice ends as that of the engine does: when the vehicle falls silent there, does not hear us there or
+    /// hears us much better on another one
+    bool useLink(uint8_t systemId, LinkId link);
+
     void onEvent(std::function<void(const Event &)> handler) { _onEvent = std::move(handler); }
     int listen(Filter filter, Listener listener);
     void unlisten(int id);

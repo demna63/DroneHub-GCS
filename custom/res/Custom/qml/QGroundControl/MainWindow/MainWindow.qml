@@ -85,6 +85,9 @@ ApplicationWindow {
         readonly property var       planMasterControllerFlyView:    flyView.planController
         readonly property var       guidedControllerFlyView:        flyView.guidedController
 
+        // What the warning about the links takes under the toolbar: the cards and the slide to confirm open below it
+        readonly property real      linkWarningHeight:              engineLinkWarning.visible ? engineLinkWarning.height + Theme.spacingUnit : 0
+
         // Application Settings: glass over the running Fly View. The source is null while the map is
         // not the main view (video, 3D); the settings then use a plain tint.
         readonly property bool      settingsOverFlyView:            flyView.visible
@@ -695,6 +698,12 @@ ApplicationWindow {
         }
     }
 
+    EngineLinkWarning {
+        id:                         engineLinkWarning
+        y:                          Math.round(ScreenTools.toolbarHeight + Theme.spacingUnit)
+        z:                          QGroundControl.zOrderTopMost
+        anchors.horizontalCenter:   parent.horizontalCenter
+    }
     BatteryAlertCard { }
     LostVehicleCard { }
     EngineArmCard { }

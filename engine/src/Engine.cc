@@ -1069,6 +1069,29 @@ void Engine::_report()
     _reporting = false;
 }
 
+bool Engine::useLink(uint8_t systemId, LinkId link)
+{
+    const auto found = _vehicles.find(systemId);
+    if (found == _vehicles.end()) {
+        return false;
+    }
+    Known &known = *found->second;
+    const auto path = known.paths.find(link);
+    if (known.vehicle.lost || known.sameId() || path == known.paths.end() || !path->second.alive) {
+        return false;
+    }
+    if (known.vehicle.link == link) {
+        return true;
+    }
+    const Scope scope(*this);
+    known.vehicle.link = link;
+    known.vehicle.deaf = false;                 // of this one it is not known yet
+    known.held.reset();
+    known.changed = _now();
+    _events.push_back({Event::Kind::LinkChanged, link, systemId, "it was chosen by hand"});
+    return true;
+}
+
 std::vector<Engine::Vehicle> Engine::vehicles() const
 {
     std::vector<Vehicle> all;

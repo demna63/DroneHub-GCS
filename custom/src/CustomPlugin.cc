@@ -27,6 +27,7 @@
 #include "EngineHost.h"
 #include "EngineLinks.h"
 #include "EnginePlans.h"
+#include "EngineState.h"
 #endif
 
 #include "AudioOutput.h"
@@ -240,6 +241,15 @@ bool CustomPlugin::carriesVehicles([[maybe_unused]] const LinkInterface* link) c
     return _engineLinks->carriesVehicles(*link);
 #else
     return true;
+#endif
+}
+
+QObject* CustomPlugin::engineState() const
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineLinks->state();
+#else
+    return nullptr;
 #endif
 }
 
