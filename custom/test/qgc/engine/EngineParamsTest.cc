@@ -856,6 +856,67 @@ void EngineParamsTest::_fileIsWritten()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+void EngineParamsTest::_fileIsNotWrittenToAnArmedVehicle_data()
+{
+    QTest::addColumn<bool>("before");
+    QTest::newRow("it is armed already") << true;
+    QTest::newRow("it is armed while the file is written") << false;
+}
+
+/// A file was prepared on the ground. It takes the engine many seconds, one parameter at a time, and the vehicle may take off meanwhile:
+/// nothing more is sent then, the screen shows what the vehicle has, and the user reads one message, not one for every parameter
+void EngineParamsTest::_fileIsNotWrittenToAnArmedVehicle()
+{
+    QFETCH(const bool, before);
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    QMap<QString, float> old;
+    QFile file(_store->filePath("many.params"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    for (const QString &name : manager->parameterNames(kAutopilot).filter(QRegularExpression("^(MC|FW)_"))) {
+        Fact *const fact = manager->getParameter(kAutopilot, name);
+        if (fact->type() == FactMetaData::valueTypeFloat && fact->rawValue().toFloat() != 0) {
+            old[name] = fact->rawValue().toFloat();
+            (void) file.write(QStringLiteral("%1\t1\t%2\t%3\t%4\n").arg(_vehicle->id()).arg(name)
+                              .arg(QString::number(double(old[name] * 1.01f), 'g', 9)).arg(int(MAV_PARAM_TYPE_REAL32)).toUtf8());
+        }
+    }
+    file.close();
+    QVERIFY(old.count() > 30);
+
+    if (before) {
+        _mockLink->setArmed(true);
+        QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed(), 10000);
+        QTest::qWait(1500);                     // the engine has heard it too
+    } else {
+        _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);     // the first one stays on its way
+        (void) connect(_mockLink, &MockLink::writeBytesQueuedSignal, this, [this](const QByteArray &data) {
+            if (paramMessagesIn(data.constData(), data.size()) > 0) {
+                _mockLink->setArmed(true);
+            }
+        }, Qt::DirectConnection);
+    }
+    QSignalSpy written(manager, &ParameterManager::_paramSetSuccess);
+    QSignalSpy failed(manager, &ParameterManager::_paramSetFailure);
+    ParameterEditorController controller;
+    QVERIFY(controller.buildDiffFromFile(file.fileName()));
+    expectLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
+                     QRegularExpression(QStringLiteral("\\b%1 parameters were not written\\. .*armed").arg(before ? old.count() : old.count() - 1)));
+    controller.sendDiff();
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->pendingWrites(), 60000);
+    verifyExpectedLogMessage();
+    QCOMPARE(written.count(), 0);
+    QCOMPARE(failed.count(), old.count());
+    QCOMPARE(_bridge->sets(), before ? 0 : 1);
+    for (auto it = old.cbegin(); it != old.cend(); ++it) {
+        QCOMPARE(_mockLink->paramValue(kAutopilot, it.key()).toFloat(), it.value());
+        QCOMPARE(manager->getParameter(kAutopilot, it.key())->rawValue().toFloat(), it.value());
+    }
+    QCOMPARE(_bridge->byApp(), 0);
+    _mockLink->setArmed(false);
+}
+
 /// Every write ends with a reason, and the screen does not keep what nobody has confirmed
 void EngineParamsTest::_engineFailsWhileItWrites()
 {

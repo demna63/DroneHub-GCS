@@ -43,6 +43,8 @@ private slots:
     void _gainInFlightAfterABreak();
     void _manyWritesInARow();
     void _fileIsWritten();
+    void _fileIsNotWrittenToAnArmedVehicle_data();
+    void _fileIsNotWrittenToAnArmedVehicle();
     void _engineFailsWhileItWrites();
     void _vehicleGoesWhileItIsWritten();
     void _engineGoesBeforeTheVehicle();
