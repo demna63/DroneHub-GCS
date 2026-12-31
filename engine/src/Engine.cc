@@ -48,37 +48,37 @@ bool stopsMotors(const mavlink_message_t &message)
     return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 0.f && command.param2 == 21196.f;
 }
 
-/// What the pilot orders the vehicle to do now. On a link where messages wait it must not stand behind a transfer of parameters
-/// or of the plan, and a full queue must not drop it (#306). It is known by what it is, so it does not matter who sends it: the
-/// engine itself, or the app through one of its links (the emergency stop, "go here", the start of the mission)
+/// What tells the vehicle to do something now: a command, a flight mode, a place to go to. On a link where messages wait it must not
+/// stand behind a transfer of parameters or of the plan, and a full queue must not drop it (#306). It is known by what it is, so it
+/// does not matter who sends it: the engine itself, or the app through one of its links (the emergency stop, "go here", an orbit).
+///
+/// Every command is one, and not a list of those that are known to change the mode: among themselves orders go out as they were
+/// given, so no command can come behind one that was given after it. With a list, a command that is not on it (an orbit) would
+/// arrive after the "come back" that the pilot gave later, and the vehicle would end in the orbit. Only what asks the vehicle for a
+/// message is none: the engine asks all the time, and nothing depends on when that arrives
 bool isOrder(const mavlink_message_t &message)
 {
     uint16_t command = 0;
-    if (message.msgid == MAVLINK_MSG_ID_SET_MODE) {
-        return true;
-    } else if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG) {
+    switch (message.msgid) {
+    case MAVLINK_MSG_ID_COMMAND_LONG:
         command = mavlink_msg_command_long_get_command(&message);
-    } else if (message.msgid == MAVLINK_MSG_ID_COMMAND_INT) {
+        break;
+    case MAVLINK_MSG_ID_COMMAND_INT:
         command = mavlink_msg_command_int_get_command(&message);
-    } else {
-        return false;
-    }
-    switch (command) {
-    case MAV_CMD_COMPONENT_ARM_DISARM:
-    case MAV_CMD_DO_SET_MODE:
-    case MAV_CMD_NAV_TAKEOFF:
-    case MAV_CMD_NAV_VTOL_TAKEOFF:
-    case MAV_CMD_NAV_LAND:
-    case MAV_CMD_NAV_VTOL_LAND:
-    case MAV_CMD_NAV_RETURN_TO_LAUNCH:
-    case MAV_CMD_DO_REPOSITION:
-    case MAV_CMD_DO_PAUSE_CONTINUE:
-    case MAV_CMD_MISSION_START:
-    case MAV_CMD_DO_FLIGHTTERMINATION:
+        break;
+    case MAVLINK_MSG_ID_SET_MODE:
+    case MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED:      // another height, of ArduPilot
+    case MAVLINK_MSG_ID_SET_POSITION_TARGET_GLOBAL_INT:
+    case MAVLINK_MSG_ID_MISSION_SET_CURRENT:
         return true;
+    case MAVLINK_MSG_ID_MISSION_ITEM:                       // "go there" of an old ArduPilot: current 2, and 3 for the height
+        return mavlink_msg_mission_item_get_current(&message) >= 2;
+    case MAVLINK_MSG_ID_MISSION_ITEM_INT:
+        return mavlink_msg_mission_item_int_get_current(&message) >= 2;
     default:
         return false;
     }
+    return command != MAV_CMD_REQUEST_MESSAGE && command != MAV_CMD_SET_MESSAGE_INTERVAL;
 }
 } // namespace
 

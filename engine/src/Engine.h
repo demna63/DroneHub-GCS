@@ -150,9 +150,9 @@ public:
     /// then nothing is sent to that id on any link: it may be another vehicle (SameIdOnLink), and nobody knows which one
     /// would do it. Without a target or with 0 to everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here
-    /// An order of the pilot (to arm or disarm, a flight mode, to take off, land, come back, go somewhere, start the mission, stop
-    /// the motors) goes out before a transfer that waits on the link (Transport::sendFirst), whoever sends it: it is known by
-    /// what it is
+    /// What tells the vehicle to do something now (every command but a question for a message, a flight mode, a place to go to)
+    /// goes out before a transfer that waits on the link (Transport::sendFirst), whoever sends it: it is known by what it is.
+    /// Among themselves these go out as they were given
     Sent send(const mavlink_message_t &message);
     /// The same, but what is for everybody goes out on this link only: for one who sends it on each link himself
     Sent sendOn(LinkId link, const mavlink_message_t &message);

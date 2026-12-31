@@ -51,9 +51,9 @@ inline void settles(asio::io_context &loop)
     loop.run_for(50ms);
 }
 
-/// The other end does not read, and more is sent than the system and the queue take: the queue is full of a transfer. An order
-/// of the pilot that is given then is not dropped like one more message of the transfer, and when the other end reads again it is
-/// there, once (#306). This is the way from Engine::send through the transport to its queue: Stream itself has tst_stream
+/// The other end does not read, and more is sent than the system and the queue take: the queue is full of a transfer. Orders
+/// of the pilot that are given then are not dropped like more messages of the transfer, and when the other end reads again they
+/// are there, each once and as they were given (#306). This is the way from Engine::send through the transport to its queue: Stream itself has tst_stream
 inline void checkOrderInFullQueue(asio::io_context &loop, std::unique_ptr<dh::Transport> transport, int floods,
                                   const std::function<void()> &connects, const std::function<Bytes()> &hears)
 {
@@ -63,10 +63,15 @@ inline void checkOrderInFullQueue(asio::io_context &loop, std::unique_ptr<dh::Tr
     connects();
     REQUIRE(runs(loop, [&]() { return engine.linkOpen(link); }));
     dh::Decoder decoder;
-    int orders = 0, others = 0, heartbeats = 0;
+    std::vector<uint16_t> orders;
+    int others = 0, heartbeats = 0;
     const auto reads = [&]() {
         decoder.feed(hears(), [&](const mavlink_message_t &message) {
-            ++(message.msgid == MAVLINK_MSG_ID_COMMAND_LONG ? orders : message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? heartbeats : others);
+            if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG) {
+                orders.push_back(mavlink_msg_command_long_get_command(&message));
+            } else {
+                ++(message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? heartbeats : others);
+            }
         });
     };
     engine.tick();
@@ -75,8 +80,10 @@ inline void checkOrderInFullQueue(asio::io_context &loop, std::unique_ptr<dh::Tr
     mavlink_message_t text{};
     const char words[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = "0123456789012345678901234567890123456789";
     (void) mavlink_msg_statustext_pack(1, 1, &text, MAV_SEVERITY_INFO, words, 0, 0);
-    mavlink_message_t land{};
+    mavlink_message_t orbit{}, land{};
     mavlink_command_long_t values{};            // to everybody: this engine has heard no vehicle
+    values.command = MAV_CMD_DO_ORBIT;
+    (void) mavlink_msg_command_long_encode(0, 0, &orbit, &values);
     values.command = MAV_CMD_NAV_LAND;
     (void) mavlink_msg_command_long_encode(0, 0, &land, &values);
     for (int i = 0; i < floods; ++i) {
@@ -91,6 +98,8 @@ inline void checkOrderInFullQueue(asio::io_context &loop, std::unique_ptr<dh::Tr
     for (int i = 0; i < 200; ++i) {             // the queue is full now, whatever has gone out meanwhile
         (void) engine.send(text);
     }
+    CHECK(engine.send(orbit));                  // and then the pilot wants it down: what was ordered last has to arrive last
+    (void) engine.send(text);
     CHECK(engine.send(land));
     (void) engine.send(text);
     for (int quiet = 0, before = -1; quiet < 10; quiet = others == before ? quiet + 1 : 0, before = others) {
@@ -100,7 +109,7 @@ inline void checkOrderInFullQueue(asio::io_context &loop, std::unique_ptr<dh::Tr
     }
     CHECK(others > 0);
     CHECK(others < floods);
-    CHECK(orders == 1);
+    CHECK(orders == std::vector<uint16_t>{MAV_CMD_DO_ORBIT, MAV_CMD_NAV_LAND});
 }
 
 /// The other end does not read, and more is sent than the system and the queue take. When it reads again, one heartbeat
