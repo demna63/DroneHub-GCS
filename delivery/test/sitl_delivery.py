@@ -38,6 +38,9 @@ def main():
     parser.add_argument('--wind', type=float, default=0, help='m/s from the west')
     parser.add_argument('--no-rangefinder', action='store_true')
     parser.add_argument('--rtl-during', action='store_true', help='RTL when the vehicle is halfway down')
+    parser.add_argument('--auto-again', action='store_true', help='with --rtl-during: Auto again when it is 25 m from the place')
+    parser.add_argument('--lose-range', action='store_true', help='halfway down the rangefinder says "too far" (RNGFND1_MAX 0.1)')
+    parser.add_argument('--off-while-open', action='store_true', help='DHDL_ENABLE 0 when the servo has opened')
     parser.add_argument('--height', type=float, default=15, help='m above home of the waypoint above the place')
     parser.add_argument('--release', type=float, default=4, help='m above the ground, arg1 of the command')
     parser.add_argument('--instance', type=int, default=9)
@@ -203,12 +206,37 @@ def flown(arguments, result, link):
         link.set_mode(RTL)
         if not wait(lambda: bool(said('interrupted')), real(10), 'the script did not say that it was interrupted'):
             return False
+        if arguments.auto_again:
+            if not wait(lambda: from_place() > 25, real(60), 'did not come 25 m from the place'):
+                return False
+            result['auto_again_at'] = round(from_place(), 1)
+            link.set_mode(AUTO)
+            if not wait(lambda: bool(said('refused')), real(20), 'the script did not refuse the command that began anew'):
+                return False
+            pump(real(10))
+            result['lowest_above_home'] = round(state['lowest'], 2)
+            return (arguments.expect == 'refused' and state['pwm'] == SHUT and bool(said('from its waypoint'))
+                    and not any(one['pwm'] == OPEN for one in result['servo']))
         pump(real(5))
         result['lowest_above_home'] = round(state['lowest'], 2)
         result['mode'] = state['mode']
         return (arguments.expect == 'interrupted' and state['pwm'] == SHUT and state['mode'] == RTL
                 and not any(one['pwm'] == OPEN for one in result['servo']))
 
+    halfway = (arguments.height + arguments.release) / 2
+    if arguments.lose_range:
+        if not wait(lambda: state['position'][2] < halfway, real(60), 'did not come halfway down'):
+            return False
+        result['lost_at'] = round(state['position'][2], 2)
+        if not set_param('RNGFND1_MAX', 0.1):
+            result['failed'] = 'RNGFND1_MAX was not taken'
+            return False
+    if arguments.off_while_open:
+        if not wait(lambda: state['pwm'] == OPEN, real(120), 'the servo did not open'):
+            return False
+        if not set_param('DHDL_ENABLE', 0):
+            result['failed'] = 'DHDL_ENABLE 0 was not taken'
+            return False
     if not wait(lambda: state['most'] >= 4, real(300), f'the mission did not go on: item {state["seq"]}'):
         result['lowest_above_home'] = state['lowest'] and round(state['lowest'], 2)
         return False
@@ -222,7 +250,12 @@ def flown(arguments, result, link):
                 and abs(opened[0]['range'] - arguments.release) <= 0.6 and opened[0]['from_place'] <= 2.5
                 and result['lowest_above_home'] is not None and result['lowest_above_home'] > arguments.release - 1 and high_again
                 and bool(said('released')) and bool(said('back up, the mission goes on')) and not said('refused'))
+    if arguments.off_while_open:
+        return len(opened) == 1 and state['pwm'] == SHUT and bool(said('switched off after the servo had opened'))
     if arguments.expect == 'refused':
+        if arguments.lose_range and result['lowest_above_home'] < result['lost_at'] - 2.5:
+            result['failed'] = 'it went on down without the ground in sight'
+            return False
         return not opened and state['pwm'] == SHUT and high_again and len(said('refused')) == 1
     return False
 
