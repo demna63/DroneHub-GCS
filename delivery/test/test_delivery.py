@@ -18,10 +18,10 @@ sim = {
     now = 0, texts = {}, servo = {}, done = {}, targets = {},
     params = {},
     id = nil, cmd = 1, arg1 = 0,
-    north = 0, east = 0, height = 1020, ground = 1000, has_location = true,
+    north = 100, east = 50, height = 1020, ground = 1000, has_location = true,
     has_rangefinder = true, range_most = 40, range_says = true,
     roll = 0, pitch = 0, over_ground = {0, 0}, wind = nil, takes_target = true, target = nil,
-    armed = true, index = 3, wp_north = 0, wp_east = 0, before = 16,      -- the item before the command: a waypoint there
+    armed = true, index = 3, wp_north = 100, wp_east = 50, before = 16,      -- the item before the command: a waypoint there
 }
 local function place(north, east, height)
     local l = {north = north, east = east, height = height}
@@ -247,7 +247,7 @@ class DeliveryTest(unittest.TestCase):
 
     def test_what_keeps_it_from_releasing_is_said_and_it_climbs_back_with_the_load(self):
         for change, words in (
-                ({'north': 3}, '3.0 m from the place'),
+                ({'north': 103}, '3.0 m from the place'),
                 ({'roll': 14}, 'tilted 14 deg'),
                 ({'pitch': -12}, 'tilted 12 deg'),
                 ({'over_ground': [0.6, 0.6]}, 'moving 0.8 m/s'),
@@ -319,7 +319,7 @@ class DeliveryTest(unittest.TestCase):
         flight.seconds(5)
         flight.set('id', None)                                  # RTL
         flight.seconds(1)
-        flight.set('north', 28)
+        flight.set('north', 128)
         flight.set('height', 1020)
         targets = len(flight.targets)
         flight.command(arg1=4, id=8)                            # Auto again: ArduPilot begins the same item anew
@@ -330,7 +330,7 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(flight.servo, [SHUT, SHUT])
 
     def test_near_the_waypoint_it_goes_down_above_the_waypoint_itself(self):
-        flight = Flight(north=1.5, east=-1)                     # arrived within the radius of the waypoint
+        flight = Flight(north=101.5, east=49)                     # arrived within the radius of the waypoint
         flight.command(arg1=4)
         self.assertIsNotNone(self.delivered(flight))            # the imitation fails a target that is not above the waypoint
 
@@ -406,6 +406,7 @@ class DeliveryTest(unittest.TestCase):
         flight.command(arg1=4, id=7)
         self.assertIsNotNone(self.delivered(flight))
         flight.set('ground', 1010)                              # the second place lies higher
+        flight.set('index', 6)                                  # and is another item of the mission
         flight.command(arg1=3, id=8)
         self.assertAlmostEqual(self.delivered(flight, opens=2, done=2), 3, delta=0.31)
         self.assertEqual(flight.done, [7, 8])

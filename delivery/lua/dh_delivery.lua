@@ -2,21 +2,24 @@
   DroneHub delivery: at a place of the mission the vehicle descends to a height above the ground, opens a servo, shuts it and
   climbs back. ArduCopter 4.7 and newer. Switched off until DHDL_ENABLE is 1.
 
-  In the mission, after the waypoint above the place:
+  In the mission, after the waypoint above the place (a NAV_WAYPOINT or a spline waypoint, and nothing between them):
     NAV_SCRIPT_TIME  command = DHDL_CMD, timeout = 0 or more than DHDL_TIME_S, arg1 = height of the release above the ground in m
                      (0: DHDL_ALT)
   The script acts only while that command runs. When it is done, or has refused, the mission goes on with the next item.
 
   What it does:
-    down     to arg1 m above the ground as the rangefinder that looks down sees it. Above its range the vehicle descends
-             without it, but never more than DHDL_MAX_DN below where it began
+    down     above that waypoint, to arg1 m above the ground as the rangefinder that looks down sees it, and never more than
+             DHDL_MAX_DN below where it began. It descends only while the rangefinder sees the ground
     settle   for DHDL_SETTLE_S seconds in a row: not more than DHDL_RADIUS from the place, not tilted more than DHDL_TILT, not
              faster than 0.5 m/s over ground, at the height, and the wind not above DHDL_WIND
     release  the servo with the function DHDL_SRV_FN goes to DHDL_PWM_OPEN for DHDL_OPEN_S seconds, then to DHDL_PWM_SHUT
     up       back to where it began
 
-  It refuses, climbs back with what it carries, and says why: when it has no rangefinder that looks down, when the ground is
-  not seen DHDL_MAX_DN below, when it does not settle within DHDL_WAIT_S, or when all of it takes longer than DHDL_TIME_S.
+  It refuses, climbs back with what it carries, and says why: when it has no rangefinder that looks down, when that does not
+  see the ground where the command begins or loses it on the way down, when the ground is more than DHDL_MAX_DN below, when it
+  does not settle within DHDL_WAIT_S, or when all of it takes longer than DHDL_TIME_S. It refuses without descending when the
+  vehicle is more than DHDL_ARRIVE from the waypoint (the command was begun anew somewhere else, after another mode), and when
+  the servo has opened at this item before in this flight.
   When the command ends before the script has finished (the pilot or a failsafe takes another mode, the timeout of the
   mission item), it shuts the servo, says whether it was open, and does nothing more for that command.
 
@@ -28,7 +31,7 @@
     CMD         the number in "command" of NAV_SCRIPT_TIME that is meant for this script (default 1)
     ALT         m above the ground for the release when arg1 is 0 (default 3)
     MAX_DN      m that it may descend at most (default 20)
-    RADIUS      m from the place at most when it releases (default 2)
+    RADIUS      m from the waypoint at most when it releases (default 2)
     TILT        degrees of roll or pitch at most (default 10)
     WIND        m/s of estimated wind at most. 0: not checked (default 0)
     SETTLE_S    seconds in a row that all of that has to hold (default 2)
@@ -38,6 +41,7 @@
     PWM_SHUT    (default 1100)
     SRV_FN      function of the servo, as in SERVOn_FUNCTION (default 94, Script1)
     TIME_S      seconds for all of it at most, without the climb back (default 120)
+    ARRIVE      m from the waypoint at most when the command begins (default 5)
 --]]
 
 local PARAM_TABLE_KEY = 92         -- one script only may use a key on a flight controller
@@ -47,7 +51,6 @@ local SEV_CRITICAL, SEV_WARNING, SEV_INFO = 2, 4, 6
 local PERIOD_MS = 200
 local DOWN = 25                    -- the orientation of a rangefinder that looks down
 local RANGE_GOOD = 4               -- RangeFinder::Status::Good
-local RANGE_TOO_FAR = 3            -- the ground is farther than it sees
 local AT_HEIGHT = 0.3              -- m: so near to the height of the release counts as there
 local SLOW = 0.5                   -- m/s over ground
 local NO_RANGE_FOR_MS = 3000       -- a rangefinder that says nothing for so long is not there
@@ -58,7 +61,7 @@ local function bind_add_param(name, index, default_value)
     return Parameter(PARAM_TABLE_PREFIX .. name)
 end
 
-assert(param:add_table(PARAM_TABLE_KEY, PARAM_TABLE_PREFIX, 14), "DHDL: could not add the parameter table")
+assert(param:add_table(PARAM_TABLE_KEY, PARAM_TABLE_PREFIX, 15), "DHDL: could not add the parameter table")
 local ENABLE = bind_add_param("ENABLE", 1, 0)
 local CMD = bind_add_param("CMD", 2, 1)
 local ALT = bind_add_param("ALT", 3, 3)
@@ -73,10 +76,14 @@ local PWM_OPEN = bind_add_param("PWM_OPEN", 11, 1900)
 local PWM_SHUT = bind_add_param("PWM_SHUT", 12, 1100)
 local SRV_FN = bind_add_param("SRV_FN", 13, 94)
 local TIME_S = bind_add_param("TIME_S", 14, 120)
+local ARRIVE = bind_add_param("ARRIVE", 15, 5)
 
 local seen_id = nil         -- of the last NAV_SCRIPT_TIME that was looked at, whoever it was for
 local run = nil             -- what is being done for the command that runs, or nil
 local shut_once = false     -- the servo was put to "shut" after the script was switched on
+local opened_at = {}        -- items of the mission at which the servo has opened in this flight
+
+local NAV_WAYPOINT, NAV_SPLINE_WAYPOINT = 16, 82
 
 local function now_ms()
     return millis():tofloat()
@@ -157,22 +164,50 @@ local function not_settled(here, range)
     return nil
 end
 
+--- The waypoint before the command that runs, at the height of `here`, or nil
+local function waypoint_before(here, index)
+    local item = index and index > 0 and mission:get_item(index - 1)
+    if not item or (item:command() ~= NAV_WAYPOINT and item:command() ~= NAV_SPLINE_WAYPOINT) or (item:x() == 0 and item:y() == 0) then
+        return nil
+    end
+    local place = here:copy()
+    place:lat(item:x())
+    place:lng(item:y())
+    return place
+end
+
 local function begin(id, arg1)
     local here = ahrs:get_location()
     run = {id = id, began_ms = now_ms(), stage = "down", opened = false}
-    if not here then
-        say(SEV_CRITICAL, "refused: no position")
+    local function refuse(why)
+        say(SEV_CRITICAL, "refused: " .. why)
         finish()
-        return
     end
-    run.place = here
+    if not here then
+        return refuse("no position")
+    end
+    run.index = mission:get_current_nav_index()
+    run.place = waypoint_before(here, run.index)
+    if not run.place then
+        return refuse("no waypoint before the command")
+    end
+    -- After another mode ArduPilot begins the item anew when Auto is taken again, wherever the vehicle is then
+    local away = here:get_distance(run.place)
+    if away > ARRIVE:get() then
+        return refuse(string.format("%.0f m from its waypoint", away))
+    end
+    if opened_at[run.index] then
+        return refuse("the servo has opened here before")
+    end
     run.top = height_of(here)
     run.release = (arg1 and arg1 > 0) and arg1 or ALT:get()
     run.floor = run.top - math.max(0, MAX_DN:get())
     if not rangefinder:has_orientation(DOWN) then
-        say(SEV_CRITICAL, "refused: no rangefinder that looks down")
-        finish()
-        return
+        return refuse("no rangefinder that looks down")
+    end
+    -- Never down without the ground in sight: a rangefinder that is wrong would end that on the ground
+    if rangefinder:status_orient(DOWN) ~= RANGE_GOOD then
+        return refuse("the ground is not seen from here")
     end
     say(SEV_INFO, string.format("down to %.1f m above the ground", run.release))
 end
@@ -180,26 +215,26 @@ end
 local function down(here, status, range)
     local now = now_ms()
     local at = height_of(here)
-    local wanted
-    if status == RANGE_GOOD then
-        run.no_range_since = nil
-        if math.abs(range - run.release) <= AT_HEIGHT then
-            run.stage = "settle"
-            run.settle_began_ms = now
-            run.settled_since = nil
-            return
-        end
-        wanted = math.max(run.floor, at - (range - run.release))
-    elseif status == RANGE_TOO_FAR then
-        run.no_range_since = nil
-        wanted = run.floor
-    else
-        run.no_range_since = run.no_range_since or now
-        if now - run.no_range_since > NO_RANGE_FOR_MS then
-            climb("the rangefinder says nothing")
+    if status ~= RANGE_GOOD then
+        -- Lost, whatever it says: "too far" is what some say when they have no signal. It stays where it is and waits a little
+        if not run.no_range_since then
+            run.no_range_since = now
+            if not go_to(at) then
+                climb("the stop was not taken")
+            end
+        elseif now - run.no_range_since > NO_RANGE_FOR_MS then
+            climb("the rangefinder has lost the ground")
         end
         return
     end
+    run.no_range_since = nil
+    if math.abs(range - run.release) <= AT_HEIGHT then
+        run.stage = "settle"
+        run.settle_began_ms = now
+        run.settled_since = nil
+        return
+    end
+    local wanted = math.max(run.floor, at - (range - run.release))
     if at - run.floor < AT_HEIGHT and wanted <= run.floor then
         climb(string.format("no ground %.0f m below", run.top - run.floor))
         return
@@ -225,6 +260,7 @@ local function settle(here, status, range)
     if now - run.settled_since >= SETTLE_S:get() * 1000 then
         SRV_Channels:set_output_pwm(math.floor(SRV_FN:get()), math.floor(PWM_OPEN:get()))
         run.opened = true
+        opened_at[run.index] = true
         run.open_since = now
         run.stage = "open"
         say(SEV_INFO, string.format("released %.1f m above the ground", range))
@@ -233,9 +269,16 @@ end
 
 local function update()
     if ENABLE:get() < 1 then
-        run = nil
+        if run then
+            shut()
+            say(SEV_CRITICAL, run.opened and "switched off after the servo had opened" or "switched off, the servo has not opened")
+            finish()
+        end
         shut_once = false
         return update, PERIOD_MS
+    end
+    if not arming:is_armed() then
+        opened_at = {}                          -- the next flight is another one
     end
     if not shut_once then
         shut()
