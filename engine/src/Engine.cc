@@ -19,6 +19,23 @@ constexpr std::chrono::seconds kHeardLately{2};         ///< a vehicle that is d
 /// A way that was just taken is not left while its heartbeat comes. A PX4 refuses a new upload for 5.4 s when the way has changed in
 /// the middle of one: a second change within that time would leave it no chance to begin again (#224)
 constexpr std::chrono::seconds kStaysAfterChange{6};
+/// One vehicle that is heard at two addresses of a link, as over Wi-Fi and LTE to one port: every message comes twice, with the same
+/// number and the same bytes. Two vehicles with one id do not do that: they count for themselves, and what they say has their own
+/// times in it. Heartbeats are no proof, two vehicles that stand still say the same in them (#155)
+constexpr size_t kCopiesAsked = 16;                     ///< so many of the last messages of an address are looked for at the other one
+constexpr size_t kCopiesEnough = 8;                     ///< of them: both ways may lose some
+constexpr std::chrono::seconds kCopyWithin{3};          ///< the slower way brings it later, but not later than that
+constexpr std::chrono::seconds kCopiesFor{10};          ///< as old at most: what was the same vehicle then may be another one now
+constexpr size_t kPrintsKept = 1024;
+constexpr size_t kHalfARound = 128;                     ///< of the 256 numbers that a vehicle gives its messages
+/// Two that send the same number at the same moment, and it is not the same message, are two vehicles, however much of what
+/// they say is the same (SYS_STATUS and BATTERY_STATUS of two that stand still are, byte for byte). "The same moment" is as
+/// far behind as the last message that was the same at both addresses. A message that one way has lost is not seen at all, so
+/// it says nothing: only one whose number has gone round (256) since could be taken for it, and that is 250 ms only at more
+/// than 1000 messages in a second
+constexpr std::chrono::milliseconds kSameMoment{250};
+constexpr std::chrono::seconds kDiffersFor{30};         ///< so long after that nobody calls them one vehicle
+
 
 /// The order to stop the motors at once, also in the air. It does not wait for kStaysAfterChange: see Engine::_send
 bool stopsMotors(const mavlink_message_t &message)
@@ -88,16 +105,117 @@ struct Engine::Count
 {
     struct Sample { Time time; uint64_t received; uint64_t lost; };
 
+    /// What tells a message from every other one of its vehicle
+    struct Print
+    {
+        Time time;
+        uint32_t id;
+        uint8_t number;
+        uint16_t sum;
+        bool certain = false;                   ///< it was given to those who want to be sure whose message it is
+        int64_t place = 0;                      ///< its number, counted on over the rounds, with those that never came (nextPlace)
+        bool same(const Print &other) const
+        {
+            const auto apart = time < other.time ? other.time - time : time - other.time;
+            return id == other.id && number == other.number && sum == other.sum && apart <= kCopyWithin;
+        }
+    };
+
     Time lastHeard;                             ///< anything of the autopilot
     bool alive = false;                         ///< only then it counts. Begins with a heartbeat
     Sequence sequence;
     std::deque<Sample> samples;
+    std::deque<Print> prints;                   ///< of its last messages, without the heartbeats: see kCopiesAsked
+    std::optional<Clock::duration> behind;      ///< the last message that had come at another address before, came here so much later
 
     void breaks()
     {
         alive = false;
         sequence.restart();
         samples.clear();
+        // Not the prints: an address that is silent for a moment is still the other way of the same vehicle, and they get old
+        // by themselves (kCopiesFor)
+    }
+    void heard(const mavlink_message_t &message, Time now, bool certain)
+    {
+        if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
+            return;
+        }
+        prints.push_back({now, message.msgid, message.seq, message.checksum, certain, nextPlace(message.seq, now)});
+        if (prints.size() > kPrintsKept) {
+            prints.pop_front();
+        }
+    }
+    /// A number that is a few back was overtaken, when it comes right after the last one. After a silence it is one of the next round:
+    /// 240 to 255 were lost. How many whole rounds went by cannot be known: then the place is too low by those
+    int64_t nextPlace(uint8_t number, Time now) const
+    {
+        if (prints.empty()) {
+            return 0;
+        }
+        const int on = uint8_t(number - prints.back().number);
+        const bool overtaken = on >= 240 && now - prints.back().time <= kSameMoment;
+        return prints.back().place + (overtaken ? on - 256 : on);
+    }
+    /// Those not more than half a round of the numbers (256) away from `place`: [first, last). Searched from the newest
+    auto near(int64_t place) const
+    {
+        const auto half = int64_t(kHalfARound);
+        const auto newest = std::find_if(prints.rbegin(), prints.rend(), [&](const Print &own) { return own.place <= place + half; });
+        const auto before = std::find_if(newest, prints.rend(), [&](const Print &own) { return own.place < place - half; });
+        return std::pair(before.base(), newest.base());
+    }
+    /// When half a round before and after this place was. What is the same further away is of another round: ArduCopter sends about
+    /// 100 messages a second, so its numbers go round in less than kCopyWithin, and its SYS_STATUS of the round before, unchanged,
+    /// was taken for the copy (found by sitl). Counted by the numbers, not by what came: what both ways lose goes on counting
+    std::pair<Time, Time> round(int64_t place) const
+    {
+        if (prints.empty()) {
+            return {Time::min(), Time::max()};
+        }
+        const auto [first, last] = near(place);
+        if (first == last) {            // none came so near: all here are older, or newer
+            return last == prints.end() ? std::pair(prints.back().time, Time::max()) : std::pair(Time::min(), last->time);
+        }
+        // The time of those within, and not of the next one: between them there may be a long silence
+        return {first == prints.begin() ? Time::min() : first->time, last == prints.end() ? Time::max() : std::prev(last)->time};
+    }
+    /// The same message here. `round`: of the print at its own address. Counted here too, from when the print came: one of both
+    /// addresses may have been silent since, and then only the other one knows how much has been said.
+    /// The limit of that: a way that is more than half a round behind, 1.28 s at 100 messages a second, is not seen as the same
+    /// vehicle. Then nothing is sent, as before #155
+    const Print *find(const Print &print, const std::pair<Time, Time> &round) const
+    {
+        if (prints.empty()) {
+            return nullptr;
+        }
+        const auto at = std::lower_bound(prints.begin(), prints.end(), print.time, [](const Print &own, Time time) { return own.time < time; });
+        const auto [first, last] = near(at == prints.end() ? prints.back().place : at->place);
+        const auto found = std::find_if(first, last, [&](const Print &own) {
+            return own.time >= round.first && own.time <= round.second && own.same(print);
+        });
+        return found == last ? nullptr : &*found;
+    }
+    bool has(const Print &print, const std::pair<Time, Time> &round) const { return find(print, round) != nullptr; }
+    /// Another message with the number of this one has come here at that time: see kSameMoment
+    bool hasAnotherAt(const Print &print, Time at) const
+    {
+        return std::any_of(prints.rbegin(), prints.rend(), [&](const Print &own) {
+            const auto apart = own.time < at ? at - own.time : own.time - at;
+            return own.number == print.number && apart <= kSameMoment && (own.id != print.id || own.sum != print.sum);
+        });
+    }
+    /// Its last messages have come here too, or were on their way here when they were looked for
+    bool copiedBy(const Count &other, Time now) const
+    {
+        if (prints.size() < kCopiesAsked || now - prints[prints.size() - kCopiesAsked].time > kCopiesFor) {
+            return false;
+        }
+        size_t found = 0;
+        for (size_t i = prints.size() - kCopiesAsked; i < prints.size(); ++i) {
+            found += other.has(prints[i], round(prints[i].place));
+        }
+        return found >= kCopiesEnough;
     }
     void sample(Time now)
     {
@@ -130,6 +248,7 @@ struct Engine::Path
     {
         Time last;
         Clock::duration gap{};                  ///< between its last two heartbeats
+        Time since;                             ///< heard from then on without a silence
 
         /// Silent only after `silence`, or, where the heartbeat is rarer than that, when it has not come twice
         bool inUse(Time now, Clock::duration silence) const { return now - last < (gap < silence ? silence : gap * 5 / 2); }
@@ -143,13 +262,56 @@ struct Engine::Path
     int again = 0;                              ///< heartbeats from `peer` since another address is there
     bool sameId = false;                        ///< two vehicles have this id: reported, and not over yet
     std::map<Transport::Peer, Count> counts;    ///< of `peer`, also when it is silent for long, of `addresses`, and where only the heartbeat is missing
+    std::optional<Time> differed;               ///< two addresses have said something else under one number: see kSameMoment
 
     int inUse(Time now, Clock::duration silence) const
     {
         return int(std::count_if(addresses.begin(), addresses.end(), [&](const auto &entry) { return entry.second.inUse(now, silence); }));
     }
-    /// What the time that has passed changes. True: there were two vehicles, and now there is only one, or none
-    bool settle(Time now, Clock::duration silence)
+    /// Heard at more than one address, and everything that comes from the others is what comes from `peer`: one vehicle on
+    /// several ways (kCopiesAsked). The newest messages of the faster way are not on the slower one yet, so either of both
+    /// may be the one whose last messages are found at the other
+    bool oneStream(Time now, Clock::duration silence) const
+    {
+        const auto own = counts.find(peer);
+        if (own == counts.end() || inUse(now, silence) < 2 || (differed && now - *differed < kDiffersFor)) {
+            return false;
+        }
+        return std::all_of(addresses.begin(), addresses.end(), [&](const auto &entry) {
+            if (entry.first == peer || !entry.second.inUse(now, silence)) {
+                return true;
+            }
+            const auto other = counts.find(entry.first);
+            return other != counts.end() && (other->second.copiedBy(own->second, now) || own->second.copiedBy(other->second, now));
+        });
+    }
+    /// Heard at two addresses, and nobody knows whether it is one vehicle: it has moved, or there are two
+    bool inDoubt(Time now, Clock::duration silence) const { return inUse(now, silence) > 1 && !oneStream(now, silence); }
+    /// Heard at an address here for `silence` without a break, and that after `after` and after the last word of those that are silent now.
+    /// Two that fall silent one shortly after the other are not one that is left
+    bool hearsLong(Time after, Time now, Clock::duration silence) const
+    {
+        for (const auto &[from, address] : addresses) {
+            if (!address.inUse(now, silence)) {
+                after = std::max(after, address.last);
+            }
+        }
+        return std::any_of(addresses.begin(), addresses.end(), [&](const auto &entry) {
+            const Address &address = entry.second;
+            // Until its next heartbeat is due it is there. One that came after a silence says nothing of the next
+            const Time until = address.last > address.since && now - address.last <= address.gap ? now : address.last;
+            return address.inUse(now, silence) && until - std::max(after, address.since) >= silence;
+        });
+    }
+    /// One vehicle is
+    bool hearsOne(Time after, Time now, Clock::duration silence) const
+    {
+        return !sameId && !inDoubt(now, silence) && hearsLong(after, now, silence);
+    }
+    /// What the time that has passed changes. True: there were two vehicles, and now there is only one. That nobody is heard any more
+    /// does not end it: both may be there, and nobody knows which one a command would get to (#304). Only when one was heard for
+    /// `silence` and the other one not, here or on another link (`elsewhere`)
+    bool settle(Time now, Clock::duration silence, bool elsewhere)
     {
         std::erase_if(addresses, [&](const auto &entry) { return !entry.second.inUse(now, std::max<Clock::duration>(silence, kRemember)); });
         const auto current = addresses.find(peer);
@@ -159,10 +321,13 @@ struct Engine::Path
                 peer = latest->first;
             }
         }
-        if (inUse(now, silence) > 1) {
+        if (inDoubt(now, silence)) {
             return false;
         }
         again = 0;
+        if (sameId && !elsewhere && !hearsLong(Time::min(), now, silence) && !oneStream(now, silence)) {
+            return false;
+        }
         return std::exchange(sameId, false);
     }
     /// After settle(). True: two vehicles have this id, and it was not said yet. One that has moved is not heard at its old
@@ -170,6 +335,9 @@ struct Engine::Path
     bool heartbeatFrom(Transport::Peer from, Time now, Clock::duration silence)
     {
         const auto [entry, isNew] = addresses.try_emplace(from);
+        if (isNew || !entry->second.inUse(now, silence)) {
+            entry->second.since = now;
+        }
         entry->second.gap = isNew ? Clock::duration::zero() : now - entry->second.last;
         entry->second.last = lastHeartbeat = now;
         Count &count = counts[from];
@@ -179,7 +347,7 @@ struct Engine::Path
         if (current == addresses.end() || !current->second.inUse(now, silence)) {
             peer = from;
         }
-        if (from == peer && inUse(now, silence) > 1) {
+        if (from == peer && inDoubt(now, silence)) {
             ++again;
         }
         return again >= kAgainOfTwo && !std::exchange(sameId, true);
@@ -224,9 +392,15 @@ struct Engine::Known
     {
         return ways.two() || std::any_of(paths.begin(), paths.end(), [](const auto &entry) { return entry.second.sameId; });
     }
+    /// On another link than this one, after the last word on this one
+    bool hearsOneBut(LinkId link, Time now, Clock::duration silence) const
+    {
+        const Time after = paths.at(link).lastHeartbeat;
+        return std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.first != link && entry.second.hearsOne(after, now, silence); });
+    }
     bool twoAddresses(Time now, Clock::duration silence) const
     {
-        return std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.second.inUse(now, silence) > 1; });
+        return std::any_of(paths.begin(), paths.end(), [&](const auto &entry) { return entry.second.inDoubt(now, silence); });
     }
 };
 
@@ -365,7 +539,7 @@ void Engine::tick()
         for (auto &[id, path] : known->paths) {
             const bool before = known->sameId();
             const Transport::Peer peer = path.peer;
-            (void) path.settle(now, _config.silentAfter);
+            (void) path.settle(now, _config.silentAfter, known->hearsOneBut(id, now, _config.silentAfter));
             if (path.peer != peer) {
                 known->ways.forget(id);
             }
@@ -563,27 +737,87 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
         _heartbeatOf(link, message, from);
     }
     bool certain = false;
+    bool one = false;                           // one vehicle at several addresses of this link
+    bool again = false;                         // heard before from another address, but not by those who want to be sure
     const auto known = _vehicles.find(message.sysid);
     if (known != _vehicles.end()) {
         auto path = known->second->paths.find(link.id);
         if (path != known->second->paths.end() && message.compid == known->second->vehicle.componentId) {
             const auto count = path->second.counts.find(from);
-            if (count != path->second.counts.end() && count->second.alive) {
-                count->second.lastHeard = _now();
-                count->second.sequence.add(message.seq);
+            const Time now = _now();
+            // One vehicle on several ways of this link: what has come on another one already is not said twice, and what only
+            // this one has brought is not lost. Also before it is known that it is one: the same bytes say nothing new, whoever
+            // has sent them. Its heartbeat is taken from the address that messages go to
+            const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
+            const Count::Print print{now, message.msgid, message.seq, message.checksum};
+            const auto round = count == path->second.counts.end() ? std::pair(Time::min(), Time::max()) : count->second.round(count->second.nextPlace(message.seq, now));
+            for (const auto &[peer, other] : path->second.counts) {
+                if (heartbeat || count == path->second.counts.end() || peer == from || !path->second.addresses.contains(peer)) {
+                    continue;
+                }
+                if (const Count::Print *before = other.find(print, round)) {
+                    const Clock::duration behind = now - before->time;
+                    const auto until = count->second.behind;
+                    count->second.behind = behind;
+                    // What came before it was known how far behind this address is was compared with nothing: its last
+                    // messages are looked at again, also when it is another distance now (review of #277, b7)
+                    if (!until || std::max(*until, behind) - std::min(*until, behind) > kSameMoment) {
+                        const auto &prints = count->second.prints;
+                        for (size_t i = prints.size() > kCopiesAsked ? prints.size() - kCopiesAsked : 0; i < prints.size(); ++i) {
+                            if (!other.has(prints[i], count->second.round(prints[i].place)) && other.hasAnotherAt(prints[i], prints[i].time - behind)) {
+                                path->second.differed = now;
+                            }
+                        }
+                    }
+                } else if (count->second.behind && other.hasAnotherAt(print, now - *count->second.behind)) {
+                    path->second.differed = now;        // two vehicles: before it is asked whether it is one
+                }
             }
-            if (path->second.peer == from && _saysWho(*known->second, message, link.id)) {
+            one = path->second.oneStream(now, _config.silentAfter);
+            // Whether this one is for those who want to be sure whose message it is, as far as it is known before _saysWho
+            const bool sure = (path->second.peer == from || one) && !known->second->sameId()
+                && !known->second->twoAddresses(now, _config.silentAfter);
+            bool copy = heartbeat && one && from != path->second.peer;
+            if (!heartbeat) {
+                for (const auto &[peer, other] : path->second.counts) {
+                    if (peer == from || !path->second.addresses.contains(peer)) {
+                        continue;
+                    }
+                    if (const Count::Print *before = other.find(print, round)) {
+                        // It has come from an address that messages do not go to, while it was not known that this is one
+                        // vehicle: then only those have heard it who do not ask whose it is. The answer to what was sent
+                        // must not be lost by that: the others get it now, and only they
+                        if (before->certain || !sure) {
+                            copy = true;
+                        } else {
+                            again = true;
+                        }
+                    }
+                }
+            }
+            if (count != path->second.counts.end() && count->second.alive) {
+                count->second.lastHeard = now;
+                count->second.sequence.add(message.seq);
+                count->second.heard(message, now, sure);
+            }
+            if (copy) {
+                return;
+            }
+            if ((path->second.peer == from || one) && _saysWho(*known->second, message, link.id)) {
                 return;
             }
             path = known->second->paths.find(link.id);      // who was told that there are two may have removed the link
         }
-        certain = path != known->second->paths.end() && path->second.peer == from && !known->second->sameId()
+        certain = path != known->second->paths.end() && (path->second.peer == from || one) && !known->second->sameId()
             && !known->second->twoAddresses(_now(), _config.silentAfter);
         if (known->second->vehicle.link != link.id) {
             return;                             // the same comes on the other link
         }
+        if (again && !certain) {
+            return;                             // nobody is left who has not heard it
+        }
     }
-    _deliver(message, link.id, certain);
+    _deliver(message, link.id, certain, again);
 }
 
 void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from)
@@ -616,7 +850,7 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     // Only then somebody else may be there. Not after each lost heartbeat: who does not hear us cannot say the number again
     const bool back = std::exchange(path.closed, false) || now - path.lastHeartbeat >= _config.silentAfter;
     bool before = known->sameId();
-    (void) path.settle(now, _config.silentAfter);
+    (void) path.settle(now, _config.silentAfter, known->hearsOneBut(link.id, now, _config.silentAfter));
     _sameId(*known, before, link.id);
     before = known->sameId();
     (void) path.heartbeatFrom(from, now, _config.silentAfter);
@@ -641,14 +875,14 @@ void Engine::_heartbeatOf(Link &link, const mavlink_message_t &message, Transpor
     }
 }
 
-void Engine::_deliver(const mavlink_message_t &message, LinkId link, bool certain)
+void Engine::_deliver(const mavlink_message_t &message, LinkId link, bool certain, bool onlyCertain)
 {
     // A listener may add and remove listeners, itself too
     for (auto it = _listeners.begin(); it != _listeners.end();) {
         const int id = it->first;
         const std::shared_ptr<const Entry> entry = it->second;
         const Filter &filter = entry->first;
-        if ((!filter.certain || certain) && (!filter.systemId || *filter.systemId == message.sysid)
+        if ((filter.certain ? certain : !onlyCertain) && (!filter.systemId || *filter.systemId == message.sysid)
             && (!filter.componentId || *filter.componentId == message.compid)
             && (!filter.messageId || *filter.messageId == message.msgid)) {
             entry->second(message, link);
@@ -736,7 +970,8 @@ void Engine::_askWho(uint8_t systemId, Known &known, bool again)
 {
     std::vector<LinkId> open;
     for (const auto &[id, path] : known.paths) {
-        if (path.alive && path.inUse(_now(), _config.silentAfter) == 1) {       // of two addresses nobody knows which one would answer
+        // Of two addresses nobody knows which one would answer
+        if (path.alive && path.inUse(_now(), _config.silentAfter) >= 1 && !path.inDoubt(_now(), _config.silentAfter)) {
             open.push_back(id);
         }
     }

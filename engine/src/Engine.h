@@ -176,7 +176,8 @@ private:
     bool _isVehicle(LinkId link, Transport::Peer peer) const;                   ///< An address of one
     void _received(Link &link, const mavlink_message_t &message, Transport::Peer from);
     void _heartbeatOf(Link &link, const mavlink_message_t &message, Transport::Peer from);
-    void _deliver(const mavlink_message_t &message, LinkId link, bool certain);
+    /// onlyCertain: the others have heard it already, from another address of the same vehicle
+    void _deliver(const mavlink_message_t &message, LinkId link, bool certain, bool onlyCertain = false);
     Sent _send(const mavlink_message_t &message, std::optional<LinkId> only);
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
