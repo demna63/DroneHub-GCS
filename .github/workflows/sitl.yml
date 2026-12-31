@@ -351,7 +351,7 @@ jobs:
             grep -qaE '^Totals: ([3-9]|[0-9]{2,}) passed, 0 failed' unit-logs/$2.log \
               || { echo "::error::$2: no result, or no case was run"; bad=1; }
           }
-          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest ArmingAnswerTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest EnginePlansUploadTest EnginePlansUploadErrorsTest EngineParamsTest ParameterTransferTest; do
+          for test in MissionManagerTest VehicleAnswerTest PlanUploadTest MapTileReplyTest VideoStopTest EarlyParametersTest ParametersStallTest ArmingAnswerTest FlyActionsUITest EngineHostTest EngineLinkTest EnginePlansTest EnginePlansErrorsTest EnginePlansUploadTest EnginePlansUploadErrorsTest EngineParamsTest ParameterTransferTest EngineCommandsTest; do
             run_one $test $test ""
           done
           # Px4TakeoffTest took 290 of the 300 s in one run. In parts, with the same 300 s for each: tools/unit-test-parts.json, and

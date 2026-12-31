@@ -78,6 +78,7 @@
         <file alias="BatteryAlertCard.qml">res/Custom/BatteryAlertCard.qml</file>
         <file alias="PlanDraftCard.qml">res/Custom/PlanDraftCard.qml</file>
         <file alias="LostVehicleCard.qml">res/Custom/LostVehicleCard.qml</file>
+        <file alias="EngineArmCard.qml">res/Custom/EngineArmCard.qml</file>
         <file alias="LostVehicleMapItem.qml">res/Custom/LostVehicleMapItem.qml</file>
         <file alias="SearchButton.qml">res/Custom/SearchButton.qml</file>
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>

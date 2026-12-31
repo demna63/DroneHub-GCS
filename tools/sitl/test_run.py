@@ -6,7 +6,7 @@ from collections import Counter
 from proxy import TO_APP, TO_VEHICLE, Loss
 from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
-from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_with
+from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -69,6 +69,15 @@ class CheckTest(unittest.TestCase):
             self.assertWrong('say nothing', check_engine(True, 'Running', seen))        # too few to judge
             self.assertEqual(check_engine(True, 'Running', seen + [seen[-1] + n for n in (1, 2, 3)]), [])
 
+    def test_who_sent_too_many_heartbeats_is_said(self):
+        fast, app = [n / 2 for n in range(10)], ('127.0.0.1', 50000)
+        one = [(app, '255/190', number) for number in range(3, 13)]
+        two = [(('127.0.0.1', 50000 + n % 2), '255/190', n) for n in range(10)]
+        self.assertWrong('127.0.0.1:50000 255/190 numbers 3, 4, 5, 6, 7, 8, 9, 10, 11, 12', check_engine(True, 'Running', fast, heartbeats_from=one))
+        self.assertWrong('from 127.0.0.1:50000 255/190 numbers 0, 2, 4, 6, 8; 127.0.0.1:50001 255/190 numbers 1, 3, 5, 7, 9',
+                         check_engine(True, 'Running', fast, heartbeats_from=two))
+        self.assertEqual(check_engine(True, 'Running', [n * 1.0 for n in range(10)], heartbeats_from=two), [])      # only words, no rule
+
     def test_an_app_that_is_always_too_fast_is_seen(self):
         for rate in (2.0, 1.35):
             for number in (10, 11, 30):
@@ -117,6 +126,23 @@ class CheckTest(unittest.TestCase):
         for wrong in ({'dh-engine': {'loss': 3}}, {'other': {'why': 'y'}}):
             with self.assertRaises(Failed):
                 scenario_with({'steps': [{'do': 'connect', 'with': wrong}]}, 'DroneHub')
+
+    def test_the_engine_in_the_app_has_its_own_expectation_only_when_it_is_on(self):
+        scenario = {'steps': [{'do': 'act', 'sent': 1, 'on': {'px4': {'why': 'x', 'sent': 2}}, 'engine_on': {'px4': {'why': 'y', 'sent': 3}}}]}
+        for vehicle, off, on in (('arducopter', 1, 1), ('px4', 2, 3)):
+            for switched_on, expected in ((False, off), (True, on)):
+                steps = scenario_switched(scenario_for(scenario, vehicle), vehicle, switched_on)['steps']
+                self.assertEqual(steps, [{'do': 'act', 'sent': expected}])
+        for wrong in ({'px4': {'sent': 3}}, {'other': {'why': 'y'}}):
+            with self.assertRaises(Failed):
+                scenario_switched({'steps': [{'do': 'act', 'engine_on': wrong}]}, 'px4', False)
+
+    def test_before_it_arms_only_one_change_of_px4_is_agreed_to(self):
+        """What the user has agreed to: PX4 writes which sensors its estimator has on. Nothing else, and nowhere else"""
+        agreed = {(path.stem, vehicle): [step['agrees'] for step in scenario_switched(scenario_for(json.loads(path.read_text()), vehicle), vehicle, True)['steps']
+                                         if 'agrees' in step]
+                  for path in SCENARIOS.glob('*.json') for vehicle in VEHICLES}
+        self.assertEqual({key: value for key, value in agreed.items() if value}, {('arm-disarm', 'px4'): [['EKF2_SENS_EN: 8191 -> 8189']]})
 
     def test_the_engine_is_asked_for_the_same_result(self):
         """Its own values are only about the way there: what must be written and compared is the same for both"""

@@ -1,0 +1,104 @@
+--- a/src/API/QGCCorePlugin.h
++++ b/src/API/QGCCorePlugin.h
+@@ -73,6 +73,15 @@
+     /// @return A list of QmlPageInfo
+     virtual const QVariantList &analyzePages();
+ 
++    // DroneHub: with its engine switched on it alone gives the orders to arm, to disarm and to change the mode. QGC asks here before it
++    // sends one. True: it is taken over, or refused and the user has been told why. False: QGC sends it
++    virtual bool givesOrders() const { return false; }
++    virtual bool orderCommand(Vehicle *vehicle, int command, float param1, float param2, float param3) { Q_UNUSED(vehicle); Q_UNUSED(command); Q_UNUSED(param1); Q_UNUSED(param2); Q_UNUSED(param3); return false; }
++    virtual bool orderMode(Vehicle *vehicle, uint32_t customMode) { Q_UNUSED(vehicle); Q_UNUSED(customMode); return false; }
++    virtual bool orderHold(Vehicle *vehicle) { Q_UNUSED(vehicle); return false; }
++    virtual bool orderTakeoff(Vehicle *vehicle, double height) { Q_UNUSED(vehicle); Q_UNUSED(height); return false; }
++    virtual bool orderMission(Vehicle *vehicle) { Q_UNUSED(vehicle); return false; }
++
+     /// The default settings panel to show
+     /// @return The settings index
+     virtual int defaultSettings() { return 0; }
+--- a/src/FirmwarePlugin/FirmwarePlugin.cc
++++ b/src/FirmwarePlugin/FirmwarePlugin.cc
+@@ -9,6 +9,7 @@
+ #include "QGCApplication.h"
+ #include "QGCCameraManager.h"
+ #include "QGCFileDownload.h"
++#include "QGCCorePlugin.h"
+ #include "QGCLoggingCategory.h"
+ #include "Vehicle.h"
+ #include "VehicleLinkManager.h"
+@@ -253,7 +254,10 @@
+ 
+     // We try 3 times
+     for (int retries = 0; retries < 3; retries++) {
+-        vehicle->setFlightMode(flightMode);
++        // DroneHub: its engine repeats it by itself, and a new order would begin that anew
++        if ((retries == 0) || !QGCCorePlugin::instance()->givesOrders()) {
++            vehicle->setFlightMode(flightMode);
++        }
+ 
+         // Wait for vehicle to return flight mode
+         for (int i = 0; i < 13; i++) {
+--- a/src/Vehicle/MavCommandQueue.cc
++++ b/src/Vehicle/MavCommandQueue.cc
+@@ -7,6 +7,7 @@
+ #include "MAVLinkProtocol.h"
+ #include "MissionCommandTree.h"
+ #include "AppMessages.h"
++#include "QGCCorePlugin.h"
+ #include "QGCLoggingCategory.h"
+ #include "Vehicle.h"
+ #include "VehicleLinkManager.h"
+@@ -305,6 +306,11 @@
+         if (showError) {
+             QGC::showAppMessage(tr("Unable to send command: %1.").arg(compIdAll ? tr("Internal error - MAV_COMP_ID_ALL not supported") : tr("Waiting on previous response to same command.")));
+         }
++        return;
++    }
++
++    // DroneHub: its engine arms, disarms and changes the mode, and tells the user how it ends. Nobody waits with a handler for that
++    if (QGCCorePlugin::instance()->orderCommand(_vehicle, command, param1, param2, param3)) {
+         return;
+     }
+ 
+--- a/src/Vehicle/Vehicle.cc
++++ b/src/Vehicle/Vehicle.cc
+@@ -1491,6 +1491,9 @@
+         SharedLinkInterfacePtr sharedLink = vehicleLinkManager()->primaryLink().lock();
+         if (!sharedLink) {
+             qCDebug(VehicleLog) << "setFlightMode: primary link gone!";
++            return;
++        }
++        if (QGCCorePlugin::instance()->orderMode(this, custom_mode)) {      // DroneHub: its engine
+             return;
+         }
+ 
+@@ -1877,6 +1880,9 @@
+ {
+     if (!_vehicleSupports->guidedMode()) {
+         QGC::showAppMessage(guided_mode_not_supported_by_vehicle);
++        return;
++    }
++    if (QGCCorePlugin::instance()->orderTakeoff(this, altitudeRelative)) {  // DroneHub: its engine
+         return;
+     }
+     _firmwarePlugin->guidedModeTakeoff(this, altitudeRelative);
+@@ -1917,6 +1923,9 @@
+ 
+ void Vehicle::startMission()
+ {
++    if (QGCCorePlugin::instance()->orderMission(this)) {                    // DroneHub: its engine
++        return;
++    }
+     _firmwarePlugin->startMission(this);
+ }
+ 
+@@ -2080,6 +2089,9 @@
+         QGC::showAppMessage(QStringLiteral("Pause not supported by vehicle."));
+         return;
+     }
++    if (QGCCorePlugin::instance()->orderHold(this)) {                       // DroneHub: its engine
++        return;
++    }
+     _firmwarePlugin->pauseVehicle(this);
+ }
+ 

@@ -285,7 +285,7 @@
       "keeps": false,
       "on": {
         "px4": {
-          "why": "PX4 collects a new mission beside the old one and changes over only when it has all of it: the old one is still there, whole",
+          "why": "PX4 collects a new mission beside the old one and changes over only when it has all of it: the old one is still there, whole, and there is nothing to warn about (so plan_warning has no engine_on for it)",
           "keeps": true
         }
       }
@@ -293,16 +293,10 @@
     {
       "do": "plan_warning",
       "expected": false,
-      "with": {
-        "app with engine": {
+      "engine_on": {
+        "arducopter": {
           "why": "The app itself forgets with its end that an upload was broken off; the engine has written it down",
           "expected": true
-        }
-      },
-      "on": {
-        "px4": {
-          "why": "PX4 collects a new mission beside the old one and changes over only when it has all of it: the old one is still there, whole, and there is nothing to warn about",
-          "with": {}
         }
       }
     },

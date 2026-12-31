@@ -82,6 +82,13 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   numbers the messages, sends the heartbeat and opens again; QGC gets the same bytes (`EngineTap`). A new kind of link: `EngineTransport`.
 - The heartbeat needs the thread of the screen: `EngineHost` posts `pilotIsThere()` every second, and 3 s after the last one it ends.
   Everything of `EngineParts` only inside `EngineHost::post()`, `pilotIsThere()` too.
+- `EngineCommands` (E4): switched on, only the engine arms, disarms and changes the mode (`dh::Commands`); QGC asks it first
+  (`Vehicle-orders-through-the-engine.patch`: `sendWorker`, `setFlightMode`, takeoff, mission, pause) and sends none of these itself, also not
+  after an error. Only the emergency stop goes the way of QGC, while the engine runs. Force arm is refused. New code orders through `Vehicle`, never past it.
+- Before arming the parameters and the plan are checked. What has changed is shown in `EngineArmCard.qml`; `confirm()` gives the lines back to the
+  engine as they came (`std::string`, never made anew). While the parameters are read the card says how many. Until E2 the engine reads the parameters itself, a second time after the app.
+- What changes the mode and goes the way of QGC (go to, orbit, mission start) has to call `Commands::newer()`: the list is in `orderCommand()`.
+- A vehicle whose modes the engine does not know (plane, VTOL, rover) is not armed: it could not be brought back. Before a VTOL can be flown with the switch on, its modes have to come into `engine/src/Modes`.
 - What the engine does not send, the pilot reads (`EngineUnsent`): each command, by name and with the reason; streams and what the app
   asks by itself once. A new command that the app sends by itself belongs into `isAsked()` in `EngineLink.cc`.
 - After an error of the engine nothing goes to the vehicle, no heartbeat and no emergency stop either (decision of the user, 2026-12-30):
@@ -105,7 +112,7 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   `CustomPlugin::init()` creates it with the engine, so only with the switch on. What was begun and not finished is written into `plan-marks` (`dh::MarkFiles`,
   `AppLocalDataLocation`): after a crash the Fly view warns until the next upload. `Vehicle::setPlanNote` is that warning.
   Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`.
-- `tools/sitl/run.py --engine`: the scenarios with the switch on; what may differ then stands in `with`, under `app with engine`, with its reason.
+- `tools/sitl/run.py --engine`: the scenarios with the switch on; what may differ then stands in `engine_on` of the step, with its reason.
 
 ## Generated setup pages
 Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from `VehicleConfig/*.json` through

@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include "Commands.h"
 #include "Engine.h"
 #include "MissionMarks.h"
 #include "Missions.h"
@@ -24,4 +25,5 @@ struct EngineParts
     dh::Params params{engine};
     dh::RoundTrip roundTrip{engine};
     dh::Missions missions{engine, roundTrip, dh::Engine::Clock::now, marks.get()};
+    dh::Commands commands{engine, roundTrip};       ///< the only one for the engine. Orders come from EngineCommands
 };

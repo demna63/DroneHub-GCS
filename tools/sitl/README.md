@@ -64,7 +64,7 @@ Checked are
 - the app sends no plan in a step that does not ask for an upload, and no command to arm, fly or land in a step that does
   not ask for an action;
 - the engine of DroneHub inside the app (`custom/src/engine`) is off, except in a scenario with `with_engine`. With `--engine` the app starts with it switched on, and
-  then the same is expected: the links are those of the engine, and the vehicle gets one heartbeat a second, not two.
+  then the same is expected, except what stands in `engine_on` of a step for this vehicle, with a reason (`why`): the links are those of the engine, and the vehicle gets one heartbeat a second, not two.
 
 ## Scenarios (`scenarios/*.json`)
 
@@ -109,8 +109,7 @@ expectation, next to the common one and with the reason. It is possible for the 
 {"do": "arm_dialog", "expected": true, "on": {"px4": {"why": "PX4 keeps the circle", "expected": false}}}
 ```
 
-`with` does the same for another engine than the app, by the name in its `ready`, and for the app itself with its engine switched on
-(`--engine`): `app with engine`. It may only be about the way to the result; what
+`with` does the same for another engine than the app, by the name in its `ready`. It may only be about the way to the result; what
 must be written and compared is the same for all (`test_run.py`). `connect_params` is a step of `dh-engine` alone: the vehicle is
 found and its parameters are read, but no plan.
 
@@ -149,6 +148,9 @@ higher. `not_before`: the mode did not come earlier than this, so something else
 ArduCopter: 5 s after the last heartbeat, which can be 1 s old at the cut; 3.8 leaves 0.2 s for a late heartbeat.) `reached_within`: a waypoint was reported no farther than this from it,
 `reached_altitude: [m, tolerance]`: and at this height, whatever the mission says, and
 `reached_every`: no item took more seconds than this after the one before. Heights and distances here are always in meters.
+
+`changes_mode`: in this step a HEARTBEAT of the vehicle has said that it is in this mode now. `agrees`: the engine in the app asks the user
+before it arms, because these parameters have changed. When it shows exactly these lines they are agreed to; anything else, or no question, is a fault.
 
 `sent: {command: [least, most]}` of an `act`: how often the app has sent each command in this step, lost or not, and in which
 order they begin. No other command that makes the vehicle fly or stop may come. `told`: the user must be able to read this, in a
@@ -208,6 +210,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"resume_mission","item":3}` | `{"ok":true}` when the shorter mission is in the vehicle. `item` as the user counts |
 | `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
 | `{"cmd":"act","action":"set_mode","mode":"rtl"}` | the same: the mode is set as the menu of the toolbar does it. The menu is not opened |
+| `{"cmd":"agree","lines":["RTL_ALT: 30 -> 10"],"within":30}` | `{"ok":true,"lines":[…]}`: the button of the card with the changes was pressed. An error when it shows others, or does not come up in `within` seconds |
 | `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"messages":[…]}`. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
 | `{"cmd":"break_engine"}` | `{"ok":true}`: the engine of the app has got an error to stumble over. Refused when it does not run |
 | `{"cmd":"status_menu"}` | `{"ok":true,"shown":[…]}`: all texts after the user has opened the main status |

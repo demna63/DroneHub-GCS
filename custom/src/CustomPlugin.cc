@@ -23,6 +23,7 @@
 #if defined(ASIO_STANDALONE) || (defined(MAVLINK_ALIGNED_FIELDS) && !MAVLINK_ALIGNED_FIELDS)
 #error "The flags of the engine have come into the app: QGC would read MAVLink messages wrongly (custom/src/engine/engine.cmake)"
 #endif
+#include "EngineCommands.h"
 #include "EngineHost.h"
 #include "EngineLinks.h"
 #include "EnginePlans.h"
@@ -88,6 +89,7 @@ CustomPlugin::CustomPlugin(QObject* parent)
 #ifdef DRONEHUB_ENGINE
     , _engineHost(new EngineHost(this))
     , _engineLinks(new EngineLinks(*_engineHost, this))      // after it: so it is deleted when the thread has ended
+    , _engineCommands(new EngineCommands(*_engineHost, this))
 #endif
     , _cloudForwarder(new DroneHubCloudForwarder(this))
 {
@@ -238,6 +240,69 @@ bool CustomPlugin::carriesVehicles([[maybe_unused]] const LinkInterface* link) c
     return _engineLinks->carriesVehicles(*link);
 #else
     return true;
+#endif
+}
+
+QObject* CustomPlugin::engineCommandsObject() const
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands;
+#else
+    return nullptr;
+#endif
+}
+
+bool CustomPlugin::givesOrders() const
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands->gives();
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::orderCommand([[maybe_unused]] Vehicle* vehicle, [[maybe_unused]] int command, [[maybe_unused]] float param1, [[maybe_unused]] float param2, [[maybe_unused]] float param3)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands->orderCommand(vehicle, command, param1, param2, param3);
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::orderMode([[maybe_unused]] Vehicle* vehicle, [[maybe_unused]] uint32_t customMode)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands->orderMode(vehicle, customMode);
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::orderHold([[maybe_unused]] Vehicle* vehicle)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands->orderHold(vehicle);
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::orderTakeoff([[maybe_unused]] Vehicle* vehicle, [[maybe_unused]] double height)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands->orderTakeoff(vehicle, height);
+#else
+    return false;
+#endif
+}
+
+bool CustomPlugin::orderMission([[maybe_unused]] Vehicle* vehicle)
+{
+#ifdef DRONEHUB_ENGINE
+    return _engineCommands->orderMission(vehicle);
+#else
+    return false;
 #endif
 }
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from run_commands import ARM, MODE, MODES, SCENARIOS, Failed, Judge, Order, Rule, State, mavlink, sent_of, untrue, wrong_orders
+from run_commands import ARM, MODE, MODES, SCENARIOS, Failed, Judge, Order, Rule, State, Station, mavlink, mode_all, sent_of, untrue, wrong_orders
 
 
 def long(command, param1=0.0, system=1, component=1, **other):
@@ -27,6 +27,64 @@ class UntrueTest(unittest.TestCase):
                                 ('not_sent', [False], 1), ('accepted', [True], 1), (None, [True], 1)):
             with self.subTest(how):
                 self.assertTrue(untrue(how, seen, sent))
+
+
+class ReadyToArmTest(unittest.TestCase):
+    """mode-all on a PX4 failed once in CI: disarmed a moment ago, its velocity was not stable, and it refused to be armed again"""
+
+    def ready(self, *says, timeout=5):
+        """Station.ready_to_arm() of a PX4 that has said "ready" while it was armed, and answers each question for SYS_STATUS with the
+        next of `says`, then always with the last one: (how many it was asked for, what it was sent besides)"""
+        station = Station.__new__(Station)
+        station.changed, station.error, station.now, station.prearms = threading.Condition(), None, {'armed': False}, [True, True, True]
+        asked, other, says = [], [], list(says)
+
+        def send(command, *params):
+            if (command, *params) != (mavlink.MAV_CMD_REQUEST_MESSAGE, mavlink.MAVLINK_MSG_ID_SYS_STATUS):
+                other.append((command, *params))
+                return
+            asked.append(params)
+            if says:
+                station.prearms.append(says.pop(0) if len(says) > 1 else says[0])
+        station.send = send
+        clock = iter(n * 0.1 for n in range(10000))
+        with mock.patch('run_commands.time', SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda seconds: None)):
+            station.ready_to_arm(timeout)
+        return len(asked), other
+
+    def test_waits_for_what_it_says_after_it_was_disarmed(self):
+        self.assertEqual(self.ready(True), (3, []))                             # the first one may have been on its way
+        self.assertEqual(self.ready(True, False, False, True), (5, []))         # two in a row
+        self.assertEqual(self.ready(False, True, False, True), (5, []))
+
+    def test_never_ready_ends_the_scenario_with_a_text(self):
+        for says in ((False,), (True, False), ()):                              # (): it says nothing at all
+            with self.subTest(says), self.assertRaisesRegex(Failed, r'^PX4 was not ready to be armed in 5 s'):
+                self.ready(*says)
+
+    def arms(self, vehicle, ready=lambda timeout: None):
+        """What the other station does in mode_all"""
+        modes, done = MODES[vehicle], []
+        station = SimpleNamespace(now={'armed': False}, set_mode=lambda mode: done.append('mode'), arm=lambda: done.append('arm'),
+                                  wait=lambda *_: None, ready_to_arm=lambda timeout: (done.append('ready'), ready(timeout)))
+        judge = SimpleNamespace(station=station, modes=modes, ask=lambda command, mode: {'how': 'done'})
+        run = SimpleNamespace(vehicle=SimpleNamespace(name=vehicle), check=lambda right, text: None,
+                              app=SimpleNamespace(ask=lambda *_, **__: {'modes': list(modes)}))
+        try:
+            mode_all.__wrapped__(run, judge)
+        except Failed:
+            done.append('failed')
+        return done, len(modes)
+
+    def test_mode_all_arms_once_and_only_when_ready(self):
+        done, modes = self.arms('px4')
+        self.assertEqual(done, ['mode', 'ready', 'arm'] * modes)
+        done, modes = self.arms('arducopter')
+        self.assertEqual(done, ['mode', 'arm'] * modes)
+
+        def never(timeout):
+            raise Failed('PX4 was not ready')
+        self.assertEqual(self.arms('px4', never)[0], ['mode', 'ready', 'failed'])
 
 
 class RuleTest(unittest.TestCase):

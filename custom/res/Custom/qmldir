@@ -44,6 +44,7 @@ SearchPalette 1.0 SearchPalette.qml
 BatteryAlertCard 1.0 BatteryAlertCard.qml
 PlanDraftCard 1.0 PlanDraftCard.qml
 LostVehicleCard 1.0 LostVehicleCard.qml
+EngineArmCard 1.0 EngineArmCard.qml
 LostVehicleMapItem 1.0 LostVehicleMapItem.qml
 SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml

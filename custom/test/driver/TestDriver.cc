@@ -39,6 +39,7 @@
 #include "AppMessages.h"
 #include "CustomPlugin.h"
 #ifdef DRONEHUB_ENGINE
+#include "EngineCommands.h"
 #include "EngineHost.h"
 #endif
 #include "Fact.h"
@@ -174,6 +175,9 @@ private:
             _armDialog();
         } else if (name == QStringLiteral("act")) {
             _act(command);
+        } else if (name == QStringLiteral("agree")) {
+            _busy = true;
+            _agree(command, QDeadlineTimer(qint64(command.value(QStringLiteral("within")).toDouble() * 1000)));
         } else if (name == QStringLiteral("state")) {
             _state();
         } else if (name == QStringLiteral("status_menu")) {
@@ -760,6 +764,38 @@ private:
         return QVariant::fromValue(host->state()).toString();
 #else
         return {};
+#endif
+    }
+
+    /// What the user does when the engine has found changes before it arms: reads them, and presses the button of the card. Only when they are
+    /// exactly `lines`; nothing is pressed otherwise
+    void _agree(const QJsonObject &command, const QDeadlineTimer &deadline)
+    {
+#ifdef DRONEHUB_ENGINE
+        const EngineCommands *const commands = qobject_cast<CustomPlugin *>(QGCCorePlugin::instance())->engineCommands();
+        QQuickItem *const button = _item(QStringLiteral("engineArmConfirm"));
+        const bool asks = commands->vehicleId() != 0 && !commands->checking() && button && button->isVisible();
+        if (!asks && !deadline.hasExpired()) {
+            QTimer::singleShot(50, this, [this, command, deadline]() { _agree(command, deadline); });
+            return;
+        }
+        _busy = false;
+        if (!asks) {
+            _refuse(QStringLiteral("the app does not ask the user to agree to anything"));
+            return;
+        }
+        const QJsonArray shown = QJsonArray::fromStringList(commands->toConfirm());
+        if (shown != command.value(QStringLiteral("lines")).toArray()) {
+            _refuse(QStringLiteral("other changes: ") + commands->toConfirm().join(QStringLiteral("; ")));
+            return;
+        }
+        (void) QMetaObject::invokeMethod(button, "click");
+        _answer({{QStringLiteral("ok"), true}, {QStringLiteral("lines"), shown}});
+#else
+        Q_UNUSED(command)
+        Q_UNUSED(deadline)
+        _busy = false;
+        _refuse(QStringLiteral("the app is built without the engine"));
 #endif
     }
 

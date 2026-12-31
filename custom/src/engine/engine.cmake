@@ -39,7 +39,7 @@ function(_dronehub_add_engine)
         add_compile_options(-fsanitize=thread)
     endif()
     add_subdirectory("${_dh_engine}" "${CMAKE_BINARY_DIR}/dronehub-engine" EXCLUDE_FROM_ALL)
-    foreach(_lib IN ITEMS dh_link dh_params dh_missions dh_files dh_transports)
+    foreach(_lib IN ITEMS dh_link dh_params dh_missions dh_files dh_modes dh_commands dh_reasons dh_transports)
         add_dependencies(${_lib} mavlink)
     endforeach()
 endfunction()
@@ -73,7 +73,7 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/CustomPlugin.cc" "$
 # at the app it depends on the policy CMP0131 of the place that creates the app, and with CMake 3.31 on Linux all came in
 add_library(dronehub_engine_link INTERFACE)
 target_link_libraries(dronehub_engine_link INTERFACE
-    $<LINK_ONLY:dh_transports> $<LINK_ONLY:dh_params> $<LINK_ONLY:dh_files> $<LINK_ONLY:dh_missions> $<LINK_ONLY:dh_link>)
+    $<LINK_ONLY:dh_transports> $<LINK_ONLY:dh_commands> $<LINK_ONLY:dh_params> $<LINK_ONLY:dh_files> $<LINK_ONLY:dh_missions> $<LINK_ONLY:dh_link>)
 # The app exists only after the root file has created it
 function(_dronehub_link_engine)
     target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE dronehub_engine_link)

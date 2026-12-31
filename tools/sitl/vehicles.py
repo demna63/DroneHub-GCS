@@ -234,7 +234,6 @@ class PX4(Simulator):
 VEHICLES = {vehicle.name: vehicle for vehicle in (ArduCopter, PX4)}
 
 
-APP_WITH_ENGINE = 'app with engine'      # DroneHub/engine is switched on (run.py --engine)
 ENGINES = {'dh-engine'}       # what `ready` says of each; the app has no expectation of its own, the common one is its
 
 
@@ -248,10 +247,16 @@ def scenario_for(scenario, name):
     return own
 
 
+def scenario_switched(scenario, name, switched_on):
+    """What stands in `engine_on` for the vehicle `name` counts only while the engine inside the app is switched on: then it takes
+    the place of the usual values. After scenario_for."""
+    return _own(scenario, 'engine_on', name if switched_on else None, VEHICLES.keys(), 'vehicle')
+
+
 def scenario_with(scenario, engine):
     """The scenario for what answers the commands: what stands in `with` for it takes the place of the values of the app.
     After scenario_for."""
-    return _own(scenario, 'with', engine, ENGINES | {APP_WITH_ENGINE}, 'engine')
+    return _own(scenario, 'with', engine, ENGINES, 'engine')
 
 
 def _own(scenario, key, name, known, what):
