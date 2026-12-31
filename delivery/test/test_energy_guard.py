@@ -19,11 +19,12 @@ sim = {
     params = {DHEG_MORE = 0, WP_SPD = 10, WP_SPD_UP = 2.5, WP_SPD_DN = 1.5, RTL_SPEED_MS = 0, RTL_ALT_M = 30, LAND_SPD_MS = 0.5, LAND_ALT_LOW_M = 10},
     armed = true, flying = true, mode = 3, takes_mode = true,
     capacity = 10000, consumed = 0, amps = 20,
-    north = 3000, east = 0, height = 50, has_location = true, rally = {}, wind = nil, over_ground = 0,
+    north = 3000, east = 0, height = 50, has_location = true, rally = {}, wind = nil, over_ground = {0, 0},
 }
 local function place(north, east, above_home)
     local l = {north = north, east = east, above_home = above_home or 0}
     function l:copy() return place(self.north, self.east, self.above_home) end
+    function l:offset(north, east) self.north = self.north + north; self.east = self.east + east end
     function l:change_alt_frame(frame) return frame == 1 end
     function l:alt() return self.above_home * 100 end
     function l:get_distance(other) return math.sqrt((other.north - self.north) ^ 2 + (other.east - self.east) ^ 2) end
@@ -51,7 +52,13 @@ function ahrs:get_home() return place(0, 0) end
 function ahrs:home_is_set() return true end
 function ahrs:get_location() if sim.has_location then return place(sim.north, sim.east) end end
 function ahrs:get_relative_position_D_home() return -sim.height end
-function ahrs:groundspeed_vector() local v = {}; function v:length() return sim.over_ground end; return v end
+function ahrs:groundspeed_vector()
+    local v = {}
+    function v:x() return sim.over_ground[1] end
+    function v:y() return sim.over_ground[2] end
+    function v:length() return math.sqrt(sim.over_ground[1] ^ 2 + sim.over_ground[2] ^ 2) end
+    return v
+end
 function ahrs:wind_estimate()
     if not sim.wind then return nil end
     local w = {}
@@ -349,7 +356,7 @@ class EnergyGuardTest(unittest.TestCase):
 
     def flies_north(self, flight, speed, seconds):
         """Returns how far north of home the vehicle was when RTL was ordered, or None"""
-        flight.set('over_ground', speed)
+        flight.set('over_ground', [speed, 0])
         for _ in range(seconds):
             flight.set('north', flight.sim.north + speed)
             flight.seconds(1)
@@ -375,11 +382,32 @@ class EnergyGuardTest(unittest.TestCase):
                 self.assertEqual(len(flight.said('beyond this rally point home is too far')), 1)
 
     def test_where_the_circle_of_the_next_rally_point_begins_before_this_one_ends_it_flies_on(self):
-        # Two points 500 m apart, each with 300 m: no stretch between them where only home counts
-        flight = Flight(consumed=7000, north=1100, rally=[[1000, 0], [1500, 0]], params={'RALLY_LIMIT_KM': 0.3})
-        at = self.flies_north(flight, 10, 80)
-        self.assertGreater(at, 1700)                    # only before the edge of the second one
-        self.assertLess(at, 1800)
+        # Found by the review of #281: with the points 540 to 590 m apart the circles (300 m each) still overlap, but the guard
+        # turned back at the edge of the first one, 1273 to 1280 m from home
+        for apart in (400, 500, 560, 590):
+            with self.subTest(apart=apart):
+                flight = Flight(consumed=7000, north=1100, rally=[[1000, 0], [1000 + apart, 0]], params={'RALLY_LIMIT_KM': 0.3})
+                at = self.flies_north(flight, 10, 120)
+                self.assertGreater(at, 1000 + apart + 200)      # only before the edge of the second one
+                self.assertLess(at, 1000 + apart + 300)
+
+    def test_where_there_is_a_gap_between_the_circles_it_turns_back_at_the_edge_of_the_first(self):
+        # 700 m apart: between 1300 and 1400 m only home counts, and the way home is not covered
+        flight = Flight(consumed=7000, north=1100, rally=[[1000, 0], [1700, 0]], params={'RALLY_LIMIT_KM': 0.3})
+        at = self.flies_north(flight, 10, 120)
+        self.assertGreater(at, 1200)
+        self.assertLess(at, 1300)
+
+    def test_along_the_edge_of_the_circle_and_not_out_of_it_it_flies_on(self):
+        # 280 m north of the point, flying east: in 5 s it is 284 m from it, still inside
+        flight = Flight(consumed=7000, north=1280, rally=[[1000, 0]], params={'RALLY_LIMIT_KM': 0.3})
+        flight.set('over_ground', [0, 10])
+        flight.seconds(1)
+        self.assertEqual(flight.orders, [])
+        # Out of it, to the north, from the same place: the last chance
+        flight.set('over_ground', [10, 0])
+        flight.seconds(3)
+        self.assertEqual(flight.orders, [RTL])
 
     def test_a_current_that_is_never_a_number_is_said(self):
         flight = Flight(consumed=SHORT)
