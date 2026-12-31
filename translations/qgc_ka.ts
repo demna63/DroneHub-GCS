@@ -136,6 +136,10 @@
       <translation>%1. ელემენტი %2</translation>
     </message>
     <message>
+      <source>%1. Item #%2 Command: %3</source>
+      <translation>%1. ელემენტი #%2, ბრძანება: %3</translation>
+    </message>
+    <message>
         <source>%1. Nothing was sent to the vehicle</source>
         <translation>%1. აპარატზე არაფერი გაგზავნილა</translation>
     </message>

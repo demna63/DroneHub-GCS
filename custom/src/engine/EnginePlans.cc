@@ -115,9 +115,13 @@ QString textOf(const dh::Missions::Cause &cause, const std::string &why)
 QString textOf(const dh::Missions::Uploaded &part, const QString &command)
 {
     using Has = dh::Missions::Uploaded::Has;
-    QString why = textOf(part.cause, part.why);
+    dh::Missions::Cause cause = part.cause;
     if (!command.isEmpty()) {
-        why = QStringLiteral("%1 (%2)").arg(why, command);
+        cause.item.reset();
+    }
+    QString why = textOf(cause, part.why);
+    if (!command.isEmpty()) {
+        why = EnginePlans::tr("%1. Item #%2 Command: %3").arg(why).arg(*part.cause.item).arg(command);     // as PlanManager says it
     }
     if (part.how == dh::Missions::Uploaded::How::NotSent) {
         return EnginePlans::tr("%1. Nothing was sent to the vehicle").arg(why);
@@ -461,7 +465,8 @@ void EnginePlans::Private::sent(EnginePlans &plans, int number, const Sending &s
     qCWarning(EnginePlansLog) << "not uploaded:" << part.why.c_str();
     QString command;
     const int index = part.cause.item.value_or(0) - (sending.home ? 0 : 1);
-    if (part.cause.item.value_or(0) > 0 && index < int(sending.items.size())) {
+    // Only of the mission: the corner of a geofence has no name that a pilot knows
+    if (sending.key.second == Part::Mission && part.cause.item.value_or(0) > 0 && index < int(sending.items.size())) {
         command = MissionCommandTree::instance()->friendlyName(MAV_CMD(sending.items[size_t(index)].command));
     }
     plans._end(number, textOf(part, command), {});
