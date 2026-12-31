@@ -1,0 +1,621 @@
+#include "MAVLinkLib.h"          // before the engine, as in all files that need both (engine.cmake)
+
+#include <asio/steady_timer.hpp>
+
+#include "EngineParts.h"
+#include "Modes.h"
+
+#include "AppMessages.h"
+#include "EngineCommands.h"
+#include "EngineHost.h"
+#include "FirmwarePlugin.h"
+#include "GeoFenceManager.h"
+#include "MissionManager.h"
+#include "MultiVehicleManager.h"
+#include "ParameterManager.h"
+#include "QGCLoggingCategory.h"
+#include "RallyPointManager.h"
+#include "Vehicle.h"
+
+#include <QtCore/QMetaObject>
+
+#include <algorithm>
+#include <charconv>
+#include <chrono>
+#include <map>
+#include <optional>
+#include <tuple>
+#include <utility>
+#include <variant>
+
+QGC_LOGGING_CATEGORY(EngineCommandsLog, "DroneHub.EngineCommands")
+
+namespace {
+
+using How = dh::Commands::How;
+
+constexpr float kEmergencyStop = 21196;         ///< param2 of MAV_CMD_COMPONENT_ARM_DISARM
+constexpr auto kLooksEvery = std::chrono::milliseconds(100);
+
+/// All digits that the value has: two that are not the same never look the same
+std::string numberText(const dh::Params::Param &param)
+{
+    return std::visit([](auto value) {
+        char text[64];
+        const auto end = std::to_chars(text, text + sizeof(text), value);
+        return std::string(text, end.ptr);
+    }, param.value.value);
+}
+
+/// For the user, who has to agree to them, and back to the engine as they are
+std::vector<std::string> linesOf(const dh::Params::ArmCheck &check)
+{
+    std::vector<std::string> lines;
+    for (const auto &one : check.changed) {
+        if (one.confirm) {
+            lines.push_back(one.name + ": " + (one.before ? numberText(*one.before) : "new") + " -> " + (one.now ? numberText(*one.now) : "gone"));
+        }
+    }
+    return lines;
+}
+
+bool isArmed(const dh::Engine::Vehicle &vehicle)
+{
+    return (vehicle.baseMode & MAV_MODE_FLAG_SAFETY_ARMED) != 0;
+}
+
+}  // namespace
+
+struct EngineCommands::Result
+{
+    How how = How::NotSent;
+    int answer = -1;                ///< MAV_RESULT, or below 0
+    QString text;                   ///< why not. The words of the vehicle, else ours
+    std::vector<std::string> toConfirm;
+    bool checked = true;            ///< the check before arming has not failed
+    bool startsMission = false;
+    /// Why not, when the app says it and not the engine: its words are made on the thread of the screen, for the language may change there
+    enum class Ours { None, UnknownModes, OtherModeNow };
+    Ours ours = Ours::None;
+
+    static Result of(const dh::Commands::Result &from)
+    {
+        QStringList texts;
+        for (const std::string &reason : from.reasons) {
+            texts.append(QString::fromStdString(reason));
+        }
+        if (texts.isEmpty() && !from.why.empty()) {
+            texts.append(QString::fromStdString(from.why));
+        }
+        return {from.how, from.result ? int(*from.result) : -1, texts.join(QStringLiteral("; ")), from.toConfirm};
+    }
+};
+
+/// Made, used and deleted on the thread of the engine: dh::Commands holds it
+struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::OnEngine>
+{
+    struct Check
+    {
+        uint8_t systemId;
+        dh::Commands::Answer answer;
+    };
+
+    explicit OnEngine(EngineParts &itsParts) : parts(itsParts), timer(itsParts.loop) {}
+
+    /// The app reads the parameters itself, so the engine has none of its own before it is asked. Not in flight
+    void reads(uint8_t systemId)
+    {
+        const auto vehicle = parts.engine.vehicle(systemId);
+        const dh::Params::State state = parts.params.status(systemId).state;
+        if (vehicle && !isArmed(*vehicle) && (state == dh::Params::State::None || state == dh::Params::State::Incomplete)) {
+            parts.params.load(systemId);
+        }
+    }
+
+    /// dh::Commands waits for the answer only so long, and takes a later one for what it is
+    void check(uint8_t systemId, dh::Commands::Answer answer)
+    {
+        failed[systemId] = false;
+        reads(systemId);
+        waiting.push_back({systemId, std::move(answer)});
+        if (waiting.size() == 1) {
+            look();
+        }
+    }
+
+    /// Whether the parameters are being read. `tell` is called when that is another number than before
+    std::optional<dh::Commands::Reading> reading(uint8_t systemId, const std::function<void(int id, int number, int read, int count)> &tell)
+    {
+        std::optional<dh::Commands::Reading> now;
+        if (const auto status = parts.params.status(systemId); status.state == dh::Params::State::Loading) {
+            now = {.known = status.known, .count = status.count};
+        }
+        const std::tuple shown{numbers[systemId], now ? int(now->known) : 0, now ? int(now->count) : 0};
+        if (std::exchange(told[systemId], shown) != shown) {
+            std::apply(tell, std::tuple_cat(std::tuple(int(systemId)), shown));
+        }
+        return now;
+    }
+
+    void look()
+    {
+        std::vector<Check> ready;
+        std::erase_if(waiting, [&](Check &one) {
+            if (parts.params.status(one.systemId).state == dh::Params::State::Loading) {
+                return false;
+            }
+            ready.push_back(std::move(one));
+            return true;
+        });
+        for (Check &one : ready) {
+            asks(std::move(one));
+        }
+        if (waiting.empty()) {
+            return;
+        }
+        timer.expires_after(kLooksEvery);
+        timer.async_wait([self = weak_from_this()](const asio::error_code &error) {
+            if (const auto alive = self.lock(); alive && !error) {
+                alive->look();
+            }
+        });
+    }
+
+    /// The plan comes last: that it is right counts only for a while. Both are asked, whatever the first one says
+    void asks(Check one)
+    {
+        parts.params.checkBeforeArm(one.systemId, [self = weak_from_this(), one](const dh::Params::ArmCheck &params) {
+            const auto alive = self.lock();
+            if (!alive) {
+                return;
+            }
+            alive->parts.missions.checkBeforeArm(one.systemId, [self, one, params](const dh::Missions::Checked &plan) {
+                const auto still = self.lock();
+                if (!still) {
+                    return;
+                }
+                std::string why = params.ok ? "" : "parameters: " + params.why;
+                why += (why.empty() || plan.why.empty() ? "" : "; ") + plan.why;
+                const bool ok = params.ok && plan.ok;
+                still->failed[one.systemId] = !ok;
+                one.answer(ok, why, linesOf(params));
+            });
+        });
+    }
+
+    EngineParts &parts;
+    asio::steady_timer timer;
+    std::vector<Check> waiting;             ///< until the parameters are read
+    std::map<uint8_t, bool> failed;         ///< the last check
+    std::map<uint8_t, int> numbers;         ///< Request::number of the last order
+    std::map<uint8_t, std::tuple<int, int, int>> told;      ///< the last number, and what was read of how many
+};
+
+EngineCommands::EngineCommands(EngineHost &host, QObject *parent)
+    : QObject(parent)
+    , _host(host)
+{
+    (void) connect(&_host, &EngineHost::stateChanged, this, &EngineCommands::_hostChanged);
+}
+
+EngineCommands::~EngineCommands() = default;
+
+bool EngineCommands::gives() const
+{
+    return _host.state() != EngineHost::State::Off;
+}
+
+void EngineCommands::_hostChanged()
+{
+    if (_host.state() != EngineHost::State::Running) {
+        _requests.clear();
+        emit changed();
+        return;
+    }
+    (void) _host.post([this](EngineParts &parts) {
+        const auto onEngine = std::make_shared<OnEngine>(parts);
+        _onEngine = onEngine;
+        parts.commands.explain();
+        // The only one who holds it in the end is `parts`, so it goes on this thread
+        parts.commands.checkBy([onEngine](uint8_t systemId, dh::Commands::Answer answer) { onEngine->check(systemId, std::move(answer)); });
+        parts.commands.readingBy([this, onEngine](uint8_t systemId) { return onEngine->reading(systemId, [this](int id, int number, int read, int count) {
+            (void) QMetaObject::invokeMethod(this, [this, id, number, read, count]() { _reads(id, number, read, count); }, Qt::QueuedConnection);
+        }); });
+        parts.commands.onEvent([this](const dh::Commands::Event &event) {
+            using Kind = dh::Commands::Event::Kind;
+            (void) QMetaObject::invokeMethod(this, [id = int(event.systemId), kind = event.kind]() {
+                switch (kind) {
+                case Kind::ArmedAgain:
+                    QGC::showAppMessage(tr("Vehicle %1 is armed again, just after it was disarmed. Disarm it, if you did not want that.").arg(id));
+                    break;
+                case Kind::ModeReverted:
+                    QGC::showAppMessage(tr("Vehicle %1 has left the flight mode that you have just chosen. Look at its mode.").arg(id));
+                    break;
+                case Kind::StaysInTakeoff:
+                    QGC::showAppMessage(tr("Vehicle %1 is still in the mode Takeoff: the next arming makes it take off.").arg(id));
+                    break;
+                case Kind::ArmedChanged:        // QGC shows these itself
+                case Kind::ModeChanged:
+                    break;
+                }
+            }, Qt::QueuedConnection);
+        });
+    });
+    MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
+    (void) connect(vehicles, &MultiVehicleManager::vehicleAdded, this, &EngineCommands::_watch, Qt::UniqueConnection);
+    (void) connect(vehicles, &MultiVehicleManager::vehicleRemoved, this, &EngineCommands::_removed, Qt::UniqueConnection);
+}
+
+void EngineCommands::_removed(Vehicle *vehicle)
+{
+    _newer(vehicle->id(), "the vehicle is gone");
+}
+
+/// After those of the app, or a weak radio would carry both lists at once. So the first arming need not wait for them
+void EngineCommands::_watch(Vehicle *vehicle)
+{
+    const auto reads = [this, id = uint8_t(vehicle->id())](bool ready) {
+        if (ready) {
+            (void) _host.post([this, id](EngineParts &) {
+                if (const auto onEngine = _onEngine.lock()) {
+                    onEngine->reads(id);
+                }
+            });
+        }
+    };
+    (void) connect(vehicle->parameterManager(), &ParameterManager::parametersReadyChanged, this, reads);
+    reads(vehicle->parameterManager()->parametersReady());
+}
+
+bool EngineCommands::_post(std::function<void(EngineParts &)> work)
+{
+    if (_host.post(std::move(work))) {
+        return true;
+    }
+    const QString error = _host.error();
+    QGC::showAppMessage(tr("The order was not sent: the engine has stopped. %1").arg(error));
+    qCWarning(EngineCommandsLog) << "an order was not sent, the engine does not run:" << error;
+    return false;
+}
+
+bool EngineCommands::orderCommand(Vehicle *vehicle, int command, float param1, float param2, float param3)
+{
+    if (!gives()) {
+        return false;
+    }
+    switch (command) {
+    case MAV_CMD_COMPONENT_ARM_DISARM:
+        if (param1 == 0 && param2 == kEmergencyStop) {
+            _newer(vehicle->id(), "the emergency stop");
+            return false;
+        }
+        if (param2 != 0) {
+            QGC::showAppMessage(tr("Not sent: the engine neither arms nor disarms a vehicle against its own checks."));
+        } else if (param1 == 0) {
+            _disarm(vehicle);
+        } else {
+            _begin(vehicle, What::Arm, 0, {});
+        }
+        return true;
+    case MAV_CMD_DO_SET_MODE:
+        // As the vehicle says it in HEARTBEAT: px4_custom_mode.h
+        return orderMode(vehicle, vehicle->px4Firmware() ? uint32_t(param2) << 16 | uint32_t(param3) << 24 : uint32_t(param2));
+    // These change the mode, too, and go the way of QGC
+    case MAV_CMD_DO_REPOSITION:
+    case MAV_CMD_DO_ORBIT:
+    case MAV_CMD_DO_FIGURE_EIGHT:
+    case MAV_CMD_MISSION_START:
+    case MAV_CMD_NAV_TAKEOFF:
+    case MAV_CMD_NAV_LAND:
+    case MAV_CMD_NAV_RETURN_TO_LAUNCH:
+        _newer(vehicle->id(), "a newer command");
+        return false;
+    default:
+        return false;
+    }
+}
+
+bool EngineCommands::orderMode(Vehicle *vehicle, uint32_t customMode)
+{
+    if (!gives()) {
+        return false;
+    }
+    if (_requests.contains(vehicle->id()) && _requests[vehicle->id()].what != What::Arm) {
+        _drop(vehicle->id());           // the takeoff ends by itself in the engine, the mission does not
+        (void) _host.post([id = uint8_t(vehicle->id())](EngineParts &parts) { parts.commands.newer(id, "a newer command: another mode"); });
+    }
+    const QString label = vehicle->firmwarePlugin()->flightMode(MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, customMode);
+    (void) _post([this, to = QPointer(vehicle), id = uint8_t(vehicle->id()), customMode, label](EngineParts &parts) {
+        const auto done = [this, to, label](const dh::Commands::Result &ended) {
+            (void) QMetaObject::invokeMethod(this, [this, to, label, result = Result::of(ended)]() {
+                if (result.how == How::Replaced || !to) {
+                    return;
+                }
+                if (result.how != How::Done) {
+                    QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1. %2").arg(label, result.text).trimmed());
+                }
+                _said(to, MAV_CMD_DO_SET_MODE, result);
+            }, Qt::QueuedConnection);
+        };
+        const auto vehicleNow = parts.engine.vehicle(id);
+        const auto mode = vehicleNow ? dh::modeOf(vehicleNow->autopilot, vehicleNow->type, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, customMode) : std::nullopt;
+        parts.commands.setMode(id, mode ? mode->name : "", done);
+    });
+    return true;
+}
+
+bool EngineCommands::orderHold(Vehicle *vehicle)
+{
+    uint8_t base = 0;
+    uint32_t hold = 0;
+    // The others do it by the mode anyway
+    if (!gives() || !vehicle->px4Firmware() || !vehicle->firmwarePlugin()->setFlightMode(vehicle->pauseFlightMode(), &base, &hold)) {
+        return false;
+    }
+    return orderMode(vehicle, hold);
+}
+
+bool EngineCommands::orderTakeoff(Vehicle *vehicle, double height)
+{
+    if (!gives() || vehicle->armed()) {
+        return false;
+    }
+    if (vehicle->apmFirmware()) {
+        const double least = vehicle->minimumTakeoffAltitudeMeters();
+        height = height > least ? height : least;       // NaN: the least
+    }
+    _begin(vehicle, What::TakeOff, height, {});
+    return true;
+}
+
+bool EngineCommands::orderMission(Vehicle *vehicle)
+{
+    if (!gives() || vehicle->armed()) {
+        return false;                   // only the mode, and that comes here
+    }
+    _begin(vehicle, What::Mission, 0, {});
+    return true;
+}
+
+void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vector<std::string> agreed)
+{
+    const int vehicleId = vehicle->id();
+    if (const auto open = _requests.constFind(vehicleId); open != _requests.cend() && open->checking) {
+        QGC::showAppMessage(tr("The vehicle is being checked before arming already."));
+        return;
+    }
+    if (vehicle->missionManager()->inProgress() || vehicle->geoFenceManager()->inProgress() || vehicle->rallyPointManager()->inProgress()) {
+        QGC::showAppMessage(tr("Not armed: the plan is being transferred. Arm the vehicle when that is finished."));
+        return;
+    }
+    const int number = ++_numbers;
+    const bool posted = _post([this, id = uint8_t(vehicleId), number, what, height, agreed = std::move(agreed)](EngineParts &parts) {
+        const auto ends = [this, id, number](Result result) {
+            (void) QMetaObject::invokeMethod(this, [this, id, number, result = std::move(result)]() { _armEnded(id, number, result); }, Qt::QueuedConnection);
+        };
+        const auto modes = parts.commands.modes(id);
+        if (modes.empty()) {
+            // Who has armed it could not bring it back
+            Result unknown;
+            unknown.ours = Result::Ours::UnknownModes;
+            return ends(std::move(unknown));
+        }
+        if (const auto onEngine = _onEngine.lock()) {
+            onEngine->numbers[id] = number;
+        }
+        const auto done = [this, id, what, ends, &parts](const dh::Commands::Result &ended) {
+            Result result = Result::of(ended);
+            const auto onEngine = _onEngine.lock();
+            result.checked = onEngine && !onEngine->failed[id];
+            const auto now = parts.engine.vehicle(id);
+            if (what == What::Mission && now && result.how == How::Done && now->autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA) {
+                const auto guided = dh::modeNamed(now->autopilot, now->type, "guided");
+                result.startsMission = isArmed(*now) && guided && now->customMode == guided->customMode;
+                if (!result.startsMission) {
+                    result.how = How::Replaced;
+                    result.ours = Result::Ours::OtherModeNow;
+                }
+            }
+            ends(std::move(result));
+        };
+        switch (what) {
+        case What::Arm:
+            return parts.commands.arm(id, done, agreed);
+        case What::TakeOff:
+            return parts.commands.takeoff(id, float(height), done, agreed);
+        case What::Mission: {
+            // ArduPilot starts it with a command of its own, a PX4 with the arming
+            const auto now = parts.engine.vehicle(id);
+            const bool px4 = now && now->autopilot == MAV_AUTOPILOT_PX4;
+            const std::optional<dh::Mode> wanted = now ? dh::modeNamed(now->autopilot, now->type, px4 ? "mission" : "guided") : std::nullopt;
+            if (now && wanted && now->customMode == wanted->customMode) {
+                return parts.commands.arm(id, done, agreed);
+            }
+            return parts.commands.setMode(id, px4 ? "mission" : "guided", [this, id, number, done, ends, agreed](const dh::Commands::Result &ended) {
+                if (ended.how != How::Done) {
+                    return ends(Result::of(ended));
+                }
+                // The user may have changed his mind meanwhile, and only the other thread knows it
+                (void) QMetaObject::invokeMethod(this, [this, id, number, done, agreed]() {
+                    if (const auto open = _requests.constFind(id); open != _requests.cend() && open->number == number) {
+                        (void) _post([id, done, agreed](EngineParts &there) { there.commands.arm(id, done, agreed); });
+                    }
+                }, Qt::QueuedConnection);
+            });
+        }
+        }
+    });
+    if (posted) {
+        _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, 0, 0, {}};
+        emit changed();
+    }
+}
+
+void EngineCommands::_reads(int vehicleId, int number, int read, int count)
+{
+    const auto open = _requests.find(vehicleId);
+    if (open == _requests.end() || open->number != number || !open->checking) {
+        return;
+    }
+    open->parametersRead = read;
+    open->parametersCount = count;
+    emit changed();
+}
+
+void EngineCommands::_armEnded(int vehicleId, int number, Result result)
+{
+    switch (result.ours) {
+    case Result::Ours::None:
+        break;
+    case Result::Ours::UnknownModes:
+        result.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.");
+        break;
+    case Result::Ours::OtherModeNow:
+        result.text = tr("The vehicle is armed, but the mission was not started: its flight mode has changed.");
+        break;
+    }
+    const auto open = _requests.find(vehicleId);
+    if (open == _requests.end() || open->number != number) {
+        return;                         // it was cancelled
+    }
+    if (result.checked && result.how == How::NotSent && !result.toConfirm.empty()) {
+        open->checking = false;
+        open->toConfirm = result.toConfirm;
+        qCInfo(EngineCommandsLog) << "not armed before the user agrees:" << toConfirm();
+        emit changed();
+        return;
+    }
+    const Request request = _requests.take(vehicleId);
+    emit changed();
+    if (!request.vehicle) {
+        return;
+    }
+    if (result.startsMission) {
+        request.vehicle->sendMavCommand(request.vehicle->defaultComponentId(), MAV_CMD_MISSION_START, true /* showError */);
+    } else if (result.how != How::Done) {
+        const QString text = request.what == What::Arm ? tr("The vehicle was not armed. %1")
+                           : request.what == What::TakeOff ? tr("The takeoff has not succeeded. %1") : tr("The mission was not started. %1");
+        // "Unknown": it may be armed all the same
+        QGC::showAppMessage((result.how == How::Unknown ? tr("It is not known whether the vehicle is armed: look at it. %1") : text).arg(result.text).trimmed());
+    }
+    _said(request.vehicle, MAV_CMD_COMPONENT_ARM_DISARM, result);
+}
+
+void EngineCommands::_disarm(Vehicle *vehicle)
+{
+    _drop(vehicle->id());
+    (void) _post([this, to = QPointer(vehicle), id = uint8_t(vehicle->id())](EngineParts &parts) {
+        parts.commands.disarm(id, [this, to](const dh::Commands::Result &ended) {
+            (void) QMetaObject::invokeMethod(this, [this, to, result = Result::of(ended)]() {
+                if (!to || result.how == How::Replaced) {
+                    return;
+                }
+                if (result.how != How::Done) {
+                    QGC::showAppMessage(tr("The vehicle was not disarmed. %1").arg(result.text).trimmed());
+                }
+                _said(to, MAV_CMD_COMPONENT_ARM_DISARM, result);
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
+/// Who in the app waits for the end of such a command hears it as from the queue of QGC
+void EngineCommands::_said(Vehicle *vehicle, int command, const Result &result)
+{
+    const bool done = result.how == How::Done;
+    const bool answered = done || result.answer >= 0;
+    emit vehicle->mavCommandResult(vehicle->id(), vehicle->defaultComponentId(), command,
+                                   done ? int(MAV_RESULT_ACCEPTED) : result.answer > 0 ? result.answer : int(MAV_RESULT_FAILED),
+                                   answered ? int(Vehicle::MavCmdResultCommandResultOnly) : int(Vehicle::MavCmdResultFailureNoResponseToCommand));
+}
+
+void EngineCommands::_newer(int vehicleId, const char *why)
+{
+    _drop(vehicleId);
+    (void) _host.post([id = uint8_t(vehicleId), why](EngineParts &parts) { parts.commands.newer(id, why); });
+}
+
+void EngineCommands::_drop(int vehicleId)
+{
+    if (_requests.remove(vehicleId)) {
+        emit changed();
+    }
+}
+
+const EngineCommands::Request *EngineCommands::_shown() const
+{
+    // Who has to decide comes before who only has to wait
+    const Request *first = nullptr;
+    for (const Request &one : _requests) {
+        if (!first || (first->checking && !one.checking) || (first->checking == one.checking && one.number < first->number)) {
+            first = &one;
+        }
+    }
+    return first;
+}
+
+int EngineCommands::vehicleId() const
+{
+    const Request *const one = _shown();
+    return one ? one->vehicleId : 0;
+}
+
+bool EngineCommands::checking() const
+{
+    const Request *const one = _shown();
+    return one && one->checking;
+}
+
+QString EngineCommands::title() const
+{
+    const Request *const one = _shown();
+    if (!one) {
+        return {};
+    }
+    return one->what == What::Arm ? tr("Arming") : one->what == What::TakeOff ? tr("Takeoff") : tr("Start of the mission");
+}
+
+int EngineCommands::parametersRead() const
+{
+    const Request *const one = _shown();
+    return one && one->checking ? one->parametersRead : 0;
+}
+
+int EngineCommands::parametersCount() const
+{
+    const Request *const one = _shown();
+    return one && one->checking ? one->parametersCount : 0;
+}
+
+QStringList EngineCommands::toConfirm() const
+{
+    QStringList lines;
+    if (const Request *const one = _shown()) {
+        for (const std::string &line : one->toConfirm) {
+            lines.append(QString::fromStdString(line));
+        }
+    }
+    return lines;
+}
+
+void EngineCommands::confirm()
+{
+    const Request *const one = _shown();
+    if (!one || one->checking || !one->vehicle) {
+        return;
+    }
+    const Request agreed = *one;
+    _begin(agreed.vehicle, agreed.what, agreed.height, agreed.toConfirm);
+}
+
+void EngineCommands::cancel()
+{
+    if (const Request *const one = _shown()) {
+        const int id = one->vehicleId;
+        const bool checking = one->checking;
+        _drop(id);
+        if (checking) {
+            (void) _host.post([id = uint8_t(id)](EngineParts &parts) { parts.commands.newer(id, "the user has cancelled it"); });
+        }
+    }
+}

@@ -24,7 +24,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 import flight
 import plan
 from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Progress, Proxy
-from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_with, stop
+from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_switched, scenario_with, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCENARIOS = HERE / 'scenarios'
@@ -349,7 +349,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
         app = App(app_path, work, engine=engine)
-        scenario = scenario_with(scenario, app.engine)
+        scenario = scenario_with(scenario_switched(scenario, vehicle.name, engine), app.engine)
         asked = set()
         for number, step in enumerate(scenario['steps'], 1):
             if step['do'] in flight.STEPS:

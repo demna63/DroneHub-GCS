@@ -24,6 +24,7 @@ class BatteryWatch;
 class FenceCheck;
 class LinkLossMonitor;
 class LostVehicles;
+class EngineCommands;
 class EngineHost;
 class EngineLinks;
 class McpProtocol;
@@ -118,6 +119,18 @@ public:
     bool createLink(std::shared_ptr<LinkConfiguration>& config, std::shared_ptr<LinkInterface>& link) final;
     bool carriesVehicles(const LinkInterface* link) const final;
 
+    /// Orders to arm, to disarm and to change the mode, given by the engine (EngineCommands). Null in a build without it
+    Q_PROPERTY(QObject* engineCommands READ engineCommandsObject CONSTANT)
+    QObject* engineCommandsObject() const;
+    void setEngineCommands(EngineCommands* commands) { _engineCommands = commands; }        ///< for a test, as setEngineLinks()
+    EngineCommands* engineCommands() const { return _engineCommands; }
+    bool givesOrders() const final;
+    bool orderCommand(Vehicle* vehicle, int command, float param1, float param2, float param3) final;
+    bool orderMode(Vehicle* vehicle, uint32_t customMode) final;
+    bool orderHold(Vehicle* vehicle) final;
+    bool orderTakeoff(Vehicle* vehicle, double height) final;
+    bool orderMission(Vehicle* vehicle) final;
+
     /// What contradicts the geofence and the rally points of this PlanMasterController, for the pilot (PlanSafety).
     Q_INVOKABLE QString planWarning(QObject* planMasterController) const;
 
@@ -187,6 +200,7 @@ private:
     LostVehicles*                   _lostVehicles = nullptr;
     EngineHost*                     _engineHost = nullptr;
     EngineLinks*                    _engineLinks = nullptr;
+    EngineCommands*                 _engineCommands = nullptr;
 
     std::unique_ptr<McpProtocol>    _mcpProtocol;
     McpServer*                      _mcpServer = nullptr;
