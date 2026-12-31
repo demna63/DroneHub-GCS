@@ -84,6 +84,7 @@ class Station(Watcher):
         self.states = []            # each HEARTBEAT
         self.answers = []           # COMMAND_ACK to us: (command, result)
         self.prearm = False
+        self.prearms = []           # what each SYS_STATUS has said of it
         self.sender = mavlink.MAVLink(None, srcSystem=READER)
         super().__init__(simulator)
 
@@ -96,6 +97,7 @@ class Station(Watcher):
             self.answers.append((message.command, message.result))
         elif name == 'SYS_STATUS':
             self.prearm = bool(message.onboard_control_sensors_health & mavlink.MAV_SYS_STATUS_PREARM_CHECK)
+            self.prearms.append(self.prearm)
 
     def send(self, command, *params):
         params = (*params, *(0,) * (7 - len(params)))
@@ -145,6 +147,20 @@ class Station(Watcher):
     def set_mode(self, custom_mode):
         parts = (custom_mode >> 16 & 0xff, custom_mode >> 24) if self.vehicle.name == 'px4' else (custom_mode, 0)
         self.order(MODE, mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, *parts)
+
+    def ready_to_arm(self, timeout):
+        """PX4 says that it can be armed, now that it is disarmed: as long as it is armed it does not look whether its velocity is
+        stable, and says so too. So what it has said before does not count, nor the first one, which may have been on its way: two
+        after that, one after the other. Asked for, because they come only once a second. Nothing is ordered here"""
+        with self.changed:
+            before = len(self.prearms) + 1
+        end = time.monotonic() + timeout
+
+        def ready():
+            return len(self.prearms) >= before + 2 and all(self.prearms[-2:])
+        self.wait('an end of the wait for PX4', lambda: ready() or time.monotonic() >= end, timeout + 5, ask=[mavlink.MAVLINK_MSG_ID_SYS_STATUS])
+        if not ready():
+            raise Failed(f'PX4 was not ready to be armed in {timeout} s. {self.now}')
 
     def arm(self):
         self.order(ARM, 1)
@@ -358,6 +374,7 @@ def scenario(function):
             station.close()
     commands.__name__, commands.__doc__ = function.__name__, function.__doc__
     commands.arguments = ('--allow-commands',)
+    commands.__wrapped__ = function         # for its unit test
     return commands
 
 
@@ -461,6 +478,8 @@ def mode_all(run, judge):
         if station.now['armed']:        # from the one before
             judge.down()
         station.set_mode(modes[BASE[run.vehicle.name]])
+        if run.vehicle.name == 'px4':
+            station.ready_to_arm(30)
         station.arm()
         station.wait('armed', lambda: station.now['armed'], 5)
         if change('armed', mode) == 'refused':
