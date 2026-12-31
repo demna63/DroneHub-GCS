@@ -409,6 +409,30 @@ class EnergyGuardTest(unittest.TestCase):
         flight.seconds(3)
         self.assertEqual(flight.orders, [RTL])
 
+    def test_a_turn_out_of_the_circle_near_its_edge_is_answered_at_the_first_check_after_it(self):
+        # Found by the review of #296: along the edge, 280 to 290 m from the point, and then out of it. The three checks began
+        # only after the turn, RTL was ordered 310 to 320 m from the point, and it went home
+        for north in (1270, 1280, 1285):
+            with self.subTest(north=north):
+                flight = Flight(consumed=7000, north=north, rally=[[1000, 0]], params={'RALLY_LIMIT_KM': 0.3})
+                flight.set('over_ground', [0, 10])
+                flight.seconds(5)
+                self.assertEqual(flight.orders, [])     # along the edge it flies on
+                at = self.flies_north(flight, 10, 10)
+                self.assertIsNotNone(at)
+                self.assertLess(at, 1300)
+                self.assertEqual(len(flight.said('beyond this rally point home is too far')), 1)
+
+    def test_near_the_edge_for_one_check_only_and_then_out_of_it_still_takes_three_checks(self):
+        # One reading orders nothing: 200 m before the edge nothing is counted, so a flight straight out is as before
+        flight = Flight(consumed=7000, north=1100, rally=[[1000, 0]], params={'RALLY_LIMIT_KM': 0.3})
+        flight.set('over_ground', [10, 0])
+        flight.set('north', 1260)
+        flight.seconds(2)
+        self.assertEqual(flight.orders, [])
+        flight.seconds(1)
+        self.assertEqual(flight.orders, [RTL])
+
     def test_a_current_that_is_never_a_number_is_said(self):
         flight = Flight(consumed=SHORT)
         flight.set('amps', float('nan'))
