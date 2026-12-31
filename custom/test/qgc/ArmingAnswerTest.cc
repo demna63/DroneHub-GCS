@@ -195,7 +195,7 @@ void ArmingAnswerTest::_whatIsSaid_data()
         // #287. "In progress" keeps the wait up for 7 s at most, so that an "accepted" that the app still waits for always has
         // its 3 s for the heartbeat: before, one that came after 7 s had only what was left of 10 s
         row("in progress again and again: 7 s, not more", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
-            {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {8000, MAV_RESULT_IN_PROGRESS}}, 8500);
+            {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {8000, MAV_RESULT_IN_PROGRESS}}, 9000);
         row("in progress for 6.8 s, then accepted, the heartbeat comes 2.7 s later", MAV_RESULT_IN_PROGRESS, 9500, Nothing,
             {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {6800, MAV_RESULT_ACCEPTED}});
         // #287. Another ground station arms at the same time: what the vehicle answers to it is not for us
@@ -204,7 +204,7 @@ void ArmingAnswerTest::_whatIsSaid_data()
         row("in progress, then another ground station is accepted: no more time for us", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
             {{5000, MAV_RESULT_ACCEPTED, kAnother}}, 7000);
         row("in progress, then \"in progress\" for another ground station: no more time for us", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
-            {{1400, MAV_RESULT_IN_PROGRESS, kAnother}}, 6600);
+            {{4000, MAV_RESULT_IN_PROGRESS, kAnother}}, 7500);
         row("in progress, then refused, and the vehicle says that it is for us", MAV_RESULT_IN_PROGRESS, kNever, Refused,
             {{2500, MAV_RESULT_FAILED, kOurs}});
         row("in progress, then accepted for us, the heartbeat comes late", MAV_RESULT_IN_PROGRESS, 6200, Nothing,
