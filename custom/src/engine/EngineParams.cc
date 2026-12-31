@@ -50,6 +50,28 @@ QString textOf(const dh::Params::Why &why)
     return text.isEmpty() ? QString::fromStdString(why) : text;
 }
 
+/// Empty: the vehicle has confirmed the value. Never empty otherwise
+QString textOf(const dh::Params::Written &written)
+{
+    using How = dh::Params::Written::How;
+    const QString why = textOf(written.why);
+    switch (written.how) {
+    case How::Written:
+        return {};
+    case How::OldValue:
+        return EngineParams::tr("The vehicle has kept the old value");
+    case How::OtherValue:
+        return EngineParams::tr("The vehicle has set another value");
+    case How::Refused:
+        return EngineParams::tr("The vehicle has refused it: %1").arg(why);
+    case How::Unknown:
+        return EngineParams::tr("%1. It may have the old value or the new one").arg(why);
+    case How::NotSent:
+        break;
+    }
+    return EngineParams::tr("%1. Nothing was sent").arg(why);
+}
+
 /// On the thread of the engine. `state` and `why` as they were said: at the end of the same tick they may be others already
 News newsOf(const dh::Params &params, uint8_t systemId, dh::Params::State state, const dh::Params::Why &why)
 {
@@ -111,10 +133,20 @@ struct EngineParams::Private
         std::function<void(const std::optional<Value> &, const QString &)> reply;
     };
 
+    struct Write
+    {
+        int vehicleId = 0;
+        QString name;
+        Value value;
+        QPointer<QObject> receiver;
+        std::function<void(const std::optional<Value> &, const QString &)> reply;
+    };
+
     QPointer<EngineHost> host;
     std::shared_ptr<Mailbox> mailbox = std::make_shared<Mailbox>();
     std::map<int, Watch> watches;
     std::map<int, Read> reads;
+    std::map<int, Write> writes;            ///< without an answer yet, in the order they were asked for
     int lastNumber = 0;
     QTimer progress;                        ///< while a list is read: how far it is. While one is whole: whether the vehicle is lost,
                                             ///< which the engine says of the parameters only when it is back. Everything else it says by itself
@@ -174,8 +206,11 @@ EngineParams::~EngineParams()
     if (ParameterTransfer::instance() == this) {
         ParameterTransfer::setInstance(nullptr);
     }
-    const std::lock_guard lock(_d->mailbox->mutex);
-    _d->mailbox->owner = nullptr;
+    {
+        const std::lock_guard lock(_d->mailbox->mutex);
+        _d->mailbox->owner = nullptr;
+    }
+    _endAll(tr("The engine of DroneHub is not running. Start the app again"));      // a vehicle may outlive this
 }
 
 void EngineParams::watch(int vehicleId, QObject *receiver, std::function<void(const News &)> news)
@@ -226,19 +261,48 @@ void EngineParams::read(int vehicleId, const QString &name, QObject *receiver, s
     }
 }
 
-void EngineParams::write(int vehicleId, const QString &name, const Value &, QObject *receiver,
+void EngineParams::write(int vehicleId, const QString &name, const Value &value, When when, QObject *receiver,
                          std::function<void(const std::optional<Value> &now, const QString &why)> reply)
 {
-    (void) QMetaObject::invokeMethod(this, [this, vehicleId, name, to = QPointer<QObject>(receiver), reply = std::move(reply)]() {
-        if (!to) {
-            return;
+    dh::Params::Change change{name.toStdString(), {}, {}};
+    const auto number = paramForEngine(value);
+    if (number) {
+        change.value = *number;
+    }
+    if (const auto watch = _d->watches.find(vehicleId); watch != _d->watches.end() && watch->second.state != State::Complete) {
+        // The list may be old. What the user has seen is what the vehicle has said last, or what is being written before this
+        std::optional<Value> shown;
+        if (watch->second.list.contains(name)) {
+            shown = watch->second.list.value(name);
         }
-        std::optional<Value> now;
-        if (const auto watch = _d->watches.find(vehicleId); watch != _d->watches.end() && watch->second.list.contains(name)) {
-            now = watch->second.list.value(name);
+        for (const auto &[before, write] : _d->writes) {
+            if (write.vehicleId == vehicleId && write.name == name) {
+                shown = write.value;
+            }
         }
-        reply(now, tr("The engine of DroneHub cannot write parameters yet. Nothing was sent to the vehicle"));
-    }, Qt::QueuedConnection);
+        if (shown) {
+            change.shown = paramForEngine(*shown);
+        }
+    }
+
+    const int id = ++_d->lastNumber;
+    _d->writes[id] = {vehicleId, name, value, receiver, std::move(reply)};
+    if (!number) {
+        (void) QMetaObject::invokeMethod(this, [this, id]() { _endWrite(id, std::nullopt, tr("It is not a value that this parameter can have")); }, Qt::QueuedConnection);
+        return;
+    }
+    const auto condition = when == When::OnlyDisarmed ? dh::Params::When::OnlyDisarmed : dh::Params::When::Always;
+    const bool posted = _d->host && _d->host->post([mailbox = _d->mailbox, id, systemId = uint8_t(vehicleId), change, condition](EngineParts &parts) {
+        parts.params.write(systemId, {change}, [mailbox, id, systemId, &parts](const dh::Params::WriteResult &result) {
+            const dh::Params::Written &written = result.front();        // there was one change
+            const auto param = parts.params.param(systemId, written.name);
+            const std::optional<Value> now = param ? paramForApp(param->type, param->value) : std::nullopt;
+            mailbox->post([id, now, why = textOf(written)](EngineParams &params) { params._endWrite(id, now, why); });
+        }, condition);
+    });
+    if (!posted) {
+        (void) QMetaObject::invokeMethod(this, [this, id]() { _endWrite(id, std::nullopt, tr("%1. Nothing was sent").arg(_whyNotRunning())); }, Qt::QueuedConnection);
+    }
 }
 
 /// The engine has begun what load() has asked for. From now on what it says is about that
@@ -312,6 +376,28 @@ void EngineParams::_endRead(int number, const std::optional<Value> &value, const
     }
 }
 
+/// Whatever comes first, as with a read. Without `now` it is what the vehicle has said last
+void EngineParams::_endWrite(int number, const std::optional<Value> &now, const QString &why)
+{
+    const auto found = _d->writes.find(number);
+    if (found == _d->writes.end()) {
+        return;
+    }
+    const Private::Write write = std::move(found->second);
+    _d->writes.erase(found);
+    std::optional<Value> has = now;
+    if (const auto watch = _d->watches.find(write.vehicleId); watch != _d->watches.end() && watch->second.list.contains(write.name)) {
+        if (now) {
+            watch->second.list[write.name] = *now;
+        } else {
+            has = watch->second.list.value(write.name);
+        }
+    }
+    if (write.receiver) {
+        write.reply(has, why);
+    }
+}
+
 void EngineParams::_askProgress()
 {
     std::vector<uint8_t> asked;
@@ -365,14 +451,26 @@ void EngineParams::_hostChanged()
     if (_d->host && _d->host->state() == EngineHost::State::Running) {
         return;
     }
+    _endAll(_whyNotRunning());
+}
+
+/// Nobody answers any more
+void EngineParams::_endAll(const QString &why)
+{
     _d->progress.stop();
-    const QString why = _whyNotRunning();
     std::vector<int> numbers;
     for (const auto &[number, read] : _d->reads) {
         numbers.push_back(number);
     }
     for (const int number : numbers) {
         _endRead(number, std::nullopt, why);
+    }
+    numbers.clear();
+    for (const auto &[number, write] : _d->writes) {
+        numbers.push_back(number);
+    }
+    for (const int number : numbers) {
+        _endWrite(number, std::nullopt, tr("%1. It may have the old value or the new one").arg(why));      // it may have been sent
     }
     std::vector<int> vehicles;
     for (const auto &[vehicleId, watch] : _d->watches) {
@@ -441,7 +539,43 @@ QString EngineParams::causeText(int reason)
         return tr("The vehicle is armed, and there is no list on this computer that is surely the same");
     case Reason::NoSuchParameter:
         return tr("The vehicle has no such parameter");
+    case Reason::NotProven:
+        return tr("The vehicle has not confirmed that all parameters are right");
+    case Reason::NotRead:
+        return tr("The parameters of the vehicle have not been read");
+    case Reason::BeingRead:
+        return tr("The parameters are being read");
+    case Reason::WrongName:
+        return tr("No parameter can have this name");
+    case Reason::Twice:
+        return tr("The parameter is there twice");
+    case Reason::CannotHold:
+        return tr("The parameter cannot hold exactly this value");
+    case Reason::Armed:
+        return tr("The vehicle is armed");
+    case Reason::MayBeArmed:
+        return tr("The vehicle has not been heard for some seconds, and it may be armed");
+    case Reason::OtherThanShown:
+        return tr("The vehicle has another value than the one that was shown. Look at it and decide again");
+    case Reason::StartUnknown:
+        return tr("It is not known whether the vehicle has started again since the parameters were read");
+    case Reason::NotAllowed:
+        return tr("The vehicle does not allow this change now");
+    case Reason::NoComponent:
+        return tr("The vehicle has no such component");
+    case Reason::CannotRead:
+        return tr("The vehicle cannot read this parameter");
+    case Reason::OutOfRange:
+        return tr("The value is outside the limits of the vehicle");
+    case Reason::ReadOnly:
+        return tr("The parameter cannot be changed");
+    case Reason::WrongType:
+        return tr("The parameter has another type");
+    case Reason::OldValue:
+        return tr("The vehicle has kept the old value");
+    case Reason::OtherValue:
+        return tr("The vehicle has set another value");
     default:
-        return QString();       // of writing and of the check before arming: not used yet
+        return QString();       // of the check before arming: not used yet
     }
 }

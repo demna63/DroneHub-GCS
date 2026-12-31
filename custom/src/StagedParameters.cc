@@ -9,6 +9,7 @@
 #include "FactMetaData.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
+#include "ParameterTransfer.h"
 #include "Vehicle.h"
 
 namespace {
@@ -365,6 +366,7 @@ void StagedParameters::_writeNext()
         _stop(tr("The vehicle is gone"));
         return;
     }
+    _newBeforeFlight.clear();
     if (_vehicle->armed()) {
         // Checked again for every change: the vehicle can be armed in the middle of the list
         const QString obstacle = _inFlight ? _flightObstacle(_entries.first()) : tr("Not written: the vehicle is armed");
@@ -375,11 +377,14 @@ void StagedParameters::_writeNext()
         const QString key = flightKey(_entries.first().fact);
         if (!_beforeFlight.contains(key)) {
             _beforeFlight.insert(key, _entries.first().from);
+            _newBeforeFlight = key;
         }
     }
 
     _notify();
     _guard.start();
+    // With the engine it is also checked between its attempts. Without it this says nothing
+    const ParameterTransfer::OnlyDisarmed onlyDisarmed(!_inFlight);
     // Forced: after a failed attempt the Fact can already hold this value although the vehicle does not
     Fact *const fact = _entries.first().fact;
     fact->forceSetRawValue(fact->metaData()->cookedTranslator()(_entries.first().to));
@@ -399,9 +404,21 @@ void StagedParameters::_paramSetSuccess(int componentId, const QString &name)
 
 void StagedParameters::_paramSetFailure(int componentId, const QString &name)
 {
-    if (_isCurrent(componentId, name)) {
-        _stop(tr("The vehicle did not confirm %1").arg(name), tr("Not confirmed"));
+    if (!_isCurrent(componentId, name)) {
+        return;
     }
+    const QString why = _vehicle ? _vehicle->parameterManager()->writeError() : QString();
+    if (why.isEmpty()) {
+        _stop(tr("The vehicle did not confirm %1").arg(name), tr("Not confirmed"));
+        return;
+    }
+    // Written by the engine: the Fact has again what the vehicle has, perhaps another value than the one that was shown
+    Fact *const fact = _entries.first().fact;
+    if (!_newBeforeFlight.isEmpty() && !_same(fact, _entries.first().from, fact->cookedValue())) {
+        (void) _beforeFlight.remove(_newBeforeFlight);      // it never had the value that was taken for the one from before
+    }
+    _stop(tr("The vehicle did not confirm %1").arg(name) + QStringLiteral(". ") + why, why);
+    _vehicleValueChanged(fact);
 }
 
 void StagedParameters::_writeTimeout()

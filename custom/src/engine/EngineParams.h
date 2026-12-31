@@ -15,7 +15,8 @@ class EngineHost;
 ///
 /// The engine is only reached through EngineHost::post(), and what it says comes back to the main thread through a queue.
 ///
-/// Only reading: every write is refused with a reason and sends nothing.
+/// A write is one change of dh::Params::write(): sent only when the list is right, and confirmed by the answer of the vehicle. When the list may
+/// be old and the vehicle flies, the engine first reads this one parameter, and writes only when the vehicle has what the user has seen.
 class EngineParams : public QObject, public ParameterTransfer
 {
     Q_OBJECT
@@ -28,7 +29,7 @@ public:
     void watch(int vehicleId, QObject *receiver, std::function<void(const News &)> news) override;
     void load(int vehicleId, From from) override;
     void read(int vehicleId, const QString &name, QObject *receiver, std::function<void(const std::optional<Value> &value, const QString &why)> reply) override;
-    void write(int vehicleId, const QString &name, const Value &value, QObject *receiver,
+    void write(int vehicleId, const QString &name, const Value &value, When when, QObject *receiver,
                std::function<void(const std::optional<Value> &now, const QString &why)> reply) override;
 
     /// For the user. `reason`: dh::Params::Reason. Empty when there is no text for it
@@ -42,6 +43,8 @@ private:
     void _give(int vehicleId, News news);
     void _changed(int vehicleId, const QString &name, const Value &value);
     void _endRead(int number, const std::optional<Value> &value, const QString &why);
+    void _endWrite(int number, const std::optional<Value> &now, const QString &why);
+    void _endAll(const QString &why);
     void _askProgress();
     void _hostChanged();
     QString _whyNotRunning() const;

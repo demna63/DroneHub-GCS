@@ -138,6 +138,7 @@ private:
     bool                _inFlight = false;  ///< This run was started with writeInFlight()
     /// Values (cooked) from before the first change in flight, by component and name: the way back is always open
     QHash<QString, QVariant> _beforeFlight;
+    QString             _newBeforeFlight;   ///< Its key that came with the change that is being written; empty when it was there
     bool                _failed = false;
     bool                _writtenNeedsReboot = false;
 

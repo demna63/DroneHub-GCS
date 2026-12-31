@@ -44,7 +44,7 @@ struct Kept final : ParameterTransfer
         reads << name;
         readReply = std::move(reply);
     }
-    void write(int, const QString &name, const Value &value, QObject *, std::function<void(const std::optional<Value> &, const QString &)> reply) override
+    void write(int, const QString &name, const Value &value, When, QObject *, std::function<void(const std::optional<Value> &, const QString &)> reply) override
     {
         writes.push_back({name, value, std::move(reply)});
     }

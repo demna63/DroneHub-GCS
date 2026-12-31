@@ -26,14 +26,26 @@ protected slots:
 private slots:
     void _valuesAsTheAppHasThem_data();
     void _valuesAsTheAppHasThem();
-    void _everyReasonOfAListHasAText();
+    void _everyReasonHasAText();
     void _offKeepsTheOldWay();
     void _readsTheSameAsTheOldWay_data();
     void _readsTheSameAsTheOldWay();
     void _whatOthersChangeIsShown();
     void _lostIsOldAndThenNew();
     void _oneByItsName();
-    void _writeIsRefusedAndSendsNothing();
+    void _unknownTypeIsSaid();
+    void _writes_data();
+    void _writes();
+    void _failedWriteSaysWhy_data();
+    void _failedWriteSaysWhy();
+    void _armedInTheMiddle();
+    void _gainInFlightAfterABreak_data();
+    void _gainInFlightAfterABreak();
+    void _manyWritesInARow();
+    void _fileIsWritten();
+    void _engineFailsWhileItWrites();
+    void _vehicleGoesWhileItIsWritten();
+    void _engineGoesBeforeTheVehicle();
     void _engineFails_data();
     void _engineFails();
     void _vehicleGoesWhileItIsRead();
@@ -42,6 +54,7 @@ private slots:
 private:
     void _startEngine();
     /// Waits for the vehicle and the end of its first connection. Before: what the test does as soon as it is there
+    void _connectWithEngine(MAV_AUTOPILOT autopilot);       ///< and all parameters are right
     void _connect(MAV_AUTOPILOT autopilot, const std::function<void()> &before = {});
 
     std::unique_ptr<QTemporaryDir> _store;

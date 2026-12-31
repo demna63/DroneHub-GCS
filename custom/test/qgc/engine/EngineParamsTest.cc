@@ -15,9 +15,13 @@
 #include "MockConfiguration.h"
 #include "MockLink.h"
 #include "MultiVehicleManager.h"
+#include "ParameterEditorController.h"
 #include "ParameterManager.h"
+#include "StagedParameters.h"
 #include "Vehicle.h"
 
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
@@ -66,12 +70,26 @@ public:
                 char name[MAVLINK_MSG_PARAM_REQUEST_READ_FIELD_PARAM_ID_LEN + 1] = {};
                 (void) mavlink_msg_param_request_read_get_param_id(&message, name);
                 _asked.insert(name);
+            } else if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE
+                       && mavlink_msg_command_long_get_param1(&message) == MAVLINK_MSG_ID_SYSTEM_TIME) {
+                _timeAsked = true;
+                _takeOut(message);
+            } else if (message.msgid == MAVLINK_MSG_ID_PARAM_SET && message.sysid != kOtherStation) {
+                ++sets;
+                _answersToCome = true;
+                if (halves) {
+                    mavlink_param_set_t set;
+                    mavlink_msg_param_set_decode(&message, &set);
+                    set.param_value /= 2;
+                    mavlink_status_t status = _statusFor(message);
+                    (void) mavlink_msg_param_set_encode_status(message.sysid, message.compid, &status, &message, &set);
+                }
             }
         });
     }
     /// The hash of PX4 comes with the number of the parameters, MockLink says 0. What was asked for by its name comes from
     /// ArduPilot without an index, from MockLink with one. And MockLink has no number of its hardware: then nobody can say after
-    /// a break whether it is the same vehicle
+    /// a break whether it is the same vehicle. Nor does it say when it has started
     QByteArray toEngine(const QByteArray &data)
     {
         return _each(std::span(reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())), [this](mavlink_message_t &message) {
@@ -83,25 +101,36 @@ public:
                 (void) mavlink_msg_autopilot_version_encode_status(message.sysid, message.compid, &status, &message, &version);
                 return;
             }
+            if (message.msgid == MAVLINK_MSG_ID_VIBRATION && _timeAsked.exchange(false)) {
+                mavlink_system_time_t time{};
+                time.time_boot_ms = uint32_t(_sinceStart.elapsed()) + 60000;
+                mavlink_status_t status = _statusFor(message);
+                (void) mavlink_msg_system_time_encode_status(message.sysid, kAutopilot, &status, &message, &time);
+                return;
+            }
             if (message.msgid != MAVLINK_MSG_ID_PARAM_VALUE || message.compid != kAutopilot) {
                 return;
             }
-            if (++_values > most) {
-                message.msgid = MAVLINK_MSG_ID_HEARTBEAT;       // taken out by _each()
-                message.len = 0;
+            if (++_values > most || (_answersToCome.exchange(false) && lostAnswers > 0 && lostAnswers-- > 0)) {
+                _takeOut(message);
                 return;
             }
             mavlink_param_value_t value;
             mavlink_msg_param_value_decode(&message, &value);
             const std::string name(value.param_id, strnlen(value.param_id, sizeof(value.param_id)));
+            const bool isStrange = strange && name == "SYS_AUTOSTART";
+            if (isStrange) {
+                value.param_type = MAV_PARAM_TYPE_INT64;
+            }
             if (name == "_HASH_CHECK") {
                 value.param_count = _count;
             } else {
                 _count = value.param_count;
-                if (_asked.erase(name) == 0) {
+                if (_asked.erase(name) > 0) {
+                    value.param_index = UINT16_MAX;
+                } else if (!isStrange) {
                     return;
                 }
-                value.param_index = UINT16_MAX;
             }
             mavlink_status_t status = _statusFor(message);
             (void) mavlink_msg_param_value_encode_status(message.sysid, message.compid, &status, &message, &value);
@@ -109,6 +138,12 @@ public:
     }
 
 private:
+    /// Then _each() leaves it out
+    static void _takeOut(mavlink_message_t &message)
+    {
+        message.msgid = MAVLINK_MSG_ID_HEARTBEAT;
+        message.len = 0;
+    }
     /// With the same number: otherwise the engine counts it as lost
     static mavlink_status_t _statusFor(const mavlink_message_t &message)
     {
@@ -134,8 +169,15 @@ private:
     std::set<std::string> _asked;
     uint16_t _count = 0;
     int _values = 0;
+    std::atomic<bool> _timeAsked = false;
+    std::atomic<bool> _answersToCome = false;
+    const QElapsedTimer _sinceStart = []() { QElapsedTimer timer; timer.start(); return timer; }();
 
 public:
+    std::atomic<int> sets = 0;              ///< PARAM_SET of the engine
+    std::atomic<int> lostAnswers = 0;       ///< the vehicle takes the value, and its answer to so many of them does not arrive
+    std::atomic<bool> halves = false;       ///< the vehicle takes half of the value (of a float) that it is sent
+    std::atomic<bool> strange = false;      ///< SYS_AUTOSTART has a type that no parameter has
     std::atomic<uint64_t> hardware = 1;
     std::atomic<int> most = std::numeric_limits<int>::max();        ///< so many values get to the engine, then none
 };
@@ -235,6 +277,8 @@ public:
     /// The list stays unread for as long as the engine asks for the rest
     void onlySoMany(int values) { _shared->translate.most = values; }
     void breaks(bool broken) { _shared->broken = broken; }
+    LikeAVehicle &vehicle() { return _shared->translate; }
+    int sets() const { return _shared->translate.sets; }
     int byEngine() const { return _shared->byEngine; }
     int byApp() const { return _shared->byAll - _shared->byEngine; }
 
@@ -381,10 +425,10 @@ void EngineParamsTest::_valuesAsTheAppHasThem()
 }
 
 /// Otherwise the user reads the English text of the engine
-void EngineParamsTest::_everyReasonOfAListHasAText()
+void EngineParamsTest::_everyReasonHasAText()
 {
     using Reason = dh::Params::Reason;
-    for (int reason = int(Reason::NoVehicle); reason <= int(Reason::NotInStore); ++reason) {
+    for (int reason = int(Reason::NoVehicle); reason <= int(Reason::OtherValue); ++reason) {
         QVERIFY2(!EngineParams::causeText(reason).isEmpty(), qPrintable(QString::number(reason)));
     }
     QVERIFY(EngineParams::causeText(int(Reason::None)).isEmpty());
@@ -522,28 +566,375 @@ void EngineParamsTest::_oneByItsName()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
-void EngineParamsTest::_writeIsRefusedAndSendsNothing()
+void EngineParamsTest::_connectWithEngine(MAV_AUTOPILOT autopilot)
 {
     _startEngine();
-    _connect(MAV_AUTOPILOT_PX4);
+    _connect(autopilot);
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY2_WITH_TIMEOUT(_vehicle->parameterManager()->parametersCurrent(), qPrintable(_vehicle->parameterManager()->loadWarning()), kWaitMsecs);
+}
+
+/// It is not left out in silence: the user reads that the list is not whole
+void EngineParamsTest::_unknownTypeIsSaid()
+{
+    _startEngine();
+    _bridge->vehicle().strange = true;
+    bool wasRight = false;
+    _connect(MAV_AUTOPILOT_PX4, [this, &wasRight]() {
+        ParameterManager *const manager = _vehicle->parameterManager();
+        (void) connect(manager, &ParameterManager::parametersCurrentChanged, _vehicle, [manager, &wasRight]() { wasRight |= manager->parametersCurrent(); });
+    });
     QVERIFY(!QTest::currentTestFailed());
     ParameterManager *const manager = _vehicle->parameterManager();
-    QVERIFY2(manager->parametersCurrent(), qPrintable(manager->loadWarning()));
-    Fact *const fact = manager->getParameter(kAutopilot, "SYS_AUTOSTART");
-    const int old = fact->rawValue().toInt();
-    const int before = _bridge->byEngine();
-    QSignalSpy failed(manager, &ParameterManager::_paramSetFailure);
-    expectLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("SYS_AUTOSTART was not written.*cannot write parameters yet"));
-    fact->setRawValue(old + 1);
+    QTRY_VERIFY2_WITH_TIMEOUT(manager->loadWarning().contains("type"), qPrintable(manager->loadWarning()), kWaitMsecs);
+    QVERIFY(!manager->parametersCurrent());
+    QVERIFY(!wasRight);
+}
+
+void EngineParamsTest::_writes_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::addColumn<QString>("real");
+    QTest::addColumn<QString>("whole");
+    QTest::newRow("PX4") << int(MAV_AUTOPILOT_PX4) << "MC_ROLLRATE_P" << "SYS_AUTOSTART";
+    QTest::newRow("ArduPilot") << int(MAV_AUTOPILOT_ARDUPILOTMEGA) << "ATC_RAT_RLL_P" << "LOG_BITMASK";
+}
+
+void EngineParamsTest::_writes()
+{
+    QFETCH(const int, autopilot);
+    QFETCH(const QString, real);
+    QFETCH(const QString, whole);
+    _connectWithEngine(MAV_AUTOPILOT(autopilot));
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    StagedParameters staged;
+    staged.init();
+    const QVariantList names{real, whole};
+    for (const QVariant &name : names) {
+        QVERIFY2(manager->parameterExists(kAutopilot, name.toString()), qPrintable(name.toString()));
+        Fact *const fact = manager->getParameter(kAutopilot, name.toString());
+        QCOMPARE(staged.setRaw(fact, name == real ? fact->rawValue().toFloat() * 1.1f : fact->rawValue().toFloat() + 1), QString());
+    }
+    QCOMPARE(staged.count(), 2);
+    const QVariant first = staged.rawValue(manager->getParameter(kAutopilot, real));
+    const QVariant second = staged.rawValue(manager->getParameter(kAutopilot, whole));
+    staged.write();
     QVERIFY(manager->pendingWrites());
-    QTRY_COMPARE(failed.count(), 1);
-    verifyExpectedLogMessage();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 10000);
+    QVERIFY2(!staged.failed(), qPrintable(staged.message()));
+    QCOMPARE(staged.count(), 0);
     QVERIFY(!manager->pendingWrites());
-    QCOMPARE(fact->rawValue().toInt(), old);
-    QTest::qWait(300);
+    QCOMPARE(_mockLink->paramValue(kAutopilot, real).toFloat(), first.toFloat());
+    // An ArduPilot gets the number of an integer as a float. MockLink keeps the bits of it
+    QCOMPARE(_mockLink->paramValue(kAutopilot, whole).toInt(), autopilot == MAV_AUTOPILOT_PX4 ? second.toInt() : std::bit_cast<int>(second.toFloat()));
+    QCOMPARE(manager->getParameter(kAutopilot, whole)->rawValue().toInt(), second.toInt());
+    QCOMPARE(manager->getParameter(kAutopilot, real)->rawValue().toFloat(), first.toFloat());
+    QCOMPARE(_bridge->sets(), 2);
     QCOMPARE(_bridge->byApp(), 0);
-    QCOMPARE(_bridge->byEngine(), before);
-    QCOMPARE(_mockLink->paramValue(kAutopilot, "SYS_AUTOSTART").toInt(), old);
+    QVERIFY(manager->parametersCurrent());
+}
+
+void EngineParamsTest::_failedWriteSaysWhy_data()
+{
+    QTest::addColumn<QString>("what");
+    QTest::addColumn<QString>("why");           ///< empty: written
+    QTest::addColumn<double>("factor");         ///< what the vehicle has at the end, by what it had
+    QTest::newRow("the answer is lost") << "lost" << "" << 1.2;
+    QTest::newRow("refused") << "refused" << "outside the limits of the vehicle" << 1.;
+    QTest::newRow("not taken") << "kept" << "has kept the old value" << 1.;
+    QTest::newRow("another value") << "other" << "has set another value" << 0.6;
+    QTest::newRow("nothing is heard") << "silent" << "may have the old value or the new one" << 1.;
+}
+
+/// StagedParameters waits 15 s for one change: the engine has to end before
+void EngineParamsTest::_failedWriteSaysWhy()
+{
+    QFETCH(const QString, what);
+    QFETCH(const QString, why);
+    QFETCH(const double, factor);
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    Fact *const gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    const float old = gain->rawValue().toFloat();
+    StagedParameters staged;
+    staged.init();
+    QCOMPARE(staged.setRaw(gain, old * 1.2f), QString());
+    if (what == "lost") {
+        _bridge->vehicle().lostAnswers = 1;
+    } else if (what == "refused") {
+        _mockLink->setParamSetFailureMode(MockLink::FailParamSetParamError);
+    } else if (what == "other") {
+        _bridge->vehicle().halves = true;
+    } else {
+        _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);
+        if (what == "silent") {
+            _mockLink->setParamRequestReadFailureMode(MockLink::FailParamRequestReadNoResponse);
+        }
+    }
+    QElapsedTimer time;
+    time.start();
+    staged.write();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 20000);
+    qInfo() << "ended after ms" << time.elapsed();
+    QVERIFY2(time.elapsed() < 14000, qPrintable(QString::number(time.elapsed())));
+    QCOMPARE(staged.failed(), !why.isEmpty());
+    QVERIFY2(staged.message().contains(why), qPrintable(staged.message()));
+    QVERIFY(!manager->pendingWrites());
+    QCOMPARE(gain->rawValue().toFloat(), what == "other" ? old * 1.2f / 2 : float(old * factor));
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_ROLLRATE_P").toFloat(), gain->rawValue().toFloat());
+    QCOMPARE(staged.count(), why.isEmpty() ? 0 : 1);
+    QCOMPARE(_bridge->byApp(), 0);
+    if (what == "silent") {
+        // The engine asks for this one a few times more. Then nobody knows what the vehicle has, and the app says so
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->parametersCurrent(), 20000);
+    }
+}
+
+/// The rest is not sent, and the one that is on its way is not sent again
+void EngineParamsTest::_armedInTheMiddle()
+{
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    StagedParameters staged;
+    staged.init();
+    Fact *const gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    Fact *const next = manager->getParameter(kAutopilot, "MC_PITCHRATE_P");
+    const float old = gain->rawValue().toFloat();
+    const float oldNext = next->rawValue().toFloat();
+    QCOMPARE(staged.setRaw(gain, old * 1.2f), QString());
+    QCOMPARE(staged.setRaw(next, oldNext * 1.2f), QString());
+    _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);
+    (void) connect(_mockLink, &MockLink::writeBytesQueuedSignal, this, [this](const QByteArray &data) {
+        if (paramMessagesIn(data.constData(), data.size()) > 0) {
+            _mockLink->setArmed(true);
+        }
+    }, Qt::DirectConnection);
+    staged.write();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 20000);
+    QVERIFY(staged.failed());
+    QCOMPARE(staged.count(), 2);
+    QCOMPARE(_bridge->sets(), 1);
+    QCOMPARE(gain->rawValue().toFloat(), old);
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_PITCHRATE_P").toFloat(), oldNext);
+    _mockLink->setArmed(false);
+}
+
+void EngineParamsTest::_gainInFlightAfterABreak_data()
+{
+    QTest::addColumn<QString>("what");
+    QTest::addColumn<QString>("why");
+    QTest::newRow("the same value") << "same" << "";
+    QTest::newRow("somebody has changed it") << "changed" << "another value than the one that was shown";
+    QTest::newRow("refused") << "refused" << "outside the limits of the vehicle";
+    QTest::newRow("a large step") << "large" << "too large a step";
+}
+
+/// The user's decision: the list is not read in flight. This one parameter is, then it is written, and the warning stays
+void EngineParamsTest::_gainInFlightAfterABreak()
+{
+    QFETCH(const QString, what);
+    QFETCH(const QString, why);
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    Fact *const gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    const float old = gain->rawValue().toFloat();
+    _mockLink->setArmed(true);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed(), 10000);
+    _bridge->breaks(true);
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->parametersCurrent(), kWaitMsecs);
+    if (what == "changed") {
+        _mockLink->setMockParamValue(kAutopilot, "MC_ROLLRATE_P", old * 1.5f);
+    } else if (what == "refused") {
+        _mockLink->setParamSetFailureMode(MockLink::FailParamSetParamError);
+    }
+    _bridge->breaks(false);
+    QTest::qWait(5000);         // the engine hears it again, and does not read the list
+    QVERIFY(!manager->parametersCurrent());
+    const QString warning = manager->loadWarning();
+    QVERIFY(!warning.isEmpty());
+
+    StagedParameters staged;
+    staged.init();
+    QCOMPARE(staged.setRaw(gain, old * (what == "large" ? 3.f : 1.2f)), QString());
+    QElapsedTimer time;
+    time.start();
+    staged.writeInFlight();
+    if (what == "large") {
+        QVERIFY(!staged.writing());
+        QVERIFY(staged.flightObstacle().contains(why));
+        QCOMPARE(_bridge->sets(), 0);
+        _mockLink->setArmed(false);
+        return;
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 20000);
+    qInfo() << "ended after ms" << time.elapsed();
+    QCOMPARE(staged.failed(), !why.isEmpty());
+    QVERIFY2(staged.message().contains(why), qPrintable(staged.message()));
+    QCOMPARE(_bridge->sets(), what == "changed" ? 0 : 1);
+    const float now = what == "same" ? old * 1.2f : what == "changed" ? old * 1.5f : old;
+    QCOMPARE(gain->rawValue().toFloat(), now);
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_ROLLRATE_P").toFloat(), now);
+    QVERIFY(!manager->parametersCurrent());
+    QCOMPARE(manager->loadWarning(), warning);
+    if (what == "same") {       // and once more: the app knows this value from the write
+        QCOMPARE(staged.setRaw(gain, old * 1.3f), QString());
+        staged.writeInFlight();
+        QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 20000);
+        QVERIFY2(!staged.failed(), qPrintable(staged.message()));
+        QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_ROLLRATE_P").toFloat(), old * 1.3f);
+    }
+    QCOMPARE(_bridge->byApp(), 0);
+    _mockLink->setArmed(false);
+}
+
+/// As a calibration does it. The same one twice too: the later value stays
+void EngineParamsTest::_manyWritesInARow()
+{
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    QSignalSpy written(manager, &ParameterManager::_paramSetSuccess);
+    QSignalSpy failed(manager, &ParameterManager::_paramSetFailure);
+    QMap<QString, float> values;
+    for (const QString &name : manager->parameterNames(kAutopilot).filter(QRegularExpression("^(MC|FW)_"))) {
+        Fact *const fact = manager->getParameter(kAutopilot, name);
+        if (fact->type() == FactMetaData::valueTypeFloat && fact->rawValue().toFloat() != 0) {
+            values[name] = fact->rawValue().toFloat() * 1.01f;
+            fact->setRawValue(values[name]);
+        }
+    }
+    QVERIFY(values.count() > 30);
+    Fact *const twice = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    values["MC_ROLLRATE_P"] = twice->rawValue().toFloat() * 1.02f;
+    twice->setRawValue(values["MC_ROLLRATE_P"]);
+    QVERIFY(manager->pendingWrites());
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->pendingWrites(), kWaitMsecs);
+    QCOMPARE(failed.count(), 0);
+    QCOMPARE(written.count(), values.count() + 1);
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        QCOMPARE(_mockLink->paramValue(kAutopilot, it.key()).toFloat(), it.value());
+        QCOMPARE(manager->getParameter(kAutopilot, it.key())->rawValue().toFloat(), it.value());
+    }
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
+/// What is not in the vehicle is named with the reason, and the others are written
+void EngineParamsTest::_fileIsWritten()
+{
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    const float gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P")->rawValue().toFloat() * 1.1f;
+    const int start = manager->getParameter(kAutopilot, "SYS_AUTOSTART")->rawValue().toInt() + 1;
+    QFile file(_store->filePath("some.params"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const auto line = [&](const char *name, const QString &value, int type) {
+        (void) file.write(QStringLiteral("%1\t1\t%2\t%3\t%4\n").arg(_vehicle->id()).arg(name).arg(value).arg(type).toUtf8());
+    };
+    line("MC_ROLLRATE_P", QString::number(double(gain), 'g', 9), MAV_PARAM_TYPE_REAL32);
+    line("NOT_IN_VEHICLE", "7", MAV_PARAM_TYPE_INT32);
+    line("SYS_AUTOSTART", QString::number(start), MAV_PARAM_TYPE_INT32);
+    file.close();
+
+    QSignalSpy written(manager, &ParameterManager::_paramSetSuccess);
+    QSignalSpy failed(manager, &ParameterManager::_paramSetFailure);
+    ParameterEditorController controller;
+    QVERIFY(controller.buildDiffFromFile(file.fileName()));
+    expectLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression("NOT_IN_VEHICLE was not written.*Nothing was sent"));
+    controller.sendDiff();
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->pendingWrites(), kWaitMsecs);
+    verifyExpectedLogMessage();
+    QCOMPARE(written.count(), 2);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(_bridge->sets(), 2);
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "MC_ROLLRATE_P").toFloat(), gain);
+    QCOMPARE(_mockLink->paramValue(kAutopilot, "SYS_AUTOSTART").toInt(), start);
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
+/// Every write ends with a reason, and the screen does not keep what nobody has confirmed
+void EngineParamsTest::_engineFailsWhileItWrites()
+{
+    expectLogMessage("DroneHub.EngineHost", QtCriticalMsg, QRegularExpression("has failed and stays off: broken on purpose"));
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    Fact *const gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    const float old = gain->rawValue().toFloat();
+    _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);
+    StagedParameters staged;
+    staged.init();
+    QCOMPARE(staged.setRaw(gain, old * 1.2f), QString());
+    staged.write();
+    QTRY_COMPARE_WITH_TIMEOUT(_bridge->sets(), 1, 5000);
+    QVERIFY(_host->post([](EngineParts &) { throw std::runtime_error("broken on purpose"); }));
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 5000);
+    verifyExpectedLogMessage();
+    QVERIFY(staged.failed());
+    QVERIFY2(staged.message().contains("broken on purpose") && staged.message().contains("old value or the new one"), qPrintable(staged.message()));
+    QCOMPARE(gain->rawValue().toFloat(), old);
+
+    staged.write();             // the next one is refused at once
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 5000);
+    QVERIFY2(staged.message().contains("Nothing was sent"), qPrintable(staged.message()));
+    QCOMPARE(gain->rawValue().toFloat(), old);
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
+void EngineParamsTest::_vehicleGoesWhileItIsWritten()
+{
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);
+    Fact *const gain = _vehicle->parameterManager()->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    StagedParameters staged;
+    staged.init();
+    QCOMPARE(staged.setRaw(gain, gain->rawValue().toFloat() * 1.2f), QString());
+    staged.write();
+    QTRY_COMPARE_WITH_TIMEOUT(_bridge->sets(), 1, 5000);
+    _bridge->detach();
+    _disconnectMockLink();
+    QTest::qWait(1000);         // the engine still tries
+    QVERIFY(!MultiVehicleManager::instance()->activeVehicle());
+    QVERIFY(!staged.writing());
+}
+
+/// Nobody goes back to the old way, and every request ends
+void EngineParamsTest::_engineGoesBeforeTheVehicle()
+{
+    _connectWithEngine(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    ParameterManager *const manager = _vehicle->parameterManager();
+    Fact *const gain = manager->getParameter(kAutopilot, "MC_ROLLRATE_P");
+    const float old = gain->rawValue().toFloat();
+    QSignalSpy notRead(manager, &ParameterManager::_paramRequestReadFailure);
+    QSignalSpy notWritten(manager, &ParameterManager::_paramSetFailure);
+    _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);
+    gain->setRawValue(old * 1.1f);
+    QTRY_COMPARE_WITH_TIMEOUT(_bridge->sets(), 1, 5000);
+    _params.reset();
+    QVERIFY(!ParameterTransfer::instance());
+    QTRY_COMPARE(notWritten.count(), 1);                // the one on its way
+    QCOMPARE(gain->rawValue().toFloat(), old);
+    const int sets = _bridge->sets();
+
+    manager->refreshParameter(kAutopilot, "MC_ROLLRATE_P");
+    QTRY_COMPARE(notRead.count(), 1);
+    gain->setRawValue(old * 1.2f);
+    QTRY_COMPARE(notWritten.count(), 2);
+    QCOMPARE(gain->rawValue().toFloat(), old);
+    manager->refreshAllParameters();
+    QTRY_VERIFY(manager->loadWarning().contains("has stopped"));
+    QVERIFY(!manager->parametersCurrent());
+    QVERIFY(manager->parametersReady());
+    QVERIFY(!manager->pendingWrites());
+    QTest::qWait(300);
+    QVERIFY(_bridge->sets() <= sets + 2);               // what the engine had begun
+    QCOMPARE(_bridge->byApp(), 0);
 }
 
 void EngineParamsTest::_engineFails_data()

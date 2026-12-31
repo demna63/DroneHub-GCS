@@ -47,10 +47,11 @@
      if (_tryftp && (message.compid == MAV_COMP_ID_AUTOPILOT1) && !_initialLoadComplete)
          return;
  
-@@ -268,16 +281,7 @@
+@@ -267,17 +280,8 @@
+         fact = _mapCompId2FactMap[componentId][parameterName];
      } else {
          qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Adding new fact" << parameterName;
- 
+-
 -        fact = new Fact(componentId, parameterName, mavTypeToFactType(mavParamType), this);
 -        FactMetaData *const factMetaData = _vehicle->compInfoManager()->compInfoParam(componentId)->factMetaDataForName(parameterName, fact->type());
 -        fact->setMetaData(factMetaData);
@@ -59,7 +60,7 @@
 -
 -        // We need to know when the fact value changes so we can update the vehicle
 -        (void) connect(fact, &Fact::containerRawValueChanged, this, &ParameterManager::_factRawValueUpdated);
--
+ 
 -        emit factAdded(componentId, fact);
 +        fact = _addFact(componentId, parameterName, mavParamType);
      }
@@ -77,18 +78,18 @@
      auto paramSetEncoder = [this, componentId, paramName, valueType, rawValue](uint8_t /*systemId*/, uint8_t channel, mavlink_message_t *message) -> void {
          const MAV_PARAM_TYPE paramType = factTypeToMavType(valueType);
  
-@@ -660,6 +669,11 @@
+@@ -659,6 +668,11 @@
+     _loadRequested = true;
      _resetHashCheck();
      _cacheOnlyHashCheck = true;
- 
++
 +    if (_transferred && _vehicle->px4Firmware()) {
 +        _transferLoad(ParameterTransfer::From::OnlyStore);      // ends in cacheCheckOnlyFailed or parametersReadyChanged
 +        return;
 +    }
-+
+ 
      const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
      if (!sharedLink) {
-         emit cacheCheckOnlyFailed();
 @@ -684,6 +698,16 @@
  
  void ParameterManager::_startParameterDownload(uint8_t componentId)
@@ -149,7 +150,7 @@
      /* Create empty waiting lists as we have all parameters */
      _paramCountMap[componentId] = num_params;
      _totalParamCount += num_params;
-@@ -2066,5 +2105,262 @@
+@@ -2066,5 +2105,296 @@
      _pendingWritesCount--;
      if (_pendingWritesCount == 0) {
          emit pendingWritesChanged(false);
@@ -177,7 +178,23 @@
 +{
 +    _transferOnlyStore = (from == ParameterTransfer::From::OnlyStore);
 +    _noNewParameterTimer.stop();
-+    ParameterTransfer::instance()->load(_vehicle->id(), from);
++    if (ParameterTransfer *const transfer = ParameterTransfer::instance()) {
++        transfer->load(_vehicle->id(), from);
++        return;
++    }
++    // It has gone before the vehicle: still nobody goes back to the old way
++    (void) QMetaObject::invokeMethod(this, [this]() {
++        ParameterTransfer::News news;
++        news.whole = _transferWhole;
++        news.state = _transferWhole ? ParameterTransfer::State::Outdated : ParameterTransfer::State::Incomplete;
++        news.why = _transferGone();
++        _transferNews(news);
++    }, Qt::QueuedConnection);
++}
++
++QString ParameterManager::_transferGone()
++{
++    return tr("The part of the app that reads and writes parameters has stopped. Start the app again");
 +}
 +
 +void ParameterManager::_transferNews(const ParameterTransfer::News &news)
@@ -242,6 +259,7 @@
 +
 +void ParameterManager::_setFromVehicle(const QString &paramName, const ParameterTransfer::Value &value)
 +{
++    _transferValues[paramName] = value.value;
 +    // Not one that is being written: its answer brings what the vehicle has
 +    Fact *const fact = _mapCompId2FactMap.value(MAV_COMP_ID_AUTOPILOT1).value(paramName);
 +    if (fact && !_transferWrites.contains(paramName)) {
@@ -350,7 +368,11 @@
 +        (void) QMetaObject::invokeMethod(this, [ended]() { ended(std::nullopt, tr("Only the parameters of the autopilot can be read")); }, Qt::QueuedConnection);
 +        return;
 +    }
-+    ParameterTransfer::instance()->read(_vehicle->id(), paramName, this, ended);
++    if (ParameterTransfer *const transfer = ParameterTransfer::instance()) {
++        transfer->read(_vehicle->id(), paramName, this, ended);
++        return;
++    }
++    (void) QMetaObject::invokeMethod(this, [ended]() { ended(std::nullopt, _transferGone()); }, Qt::QueuedConnection);
 +}
 +
 +void ParameterManager::_transferWrite(int componentId, const QString &paramName, FactMetaData::ValueType_t valueType, const QVariant &rawValue)
@@ -365,13 +387,22 @@
 +            (void) _transferWrites.remove(paramName);       // the answer to an earlier one is not what the user sees now
 +            if (now) {
 +                _setFromVehicle(paramName, *now);
++            } else if (!why.isEmpty()) {
++                // Nothing that was not written stays on the screen, also of one that the vehicle does not have any more
++                Fact *const known = _mapCompId2FactMap.value(MAV_COMP_ID_AUTOPILOT1).value(paramName);
++                Fact *const fact = known ? known : _goneFacts.value(paramName);
++                if (fact && _transferValues.contains(paramName)) {
++                    fact->containerSetRawValue(_transferValues.value(paramName));
++                }
 +            }
 +        }
 +        if (why.isEmpty()) {
 +            emit _paramSetSuccess(componentId, paramName);
 +            return;
 +        }
++        _transferWriteError = why;
 +        emit _paramSetFailure(componentId, paramName);
++        _transferWriteError.clear();
 +        QGC::showAppMessage(tr("Parameter %1 was not written. %2").arg(paramName, why));
 +    };
 +
@@ -388,7 +419,11 @@
 +        (void) QMetaObject::invokeMethod(this, [ended, why]() { ended(std::nullopt, why); }, Qt::QueuedConnection);
 +        return;
 +    }
-+    ParameterTransfer::instance()->write(_vehicle->id(), paramName, value, this, ended);
++    if (ParameterTransfer *const transfer = ParameterTransfer::instance()) {
++        transfer->write(_vehicle->id(), paramName, value, ParameterTransfer::when(), this, ended);
++        return;
++    }
++    (void) QMetaObject::invokeMethod(this, [ended]() { ended(std::nullopt, _transferGone()); }, Qt::QueuedConnection);
 +}
 +
 +/// ArduPilot says the default values only in this file. The values in it are not looked at: ParameterTransfer has them
@@ -422,7 +457,7 @@
  #include "MAVLinkEnums.h"
  #include "QGCMAVLinkTypes.h"
  
-@@ -262,4 +263,38 @@
+@@ -262,4 +263,43 @@
      Fact _defaultFact;   ///< Used to return default fact, when parameter not found
  
      bool _tryftp = false;
@@ -431,6 +466,8 @@
 +    Q_PROPERTY(bool parametersCurrent READ parametersCurrent NOTIFY parametersCurrentChanged)       ///< false: there are none, some are missing, or they may be old
 +
 +public:
++    /// While _paramSetFailure() is emitted: why, for the user. Then the Fact has again what the vehicle has. Empty without a ParameterTransfer
++    QString writeError() const { return _transferWriteError; }
 +    /// Without a ParameterTransfer nobody can say more than parametersReady
 +    bool parametersCurrent() const { return _parametersReady && (!_transferred || (_transferState == ParameterTransfer::State::Complete)); }
 +
@@ -446,6 +483,7 @@
 +    void _transferTimeout();
 +    void _transferRead(int componentId, const QString &paramName, bool notifyFailure);
 +    void _transferWrite(int componentId, const QString &paramName, FactMetaData::ValueType_t valueType, const QVariant &rawValue);
++    static QString _transferGone();
 +    void _setFromVehicle(const QString &paramName, const ParameterTransfer::Value &value);
 +    void _requestDefaults();
 +    Fact *_addFact(int componentId, const QString &paramName, MAV_PARAM_TYPE mavParamType);
@@ -458,12 +496,14 @@
 +    int _transferCount = 0;                     ///< how many the vehicle says it has
 +    QString _transferWhy;
 +    QMap<QString, int> _transferWrites;         ///< those that have no answer yet
++    QMap<QString, QVariant> _transferValues;    ///< what the vehicle has said last, raw. Also of those that are gone
++    QString _transferWriteError;
 +    QMap<QString, Fact*> _goneFacts;            ///< the vehicle does not have them any more, but a page may still show them
 +    bool _defaultsRequested = false;            ///< ArduPilot, the file of which only the default values are taken
  };
 --- /dev/null
 +++ b/src/FactSystem/ParameterTransfer.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,83 @@
 +#pragma once
 +
 +#include <QtCore/QMap>
@@ -509,11 +549,28 @@
 +    /// VehicleOrStore: a list from this computer when the vehicle says that it has the same. OnlyStore: never the whole one from the vehicle
 +    enum class From { Vehicle, VehicleOrStore, OnlyStore };
 +
++    /// OnlyDisarmed: nothing is sent, and nothing again, once the vehicle says that it is armed
++    enum class When { Always, OnlyDisarmed };
++
 +    virtual ~ParameterTransfer() = default;
 +
 +    /// Set before the first vehicle: a ParameterManager asks when it is created, and stays with that. Null: it does it itself
 +    static ParameterTransfer *instance() { return _instance; }
 +    static void setInstance(ParameterTransfer *transfer) { _instance = transfer; }
++
++    /// While it lives, what a Fact is given is written OnlyDisarmed: between Fact::forceSetRawValue() and write() there is no place to say it
++    class OnlyDisarmed
++    {
++    public:
++        explicit OnlyDisarmed(bool on) : _before(_when) { if (on) { _when = When::OnlyDisarmed; } }
++        ~OnlyDisarmed() { _when = _before; }
++        OnlyDisarmed(const OnlyDisarmed &) = delete;
++        OnlyDisarmed &operator=(const OnlyDisarmed &) = delete;
++
++    private:
++        const When _before;
++    };
++    static When when() { return _when; }
 +
 +    /// From the first load() on the receiver hears everything new, also what the vehicle or another station changes, until it is gone. One for a vehicle
 +    virtual void watch(int vehicleId, QObject *receiver, std::function<void(const News &)> news) = 0;
@@ -523,9 +580,10 @@
 +    /// The replies come once and always, but not before the call has returned. They are dropped when `receiver` is gone
 +    virtual void read(int vehicleId, const QString &name, QObject *receiver, std::function<void(const std::optional<Value> &value, const QString &why)> reply) = 0;
 +    /// An empty `why`: the vehicle has confirmed exactly this value. `now`: what it has as far as anybody knows
-+    virtual void write(int vehicleId, const QString &name, const Value &value, QObject *receiver,
++    virtual void write(int vehicleId, const QString &name, const Value &value, When when, QObject *receiver,
 +                       std::function<void(const std::optional<Value> &now, const QString &why)> reply) = 0;
 +
 +private:
 +    static inline ParameterTransfer *_instance = nullptr;
++    static inline When _when = When::Always;
 +};
