@@ -167,6 +167,10 @@ private:
             _downloadMission();
         } else if (name == QStringLiteral("fence_warning")) {
             _fenceWarning();
+        } else if (name == QStringLiteral("plan_warning")) {
+            _answer({{QStringLiteral("ok"), true}, {QStringLiteral("warning"), _shownPlanWarning()}});
+        } else if (name == QStringLiteral("resume_mission")) {
+            _resumeMission(command[QStringLiteral("item")].toInt());
         } else if (name == QStringLiteral("arm_dialog")) {
             _armDialog();
         } else if (name == QStringLiteral("act")) {
@@ -555,6 +559,31 @@ private:
         }
     }
 
+    /// As "Resume Mission" of the Fly view does it. `item` as the user counts
+    void _resumeMission(int item)
+    {
+        Vehicle *const vehicle = _testVehicle();
+        if (!vehicle) {
+            return;
+        }
+        MissionManager *const manager = vehicle->missionManager();
+        auto *const context = new QObject(this);
+        const auto ends = [this, context](bool ok) {
+            context->deleteLater();
+            _busy = false;
+            _answer({{QStringLiteral("ok"), ok}});
+        };
+        _busy = true;
+        (void) connect(manager, &MissionManager::resumeMissionReady, context, [ends]() { ends(true); }, Qt::QueuedConnection);
+        (void) connect(manager, &MissionManager::resumeMissionUploadFail, context, [ends]() { ends(false); }, Qt::QueuedConnection);
+        manager->generateResumeMission(vehicle->apmFirmware() ? item : item - 1);
+        if (!manager->inProgress()) {
+            context->deleteLater();
+            _busy = false;
+            _refuse(QStringLiteral("the app did not start the upload"));
+        }
+    }
+
     /// What the health indicator of the Fly view shows about a plan that is not complete in the vehicle
     static QString _shownPlanWarning()
     {
@@ -816,6 +845,14 @@ private:
         if (QQuickItem *const hud = _itemWith("_metricValue(QVariant)")) {
             (void) QMetaObject::invokeMethod(hud, "_metricValue", Q_RETURN_ARG(QVariant, shownAltitude), Q_ARG(QVariant, QStringLiteral("altitude")));
         }
+        QJsonArray plansThroughEngine;      // the parts that PlanTransfer sends for this vehicle, and not its own manager
+        for (const auto &[name, manager] : {std::pair(QStringLiteral("mission"), static_cast<const PlanManager *>(vehicle->missionManager())),
+                                            std::pair(QStringLiteral("fence"), static_cast<const PlanManager *>(vehicle->geoFenceManager())),
+                                            std::pair(QStringLiteral("rally"), static_cast<const PlanManager *>(vehicle->rallyPointManager()))}) {
+            if (manager->transferred()) {
+                plansThroughEngine.append(name);
+            }
+        }
         QJsonArray messages;
         for (const QObject *const message : _openMessages()) {
             const QVariant text = message->property(message->objectName() == kVehicleMessage ? "criticalVehicleMessage" : "text");
@@ -833,6 +870,7 @@ private:
                  {QStringLiteral("link_lost"), vehicle->vehicleLinkManager()->communicationLost()},
                  {QStringLiteral("status"), status},
                  {QStringLiteral("engine"), _engineState()},
+                 {QStringLiteral("plans_through_engine"), plansThroughEngine},
                  {QStringLiteral("messages"), messages}});
     }
 

@@ -1,7 +1,7 @@
 diff --git a/src/Vehicle/Vehicle.cc b/src/Vehicle/Vehicle.cc
 --- a/src/Vehicle/Vehicle.cc
 +++ b/src/Vehicle/Vehicle.cc
-@@ -1597,21 +1597,44 @@ void Vehicle::sendMessageMultiple(mavlink_message_t message)
+@@ -1597,21 +1597,58 @@ void Vehicle::sendMessageMultiple(mavlink_message_t message)
  void Vehicle::_missionManagerError(int errorCode, const QString& errorMsg)
  {
      Q_UNUSED(errorCode);
@@ -37,10 +37,24 @@ diff --git a/src/Vehicle/Vehicle.cc b/src/Vehicle/Vehicle.cc
 +    }
 +}
 +
++void Vehicle::setPlanNote(const QString& note)
++{
++    if (note != _planNote) {
++        _planNote = note;
++        emit missingPlanPartsChanged();
++    }
++}
++
 +QString Vehicle::planWarning() const
 +{
-+    return _missingPlanParts.isEmpty() ? QString()
-+            : tr("The plan in the vehicle is incomplete. Not uploaded: %1. Upload the plan again before the flight").arg(_missingPlanParts.join(QStringLiteral(", ")));
++    QStringList lines;
++    if (!_missingPlanParts.isEmpty()) {
++        lines << tr("The plan in the vehicle is incomplete. Not uploaded: %1. Upload the plan again before the flight").arg(_missingPlanParts.join(QStringLiteral(", ")));
++    }
++    if (!_planNote.isEmpty()) {
++        lines << _planNote;
++    }
++    return lines.join(QLatin1Char('\n'));
 +}
 +
  void Vehicle::_clearCameraTriggerPoints()
@@ -57,13 +71,15 @@ diff --git a/src/Vehicle/Vehicle.h b/src/Vehicle/Vehicle.h
      Q_PROPERTY(bool              initialPlanRequestComplete     READ initialPlanRequestComplete                                     NOTIFY initialPlanRequestCompleteChanged)
      Q_PROPERTY(QString              hobbsMeter                  READ hobbsMeter                                                     NOTIFY hobbsMeterChanged)
      Q_PROPERTY(bool                 inFwdFlight                 READ inFwdFlight                                                    NOTIFY inFwdFlightChanged)
-@@ -711,6 +712,13 @@ class Vehicle : public VehicleFactGroup, public VehicleTypes
+@@ -711,6 +712,15 @@ class Vehicle : public VehicleFactGroup, public VehicleTypes
      /// @return: true: initial request is complete, false: initial request is still in progress;
      bool initialPlanRequestComplete() const { return _initialPlanRequestComplete; }
  
 +    /// DroneHub: names of the parts of the plan that the last upload did not bring to this vehicle, for the user
 +    QStringList missingPlanParts() const { return _missingPlanParts; }
 +    void setMissingPlanParts(const QStringList& parts);
++    /// DroneHub: what EnginePlans has to say about the plan in this vehicle. Empty: nothing
++    void setPlanNote(const QString& note);
 +    QString planWarning() const;
 +    /// DroneHub: who uploads a whole plan reports the errors of all parts at once. Until it is gone or nullptr no dialog opens for each
 +    void setPlanErrorReceiver(QObject* receiver) { _planErrorReceiver = receiver; }
@@ -71,7 +87,7 @@ diff --git a/src/Vehicle/Vehicle.h b/src/Vehicle/Vehicle.h
      void forceInitialPlanRequestComplete();
  
      void _setFlying(bool flying);
-@@ -766,6 +774,7 @@ public slots:
+@@ -766,6 +776,7 @@ public slots:
      void hobbsMeterChanged              ();
      void capabilitiesKnownChanged       (bool capabilitiesKnown);
      void initialPlanRequestCompleteChanged(bool initialPlanRequestComplete);
@@ -79,11 +95,12 @@ diff --git a/src/Vehicle/Vehicle.h b/src/Vehicle/Vehicle.h
      void capabilityBitsChanged          (uint64_t capabilityBits);
      void toolIndicatorsChanged          ();
      void checkListStateChanged          ();
-@@ -963,6 +972,8 @@ private slots:
+@@ -963,6 +974,9 @@ private slots:
      static const int    _prearmErrorTimeoutMSecs = 35 * 1000;   ///< Take away prearm error after 35 seconds
  
      bool                _initialPlanRequestComplete = false;
 +    QStringList         _missingPlanParts;                      ///< DroneHub
++    QString             _planNote;                              ///< DroneHub
 +    QPointer<QObject>   _planErrorReceiver;                     ///< DroneHub
  
      ParameterManager*               _parameterManager               = nullptr;

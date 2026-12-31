@@ -14,13 +14,14 @@ class EngineHost;
 ///
 /// It asks the engine for nothing by itself: the engine says when something has changed (dh::Missions::onChange).
 ///
-/// Only reading: an upload is refused and sends nothing, and so is erasing.
+/// An upload touches only the part that it is for. While one is broken off, or while a vehicle does not answer, Vehicle::planWarning says
+/// so. What could not be read is not erased, neither by an empty upload.
 class EnginePlans : public QObject, public PlanTransfer
 {
     Q_OBJECT
 
 public:
-    /// The host has to run already. From now on this is PlanTransfer::instance()
+    /// The host has to run already, and no vehicle may be there yet. From now on this is PlanTransfer::instance()
     explicit EnginePlans(EngineHost *host, QObject *parent = nullptr);
     ~EnginePlans() override;
 
@@ -38,7 +39,6 @@ private:
     struct Mailbox;
 
     int _request(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply);
-    void _refuse(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply);
     void _end(int number, const QString &error, Items items);
     void _endLater(int number, const QString &error);
     void _hostChanged();

@@ -107,11 +107,12 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   **The app does not create it yet**, also not with the switch on: a write is refused with a reason (E2.4). Of the autopilot only, not of other components.
   `parametersReady` only says that there are some; whether they are surely those of the vehicle says `parametersCurrent`, and `loadWarning` says why not.
   A new `dh::Params::Reason` of a list needs a text in `EngineParams::causeText` and in `qgc_ka.ts`. The default values of ArduPilot still come from `param.pck`, and nothing else of it.
-- `EnginePlans` (E3): while it exists, the engine reads mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
+- `EnginePlans` (E3): while it exists, the engine reads, uploads and erases mission, geofence and rally points, and `PlanManager` sends no `MISSION_*` message at all, also not after an error
   (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
-  **The app does not create it yet**, also not with the switch on: it cannot upload from here (E3.4). Then it is one line in `CustomPlugin::init()`, after `_engineHost->start()`.
+  `CustomPlugin::init()` creates it with the engine, so only with the switch on. What was begun and not finished is written into `plan-marks` (`dh::MarkFiles`,
+  `AppLocalDataLocation`): after a crash the Fly view warns until the next upload. `Vehicle::setPlanNote` is that warning.
   Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`.
-- `tools/sitl/run.py --engine`: the scenarios with the switch on.
+- `tools/sitl/run.py --engine`: the scenarios with the switch on; what may differ then stands in `engine_on` of the step, with its reason.
 
 ## Generated setup pages
 Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from `VehicleConfig/*.json` through
