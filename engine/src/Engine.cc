@@ -47,6 +47,39 @@ bool stopsMotors(const mavlink_message_t &message)
     mavlink_msg_command_long_decode(&message, &command);
     return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 0.f && command.param2 == 21196.f;
 }
+
+/// What tells the vehicle to do something now: a command, a flight mode, a place to go to. On a link where messages wait it must not
+/// stand behind a transfer of parameters or of the plan, and a full queue must not drop it (#306). It is known by what it is, so it
+/// does not matter who sends it: the engine itself, or the app through one of its links (the emergency stop, "go here", an orbit).
+///
+/// Every command is one, and not a list of those that are known to change the mode: among themselves orders go out as they were
+/// given, so no command can come behind one that was given after it. With a list, a command that is not on it (an orbit) would
+/// arrive after the "come back" that the pilot gave later, and the vehicle would end in the orbit. Only what asks the vehicle for a
+/// message is none: the engine asks all the time, and nothing depends on when that arrives
+bool isOrder(const mavlink_message_t &message)
+{
+    uint16_t command = 0;
+    switch (message.msgid) {
+    case MAVLINK_MSG_ID_COMMAND_LONG:
+        command = mavlink_msg_command_long_get_command(&message);
+        break;
+    case MAVLINK_MSG_ID_COMMAND_INT:
+        command = mavlink_msg_command_int_get_command(&message);
+        break;
+    case MAVLINK_MSG_ID_SET_MODE:
+    case MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED:      // another height, of ArduPilot
+    case MAVLINK_MSG_ID_SET_POSITION_TARGET_GLOBAL_INT:
+    case MAVLINK_MSG_ID_MISSION_SET_CURRENT:
+        return true;
+    case MAVLINK_MSG_ID_MISSION_ITEM:                       // "go there" of an old ArduPilot: current 2, and 3 for the height
+        return mavlink_msg_mission_item_get_current(&message) >= 2;
+    case MAVLINK_MSG_ID_MISSION_ITEM_INT:
+        return mavlink_msg_mission_item_int_get_current(&message) >= 2;
+    default:
+        return false;
+    }
+    return command != MAV_CMD_REQUEST_MESSAGE && command != MAV_CMD_SET_MESSAGE_INTERVAL;
+}
 } // namespace
 
 /// Who speaks on a link. Each has its own stream of bytes, and numbers of its own in what it gets: a vehicle counts lost
@@ -659,6 +692,7 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     if (message.len < entry->max_msg_len) {
         std::fill(_MAV_PAYLOAD_NON_CONST(&message) + message.len, _MAV_PAYLOAD_NON_CONST(&message) + entry->max_msg_len, char(0));
     }
+    const bool order = isOrder(message);        // now: the checksum is written behind the payload, where zeros of a command were cut off
     (void) mavlink_finalize_message_buffer(&message, _config.systemId, _config.componentId, &station->second->sending,
                                            entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
     if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
@@ -671,7 +705,7 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
     return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
-                                                     : link.transport->send({data, length}, peer);
+        : order ? link.transport->sendFirst({data, length}, peer) : link.transport->send({data, length}, peer);
 }
 
 bool Engine::_isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const

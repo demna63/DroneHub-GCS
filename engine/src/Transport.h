@@ -19,6 +19,9 @@ public:
     using Peer = uint32_t;
     static constexpr Peer kOnly = 0;
 
+    /// What a message is to a queue: send(), sendFirst(), sendVital()
+    enum class Kind { Other, First, Vital };
+
     class Handler
     {
     public:
@@ -39,6 +42,10 @@ public:
     /// The heartbeat. Where messages wait in a queue, it has a place in it however full that is, and stays until it goes
     /// out. One is enough: while it waits, another one is not added.
     virtual bool sendVital(std::span<const uint8_t> data, Peer to) { return send(data, to); }
+    /// An order of the pilot: a flight mode, to come back, to land, to disarm. Where messages wait in a queue, it goes out before
+    /// all that is neither vital nor another order, and a full queue makes room for it: what was to go out last of the others is
+    /// dropped. It grows old like any other message: an old command must not arrive later (#306)
+    virtual bool sendFirst(std::span<const uint8_t> data, Peer to) { return send(data, to); }
     /// The engine will not send to it any more. When it speaks again, it is a new one.
     virtual void forget(Peer) {}
     /// No call to the handler comes after this.

@@ -169,6 +169,18 @@ public:
     };
     using CheckDone = std::function<void(const Checked &)>;
 
+    /// What the vehicle says about how many items a part has
+    struct Counted
+    {
+        Part part = Part::Mission;
+        std::optional<int> count;           ///< as the vehicle counts: of ArduPilot the mission with the home position. None: `why`, or it gave way
+        std::optional<uint32_t> id;         ///< PX4: opaque_id, when it says one
+        bool gaveWay = false;               ///< something else was asked for with this vehicle, and that comes first. Nothing is known then
+        std::string why;                    ///< when there is no count and it did not give way
+        Cause cause;
+    };
+    using CountDone = std::function<void(const Counted &)>;
+
     struct Current
     {
         int item = 0;                       ///< as the user counts; 0: not begun
@@ -203,6 +215,13 @@ public:
     void upload(uint8_t systemId, MissionPlan plan, const MissionItem &home, std::vector<Part> parts, UploadDone done);
     void clear(uint8_t systemId, std::vector<Part> parts, UploadDone done);
 
+    /// How many items the vehicle has of this part, and nothing more: one question and one answer, no item is read. For who looks
+    /// now and then whether a part is still there, on a link that has no room for the whole of it every time (#291). It changes
+    /// neither status() nor plan() nor warnings(). It waits for what is going on. Whatever else is asked for with this vehicle
+    /// while it waits or is on its way (load, upload, clear, checkBeforeArm) comes first: then it ends at once with `gaveWay`,
+    /// and who wants to know asks again later. `done` is called once, from tick()
+    void count(uint8_t systemId, Part part, CountDone done);
+
     /// To be called before the user arms: whether the plan in the vehicle is still the one that was confirmed. ArduPilot does not say when
     /// another station has changed it, so it is read again; PX4 says the ids all the time,
     /// and is read only when one is 0 (unknown, or there is nothing) or another one. It does not arm. `done`: from tick()
@@ -233,6 +252,8 @@ private:
 
     Table &_table(uint8_t systemId);
     void _adds(uint8_t systemId, Table &table, Job job);
+    void _countsGiveWay(uint8_t systemId, Table &table);
+    void _acknowledges(uint8_t systemId, Part part);
     void _beginsJob(Table &table);
     void _nextPart(uint8_t systemId, Table &table);
     void _upload(uint8_t systemId, Job job);

@@ -16,7 +16,7 @@ target_link_libraries(tst_params PRIVATE dh_params dh_doctest)
 dh_warnings(tst_params)
 add_test(NAME tst_params COMMAND tst_params)
 
-add_executable(tst_missions main.cc tst_MissionItem.cc tst_RoundTrip.cc tst_Missions.cc tst_Uploads.cc tst_MissionCauses.cc)
+add_executable(tst_missions main.cc tst_MissionItem.cc tst_RoundTrip.cc tst_Missions.cc tst_MissionCount.cc tst_Uploads.cc tst_MissionCauses.cc)
 target_link_libraries(tst_missions PRIVATE dh_missions dh_doctest)
 dh_warnings(tst_missions)
 add_test(NAME tst_missions COMMAND tst_missions)
@@ -40,6 +40,12 @@ add_executable(tst_reasons main.cc tst_Reasons.cc)
 target_link_libraries(tst_reasons PRIVATE dh_reasons dh_doctest)
 dh_warnings(tst_reasons)
 add_test(NAME tst_reasons COMMAND tst_reasons)
+
+# The queue of a serial port and of TCP, with a port that the test holds back: no socket, no device
+add_executable(tst_stream main.cc tst_Stream.cc)
+target_link_libraries(tst_stream PRIVATE dh_transports dh_doctest)
+dh_warnings(tst_stream)
+add_test(NAME tst_stream COMMAND tst_stream)
 
 # With real sockets and ports
 # Serial needs a pseudo terminal, which some sandboxes refuse. Windows has none: there the suite "cable" needs a pair of

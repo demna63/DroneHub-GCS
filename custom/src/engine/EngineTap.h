@@ -7,7 +7,9 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "Transport.h"
@@ -34,6 +36,7 @@ public:
     }
     bool send(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->send(data, to), data); }
     bool sendVital(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendVital(data, to), data); }
+    bool sendFirst(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendFirst(data, to), data); }
     void forget(Peer peer) override { _transport->forget(peer); }
     void close() override { _transport->close(); }
 
@@ -70,3 +73,10 @@ private:
     const Told _told;
     dh::Transport::Handler *_handler = nullptr;
 };
+
+// What stands between the engine and its transport has to pass every way of sending on. One that is left out falls back to send()
+// of dh::Transport without a word, and the app loses what that way is for: an order would wait behind a transfer again (#306)
+static_assert(std::is_same_v<decltype(&EngineTap::sendFirst), bool (EngineTap::*)(std::span<const uint8_t>, dh::Transport::Peer)>,
+              "EngineTap has to pass sendFirst on to its transport");
+static_assert(std::is_same_v<decltype(&EngineTap::sendVital), bool (EngineTap::*)(std::span<const uint8_t>, dh::Transport::Peer)>,
+              "EngineTap has to pass sendVital on to its transport");

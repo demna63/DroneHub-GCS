@@ -22,6 +22,7 @@ struct Wire
     int tries = 0;
     bool many = false;                              ///< like UDP: only who has a number can be reached
     std::map<dh::Transport::Peer, Bytes> sent;
+    Bytes first;                                    ///< what was sent as an order of the pilot (sendFirst), to anybody
     std::vector<dh::Transport::Peer> forgotten;
 
     std::vector<mavlink_message_t> takeSent(dh::Transport::Peer to = dh::Transport::kOnly)
@@ -59,6 +60,14 @@ public:
         }
         _wire->sent[to].insert(_wire->sent[to].end(), data.begin(), data.end());
         return true;
+    }
+    bool sendFirst(std::span<const uint8_t> data, Peer to) override
+    {
+        const bool sent = send(data, to);
+        if (sent) {
+            _wire->first.insert(_wire->first.end(), data.begin(), data.end());
+        }
+        return sent;
     }
     void forget(Peer peer) override { _wire->forgotten.push_back(peer); }
     void close() override { _wire->handler = nullptr; }
