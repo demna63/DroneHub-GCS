@@ -1,5 +1,5 @@
 {
-  "about": "The app is killed in the middle of an upload. Started again, it must know that the plan in the vehicle may be neither the old one nor the new one, until it is uploaded again.",
+  "about": "The app is killed in the middle of an upload. Started again, it must know that the plan in the vehicle may be neither the old one nor the new one, until it is uploaded again; and it must not warn when the old one is still whole.",
   "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
   "may_become": {
     "MIS_TOTAL": [
@@ -281,6 +281,13 @@
         "always": [
           "MISSION_ITEM_INT:mission:3"
         ]
+      },
+      "keeps": false,
+      "on": {
+        "px4": {
+          "why": "PX4 collects a new mission beside the old one and changes over only when it has all of it: the old one is still there, whole",
+          "keeps": true
+        }
       }
     },
     {
@@ -290,6 +297,12 @@
         "app with engine": {
           "why": "The app itself forgets with its end that an upload was broken off; the engine has written it down",
           "expected": true
+        }
+      },
+      "on": {
+        "px4": {
+          "why": "PX4 collects a new mission beside the old one and changes over only when it has all of it: the old one is still there, whole, and there is nothing to warn about",
+          "with": {}
         }
       }
     },

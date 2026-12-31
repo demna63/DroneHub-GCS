@@ -8,7 +8,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 import plan
 from proxy import Loss, key_of
-from run import MOST_SENDS, check_plan_warning, check_resumed, check_sent
+from run import MOST_SENDS, check_kept, check_plan_warning, check_resumed, check_sent
 
 SCENARIO = pathlib.Path(__file__).parent / 'scenarios' / 'mission-clean.json'
 STEP = json.loads(SCENARIO.read_text())['steps'][1]
@@ -203,6 +203,12 @@ class ResumeAndWarningTest(unittest.TestCase):
     def test_a_resume_that_the_app_refuses_or_fails(self):
         for wrong in ({'error': 'x'}, {'ok': False}):
             self.assertIn('not resumed', check_resumed(STEP, wrong, vehicle())[0])
+
+    def test_whether_the_mission_from_before_is_still_there(self):
+        half = {**vehicle(), 'mission': vehicle()['mission'][:2]}
+        for keeps in (True, False):
+            self.assertEqual(check_kept({'keeps': keeps}, STEP, vehicle()) == [], keeps)
+            self.assertEqual(check_kept({'keeps': keeps}, STEP, half) == [], not keeps)
 
     def test_the_warning_about_the_plan(self):
         for expected in (True, False):

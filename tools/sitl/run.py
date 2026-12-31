@@ -302,6 +302,12 @@ def check_plan_warning(step, answer):
         [f'the user should {"" if step["expected"] else "not "}be warned about the plan, shown is: {answer["warning"]!r}']
 
 
+def check_kept(step, before, after):
+    """`keeps` of app_killed: whether the vehicle still has the mission of the last upload, `before`, whole. The warning depends on it"""
+    kept = not plan.WRONG['mission'](before, after['mission'])
+    return [] if kept == step['keeps'] else [f'the vehicle has {"kept" if kept else "not kept"} the mission from before']
+
+
 def check_resumed(step, answer, after):
     """The step has the mission that is to be there afterwards, and the geofence and the rally points that must stay"""
     if not answer.get('ok'):
@@ -477,6 +483,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 problems += [f'{name}: {p}' for p in check_fence_warning(step, answer)]
             if step['do'] == 'plan_warning':
                 problems += [f'{name}: {p}' for p in check_plan_warning(step, answer)]
+            if step['do'] == 'app_killed':
+                problems += [f'{name}: {p}' for p in check_kept(step, uploaded, plan.read(simulator))]
             if step['do'] in ('connect', 'connect_params', 'app_killed'):
                 if not answer['ok']:
                     problems.append(f'{name}: {answer}')

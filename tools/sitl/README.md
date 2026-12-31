@@ -115,7 +115,7 @@ must be written and compared is the same for all (`test_run.py`). `connect_param
 found and its parameters are read, but no plan.
 
 `app_killed` begins to upload the plan of the step, kills the app when the item that must never arrive (`loss.always`) is lost, and starts
-it again with the same home folder. `resume_mission` names the mission that must be there afterwards, and the geofence and the rally points
+it again with the same home folder. `keeps` says whether the vehicle must still have the mission of the last upload then. `resume_mission` names the mission that must be there afterwards, and the geofence and the rally points
 that must stay. `plan_warning` says whether the Fly view warns about the plan (`expected`).
 
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
