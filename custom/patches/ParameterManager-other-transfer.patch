@@ -47,11 +47,10 @@
      if (_tryftp && (message.compid == MAV_COMP_ID_AUTOPILOT1) && !_initialLoadComplete)
          return;
  
-@@ -267,17 +280,8 @@
-         fact = _mapCompId2FactMap[componentId][parameterName];
+@@ -268,16 +281,7 @@
      } else {
          qCDebug(ParameterManagerVerbose1Log) << _logVehiclePrefix(componentId) << "Adding new fact" << parameterName;
--
+ 
 -        fact = new Fact(componentId, parameterName, mavTypeToFactType(mavParamType), this);
 -        FactMetaData *const factMetaData = _vehicle->compInfoManager()->compInfoParam(componentId)->factMetaDataForName(parameterName, fact->type());
 -        fact->setMetaData(factMetaData);
@@ -60,7 +59,7 @@
 -
 -        // We need to know when the fact value changes so we can update the vehicle
 -        (void) connect(fact, &Fact::containerRawValueChanged, this, &ParameterManager::_factRawValueUpdated);
- 
+-
 -        emit factAdded(componentId, fact);
 +        fact = _addFact(componentId, parameterName, mavParamType);
      }
@@ -78,18 +77,18 @@
      auto paramSetEncoder = [this, componentId, paramName, valueType, rawValue](uint8_t /*systemId*/, uint8_t channel, mavlink_message_t *message) -> void {
          const MAV_PARAM_TYPE paramType = factTypeToMavType(valueType);
  
-@@ -659,6 +668,11 @@
-     _loadRequested = true;
+@@ -660,6 +669,11 @@
      _resetHashCheck();
      _cacheOnlyHashCheck = true;
-+
+ 
 +    if (_transferred && _vehicle->px4Firmware()) {
 +        _transferLoad(ParameterTransfer::From::OnlyStore);      // ends in cacheCheckOnlyFailed or parametersReadyChanged
 +        return;
 +    }
- 
++
      const SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
      if (!sharedLink) {
+         emit cacheCheckOnlyFailed();
 @@ -684,6 +698,16 @@
  
  void ParameterManager::_startParameterDownload(uint8_t componentId)
@@ -150,11 +149,10 @@
      /* Create empty waiting lists as we have all parameters */
      _paramCountMap[componentId] = num_params;
      _totalParamCount += num_params;
-@@ -2066,5 +2105,296 @@
-     _pendingWritesCount--;
+@@ -2067,4 +2106,308 @@
      if (_pendingWritesCount == 0) {
          emit pendingWritesChanged(false);
-+    }
+     }
 +}
 +
 +Fact *ParameterManager::_addFact(int componentId, const QString &paramName, MAV_PARAM_TYPE mavParamType)
@@ -282,14 +280,14 @@
 +        if (!text.isEmpty() && !_transferWhy.isEmpty()) {
 +            text = tr("%1. %2").arg(text, _transferWhy);
 +        }
-     }
++    }
 +    const bool another = _listIncomplete && !text.isEmpty() && (_listWarning != text);
 +    _listWarning = text;
 +    _setListIncomplete(!text.isEmpty());        // with _noNewParameterTimer, which values that change meanwhile do not put off
 +    if (another) {
 +        emit loadWarningChanged();
 +    }
- }
++}
 +
 +/// Only a load that has ended without all of them begins again. Not in flight: it would be the whole list
 +void ParameterManager::_transferTimeout()
@@ -398,12 +396,15 @@
 +        }
 +        if (why.isEmpty()) {
 +            emit _paramSetSuccess(componentId, paramName);
-+            return;
++        } else {
++            _transferWriteError = why;
++            emit _paramSetFailure(componentId, paramName);
++            _transferWriteError.clear();
++            _transferNotWritten[why].append(paramName);
 +        }
-+        _transferWriteError = why;
-+        emit _paramSetFailure(componentId, paramName);
-+        _transferWriteError.clear();
-+        QGC::showAppMessage(tr("Parameter %1 was not written. %2").arg(paramName, why));
++        if (_pendingWritesCount == 0) {
++            _saysNotWritten();      // at the end: a file that an armed vehicle does not take is one message, not one for each parameter
++        }
 +    };
 +
 +    mavlink_param_union_t sent{};
@@ -426,6 +427,16 @@
 +    (void) QMetaObject::invokeMethod(this, [ended]() { ended(std::nullopt, _transferGone()); }, Qt::QueuedConnection);
 +}
 +
++/// What was not written since the last time, once for each reason
++void ParameterManager::_saysNotWritten()
++{
++    const QMap<QString, QStringList> all = std::exchange(_transferNotWritten, {});
++    for (auto it = all.cbegin(); it != all.cend(); ++it) {
++        QGC::showAppMessage(it->count() == 1 ? tr("Parameter %1 was not written. %2").arg(it->first(), it.key())
++                                             : tr("%1 parameters were not written. %2").arg(it->count()).arg(it.key()));
++    }
++}
++
 +/// ArduPilot says the default values only in this file. The values in it are not looked at: ParameterTransfer has them
 +void ParameterManager::_requestDefaults()
 +{
@@ -446,7 +457,7 @@
 +            qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "No default values:" << errorMsg;
 +        }
 +    }, Qt::SingleShotConnection);
-+}
+ }
 --- a/src/FactSystem/ParameterManager.h
 +++ b/src/FactSystem/ParameterManager.h
 @@ -7,6 +7,7 @@
@@ -457,7 +468,15 @@
  #include "MAVLinkEnums.h"
  #include "QGCMAVLinkTypes.h"
  
-@@ -262,4 +263,43 @@
+@@ -200,6 +201,7 @@
+     bool _parseParamFile(const QString &filename);
+     void _incrementPendingWriteCount();
+     void _decrementPendingWriteCount();
++    void _saysNotWritten();
+     QString _vehicleAndComponentString(int componentId) const;
+ 
+     static QVariant _stringToTypedVariant(const QString &string, FactMetaData::ValueType_t type, bool failOk = false);
+@@ -262,4 +264,44 @@
      Fact _defaultFact;   ///< Used to return default fact, when parameter not found
  
      bool _tryftp = false;
@@ -498,6 +517,7 @@
 +    QMap<QString, int> _transferWrites;         ///< those that have no answer yet
 +    QMap<QString, QVariant> _transferValues;    ///< what the vehicle has said last, raw. Also of those that are gone
 +    QString _transferWriteError;
++    QMap<QString, QStringList> _transferNotWritten;     ///< by reason, until nothing is being written any more
 +    QMap<QString, Fact*> _goneFacts;            ///< the vehicle does not have them any more, but a page may still show them
 +    bool _defaultsRequested = false;            ///< ArduPilot, the file of which only the default values are taken
  };

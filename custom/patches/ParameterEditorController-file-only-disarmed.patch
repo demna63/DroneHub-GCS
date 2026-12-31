@@ -1,0 +1,20 @@
+--- a/src/QmlControls/ParameterEditorController.cc
++++ b/src/QmlControls/ParameterEditorController.cc
+@@ -2,6 +2,7 @@
+ #include "ParameterEditorController.h"
+ #include "AppMessages.h"
+ #include "ParameterManager.h"
++#include "ParameterTransfer.h"
+ #include "AppSettings.h"
+ #include "SettingsManager.h"
+ #include "Vehicle.h"
+@@ -399,6 +400,9 @@ void ParameterEditorController::_updateDiffSelectedCount()
+ 
+ void ParameterEditorController::sendDiff(void)
+ {
++    // A file is prepared on the ground, and the engine writes it one parameter at a time: that takes many seconds, in which the
++    // vehicle may be armed. Nothing of it is sent to an armed vehicle then. Without the engine this says nothing
++    const ParameterTransfer::OnlyDisarmed onlyDisarmed(true);
+     int sentCount = 0;
+     int uncheckedCount = 0;
+ 

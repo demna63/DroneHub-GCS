@@ -22025,6 +22025,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <translation>პარამეტრი %1 არ ჩაიწერა. %2</translation>
     </message>
     <message>
+      <source>%1 parameters were not written. %2</source>
+      <translation>%1 პარამეტრი არ ჩაიწერა. %2</translation>
+    </message>
+    <message>
       <source>Only the parameters of the autopilot can be read</source>
       <translation>მხოლოდ ავტოპილოტის პარამეტრები იკითხება</translation>
     </message>
