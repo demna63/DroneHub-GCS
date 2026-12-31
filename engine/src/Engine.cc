@@ -145,18 +145,30 @@ struct Engine::Count
             prints.pop_front();
         }
     }
-    const Print *find(const Print &print) const
+    /// Half a round of the numbers (256) before and after the print with this index. What is the same further away is of another round:
+    /// ArduCopter sends about 100 messages a second, so its numbers go round in less than kCopyWithin, and its SYS_STATUS of the
+    /// round before, unchanged, was taken for the copy (found by sitl)
+    std::pair<Time, Time> round(size_t index) const
     {
-        // Not further back than half a round of the numbers (256): what is the same there may be of the round before. ArduCopter
-        // sends about 100 messages a second, so its numbers go round in less than kCopyWithin, and its SYS_STATUS of the round
-        // before, unchanged, was taken for the copy (found by sitl; the fix is b7's).
-        // The limit of that: a way that is more than half a round behind, 1.28 s at 100 messages a second, is not seen as the
-        // same vehicle. Then nothing is sent, as before #155
-        const auto end = prints.size() > kHalfARound ? prints.rbegin() + std::ptrdiff_t(kHalfARound) : prints.rend();
-        const auto found = std::find_if(prints.rbegin(), end, [&](const Print &own) { return own.same(print); });
-        return found == end ? nullptr : &*found;
+        return {index >= kHalfARound ? prints[index - kHalfARound].time : Time::min(),
+                index + kHalfARound < prints.size() ? prints[index + kHalfARound].time : Time::max()};
     }
-    bool has(const Print &print) const { return find(print) != nullptr; }
+    /// The same message here. `round`: of the print at its own address. Counted here too, from when the print came: one of both
+    /// addresses may have been silent since, and then only the other one knows how much has been said.
+    /// The limit of that: a way that is more than half a round behind, 1.28 s at 100 messages a second, is not seen as the same
+    /// vehicle. Then nothing is sent, as before #155
+    const Print *find(const Print &print, const std::pair<Time, Time> &round) const
+    {
+        const auto at = std::lower_bound(prints.begin(), prints.end(), print.time, [](const Print &own, Time time) { return own.time < time; });
+        const auto half = std::ptrdiff_t(kHalfARound);
+        const auto first = at - prints.begin() > half ? at - half : prints.begin();
+        const auto last = prints.end() - at > half ? at + half : prints.end();
+        const auto found = std::find_if(first, last, [&](const Print &own) {
+            return own.time >= round.first && own.time <= round.second && own.same(print);
+        });
+        return found == last ? nullptr : &*found;
+    }
+    bool has(const Print &print, const std::pair<Time, Time> &round) const { return find(print, round) != nullptr; }
     /// Another message with the number of this one has come here at that time: see kSameMoment
     bool hasAnotherAt(const Print &print, Time at) const
     {
@@ -173,7 +185,7 @@ struct Engine::Count
         }
         size_t found = 0;
         for (size_t i = prints.size() - kCopiesAsked; i < prints.size(); ++i) {
-            found += other.has(prints[i]);
+            found += other.has(prints[i], round(i));
         }
         return found >= kCopiesEnough;
     }
@@ -674,11 +686,12 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
             // has sent them. Its heartbeat is taken from the address that messages go to
             const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
             const Count::Print print{now, message.msgid, message.seq, message.checksum};
+            const auto round = count == path->second.counts.end() ? std::pair(Time::min(), Time::max()) : count->second.round(count->second.prints.size());
             for (const auto &[peer, other] : path->second.counts) {
                 if (heartbeat || count == path->second.counts.end() || peer == from || !path->second.addresses.contains(peer)) {
                     continue;
                 }
-                if (const Count::Print *before = other.find(print)) {
+                if (const Count::Print *before = other.find(print, round)) {
                     const Clock::duration behind = now - before->time;
                     const auto until = count->second.behind;
                     count->second.behind = behind;
@@ -686,11 +699,10 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
                     // messages are looked at again, also when it is another distance now (review of #277, b7)
                     if (!until || std::max(*until, behind) - std::min(*until, behind) > kSameMoment) {
                         const auto &prints = count->second.prints;
-                        const auto first = prints.size() > kCopiesAsked ? prints.end() - std::ptrdiff_t(kCopiesAsked) : prints.begin();
-                        if (std::any_of(first, prints.end(), [&](const Count::Print &own) {
-                                return !other.has(own) && other.hasAnotherAt(own, own.time - behind);
-                            })) {
-                            path->second.differed = now;
+                        for (size_t i = prints.size() > kCopiesAsked ? prints.size() - kCopiesAsked : 0; i < prints.size(); ++i) {
+                            if (!other.has(prints[i], count->second.round(i)) && other.hasAnotherAt(prints[i], prints[i].time - behind)) {
+                                path->second.differed = now;
+                            }
                         }
                     }
                 } else if (count->second.behind && other.hasAnotherAt(print, now - *count->second.behind)) {
@@ -707,7 +719,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
                     if (peer == from || !path->second.addresses.contains(peer)) {
                         continue;
                     }
-                    if (const Count::Print *before = other.find(print)) {
+                    if (const Count::Print *before = other.find(print, round)) {
                         // It has come from an address that messages do not go to, while it was not known that this is one
                         // vehicle: then only those have heard it who do not ask whose it is. The answer to what was sent
                         // must not be lost by that: the others get it now, and only they

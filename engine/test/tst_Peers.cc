@@ -1270,3 +1270,43 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: a message that is the s
         CHECK(world.count(Kind::SameIdOnLink) == 0);
     }
 }
+
+// Found by sitl with ArduCopter (link-two-addresses 4/6), and shown without a simulator in the review of #277 (b7): half a round
+// was counted from the end of the list of the other address, and that list grows old when its way is silent
+TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent for a while and comes back")
+{
+    // b7's test had 36 cases of 80 s (3 delays, 6 silences): with ASan that took about 18 minutes on a Mac, and all of them
+    // passed with the fix. These 12 are kept: both ways, without and with a delay, and a silence shorter than a round of the
+    // numbers (2.56 s), a little longer, and much longer
+    for (const auto late : {0ms, 300ms}) for (const int which : {1, 2}) for (const auto silent : {1s, 3s, 12s}) {
+        ManyWorld world;
+        Vehicle vehicle;
+        std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+        int said = 0, refused = 0;
+        for (auto passed = 0ms; passed < 60s; passed += 10ms) {
+            world.now += 10ms;
+            Bytes data;
+            if (said % 100 == 0) {
+                data = vehicle.heartbeat();
+            } else {
+                const int place = said % 256;
+                data = vehicle.text((place % 10 == 5 ? "s" + std::to_string(place) : "a" + std::to_string(said)).c_str());
+            }
+            ++said;
+            const bool cut = passed >= 20s && passed < 20s + silent;
+            if (!(cut && which == 1)) world.wire->handler->received(data, 1);
+            if (!(cut && which == 2)) slow.push_back({world.now + late, data});
+            while (!slow.empty() && slow.front().first <= world.now) {
+                world.wire->handler->received(slow.front().second, 2);
+                slow.pop_front();
+            }
+            world.engine.tick();
+            if (passed > 5s) refused += !world.engine.send(commandTo(1));
+        }
+        CAPTURE(which);
+        CAPTURE(silent.count());
+        CAPTURE(late.count());
+        CHECK(refused <= 50);               // half a second, when the way is there again
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+    }
+}
