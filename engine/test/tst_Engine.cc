@@ -272,6 +272,128 @@ TEST_CASE("without a limit nobody has to say that the pilot is there")
     CHECK(heartbeatsIn(wire->takeSent()) == 20);
 }
 
+TEST_CASE("an order of the pilot is sent as one, whoever sends it and on whichever way. Nothing else is (#306)")
+{
+    World world;
+    const auto [wire, link] = world.link();
+    Vehicle vehicle{.systemId = 1};
+    wire->handler->received(vehicle.heartbeat());
+    const std::shared_ptr<Wire> taken = wire;   // a structured binding cannot be captured everywhere
+    const auto firsts = [taken]() {
+        std::vector<mavlink_message_t> all;
+        dh::Decoder().feed(std::exchange(taken->first, {}), [&](const mavlink_message_t &message) { all.push_back(message); });
+        return all;
+    };
+    const auto commandLong = [](uint16_t command, float param1 = 0, float param2 = 0) {
+        mavlink_message_t message{};
+        mavlink_command_long_t values{};
+        values.target_system = 1;
+        values.target_component = 1;
+        values.command = command;
+        values.param1 = param1;
+        values.param2 = param2;
+        (void) mavlink_msg_command_long_encode(99, 99, &message, &values);
+        return message;
+    };
+    const auto commandInt = [](uint16_t command) {
+        mavlink_message_t message{};
+        mavlink_command_int_t values{};
+        values.target_system = 1;
+        values.target_component = 1;
+        values.command = command;
+        (void) mavlink_msg_command_int_encode(99, 99, &message, &values);
+        return message;
+    };
+    world.pass(3s);                             // the heartbeats of the engine
+    CHECK(firsts().empty());
+
+    // As the app sends them through its link (Engine::sendOn): the emergency stop first of all
+    const mavlink_message_t stop = commandLong(MAV_CMD_COMPONENT_ARM_DISARM, 0, 21196);
+    CHECK(world.engine.sendOn(link, stop));
+    REQUIRE(firsts().size() == 1);
+    // Every command, also one that nobody here knows: else it would arrive behind an order that was given after it
+    for (const uint16_t command : {uint16_t(MAV_CMD_COMPONENT_ARM_DISARM), uint16_t(MAV_CMD_DO_SET_MODE), uint16_t(MAV_CMD_NAV_TAKEOFF),
+                                   uint16_t(MAV_CMD_NAV_VTOL_TAKEOFF), uint16_t(MAV_CMD_NAV_LAND), uint16_t(MAV_CMD_NAV_VTOL_LAND),
+                                   uint16_t(MAV_CMD_NAV_RETURN_TO_LAUNCH), uint16_t(MAV_CMD_DO_REPOSITION), uint16_t(MAV_CMD_DO_ORBIT),
+                                   uint16_t(MAV_CMD_DO_FIGURE_EIGHT), uint16_t(MAV_CMD_DO_VTOL_TRANSITION), uint16_t(MAV_CMD_DO_PAUSE_CONTINUE),
+                                   uint16_t(MAV_CMD_DO_CHANGE_SPEED), uint16_t(MAV_CMD_MISSION_START), uint16_t(MAV_CMD_DO_FLIGHTTERMINATION),
+                                   uint16_t(MAV_CMD_RUN_PREARM_CHECKS), uint16_t(31000)}) {
+        CAPTURE(command);
+        CHECK(world.engine.sendOn(link, commandLong(command)));
+        CHECK(world.engine.send(commandInt(command)));
+        const auto sent = firsts();
+        REQUIRE(sent.size() == 2);
+        CHECK(sent[0].msgid == MAVLINK_MSG_ID_COMMAND_LONG);
+        CHECK(sent[1].msgid == MAVLINK_MSG_ID_COMMAND_INT);
+    }
+    mavlink_message_t mode{};
+    mavlink_set_mode_t values{};
+    values.target_system = 1;
+    (void) mavlink_msg_set_mode_encode(99, 99, &mode, &values);
+    CHECK(world.engine.send(mode));
+    CHECK(firsts().size() == 1);
+
+    // A place to go to and another height, as the app sends them: no commands, and orders all the same
+    mavlink_message_t local{}, global{}, jump{}, there{}, thereInt{}, item{}, itemInt{};
+    mavlink_set_position_target_local_ned_t localValues{};
+    localValues.target_system = 1;
+    (void) mavlink_msg_set_position_target_local_ned_encode(99, 99, &local, &localValues);
+    mavlink_set_position_target_global_int_t globalValues{};
+    globalValues.target_system = 1;
+    (void) mavlink_msg_set_position_target_global_int_encode(99, 99, &global, &globalValues);
+    mavlink_mission_set_current_t jumpValues{};
+    jumpValues.target_system = 1;
+    jumpValues.seq = 3;
+    (void) mavlink_msg_mission_set_current_encode(99, 99, &jump, &jumpValues);
+    mavlink_mission_item_t old{};
+    old.target_system = 1;
+    old.current = 2;
+    (void) mavlink_msg_mission_item_encode(99, 99, &there, &old);
+    old.current = 0;                            // of an upload
+    (void) mavlink_msg_mission_item_encode(99, 99, &item, &old);
+    mavlink_mission_item_int_t oldInt{};
+    oldInt.target_system = 1;
+    oldInt.current = 3;
+    (void) mavlink_msg_mission_item_int_encode(99, 99, &thereInt, &oldInt);
+    oldInt.current = 1;
+    (void) mavlink_msg_mission_item_int_encode(99, 99, &itemInt, &oldInt);
+    for (const mavlink_message_t &one : {local, global, jump, there, thereInt}) {
+        CAPTURE(one.msgid);
+        CHECK(world.engine.sendOn(link, one));
+        CHECK(firsts().size() == 1);
+    }
+    CHECK(world.engine.sendOn(link, item));
+    CHECK(world.engine.sendOn(link, itemInt));
+    CHECK(firsts().empty());
+
+    // To everybody, and with nothing but the command: its zeros at the end are cut off, the high byte of the command with them
+    mavlink_message_t land{};
+    mavlink_command_long_t toAll{};
+    toAll.command = MAV_CMD_NAV_LAND;
+    (void) mavlink_msg_command_long_encode(99, 99, &land, &toAll);
+    REQUIRE(land.len < 30);
+    CHECK(world.engine.send(land));
+    CHECK(firsts().size() == 1);
+
+    // What is no order: a question, a transfer, and what comes right behind an order
+    CHECK(world.engine.send(stop));
+    CHECK(world.engine.send(commandTo(1)));     // MAV_CMD_REQUEST_MESSAGE
+    CHECK(world.engine.send(commandLong(MAV_CMD_SET_MESSAGE_INTERVAL)));
+    mavlink_message_t count{}, read{};
+    mavlink_mission_count_t plan{};
+    plan.target_system = 1;
+    (void) mavlink_msg_mission_count_encode(99, 99, &count, &plan);
+    mavlink_param_request_read_t param{};
+    param.target_system = 1;
+    (void) mavlink_msg_param_request_read_encode(99, 99, &read, &param);
+    CHECK(world.engine.send(count));
+    CHECK(world.engine.sendOn(link, read));
+    world.pass(2s);
+    const auto sent = firsts();
+    REQUIRE(sent.size() == 1);                  // only the stop
+    CHECK(mavlink_msg_command_long_get_param2(&sent[0]) == 21196.f);
+}
+
 TEST_CASE("what goes to everybody can be sent on one link only, and what has a target goes its own way")
 {
     World world;

@@ -222,6 +222,14 @@ TEST_CASE("TCP: the heartbeat is not dropped when the queue is full")
                               [&]() { REQUIRE(runs(loop, [&]() { return server.accepts(); })); }, [&]() { return server.hears(); });
 }
 
+TEST_CASE("TCP: an order of the pilot is not dropped when the queue is full of a transfer (#306)")
+{
+    asio::io_context loop;
+    Server server(loop);
+    checkOrderInFullQueue(loop, std::make_unique<dh::Tcp>(loop, "127.0.0.1", server.port()), 200000,
+                          [&]() { REQUIRE(runs(loop, [&]() { return server.accepts(); })); }, [&]() { return server.hears(); });
+}
+
 TEST_CASE("TCP: the engine connects by itself when the vehicle comes, and again when it has gone")
 {
     asio::io_context loop;
