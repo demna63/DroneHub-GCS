@@ -321,6 +321,7 @@ Missions::Table &Missions::_table(uint8_t systemId)
 void Missions::load(uint8_t systemId)
 {
     Table &table = _table(systemId);
+    _countsGiveWay(systemId, table);            // also to a reading that is going on already: _adds is not called for that one
     const std::deque<Part> all(kMissionParts.begin(), kMissionParts.end());
     const auto isLoad = [](const Job &job) { return job.whole; };
     const auto going = std::find_if(table.jobs.begin(), table.jobs.end(), isLoad);
@@ -569,6 +570,9 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
         return;
     }
     Table &table = _table(systemId);
+    // Before it is looked whether anything has to be read at all: a counting is a job too, and with one in the way a PX4 whose
+    // plan has not changed would be read whole, on the narrow link where the counting is used
+    _countsGiveWay(systemId, table);
     if (isArduPilot(vehicle->autopilot)) {
         _asksCurrent(table);
     } else if (table.jobs.empty() && !vehicle->lost && table.current && _now() - table.currentAt <= _config.heartbeatAtMost) {
