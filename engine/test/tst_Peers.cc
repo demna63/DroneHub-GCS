@@ -264,7 +264,7 @@ TEST_CASE("5 s after the last heartbeat from the second address it is over: said
     CHECK(world.count(Kind::SameIdOnLink) == 1);
 }
 
-TEST_CASE("two vehicles with one id: also over when both are silent, or when their link is removed")
+TEST_CASE("two vehicles with one id: not over when both are silent (#304), but when one of them comes back, or when their link is removed")
 {
     ManyWorld world;
     Vehicle one, two;
@@ -277,7 +277,25 @@ TEST_CASE("two vehicles with one id: also over when both are silent, or when the
     SUBCASE("silent") {
         world.pass(5s);
         CHECK(world.engine.vehicle(1)->lost);
-        CHECK(world.engine.send(commandTo(1)));
+        CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+        CHECK(world.count(Kind::SameIdEnded) == 0);
+        SUBCASE("for long") {
+            world.pass(60s);
+            CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+            CHECK(world.count(Kind::SameIdEnded) == 0);
+            return;
+        }
+        SUBCASE("only one comes back: over when it was alone for 5 s, and not later than 6 s") {
+            const auto back = world.now;
+            const auto second = [&]() { world.wire->handler->received(two.heartbeat(), 2); };
+            while (!world.engine.send(commandTo(1)) && world.now - back < 20s) {
+                world.pass(1s, second);
+            }
+            CHECK(world.now - back >= 5s);
+            CHECK(world.now - back <= 6s);
+            CHECK(world.wire->takeSent(1).back().msgid == MAVLINK_MSG_ID_HEARTBEAT);
+            CHECK(world.wire->takeSent(2).back().msgid == MAVLINK_MSG_ID_COMMAND_LONG);
+        }
     }
     SUBCASE("removed") { world.engine.removeLink(world.id); }
     CHECK(world.count(Kind::SameIdEnded) == 1);
@@ -1273,6 +1291,82 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: a message that is the s
 
 // Found by sitl with ArduCopter (link-two-addresses 4/6), and shown without a simulator in the review of #277 (b7): half a round
 // was counted from the end of the list of the other address, and that list grows old when its way is silent
+namespace {
+struct BothSilent
+{
+    int sent = 0;
+    int refused = 0;
+    int told = 0;       ///< SameIdOnLink
+};
+
+/// 100 messages a second for a minute, every tenth the same in the next round of the numbers. Both ways are cut after 20 s, for `silent`
+BothSilent bothSilent(bool two, std::chrono::milliseconds silent, std::chrono::milliseconds late)
+{
+    ManyWorld world;
+    Vehicle a, b;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    BothSilent result;
+    int said = 0;
+    for (auto passed = 0ms; passed < 60s; passed += 10ms, ++said) {
+        world.now += 10ms;
+        Bytes first, second;
+        if (said % 100 == 0) {
+            first = a.heartbeat();
+            second = b.heartbeat();
+        } else {
+            const int place = said % 256;
+            const bool same = place % 10 == 5;          // two of one kind say this one alike, too
+            const std::string what = same ? "s" + std::to_string(place) : std::to_string(said);
+            first = a.text((same ? what : "a" + what).c_str());
+            second = b.text((same ? what : "b" + what).c_str());
+        }
+        if (passed < 20s || passed >= 20s + silent) {
+            world.wire->handler->received(first, 1);
+            slow.push_back({world.now + late, two ? second : first});
+        }
+        while (!slow.empty() && slow.front().first <= world.now) {
+            world.wire->handler->received(slow.front().second, 2);
+            slow.pop_front();
+        }
+        world.engine.tick();
+        if (passed > 5s) {
+            ++(world.engine.send(commandTo(1)) ? result.sent : result.refused);
+        }
+    }
+    result.told = world.count(Kind::SameIdOnLink);
+    return result;
+}
+}
+
+// Found in the review of #277: half a round was counted by the messages that came. What both ways lost was not counted, so a message
+// of the round before was taken for the copy, and the vehicle for two: nothing was sent for 38 s after both ways were back
+// Found in the review of #302: almost a whole round lost (2.4 to 2.56 s) was taken for a few numbers back, with the same end
+TEST_CASE("one vehicle, two ways, 100 messages a second: both are silent for a while and come back")
+{
+    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms),
+                                        std::pair(2400ms, 0ms), std::pair(2400ms, 300ms), std::pair(2450ms, 0ms), std::pair(2450ms, 300ms),
+                                        std::pair(2500ms, 0ms), std::pair(2500ms, 300ms)}) {
+        const BothSilent result = bothSilent(false, silent, late);
+        CAPTURE(silent.count());
+        CAPTURE(late.count());
+        CHECK(result.refused <= 150);           // 1.5 s, when both ways are there again
+        CHECK(result.told == 0);
+    }
+}
+
+TEST_CASE("two vehicles with one id, 100 messages a second: both are silent for a while and come back, and nothing is sent")
+{
+    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms),
+                                        std::pair(2400ms, 0ms), std::pair(2400ms, 300ms), std::pair(2450ms, 0ms), std::pair(2450ms, 300ms),
+                                        std::pair(2500ms, 0ms), std::pair(2500ms, 300ms)}) {
+        const BothSilent result = bothSilent(true, silent, late);
+        CAPTURE(silent.count());
+        CAPTURE(late.count());
+        CHECK(result.sent == 0);
+        CHECK(result.told > 0);
+    }
+}
+
 TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent for a while and comes back")
 {
     // b7's test had 36 cases of 80 s (3 delays, 6 silences): with ASan that took about 18 minutes on a Mac, and all of them
@@ -1309,4 +1403,109 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent f
         CHECK(refused <= 50);               // half a second, when the way is there again
         CHECK(world.count(Kind::SameIdOnLink) == 0);
     }
+}
+
+namespace {
+/// Two vehicles with one id at two addresses, 100 messages a second each, the heartbeats `offset` apart. Every 10 ms a command is tried
+struct TwoSilent
+{
+    ManyWorld world;
+    Vehicle a, b;
+    int offset = 0, said = 0;
+    size_t toFirst = 0, toSecond = 0;           ///< what has gone out on the wire, but for the heartbeats
+    int taken = 0;                              ///< by send()
+
+    void step(bool first, bool second)
+    {
+        world.now += 10ms;
+        const Bytes one = said % 100 == 0 ? a.heartbeat() : a.text(("a" + std::to_string(said)).c_str());
+        const Bytes two = said % 100 == offset ? b.heartbeat() : b.text(("b" + std::to_string(said)).c_str());
+        ++said;
+        if (first) world.wire->handler->received(one, 1);
+        if (second) world.wire->handler->received(two, 2);
+        world.engine.tick();
+        taken += bool(world.engine.send(commandTo(1)));
+        const auto commands = [&](dh::Transport::Peer peer) {
+            size_t count = 0;
+            for (const mavlink_message_t &message : world.wire->takeSent(peer)) count += message.msgid == MAVLINK_MSG_ID_COMMAND_LONG;
+            return count;
+        };
+        toFirst += commands(1);
+        toSecond += commands(2);
+    }
+    void run(std::chrono::milliseconds time, bool first, bool second)
+    {
+        for (auto passed = 0ms; passed < time; passed += 10ms) step(first, second);
+    }
+    /// Both are there for 20 s, and it is known that they are two
+    void begin(int apart)
+    {
+        offset = apart;
+        run(20s, true, true);
+        REQUIRE(world.count(Kind::SameIdOnLink) == 1);
+        taken = 0;
+        toFirst = toSecond = 0;
+    }
+};
+}
+
+// #304: 5 s after both had fallen silent the engine forgot that they were two, and every command went to the one that was heard last
+TEST_CASE("two vehicles with one id: both are silent for longer than 5 s and come back: nothing is sent, on the wire too")
+{
+    for (const auto silent : {4500ms, 6000ms, 8000ms, 15000ms, 40000ms}) for (const int offset : {0, 50}) {
+        CAPTURE(silent.count());
+        CAPTURE(offset);
+        TwoSilent two;
+        two.begin(offset);
+        two.run(silent, false, false);
+        CHECK(two.taken == 0);
+        two.run(20s, true, true);
+        CHECK(two.taken == 0);
+        CHECK(two.toFirst + two.toSecond == 0);
+        CHECK(two.world.count(Kind::SameIdOnLink) == 1);
+        CHECK(two.world.count(Kind::SameIdEnded) == 0);
+    }
+}
+
+TEST_CASE("two vehicles with one id: both are silent, and only one comes back: it gets commands when it was alone for 5 s")
+{
+    for (const auto silent : {6000ms, 8000ms, 40000ms}) {
+        CAPTURE(silent.count());
+        TwoSilent two;
+        two.begin(50);
+        two.run(silent, false, false);
+        two.run(4s, false, true);
+        CHECK(two.taken == 0);
+        two.run(8s, false, true);
+        CHECK(two.taken > 500);
+        CHECK(two.toFirst == 0);
+        CHECK(two.toSecond == size_t(two.taken));
+        CHECK(two.world.count(Kind::SameIdEnded) == 1);
+    }
+}
+
+TEST_CASE("two vehicles with one id: one of them goes for good: the other one gets commands after 5 s, as before")
+{
+    TwoSilent two;
+    two.begin(50);
+    two.run(4s, true, false);
+    CHECK(two.taken == 0);
+    two.run(3s, true, false);
+    CHECK(two.taken > 150);
+    CHECK(two.toFirst == size_t(two.taken));
+    CHECK(two.toSecond == 0);
+}
+
+TEST_CASE("two vehicles with one id on a link that falls silent, and one of them is heard on another link: it gets commands there")
+{
+    TwoSilent two;
+    const auto [other, id] = two.world.link();
+    two.begin(50);
+    for (int i = 0; i < 1200; ++i) {
+        if (i % 100 == 0) other->handler->received(two.a.heartbeat());
+        two.step(false, false);
+    }
+    CHECK(two.taken > 400);
+    CHECK(two.toFirst + two.toSecond == 0);
+    CHECK(other->takeSent().size() >= size_t(two.taken));
 }

@@ -114,10 +114,6 @@
       <translation>DroneHub-ის ძრავა შეცდომით გაჩერდა: %1. აპი თავიდან გაუშვით</translation>
     </message>
     <message>
-      <source>The engine of DroneHub cannot upload or erase plans yet. Nothing was sent to the vehicle</source>
-      <translation>DroneHub-ის ძრავას გეგმის ატვირთვა და წაშლა ჯერ არ შეუძლია. დრონს არაფერი გაეგზავნა</translation>
-    </message>
-    <message>
       <source>The engine has not heard this vehicle</source>
       <translation>ძრავას ამ დრონისგან ჯერ არაფერი მიუღია</translation>
     </message>
@@ -241,7 +237,39 @@
       <source>%1. Item %2</source>
       <translation>%1. ელემენტი %2</translation>
     </message>
-  </context>
+    <message>
+      <source>%1. Item #%2 Command: %3</source>
+      <translation>%1. ელემენტი #%2 ბრძანება: %3</translation>
+    </message>
+    <message>
+        <source>%1. Nothing was sent to the vehicle</source>
+        <translation>%1. აპარატზე არაფერი გაგზავნილა</translation>
+    </message>
+    <message>
+        <source>%1. The vehicle still has the plan from before</source>
+        <translation>%1. აპარატში ისევ წინანდელი გეგმაა</translation>
+    </message>
+    <message>
+        <source>%1. This part of the plan is empty in the vehicle now</source>
+        <translation>%1. გეგმის ეს ნაწილი აპარატში ახლა ცარიელია</translation>
+    </message>
+    <message>
+        <source>%1. It is not known what the vehicle has now. Upload the plan again before the flight</source>
+        <translation>%1. უცნობია, რა არის ახლა აპარატში. ფრენამდე გეგმა თავიდან ატვირთეთ</translation>
+    </message>
+    <message>
+        <source>The vehicle does not answer about its plan. The app keeps trying</source>
+        <translation>აპარატი გეგმაზე არ პასუხობს. აპი ცდას აგრძელებს</translation>
+    </message>
+    <message>
+        <source>An upload was broken off, and the plan in the vehicle may be incomplete: %1. Upload it again before the flight</source>
+        <translation>ატვირთვა შეწყდა და გეგმა აპარატში შეიძლება არასრული იყოს: %1. ფრენამდე თავიდან ატვირთეთ</translation>
+    </message>
+    <message>
+        <source>The plan in the vehicle could not be read, so it is not erased. Load it from the vehicle first. Nothing was sent to the vehicle</source>
+        <translation>აპარატის გეგმა ვერ წავიკითხეთ, ამიტომ არ იშლება. ჯერ აპარატიდან ჩამოტვირთეთ. აპარატზე არაფერი გაგზავნილა</translation>
+    </message>
+</context>
   <context>
     <name>FenceCheck</name>
     <message>

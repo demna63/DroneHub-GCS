@@ -106,7 +106,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      _polygons.clear();
      _circles.clear();
      _breachReturnPoint = QGeoCoordinate();
-@@ -102,19 +134,121 @@ void GeoFenceManager::removeAll(void)
+@@ -102,19 +134,128 @@ void GeoFenceManager::removeAll(void)
      PlanManager::removeAll();
  }
  
@@ -157,6 +157,13 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
  {
      if (error) {
 +        _finishUpload(true, KeepNone);
++        return;
++    }
++    if (_transferred) {
++        // It was compared already, and _missionItems are those of the vehicle: nothing is read a second time
++        _step = StepReadBack;
++        _readFailed = false;
++        _planManagerLoadComplete(false);
 +        return;
 +    }
 +    _step = StepWait;
@@ -229,7 +236,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
  }
  
  void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
-@@ -123,6 +257,40 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -123,6 +264,40 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
  
      Q_UNUSED(removeAllRequested);
  
@@ -270,7 +277,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      _polygons.clear();
      _circles.clear();
  
-@@ -179,6 +347,20 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -179,6 +354,20 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
          _breachReturnPoint = QGeoCoordinate();
      }
  

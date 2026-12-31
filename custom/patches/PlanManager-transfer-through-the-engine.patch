@@ -10,7 +10,7 @@
          RallyPointController.h
 --- a/src/MissionManager/GeoFenceManager.cc
 +++ b/src/MissionManager/GeoFenceManager.cc
-@@ -367,4 +367,18 @@
+@@ -374,4 +374,18 @@
  bool GeoFenceManager::supported(void) const
  {
      return _vehicle->capabilityBits() & MAV_PROTOCOL_CAPABILITY_MISSION_FENCE;
@@ -73,8 +73,8 @@
      _connectToMavlink();
      _writeMissionCount();
  }
-@@ -141,6 +152,13 @@
-     _brokenOffAt = -1;
+@@ -142,6 +153,13 @@
+     _brokenOffInARow = 0;
      _itemsArrived.clear();
      _setTransactionInProgress(TransactionRead);
 +    if (_transferred) {
@@ -87,7 +87,7 @@
      _connectToMavlink();
      _requestList();
  }
-@@ -1092,6 +1110,12 @@
+@@ -1099,6 +1117,12 @@
  
      emit progressPctChanged(0);
  
@@ -100,7 +100,7 @@
      _connectToMavlink();
  
      SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
-@@ -1185,3 +1209,56 @@
+@@ -1192,3 +1216,64 @@
          emit inProgressChanged(inProgress());
      }
  }
@@ -134,6 +134,14 @@
 +        _sendError(TransferError, errorMsg);
 +    } else if (_transactionInProgress == TransactionRead) {
 +        _takeItems(std::move(items));
++    } else if (_transactionInProgress == TransactionWrite && !items.empty()) {
++        // The vehicle may have changed a value: from here on the app has what is there
++        _clearAndDeleteWriteMissionItems();
++        for (std::unique_ptr<MissionItem>& item : items) {
++            item->setParent(this);
++            item->setIsCurrentItem(_writeMissionItems.isEmpty());
++            _writeMissionItems.append(item.release());
++        }
 +    }
 +    _finishTransaction(errorMsg.isEmpty());
 +}
@@ -167,7 +175,16 @@
  #include "QGCMAVLink.h"
  
  class Vehicle;
-@@ -53,6 +54,7 @@
+@@ -20,6 +21,8 @@
+     ~PlanManager();
+ 
+     bool inProgress(void) const;
++    /// DroneHub: PlanTransfer talks to the vehicle for this part, and this object sends nothing. Decided once, when the vehicle is made
++    bool transferred() const { return _transferred; }
+     const QList<MissionItem*>& missionItems(void) { return _missionItems; }
+ 
+     /// Current mission item as reported by MISSION_CURRENT
+@@ -53,6 +56,7 @@
          MissingRequestsError,   ///< Vehicle did not request all items during write sequence
          MaxRetryExceeded,       ///< Retry failed
          MissionTypeMismatch,    ///< MAV_MISSION_TYPE does not match _planType
@@ -175,7 +192,7 @@
      } ErrorCode_t;
  
      // These values are public so the unit test can set appropriate signal wait times
-@@ -129,6 +131,8 @@
+@@ -130,6 +134,8 @@
      void _connectToMavlink(void);
      void _disconnectFromMavlink(void);
      QString _planTypeString(void);
@@ -184,7 +201,11 @@
  
  protected:
      Vehicle*            _vehicle =              nullptr;
-@@ -164,4 +168,10 @@
+@@ -163,7 +169,13 @@
+     QList<MissionItem*> _writeMissionItems;     ///< Set of mission items currently being written to vehicle
+     int                 _currentMissionIndex;
+     int                 _lastCurrentIndex;
++    const bool          _transferred;                   ///< DroneHub: PlanTransfer talks to the vehicle, and never this object
  
  private:
      void _setTransactionInProgress(TransactionType_t type);
@@ -192,12 +213,11 @@
 +    void _transferEnded(const QString& errorMsg, PlanTransfer::Items items);
 +    void _takeItems(PlanTransfer::Items items);
 +
-+    const bool          _transferred;                   ///< DroneHub: PlanTransfer talks to the vehicle, and never this object
 +    int                 _transferNumber =       0;      ///< DroneHub: only the reply to the last one counts
  };
 --- /dev/null
 +++ b/src/MissionManager/PlanTransfer.h
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,51 @@
 +#pragma once
 +
 +#include <QtCore/QString>
@@ -225,7 +245,8 @@
 +    struct Reply
 +    {
 +        std::function<void(double)> progress;       ///< 0 to 1, never back
-+        /// Once and always, but not before the call that asked for it has returned. An empty error: it is done. The items are those of load()
++        /// Once and always, but not before the call that asked for it has returned. An empty error: it is done. The items: what the
++        /// vehicle has now, after load() and after write()
 +        std::function<void(const QString &error, Items items)> ended;
 +    };
 +

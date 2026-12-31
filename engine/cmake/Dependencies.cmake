@@ -35,9 +35,9 @@ FetchContent_Declare(json
     URL_HASH SHA256=4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187
     SOURCE_SUBDIR only-the-files
 )
-FetchContent_MakeAvailable(asio)
+FetchContent_MakeAvailable(asio json)
 if(PROJECT_IS_TOP_LEVEL)
-    FetchContent_MakeAvailable(doctest json)
+    FetchContent_MakeAvailable(doctest)
 endif()
 
 add_library(dh_mavlink INTERFACE)
@@ -54,13 +54,13 @@ add_library(dh_asio INTERFACE)
 target_include_directories(dh_asio SYSTEM INTERFACE ${asio_SOURCE_DIR}/asio/include)
 target_compile_definitions(dh_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED)
 
-if(NOT PROJECT_IS_TOP_LEVEL)
-    return()
-endif()
-
 # Only for dh_files and for dh-engine, the program of the tests
 add_library(dh_json INTERFACE)
 target_include_directories(dh_json SYSTEM INTERFACE ${json_SOURCE_DIR}/single_include)
+
+if(NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif()
 
 add_library(dh_doctest INTERFACE)
 target_include_directories(dh_doctest SYSTEM INTERFACE ${doctest_SOURCE_DIR}/doctest)

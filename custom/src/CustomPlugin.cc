@@ -27,6 +27,7 @@
 #include "EngineHost.h"
 #include "EngineLinks.h"
 #include "EngineParams.h"
+#include "EnginePlans.h"
 #endif
 
 #include "AudioOutput.h"
@@ -189,9 +190,12 @@ void CustomPlugin::init()
 
 #ifdef DRONEHUB_ENGINE
     if (EngineHost::switchedOn()) {
-        (void) _engineHost->start(static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()));
-        // Before the first vehicle. Also when it did not start: then every request ends with the reason, and nobody goes back to the old way
+        (void) _engineHost->start(static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
+                                  QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/plan-marks"));
+        // Both before the first vehicle, which looks for them once. Also when the engine did not start: then every request ends
+        // with the reason, and nobody goes back to the old way
         (void) new EngineParams(_engineHost, ParameterManager::parameterCacheDir().filePath(QStringLiteral("engine")), this);
+        (void) new EnginePlans(_engineHost, this);
     }
 #endif
 

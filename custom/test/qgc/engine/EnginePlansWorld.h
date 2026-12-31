@@ -13,12 +13,17 @@
 #include "EnginePlans.h"
 #include "GeoFenceManager.h"
 #include "LinkManager.h"
+#include "MissionCommandTree.h"
 #include "MissionManager.h"
 #include "MockLink.h"
 #include "MultiVehicleManager.h"
+#include "QGCFenceCircle.h"
+#include "QGCFencePolygon.h"
+#include "QmlObjectListModel.h"
 #include "RallyPointManager.h"
 #include "Vehicle.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>

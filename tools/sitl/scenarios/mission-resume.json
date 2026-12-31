@@ -1,0 +1,239 @@
+{
+  "about": "A mission is resumed from its third item: the vehicle has a shorter one then, and the geofence and the rally points are still those of the upload.",
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. The others: PX4 shows a parameter only when something has asked for it; the check of a mission asks for these",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {
+        "FW_LND_ANG": [
+          null,
+          5
+        ],
+        "MIS_DIST_1WP": [
+          null,
+          10000
+        ],
+        "MIS_TKO_LAND_REQ": [
+          null,
+          0
+        ]
+      }
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "upload_mission",
+      "home": [
+        42.66,
+        44.64,
+        1750
+      ],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.6612,
+          "lon": 44.6412,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.6622,
+          "lon": 44.6424,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.663,
+          "lon": 44.641,
+          "alt": 40
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [
+              [
+                42.655,
+                44.633
+              ],
+              [
+                42.655,
+                44.648
+              ],
+              [
+                42.668,
+                44.6485
+              ],
+              [
+                42.6685,
+                44.6325
+              ]
+            ]
+          }
+        ],
+        "circles": []
+      },
+      "rally": [
+        [
+          42.6605,
+          44.6391,
+          25
+        ]
+      ]
+    },
+    {
+      "do": "resume_mission",
+      "item": 3,
+      "home": [
+        42.66,
+        44.64,
+        1750
+      ],
+      "mission": [
+        {
+          "command": "MAV_CMD_NAV_TAKEOFF",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.66,
+          "lon": 44.64,
+          "alt": 30
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.6622,
+          "lon": 44.6424,
+          "alt": 35
+        },
+        {
+          "command": "MAV_CMD_NAV_WAYPOINT",
+          "frame": "MAV_FRAME_GLOBAL_RELATIVE_ALT",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "lat": 42.663,
+          "lon": 44.641,
+          "alt": 40
+        },
+        {
+          "command": "MAV_CMD_NAV_RETURN_TO_LAUNCH",
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "fence": {
+        "polygons": [
+          {
+            "inclusion": true,
+            "points": [
+              [
+                42.655,
+                44.633
+              ],
+              [
+                42.655,
+                44.648
+              ],
+              [
+                42.668,
+                44.6485
+              ],
+              [
+                42.6685,
+                44.6325
+              ]
+            ]
+          }
+        ],
+        "circles": []
+      },
+      "rally": [
+        [
+          42.6605,
+          44.6391,
+          25
+        ]
+      ]
+    },
+    {
+      "do": "plan_warning",
+      "expected": false
+    },
+    {
+      "do": "fence_warning",
+      "expected": false
+    }
+  ]
+}
