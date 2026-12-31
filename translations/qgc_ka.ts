@@ -104,6 +104,76 @@
     </message>
   </context>
   <context>
+    <name>EngineState</name>
+    <message>
+      <source>Two vehicles have the same number (%1). Commands are sent to neither. Disconnect one of them.</source>
+      <translation>ორ აპარატს ერთი ნომერი აქვს (%1). ბრძანებები არცერთს არ ეგზავნება. გათიშეთ ერთი.</translation>
+    </message>
+    <message>
+      <source>The vehicle is heard from two addresses. Commands are stopped until only one is left.</source>
+      <translation>აპარატი ორი მისამართიდან ისმის. ბრძანებები შეჩერებულია, სანამ ერთი არ დარჩება.</translation>
+    </message>
+    <message>
+      <source>The vehicle does not hear us on this link, and on the other one there may be another vehicle.</source>
+      <translation>აპარატი ამ გზით არ გვისმენს, მეორე გზაზე კი შეიძლება სხვა აპარატია.</translation>
+    </message>
+    <message>
+      <source>The vehicle is seen, but commands do not reach it.</source>
+      <translation>აპარატი ჩანს, მაგრამ ბრძანებები ვერ აღწევს.</translation>
+    </message>
+    <message>
+      <source>The connection is lost</source>
+      <translation>კავშირი გაწყდა</translation>
+    </message>
+    <message>
+      <source>The connection is lost: %1</source>
+      <translation>კავშირი გაწყდა: %1</translation>
+    </message>
+    <message>
+      <source>The vehicle does not hear us</source>
+      <translation>აპარატი არ გვისმენს</translation>
+    </message>
+    <message>
+      <source>The vehicle answers us</source>
+      <translation>აპარატი გვპასუხობს</translation>
+    </message>
+    <message>
+      <source>The vehicle is seen</source>
+      <translation>აპარატი ჩანს</translation>
+    </message>
+    <message>
+      <source>Communication switched: %1</source>
+      <translation>კავშირი გადაერთო: %1</translation>
+    </message>
+    <message>
+      <source>The link was not changed to %1: the vehicle is not heard there, or two vehicles have the same number.</source>
+      <translation>კავშირი არ გადაერთო (%1): აპარატი იქ არ ისმის, ან ორ აპარატს ერთი ნომერი აქვს.</translation>
+    </message>
+    <message>
+      <source>The link was not changed: the engine is not running.</source>
+      <translation>კავშირი არ გადაერთო: ძრავა არ მუშაობს.</translation>
+    </message>
+    <message>
+      <source>Vehicle %1: %2</source>
+      <translation>აპარატი %1: %2</translation>
+    </message>
+  </context>
+  <context>
+    <name>EngineLinkList</name>
+    <message>
+      <source>Links to the vehicle</source>
+      <translation>კავშირები აპარატთან</translation>
+    </message>
+    <message>
+      <source>%1 (in use)</source>
+      <translation>%1 (მთავარი)</translation>
+    </message>
+    <message>
+      <source>Receive loss: %1%</source>
+      <translation>მიღების დანაკარგი: %1%</translation>
+    </message>
+  </context>
+  <context>
     <name>EnginePlans</name>
     <message>
       <source>The engine of DroneHub is not running. Start the app again</source>

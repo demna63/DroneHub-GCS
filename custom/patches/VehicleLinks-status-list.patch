@@ -1,0 +1,13 @@
+--- a/src/Toolbar/MainStatusIndicator.qml
++++ b/src/Toolbar/MainStatusIndicator.qml
+@@ -255,6 +255,10 @@
+                         mainWindow.closeIndicatorDrawer()
+                     }
+                 }
++            }
++
++            EngineLinkList {
++                Layout.fillWidth: true
+             }
+ 
+             SettingsGroupLayout {
