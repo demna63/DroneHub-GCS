@@ -1,0 +1,45 @@
+diff --git a/test/FactSystem/ParameterManagerTest.cc b/test/FactSystem/ParameterManagerTest.cc
+--- a/test/FactSystem/ParameterManagerTest.cc
++++ b/test/FactSystem/ParameterManagerTest.cc
+@@ -14,6 +14,23 @@
+ #include "QGCMath.h"
+ #include "Vehicle.h"
+ 
++// DroneHub (#139): with the address sanitizer the first progress update comes later than
++// TestTimeout::shortMs(). Only that build waits longer; every other build keeps the short wait.
++static int firstProgressMs()
++{
++#if defined(__SANITIZE_ADDRESS__)
++    return TestTimeout::mediumMs();
++#elif defined(__has_feature)
++#if __has_feature(address_sanitizer)
++    return TestTimeout::mediumMs();
++#else
++    return TestTimeout::shortMs();
++#endif
++#else
++    return TestTimeout::shortMs();
++#endif
++}
++
+ // Call from tests that deliberately let PARAM_SET / PARAM_REQUEST_READ waits time out.
+ void ParameterManagerTest::_ignoreParamResponseTimeouts()
+ {
+@@ -54,7 +71,7 @@
+     QVERIFY(vehicle);
+     // We should get progress bar updates during load
+     QSignalSpy spyProgress(vehicle->parameterManager(), &ParameterManager::loadProgressChanged);
+-    QVERIFY_SIGNAL_WAIT(spyProgress, TestTimeout::shortMs());
++    QVERIFY_SIGNAL_WAIT(spyProgress, firstProgressMs());
+     arguments = spyProgress.takeFirst();
+     QCOMPARE(arguments.count(), 1);
+     QVERIFY(arguments.at(0).toFloat() > 0.0f);
+@@ -127,7 +144,7 @@
+     QSignalSpy spyParamsReady(vehicleMgr, &MultiVehicleManager::parameterReadyVehicleAvailableChanged);
+     QSignalSpy spyProgress(vehicle->parameterManager(), &ParameterManager::loadProgressChanged);
+     // We will get progress bar updates, since it will fail after getting partially through the request
+-    QVERIFY_SIGNAL_WAIT(spyProgress, TestTimeout::shortMs());
++    QVERIFY_SIGNAL_WAIT(spyProgress, firstProgressMs());
+     arguments = spyProgress.takeFirst();
+     QCOMPARE(arguments.count(), 1);
+     QVERIFY(arguments.at(0).toFloat() > 0.0f);
