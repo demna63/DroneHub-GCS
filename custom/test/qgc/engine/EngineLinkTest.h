@@ -42,6 +42,15 @@ private slots:
     void _everyMessageOfTheAppIsKnown();
     void _unknownMessageIsSaid();
     void _openedBeforeTheStartIsNoLinkOfQgc();
+    void _tcpIsLostOnceAndBackOnce();
+    void _seenIsNotCalledGood();
+    void _cameraIsNoVehicle();
+    void _switchedLinkIsSaidAndTheOldOneStaysInTheList();
+    void _wayIsChosenByHand();
+    void _twoAddressesAreSaid();
+    void _twoVehiclesOfOneNumberAreSaid();
+    void _afterAnErrorTheVehicleIsLost();
+    void _qgcCallsALinkLostWhenTheEngineSaysNothing();
 
 private:
     void _engineOn();

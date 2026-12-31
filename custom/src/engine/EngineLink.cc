@@ -210,8 +210,9 @@ void EngineLink::_open()
         },
     };
     const bool posted = _post([on = _onEngine, make = EngineTransport::maker(*_config, _addresses),
-                                           told = std::move(told)](EngineParts &parts) {
+                                           told = std::move(told), links, ticket](EngineParts &parts) {
         on->id = parts.engine.addLink(std::make_unique<EngineTap>(make(parts.loop), told));
+        links->_tell(ticket, [id = *on->id](EngineLink &link) { link._engineId = id; });
     });
     if (!posted) {
         _hasClosed(tr("the engine is not running"));
@@ -253,6 +254,7 @@ void EngineLink::_hasOpened()
         return;
     }
     _said = false;
+    _reason.clear();
     if (!_everOpen) {
         _everOpen = true;
         _connected = true;
@@ -265,6 +267,7 @@ void EngineLink::_hasClosed(const QString &reason)
     if (_leaving) {
         return;
     }
+    _reason = reason;
     _failed(reason);
     // The user has asked for it and sees that it is not there. What is opened without being asked, and a port where vehicles
     // are waited for, stay until they can be opened
