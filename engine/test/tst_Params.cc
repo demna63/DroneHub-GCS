@@ -3194,6 +3194,34 @@ TEST_CASE("fewer attempts (the app waits only 15 s for one change): the longest 
     CHECK(world.now - began < 5s);
 }
 
+TEST_CASE("fewer attempts: what is read before a write (the value, and when the vehicle has started) is asked for as often as that says, not as often as a reading")
+{
+    dh::Params::Config config;
+    config.mostWriteReads = 3;                  // mostReads stays 5
+    const auto isTimeAsked = [](const mavlink_message_t &message) {
+        return message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE
+            && int(mavlink_msg_command_long_get_param1(&message)) == MAVLINK_MSG_ID_SYSTEM_TIME;
+    };
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool time : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(time);
+            InFlight world(autopilot, {}, 5s, config);
+            int asked = 0;
+            world.toVehicle = [&](const auto &message) {
+                const bool lost = time ? isTimeAsked(message) : isRead(message);
+                asked += lost;
+                return lost ? 0 : 1;
+            };
+            const auto one = world.write(9.f, 1.5f);
+            CHECK(one.how == How::NotSent);
+            CHECK_FALSE(one.why.empty());
+            CHECK(world.sets == 0);
+            CHECK(asked == 3);
+        }
+    }
+}
+
 TEST_CASE("in flight, after the link was lost: the vehicle has another value than the one shown: not written, and the new one is in the list")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
