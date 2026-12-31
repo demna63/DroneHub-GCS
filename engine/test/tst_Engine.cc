@@ -366,6 +366,30 @@ TEST_CASE("an order of the pilot is sent as one, whoever sends it and on whichev
     CHECK(world.engine.sendOn(link, itemInt));
     CHECK(firsts().empty());
 
+    // An item of an upload, cut off just before "current": the checksum is written there when the message is closed. What it is
+    // has to be known before that, or nearly every item of a plan would go in front of the others
+    for (uint16_t seq = 0; seq < 8; seq++) {
+        CAPTURE(seq);
+        mavlink_message_t cut{}, cutInt{};
+        mavlink_mission_item_t plain{};
+        plain.target_system = 1;
+        plain.target_component = 1;
+        plain.seq = seq;
+        plain.command = MAV_CMD_NAV_WAYPOINT;
+        (void) mavlink_msg_mission_item_encode(99, 99, &cut, &plain);
+        mavlink_mission_item_int_t plainInt{};
+        plainInt.target_system = 1;
+        plainInt.target_component = 1;
+        plainInt.seq = seq;
+        plainInt.command = MAV_CMD_NAV_WAYPOINT;
+        (void) mavlink_msg_mission_item_int_encode(99, 99, &cutInt, &plainInt);
+        REQUIRE(cut.len == 34);                 // target_component is the last byte, frame and current are zeros
+        REQUIRE(cutInt.len == 34);
+        CHECK(world.engine.sendOn(link, cut));
+        CHECK(world.engine.sendOn(link, cutInt));
+        CHECK(firsts().empty());
+    }
+
     // To everybody, and with nothing but the command: its zeros at the end are cut off, the high byte of the command with them
     mavlink_message_t land{};
     mavlink_command_long_t toAll{};
