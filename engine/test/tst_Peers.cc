@@ -1322,9 +1322,12 @@ BothSilent bothSilent(bool two, std::chrono::milliseconds silent, std::chrono::m
 
 // Found in the review of #277: half a round was counted by the messages that came. What both ways lost was not counted, so a message
 // of the round before was taken for the copy, and the vehicle for two: nothing was sent for 38 s after both ways were back
+// Found in the review of #302: almost a whole round lost (2.4 to 2.56 s) was taken for a few numbers back, with the same end
 TEST_CASE("one vehicle, two ways, 100 messages a second: both are silent for a while and come back")
 {
-    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms)}) {
+    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms),
+                                        std::pair(2400ms, 0ms), std::pair(2400ms, 300ms), std::pair(2450ms, 0ms), std::pair(2450ms, 300ms),
+                                        std::pair(2500ms, 0ms), std::pair(2500ms, 300ms)}) {
         const BothSilent result = bothSilent(false, silent, late);
         CAPTURE(silent.count());
         CAPTURE(late.count());
@@ -1335,7 +1338,9 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: both are silent for a w
 
 TEST_CASE("two vehicles with one id, 100 messages a second: both are silent for a while and come back, and nothing is sent")
 {
-    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms)}) {
+    for (const auto &[silent, late] : {std::pair(1000ms, 300ms), std::pair(1500ms, 0ms), std::pair(2300ms, 0ms), std::pair(2300ms, 300ms),
+                                        std::pair(2400ms, 0ms), std::pair(2400ms, 300ms), std::pair(2450ms, 0ms), std::pair(2450ms, 300ms),
+                                        std::pair(2500ms, 0ms), std::pair(2500ms, 300ms)}) {
         const BothSilent result = bothSilent(true, silent, late);
         CAPTURE(silent.count());
         CAPTURE(late.count());
