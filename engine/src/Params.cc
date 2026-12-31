@@ -5,6 +5,7 @@
 #include <cstring>
 #include <deque>
 #include <set>
+#include <string_view>
 
 #include "Identity.h"
 
@@ -35,9 +36,29 @@ const std::set<std::string> kImportantInPx4{
     "NAV_RCL_ACT", "RC_FAILS_THR", "NAV_DLL_ACT", "COM_POS_FS_EPH", "COM_LOW_BAT_ACT", "BAT_LOW_THR", "BAT_CRIT_THR", "BAT_EMERGEN_THR",
     "GF_ACTION", "GF_MAX_HOR_DIST", "GF_MAX_VER_DIST", "RTL_RETURN_ALT", "COM_ARM_WO_GPS", "CBRK_SUPPLY_CHK"};
 
-/// A PX4 counts its flights in it, and says so to nobody. Another count decides nothing. The others that its hash leaves out are
-/// calibrations and the like (px4Volatile()): those have to be confirmed
-const std::string kFlightCountInPx4 = "COM_FLIGHT_UUID";
+/// A PX4 counts its flights and its time in the air in them, and says so to nobody. Another count decides nothing. The others
+/// that its hash leaves out are calibrations and the like (px4Volatile()): those have to be confirmed, but for the offsets that
+/// it learns itself (itselfInPx4())
+const std::set<std::string> kCountsInPx4{"COM_FLIGHT_UUID", "LND_FLIGHT_T_HI", "LND_FLIGHT_T_LO"};
+
+/// What a PX4 (1.18.0) writes itself: its counts, and the offsets that it learns after a flight or when it has a position:
+/// CAL_MAGn_[XYZ]OFF (SENS_MAG_AUTOCAL), CAL_ACCn_[XYZ]OFF and CAL_GYROn_[XYZ]OFF (SENS_IMU_AUTOCAL), CAL_BAROn_OFF
+/// (SENS_BAR_AUTOCAL). Another value of one is said, and nobody has to confirm it: a pilot can do nothing about it, and a card
+/// that comes before every flight is read by nobody (#295). A scale and the like only a person's calibration writes: that has
+/// to be confirmed
+bool itselfInPx4(const std::string &name)
+{
+    const auto offset = [&](std::string_view sensor, bool axis) {
+        const size_t at = sensor.size();
+        if (!name.starts_with(sensor) || name.size() != at + (axis ? 6 : 5) || name[at] < '0' || name[at] > '3' || name[at + 1] != '_') {
+            return false;
+        }
+        const std::string_view rest = std::string_view(name).substr(at + 2);
+        return axis ? (rest[0] >= 'X' && rest[0] <= 'Z' && rest.substr(1) == "OFF") : rest == "OFF";
+    };
+    return kCountsInPx4.contains(name) || offset("CAL_MAG", true) || offset("CAL_ACC", true) || offset("CAL_GYRO", true)
+           || offset("CAL_BARO", false);
+}
 
 /// No zero at the end of one that fills the field
 template <size_t N>
@@ -1358,7 +1379,7 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
                     result.changed.push_back({name, before, {}, true});
                 }
             } else if (!(now->second.value.value == before.value.value)) {
-                result.changed.push_back({name, before, now->second, !table.px4 || name != kFlightCountInPx4});
+                result.changed.push_back({name, before, now->second, !table.px4 || !itselfInPx4(name)});
             }
         }
         // A PX4 lists a parameter when something in it has looked for it, as its check of a plan does. No value is another one
