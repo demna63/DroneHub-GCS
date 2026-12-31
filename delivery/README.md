@@ -105,6 +105,11 @@ What has to be known before it is used:
   down above it. When the command begins more than `DHDL_ARRIVE` (5 m) from it, the script refuses: after another mode
   ArduPilot begins the item anew when Auto is taken again, wherever the vehicle is then. An item at which the servo has opened
   is not done again in that flight.
+- **It climbs back to the height of the waypoint**, or to where the command began when that was higher. A command that is
+  refused at once low down (begun anew after another mode) first climbs there too, straight up where the vehicle is, and only
+  then the mission goes on. That needs the height of the waypoint above home or above the sea: with a height above the terrain
+  the script climbs back only to where the command began. And when the script is switched off while it works, it shuts the
+  servo and orders nothing more: the mission goes on from where the vehicle is, however low. Take height first.
 
 ### In the simulator
 

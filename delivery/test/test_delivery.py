@@ -357,11 +357,11 @@ class DeliveryTest(unittest.TestCase):
         flight.seconds(2)
         targets = len(flight.targets)
         flight.command(arg1=4, id=8)
-        flight.seconds(2)
-        self.assertEqual(flight.done, [8])
-        self.assertEqual(len(flight.targets), targets)
+        self.assertTrue(flight.seconds(60, lambda: flight.done == [8]), flight.texts)
+        self.assertGreaterEqual(min(flight.targets[targets:]), 1019)        # only up, to the height of the waypoint
         self.assertEqual(flight.servo.count(OPEN), 1)
         self.assertEqual(len(flight.said('refused: the servo has opened here before')), 1)
+        self.assertEqual(flight.said('the load is still on board'), [])     # it is not
         # The next flight is another one
         flight.set('armed', False)
         flight.seconds(1)
