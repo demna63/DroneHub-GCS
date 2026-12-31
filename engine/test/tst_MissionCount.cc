@@ -269,6 +269,126 @@ TEST_CASE("counting gives way to an upload, to a clearing and to the check befor
     }
 }
 
+TEST_CASE("counting does not make the check before arming read a PX4 whose plan has not changed")
+{
+    for (const bool onItsWay : {false, true}) {
+        CAPTURE(onItsWay);
+        CountWorld world(MissionVehicle(kPx4, 6, 5, 3));
+        world.vehicle.saysCurrent = true;
+        world.load();
+        REQUIRE(world.allRight());
+        world.each = 300ms;
+        world.run(3s);                                  // MISSION_CURRENT with the ids is here
+        const auto check = [&]() {
+            std::optional<dh::Missions::Checked> checked;
+            const auto began = world.now;
+            world.missions.checkBeforeArm(1, [&](const auto &result) { checked = result; });
+            for (int i = 0; i < 3000 && !checked; ++i) {
+                world.step();
+            }
+            REQUIRE(checked);
+            return world.now - began;
+        };
+        world.forget();
+        const auto alone = check();
+        REQUIRE(world.vehicle.lists.empty());           // the ids are the same: nothing is asked
+        REQUIRE(alone <= 200ms);
+
+        world.begin(Part::Fence);
+        if (onItsWay) {
+            for (int i = 0; i < 50 && world.vehicle.lists.empty(); ++i) {
+                world.step();
+            }
+            REQUIRE(world.vehicle.lists == std::vector<Part>{Part::Fence});
+            REQUIRE(world.counted.empty());
+        }
+        world.forget();
+        CHECK(check() <= 200ms);
+        REQUIRE(world.counted.size() == 1);
+        CHECK(world.counted[0].gaveWay);
+        world.run(3s);
+        CHECK(world.vehicle.lists.empty());             // no part was asked for because of it
+        CHECK(world.vehicle.reads.empty());
+        CHECK(world.allRight());
+        // Nothing is going on any more: the link is not measured for nobody
+        world.run(30s);
+        const int questions = world.vehicle.questions;
+        world.run(60s);
+        CHECK(world.vehicle.questions == questions);
+        CHECK(world.count(Part::Fence).count == 5);
+    }
+}
+
+TEST_CASE("counting gives way to a second 'read everything' while the first one is still going on")
+{
+    for (const uint8_t autopilot : kBoth) {
+        CAPTURE(int(autopilot));
+        CountWorld world(MissionVehicle(autopilot, 30, 5, 3));
+        world.each = 100ms;
+        world.missions.load(1);
+        world.run(500ms);
+        REQUIRE(world.loading());
+        world.begin(Part::Fence);                       // waits behind the reading
+        world.run(200ms);
+        REQUIRE(world.counted.empty());
+        world.missions.load(1);
+        world.run(100ms);
+        REQUIRE(world.counted.size() == 1);
+        CHECK(world.counted[0].gaveWay);
+        for (int i = 0; i < 3000 && world.loading(); ++i) {
+            world.step();
+        }
+        CHECK(world.allRight());
+        CHECK(world.counted.size() == 1);
+    }
+}
+
+TEST_CASE("counting: as long as the question has not gone out, a count is not its answer, and giving way tells the vehicle nothing")
+{
+    for (const uint8_t autopilot : kBoth) {
+        for (const bool givesWay : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(givesWay);
+            CountWorld world(MissionVehicle(autopilot, 6, 5, 3));
+            world.load();
+            REQUIRE(world.allRight());
+            world.forget();
+            world.wire->takes = false;                  // the link takes nothing now: the question waits
+            world.begin(Part::Fence);
+            world.run(1s);
+            REQUIRE(world.vehicle.lists.empty());
+            REQUIRE(world.counted.empty());
+            if (givesWay) {
+                world.wire->takes = true;
+                const auto read = world.load({Part::Rally});
+                REQUIRE(read.size() == 1);
+                REQUIRE(world.counted.size() == 1);
+                CHECK(world.counted[0].gaveWay);
+                // No reading of the geofence was begun, so none is ended: only the one of the rally points
+                CHECK(world.vehicle.acks == std::vector<std::pair<Part, int>>{{Part::Rally, 0}});
+                continue;
+            }
+            // Left over from a reading of somebody else, or of before
+            mavlink_message_t stale{};
+            mavlink_mission_count_t values{};
+            values.count = 99;
+            values.mission_type = uint8_t(Part::Fence);
+            values.target_system = world.engine.config().systemId;
+            values.target_component = world.engine.config().componentId;
+            (void) mavlink_msg_mission_count_encode(1, MAV_COMP_ID_AUTOPILOT1, &stale, &values);
+            world.wire->handler->received(Vehicle::bytes(stale), 1);
+            world.run(200ms);
+            CHECK(world.counted.empty());
+            world.wire->takes = true;
+            for (int i = 0; i < 600 && world.counted.empty(); ++i) {
+                world.step();
+            }
+            REQUIRE(world.counted.size() == 1);
+            CHECK(world.counted[0].count == 5);
+        }
+    }
+}
+
 TEST_CASE("counting: the vehicle is lost meanwhile. It ends with the reason, and nothing is read because of it")
 {
     for (const uint8_t autopilot : kBoth) {
