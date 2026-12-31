@@ -212,6 +212,14 @@ def check_engine(on, state, heartbeats, broken=False, heartbeats_from=()):
     return problems + ([f'{rate:.1f} heartbeats a second from the app, not one: at {when} s{who}'] if rate > 1.3 else [])
 
 
+def check_plans(on, through_engine):
+    """Who sends the plans of this vehicle: `through_engine` lists the parts that the engine transfers (`state` of the app). With the
+    engine on it has to be all three, and none without it: a vehicle that was made before the engine took the plans over would send
+    them itself, beside the engine"""
+    expected = ['mission', 'fence', 'rally'] if on else []
+    return [] if through_engine == expected else [f'the plans go through the engine for {through_engine!r}, not for {expected!r}']
+
+
 # seconds: what the engine had in hand when it broke is on its way through two sockets
 LAST_WORD = 1
 
@@ -522,8 +530,9 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             end = time.monotonic() + 10
             while len(proxy.heartbeats) < ENOUGH_HEARTBEATS and time.monotonic() < end:     # a short scenario
                 time.sleep(0.1)
-            problems += check_engine(engine, app.ask('state').get('engine'), proxy.heartbeats, broke is not None,
-                                     proxy.heartbeats_from)
+            state = app.ask('state')
+            problems += check_engine(engine, state.get('engine'), proxy.heartbeats, broke is not None, proxy.heartbeats_from)
+            problems += check_plans(engine, state.get('plans_through_engine'))
         if broke is not None:
             problems += check_silence(broke, proxy.app_wrote)
         if watcher:

@@ -4,7 +4,7 @@ import unittest
 from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_lost, check_others, \
+from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
 
@@ -40,6 +40,15 @@ class GroupsTest(unittest.TestCase):
 class CheckTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_who_sends_the_plans(self):
+        every = ['mission', 'fence', 'rally']
+        self.assertEqual(check_plans(True, every) + check_plans(False, []), [])
+        self.assertWrong("for [], not for ['mission', 'fence', 'rally']", check_plans(True, []))        # the vehicle was there first
+        self.assertWrong("for ['mission'], not for", check_plans(True, ['mission']))
+        self.assertWrong("not for []", check_plans(False, every))
+        self.assertWrong('for None', check_plans(True, None))          # an app that does not say it
+        self.assertWrong('for None', check_plans(False, None))
 
     def test_broken_engine(self):
         once = [float(second) for second in range(10)]

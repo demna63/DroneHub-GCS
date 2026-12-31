@@ -845,6 +845,14 @@ private:
         if (QQuickItem *const hud = _itemWith("_metricValue(QVariant)")) {
             (void) QMetaObject::invokeMethod(hud, "_metricValue", Q_RETURN_ARG(QVariant, shownAltitude), Q_ARG(QVariant, QStringLiteral("altitude")));
         }
+        QJsonArray plansThroughEngine;      // the parts that PlanTransfer sends for this vehicle, and not its own manager
+        for (const auto &[name, manager] : {std::pair(QStringLiteral("mission"), static_cast<const PlanManager *>(vehicle->missionManager())),
+                                            std::pair(QStringLiteral("fence"), static_cast<const PlanManager *>(vehicle->geoFenceManager())),
+                                            std::pair(QStringLiteral("rally"), static_cast<const PlanManager *>(vehicle->rallyPointManager()))}) {
+            if (manager->transferred()) {
+                plansThroughEngine.append(name);
+            }
+        }
         QJsonArray messages;
         for (const QObject *const message : _openMessages()) {
             const QVariant text = message->property(message->objectName() == kVehicleMessage ? "criticalVehicleMessage" : "text");
@@ -862,6 +870,7 @@ private:
                  {QStringLiteral("link_lost"), vehicle->vehicleLinkManager()->communicationLost()},
                  {QStringLiteral("status"), status},
                  {QStringLiteral("engine"), _engineState()},
+                 {QStringLiteral("plans_through_engine"), plansThroughEngine},
                  {QStringLiteral("messages"), messages}});
     }
 
