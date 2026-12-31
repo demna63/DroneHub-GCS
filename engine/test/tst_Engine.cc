@@ -278,9 +278,10 @@ TEST_CASE("an order of the pilot is sent as one, whoever sends it and on whichev
     const auto [wire, link] = world.link();
     Vehicle vehicle{.systemId = 1};
     wire->handler->received(vehicle.heartbeat());
-    const auto firsts = [&wire = wire]() {
+    const std::shared_ptr<Wire> taken = wire;   // a structured binding cannot be captured everywhere
+    const auto firsts = [taken]() {
         std::vector<mavlink_message_t> all;
-        dh::Decoder().feed(std::exchange(wire->first, {}), [&](const mavlink_message_t &message) { all.push_back(message); });
+        dh::Decoder().feed(std::exchange(taken->first, {}), [&](const mavlink_message_t &message) { all.push_back(message); });
         return all;
     };
     const auto commandLong = [](uint16_t command, float param1 = 0, float param2 = 0) {
