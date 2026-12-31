@@ -63,6 +63,9 @@ What this says:
   be in 5 s, in the direction that it flies in, and whether RTL still goes to a rally point from there. Where there is a gap
   between the circles, it turns back to the point at its edge when the way home is not covered: such a route ends there,
   and that is meant. Rally points on a route have to be less than twice `RALLY_LIMIT_KM` apart, with room for the turns.
+  Near the edge the checks are counted whatever the direction, so a turn out of the circle is answered at the first check
+  after it (1 s). A turn closer to the edge than the vehicle flies in that second still passes it: keep the turns of a route
+  at least 5 s of flight inside the circle.
 - The ground at a rally point may be lower than home. The vehicle does not know by how much: `DHEG_RALLY_DN`.
 
 - **Without a wind estimate the script is no protection against a headwind.** A copter has one only with the drag parameters

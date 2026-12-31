@@ -108,6 +108,7 @@ end
 
 local average_amps = nil    -- of the time in the air
 local short = 0             -- checks in a row in which the battery did not cover the way back
+local near = 0              -- checks in a row near the edge of the circle of a rally point, with the way home not covered
 local ordered = false       -- RTL was ordered by this script, in this flight
 local stood_down = false    -- the pilot has taken over after that
 local last_said_ms = {}     -- of say_sometimes(), for each kind. None: not yet, so the first one is said at once
@@ -285,6 +286,7 @@ local function update()
     end
     if mode ~= MODE_AUTO and mode ~= MODE_GUIDED then
         short = 0
+        near = 0
         return update, PERIOD_MS
     end
 
@@ -295,6 +297,7 @@ local function update()
     local height = -ahrs:get_relative_position_D_home()
     if height < MIN_ALT:get() then
         short = 0
+        near = 0
         return update, PERIOD_MS
     end
 
@@ -318,6 +321,15 @@ local function update()
     local ahead = flies * (HOLDS + 2) * (PERIOD_MS / 1000)
     local last_chance = false
     local leaves = to_edge and to_edge < ahead
+    -- Near the edge with the way home not covered: counted whatever the direction, so that a turn out of the circle is
+    -- answered at the first check after it. Counted only from the turn on, RTL was ordered 10 to 20 m beyond the edge
+    -- (review of #296), and went home
+    local home_short = false
+    if leaves then
+        local home_seconds, home_mah = needed(here, height, true)
+        home_short = home_seconds and left - home_mah - 2 * HOLDS * (PERIOD_MS / 1000) * home_mah / home_seconds < reserve
+    end
+    near = home_short and near + 1 or 0
     -- Where it will be then, in the direction that it flies in: when RTL still goes to a rally point from there, this one or the
     -- next one whose circle begins before this one ends, nothing is left behind. Standing still it has no direction, and
     -- then the edge alone counts
@@ -328,11 +340,8 @@ local function update()
         local _, _, rally_there = way_back(there)
         leaves = rally_there == nil
     end
-    if leaves then
-        local home_seconds, home_mah = needed(here, height, true)
-        if home_seconds and left - home_mah - 2 * HOLDS * (PERIOD_MS / 1000) * home_mah / home_seconds < reserve then
-            last_chance = true
-        end
+    if leaves and home_short then
+        last_chance = true
     end
     local back = string.format("back %.0f m, %.0f s, %.0f mAh", distance, seconds, back_mah)
     local has = string.format("left %.0f, reserve %.0f mAh, headwind %.1f", left, reserve, against)
@@ -342,7 +351,7 @@ local function update()
     local meanwhile = 2 * HOLDS * (PERIOD_MS / 1000) * back_mah / seconds
     if last_chance or left - back_mah - meanwhile < reserve then
         short = short + 1
-        if short >= HOLDS then
+        if short >= HOLDS or (last_chance and near >= HOLDS) then
             if vehicle:set_mode(MODE_RTL) then
                 ordered = true
                 say(SEV_CRITICAL, "RTL: " .. back)
