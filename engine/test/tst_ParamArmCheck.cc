@@ -498,13 +498,15 @@ TEST_CASE("before arming, PX4: it has counted a flight. That is said, but only w
     vehicle.table.push_back({count, kInt, 4});
     vehicle.notInHash.insert(count);
     vehicle.table.push_back({"EKF2_SENS_EN", kInt, 1});
+    vehicle.table.push_back({"CAL_MAG0_XSCALE", kFloat, bitsOf(1.f)});
+    vehicle.notInHash.insert("CAL_MAG0_XSCALE");
     struct Case
     {
         std::string other;      // has changed too. Empty: only the count
         bool confirm;
     };
-    // CAL_BARO0_OFF is not in the hash either, but it is a calibration
-    for (const Case &one : {Case{"", false}, Case{"P0050", true}, Case{"EKF2_SENS_EN", true}, Case{"CAL_BARO0_OFF", true}}) {
+    // CAL_MAG0_XSCALE is not in the hash either, but it is a calibration that only a person makes
+    for (const Case &one : {Case{"", false}, Case{"P0050", true}, Case{"EKF2_SENS_EN", true}, Case{"CAL_MAG0_XSCALE", true}}) {
         CAPTURE(one.other);
         CheckWorld world(vehicle);
         world.entry(count).bits = 5;
@@ -522,6 +524,59 @@ TEST_CASE("before arming, PX4: it has counted a flight. That is said, but only w
         CHECK(said->now);
         CHECK(world.right());
     }
+}
+
+TEST_CASE("before arming, PX4: what it has learned or counted itself is said, but nobody has to confirm it (#295)")
+{
+    struct Case
+    {
+        std::string name;
+        bool itself;        // PX4 1.18.0 writes it itself: SENS_MAG_AUTOCAL, SENS_IMU_AUTOCAL, SENS_BAR_AUTOCAL, the land detector
+        bool whole = false; // a whole number
+    };
+    for (const Case &one : {Case{"CAL_MAG0_XOFF", true}, Case{"CAL_MAG3_ZOFF", true}, Case{"CAL_ACC1_YOFF", true}, Case{"CAL_GYRO2_ZOFF", true},
+                            Case{"CAL_BARO3_OFF", true}, Case{"LND_FLIGHT_T_HI", true, true}, Case{"LND_FLIGHT_T_LO", true, true},
+                            Case{"CAL_MAG0_XSCALE", false}, Case{"CAL_ACC0_ZSCALE", false}, Case{"CAL_MAG1_YODIAG", false},
+                            Case{"CAL_MAG2_ZCOMP", false}, Case{"SENS_DPRES_OFF", false}, Case{"EKF2_MAG_DECL", false},
+                            Case{"COM_MODE0_HASH", false, true}}) {
+        for (const bool withAnother : {false, true}) {
+            CAPTURE(one.name);
+            CAPTURE(withAnother);
+            auto vehicle = px4();
+            vehicle.table.push_back({one.name, one.whole ? kInt : kFloat, one.whole ? 5 : bitsOf(0.5f)});
+            vehicle.notInHash.insert(one.name);
+            vehicle.table.push_back({"EKF2_SENS_EN", kInt, 1});
+            CheckWorld world(vehicle);
+            world.entry(one.name).bits = one.whole ? 6 : bitsOf(0.51f);
+            if (withAnother) {
+                world.entry("EKF2_SENS_EN").bits = 0;
+            }
+            world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}});     // the hash is another one: the list is read
+            const ArmCheck result = world.check();
+            CHECK_MESSAGE(result.ok, result.why);
+            CHECK(result.confirm == (!one.itself || withAnother));
+            CHECK(result.changed.size() == (withAnother ? 3 : 2));
+            const auto said = std::find_if(result.changed.begin(), result.changed.end(), [&](const auto &change) { return change.name == one.name; });
+            REQUIRE(said != result.changed.end());
+            CHECK(said->confirm == !one.itself);
+            CHECK(said->before);
+            CHECK(said->now);
+            CHECK(world.right());
+        }
+    }
+}
+
+TEST_CASE("before arming, PX4: an offset that it has learned itself is there no more. That has to be confirmed")
+{
+    auto vehicle = px4();
+    vehicle.table.push_back({"CAL_MAG0_XOFF", kFloat, bitsOf(0.5f)});
+    vehicle.notInHash.insert("CAL_MAG0_XOFF");
+    CheckWorld world(vehicle);
+    world.vehicle.table.pop_back();
+    world.vehicle.insert(20, {{"NEW_A", kFloat, bitsOf(1.f)}});
+    const ArmCheck result = world.check();
+    CHECK_MESSAGE(result.ok, result.why);
+    CHECK(result.confirm);
 }
 
 TEST_CASE("before arming, PX4: which of the changes have to be confirmed is said for each one")
