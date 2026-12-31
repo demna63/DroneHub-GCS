@@ -929,3 +929,384 @@ TEST_CASE("another vehicle at another address has ways and counts of its own")
     CHECK_FALSE(one.twoAddresses);
     CHECK_FALSE(two.twoAddresses);
 }
+
+namespace {
+/// One vehicle whose messages come to two addresses of the link, as over Wi-Fi and LTE to one port: 20 messages a second and a
+/// heartbeat. The second way is 300 ms slower and loses every fourth message
+struct TwoWaysToOnePort : ManyWorld
+{
+    Vehicle vehicle;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    int said = 0;                   ///< by the vehicle
+    int heard = 0;                  ///< by a listener of the engine
+    int certain = 0;                ///< by one that wants to be sure whose message it is
+    bool first = true, second = true;
+
+    TwoWaysToOnePort()
+    {
+        (void) engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT}, [this](const mavlink_message_t &, int) { ++heard; });
+        (void) engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT, .certain = true}, [this](const mavlink_message_t &, int) { ++certain; });
+    }
+    void say(const Bytes &data, int number)
+    {
+        if (first) {
+            wire->handler->received(data, 1);
+        }
+        if (second && number % 4 != 0) {
+            slow.push_back({now + 300ms, data});
+        }
+    }
+    void run(std::chrono::milliseconds time)
+    {
+        for (auto passed = 0ms; passed < time; passed += 50ms) {
+            now += 50ms;
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000ms == 0ms) {
+                say(vehicle.heartbeat(), 1);
+            }
+            ++said;
+            say(vehicle.text(std::to_string(said).c_str()), said);
+            while (!slow.empty() && slow.front().first <= now) {
+                wire->handler->received(slow.front().second, 2);
+                slow.pop_front();
+            }
+            engine.tick();
+        }
+    }
+};
+} // namespace
+
+TEST_CASE("one vehicle on two ways to one port is one vehicle: commands go to it, and nothing is heard twice (#155)")
+{
+    TwoWaysToOnePort world;
+    world.run(3s);                                      // its heartbeat has to come on both ways, and 16 messages on the slower one
+    world.said = world.heard = world.certain = 0;
+    world.run(10s);
+    CHECK(world.count(Kind::SameIdOnLink) == 0);
+    CHECK(world.engine.vehicles().size() == 1);
+    CHECK_FALSE(world.engine.vehicle(1)->twoAddresses);
+    world.wire->sent.clear();
+    const auto sent = world.engine.send(commandTo(1));
+    CHECK_MESSAGE(sent, sent.text());
+    CHECK(world.wire->takeSent(1).size() == 1);         // only on the way where it was heard first
+    CHECK(world.wire->takeSent(2).empty());
+    CHECK(world.heard == world.said);                   // each once
+    CHECK(world.certain == world.said);                 // and it is sure whose they are
+
+    SUBCASE("the first way is gone: the second one is used, and nobody takes it for a second vehicle") {
+        world.first = false;
+        const int before = world.heard, said = world.said;
+        world.run(10s);
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+        CHECK(world.count(Kind::VehicleLost) == 0);
+        world.wire->sent.clear();
+        CHECK(world.engine.send(commandTo(1)));
+        CHECK(world.wire->takeSent(2).size() == 1);
+        CHECK(world.wire->takeSent(1).empty());
+        // What this way does not lose, but for what is still on it at the end (300 ms)
+        const int brought = (world.said - said) - (world.said - said) / 4;
+        CHECK(world.heard - before <= brought);
+        CHECK(world.heard - before >= brought - 6);
+    }
+    SUBCASE("the second way is gone: nothing changes") {
+        world.second = false;
+        world.run(10s);
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+        world.wire->sent.clear();
+        CHECK(world.engine.send(commandTo(1)));
+        CHECK(world.wire->takeSent(1).size() == 1);
+        CHECK(world.heard == world.said);
+    }
+}
+
+TEST_CASE("two vehicles with one id that say their own things are two, as before (#155)")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    int said = 0;
+    const auto run = [&](std::chrono::milliseconds time) {
+        for (auto passed = 0ms; passed < time; passed += 50ms) {
+            world.now += 50ms;
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+                world.wire->handler->received(one.heartbeat(), 1);
+                world.wire->handler->received(two.heartbeat(), 2);
+            }
+            ++said;
+            // The same numbers, as two of a kind that were switched on together; what they say is their own
+            world.wire->handler->received(one.text(("a" + std::to_string(said)).c_str()), 1);
+            world.wire->handler->received(two.text(("b" + std::to_string(said)).c_str()), 2);
+            world.engine.tick();
+        }
+    };
+    run(10s);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    const auto refused = world.engine.send(commandTo(1));
+    CHECK(refused.why == dh::Engine::Sent::Why::SameId);
+    run(30s);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+    CHECK_FALSE(world.engine.send(commandTo(1)));
+}
+
+TEST_CASE("one vehicle on two ways, and then another one speaks at the second address: nothing is sent any more, and it is said (#155)")
+{
+    TwoWaysToOnePort world;
+    world.run(10s);
+    REQUIRE(world.engine.send(commandTo(1)));
+    world.second = false;                               // the way is another vehicle's now
+    world.slow.clear();
+    Vehicle other;
+    int said = 0;
+    bool refusedSoon = false;
+    for (int i = 0; i < 100; ++i) {                     // 5 s
+        if (i % 20 == 0) {
+            world.wire->handler->received(other.heartbeat(), 2);
+        }
+        world.wire->handler->received(other.text(("other " + std::to_string(++said)).c_str()), 2);
+        world.run(50ms);
+        if (i == 20) {
+            refusedSoon = !world.engine.send(commandTo(1));
+        }
+    }
+    CHECK(refusedSoon);                                 // after 1 s
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.engine.send(commandTo(1)).why == dh::Engine::Sent::Why::SameId);
+}
+
+// Found in the review of #155 (b7): the answer to a command came first from the address that commands do not go to, and its
+// copy from the right one was dropped as a copy, so nobody who waits for an answer heard it
+TEST_CASE("the way that is not in use is the faster one, and only its heartbeats get lost: who wants to be sure hears all")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    int said = 0, heard = 0, certain = 0;
+    bool heartbeats = true;                             // on the second way
+    (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT}, [&](const mavlink_message_t &, int) { ++heard; });
+    (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT, .certain = true}, [&](const mavlink_message_t &, int) { ++certain; });
+    world.wire->handler->received(vehicle.heartbeat(), 1);      // heard there first: commands go there
+    const auto run = [&](std::chrono::milliseconds time) {
+        for (auto passed = 0ms; passed < time; passed += 50ms) {
+            world.now += 50ms;
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+                const Bytes beat = vehicle.heartbeat();
+                if (heartbeats) {
+                    world.wire->handler->received(beat, 2);
+                }
+                slow.push_back({world.now + 300ms, beat});
+            }
+            const Bytes text = vehicle.text(std::to_string(++said).c_str());
+            world.wire->handler->received(text, 2);
+            slow.push_back({world.now + 300ms, text});
+            while (!slow.empty() && slow.front().first <= world.now) {
+                world.wire->handler->received(slow.front().second, 1);
+                slow.pop_front();
+            }
+            world.engine.tick();
+        }
+    };
+    run(6s);
+    heartbeats = false;
+    run(6s);                                            // now it is silent, but for its other messages
+    said = heard = certain = 0;
+    run(10s);
+    CHECK(world.engine.send(commandTo(1)));             // the engine sends ...
+    CHECK(heard >= said - 6);
+    CHECK(heard <= said);                               // ... nobody hears a message twice ...
+    CHECK(certain >= said - 6);                         // ... and it has to hear the answers
+    CHECK(certain <= said);
+}
+
+// Found by sitl with two PX4 on one port, and shown without a simulator in the review of #277 (b7): half of what two vehicles
+// say is the same, byte for byte, and that was enough to call them one
+TEST_CASE("two vehicles with one id that were switched on together, and half of what they say is the same in both: they are two")
+{
+    ManyWorld world;
+    Vehicle one, two;                                   // the same numbers in both
+    int said = 0;
+    bool sent = false;
+    const auto run = [&](std::chrono::milliseconds time) {
+        for (auto passed = 0ms; passed < time; passed += 50ms) {
+            world.now += 50ms;
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+                world.wire->handler->received(one.heartbeat(), 1);
+                world.wire->handler->received(two.heartbeat(), 2);
+            }
+            ++said;
+            // As SYS_STATUS or BATTERY_STATUS of two that stand still: no time in it. The others have their own
+            const bool same = said % 2 == 0;
+            world.wire->handler->received(one.text(((same ? "s" : "a") + std::to_string(said)).c_str()), 1);
+            world.wire->handler->received(two.text(((same ? "s" : "b") + std::to_string(said)).c_str()), 2);
+            world.engine.tick();
+            sent = sent || (passed >= 5s && world.engine.send(commandTo(1)));
+        }
+    };
+    run(30s);
+    CHECK_FALSE(sent);
+    CHECK(world.count(Kind::SameIdOnLink) == 1);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+}
+
+TEST_CASE("two vehicles with one id: nearly all of what they say is the same, and one message in twenty is not. They are two")
+{
+    ManyWorld world;
+    Vehicle one, two;
+    int said = 0;
+    bool sent = false;
+    for (auto passed = 0ms; passed < 60s; passed += 50ms) {
+        world.now += 50ms;
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+            world.wire->handler->received(one.heartbeat(), 1);
+            world.wire->handler->received(two.heartbeat(), 2);
+        }
+        const bool same = ++said % 20 != 0;
+        world.wire->handler->received(one.text(((same ? "s" : "a") + std::to_string(said)).c_str()), 1);
+        world.wire->handler->received(two.text(((same ? "s" : "b") + std::to_string(said)).c_str()), 2);
+        world.engine.tick();
+        sent = sent || (passed >= 5s && world.engine.send(commandTo(1)));
+    }
+    CHECK_FALSE(sent);
+    CHECK(world.count(Kind::SameIdEnded) == 0);
+}
+
+TEST_CASE("one vehicle on two ways, and both lose messages: what one way has lost does not make two of it")
+{
+    ManyWorld world;
+    Vehicle vehicle;
+    std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+    int said = 0, refused = 0;
+    world.wire->handler->received(vehicle.heartbeat(), 1);
+    for (auto passed = 0ms; passed < 60s; passed += 50ms) {
+        world.now += 50ms;
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(world.now.time_since_epoch()) % 1000ms == 0ms) {
+            const Bytes beat = vehicle.heartbeat();
+            world.wire->handler->received(beat, 2);
+            slow.push_back({world.now + 300ms, beat});
+        }
+        const Bytes text = vehicle.text(std::to_string(++said).c_str());
+        if (said % 5 != 0) {
+            world.wire->handler->received(text, 2);     // the faster way loses every fifth ...
+        }
+        if (said % 7 != 0) {
+            slow.push_back({world.now + 300ms, text});  // ... and the slower one every seventh
+        }
+        while (!slow.empty() && slow.front().first <= world.now) {
+            world.wire->handler->received(slow.front().second, 1);
+            slow.pop_front();
+        }
+        world.engine.tick();
+        refused += passed >= 15s && !world.engine.send(commandTo(1));
+    }
+    CHECK(refused == 0);
+}
+
+// Found in the review of #277 (b7): what differed before the first message that was the same was compared with nothing
+TEST_CASE("two vehicles, their numbers fall together, first they say their own things and then 10 messages that are the same")
+{
+    for (int own = 20; own <= 60; own += 10) {
+        CAPTURE(own);
+        ManyWorld world;
+        Vehicle one, two;
+        int said = 0, sent = 0;
+        for (auto passed = 0ms; passed < 60s; passed += 50ms) {
+            world.now += 50ms;
+            if (passed % 1000ms == 0ms) {
+                world.wire->handler->received(one.heartbeat(), 1);
+                world.wire->handler->received(two.heartbeat(), 2);
+            }
+            const bool same = said % (own + 10) >= own;
+            ++said;
+            world.wire->handler->received(one.text(((same ? "s" : "a") + std::to_string(said)).c_str()), 1);
+            world.wire->handler->received(two.text(((same ? "s" : "b") + std::to_string(said)).c_str()), 2);
+            world.engine.tick();
+            if (world.engine.send(commandTo(1)) && passed > 500ms) {
+                ++sent;
+            }
+        }
+        CHECK(sent == 0);
+    }
+}
+
+// Found by sitl with ArduCopter (about 100 messages a second: its numbers go round in 2.2 to 2.5 s, less than kCopyWithin), and shown
+// without a simulator in the review of #277 (b7): the unchanged SYS_STATUS of the round before was taken for the copy
+TEST_CASE("one vehicle, two ways, 100 messages a second: a message that is the same after 256 others is no copy")
+{
+    for (const auto late : {0ms, 20ms, 300ms, 900ms}) {
+        CAPTURE(late.count());
+        ManyWorld world;
+        Vehicle vehicle;
+        std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+        int said = 0, refused = 0, asked = 0, heard = 0, counted = 0;
+        (void) world.engine.listen({.systemId = 1, .messageId = MAVLINK_MSG_ID_STATUSTEXT, .certain = true}, [&](const mavlink_message_t &, int) { ++heard; });
+        for (auto passed = 0ms; passed < 60s; passed += 10ms) {
+            world.now += 10ms;
+            Bytes data;
+            if (said % 100 == 0) {
+                data = vehicle.heartbeat();
+            } else {        // 256 messages make a round: what has the same place in it says the same, for one of ten
+                const int place = said % 256;
+                data = vehicle.text((place % 10 == 5 ? "s" + std::to_string(place) : "a" + std::to_string(said)).c_str());
+                counted += passed > 5s;
+            }
+            ++said;
+            if (passed <= 5s) {
+                heard = 0;
+            }
+            world.wire->handler->received(data, 1);
+            slow.push_back({world.now + late, data});
+            while (!slow.empty() && slow.front().first <= world.now) {
+                world.wire->handler->received(slow.front().second, 2);
+                slow.pop_front();
+            }
+            world.engine.tick();
+            if (passed > 5s) {
+                ++asked;
+                refused += !world.engine.send(commandTo(1));
+            }
+        }
+        CHECK(asked > 0);
+        CHECK(refused == 0);
+        CHECK(heard >= counted * 99 / 100);             // who wants to be sure whose message it is
+        CHECK(heard <= counted);
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+    }
+}
+
+// Found by sitl with ArduCopter (link-two-addresses 4/6), and shown without a simulator in the review of #277 (b7): half a round
+// was counted from the end of the list of the other address, and that list grows old when its way is silent
+TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent for a while and comes back")
+{
+    // b7's test had 36 cases of 80 s (3 delays, 6 silences): with ASan that took about 18 minutes on a Mac, and all of them
+    // passed with the fix. These 12 are kept: both ways, without and with a delay, and a silence shorter than a round of the
+    // numbers (2.56 s), a little longer, and much longer
+    for (const auto late : {0ms, 300ms}) for (const int which : {1, 2}) for (const auto silent : {1s, 3s, 12s}) {
+        ManyWorld world;
+        Vehicle vehicle;
+        std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
+        int said = 0, refused = 0;
+        for (auto passed = 0ms; passed < 60s; passed += 10ms) {
+            world.now += 10ms;
+            Bytes data;
+            if (said % 100 == 0) {
+                data = vehicle.heartbeat();
+            } else {
+                const int place = said % 256;
+                data = vehicle.text((place % 10 == 5 ? "s" + std::to_string(place) : "a" + std::to_string(said)).c_str());
+            }
+            ++said;
+            const bool cut = passed >= 20s && passed < 20s + silent;
+            if (!(cut && which == 1)) world.wire->handler->received(data, 1);
+            if (!(cut && which == 2)) slow.push_back({world.now + late, data});
+            while (!slow.empty() && slow.front().first <= world.now) {
+                world.wire->handler->received(slow.front().second, 2);
+                slow.pop_front();
+            }
+            world.engine.tick();
+            if (passed > 5s) refused += !world.engine.send(commandTo(1));
+        }
+        CAPTURE(which);
+        CAPTURE(silent.count());
+        CAPTURE(late.count());
+        CHECK(refused <= 50);               // half a second, when the way is there again
+        CHECK(world.count(Kind::SameIdOnLink) == 0);
+    }
+}
