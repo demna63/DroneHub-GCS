@@ -113,6 +113,7 @@ struct Engine::Count
         uint8_t number;
         uint16_t sum;
         bool certain = false;                   ///< it was given to those who want to be sure whose message it is
+        int64_t place = 0;                      ///< its number, counted on over the rounds, with those that never came
         bool same(const Print &other) const
         {
             const auto apart = time < other.time ? other.time - time : time - other.time;
@@ -140,18 +141,41 @@ struct Engine::Count
         if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
             return;
         }
-        prints.push_back({now, message.msgid, message.seq, message.checksum, certain});
+        prints.push_back({now, message.msgid, message.seq, message.checksum, certain, nextPlace(message.seq)});
         if (prints.size() > kPrintsKept) {
             prints.pop_front();
         }
     }
-    /// Half a round of the numbers (256) before and after the print with this index. What is the same further away is of another round:
-    /// ArduCopter sends about 100 messages a second, so its numbers go round in less than kCopyWithin, and its SYS_STATUS of the
-    /// round before, unchanged, was taken for the copy (found by sitl)
-    std::pair<Time, Time> round(size_t index) const
+    int64_t nextPlace(uint8_t number) const
     {
-        return {index >= kHalfARound ? prints[index - kHalfARound].time : Time::min(),
-                index + kHalfARound < prints.size() ? prints[index + kHalfARound].time : Time::max()};
+        if (prints.empty()) {
+            return 0;
+        }
+        const int on = uint8_t(number - prints.back().number);
+        return prints.back().place + (on < 240 ? on : on - 256);        // a few back: it was overtaken
+    }
+    /// Those not more than half a round of the numbers (256) away from `place`: [first, last). Searched from the newest
+    auto near(int64_t place) const
+    {
+        const auto half = int64_t(kHalfARound);
+        const auto newest = std::find_if(prints.rbegin(), prints.rend(), [&](const Print &own) { return own.place <= place + half; });
+        const auto before = std::find_if(newest, prints.rend(), [&](const Print &own) { return own.place < place - half; });
+        return std::pair(before.base(), newest.base());
+    }
+    /// When half a round before and after this place was. What is the same further away is of another round: ArduCopter sends about
+    /// 100 messages a second, so its numbers go round in less than kCopyWithin, and its SYS_STATUS of the round before, unchanged,
+    /// was taken for the copy (found by sitl). Counted by the numbers, not by what came: what both ways lose goes on counting
+    std::pair<Time, Time> round(int64_t place) const
+    {
+        if (prints.empty()) {
+            return {Time::min(), Time::max()};
+        }
+        const auto [first, last] = near(place);
+        if (first == last) {            // none came so near: all here are older, or newer
+            return last == prints.end() ? std::pair(prints.back().time, Time::max()) : std::pair(Time::min(), last->time);
+        }
+        // The time of those within, and not of the next one: between them there may be a long silence
+        return {first == prints.begin() ? Time::min() : first->time, last == prints.end() ? Time::max() : std::prev(last)->time};
     }
     /// The same message here. `round`: of the print at its own address. Counted here too, from when the print came: one of both
     /// addresses may have been silent since, and then only the other one knows how much has been said.
@@ -159,10 +183,11 @@ struct Engine::Count
     /// vehicle. Then nothing is sent, as before #155
     const Print *find(const Print &print, const std::pair<Time, Time> &round) const
     {
+        if (prints.empty()) {
+            return nullptr;
+        }
         const auto at = std::lower_bound(prints.begin(), prints.end(), print.time, [](const Print &own, Time time) { return own.time < time; });
-        const auto half = std::ptrdiff_t(kHalfARound);
-        const auto first = at - prints.begin() > half ? at - half : prints.begin();
-        const auto last = prints.end() - at > half ? at + half : prints.end();
+        const auto [first, last] = near(at == prints.end() ? prints.back().place : at->place);
         const auto found = std::find_if(first, last, [&](const Print &own) {
             return own.time >= round.first && own.time <= round.second && own.same(print);
         });
@@ -185,7 +210,7 @@ struct Engine::Count
         }
         size_t found = 0;
         for (size_t i = prints.size() - kCopiesAsked; i < prints.size(); ++i) {
-            found += other.has(prints[i], round(i));
+            found += other.has(prints[i], round(prints[i].place));
         }
         return found >= kCopiesEnough;
     }
@@ -686,7 +711,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
             // has sent them. Its heartbeat is taken from the address that messages go to
             const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
             const Count::Print print{now, message.msgid, message.seq, message.checksum};
-            const auto round = count == path->second.counts.end() ? std::pair(Time::min(), Time::max()) : count->second.round(count->second.prints.size());
+            const auto round = count == path->second.counts.end() ? std::pair(Time::min(), Time::max()) : count->second.round(count->second.nextPlace(message.seq));
             for (const auto &[peer, other] : path->second.counts) {
                 if (heartbeat || count == path->second.counts.end() || peer == from || !path->second.addresses.contains(peer)) {
                     continue;
@@ -700,7 +725,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
                     if (!until || std::max(*until, behind) - std::min(*until, behind) > kSameMoment) {
                         const auto &prints = count->second.prints;
                         for (size_t i = prints.size() > kCopiesAsked ? prints.size() - kCopiesAsked : 0; i < prints.size(); ++i) {
-                            if (!other.has(prints[i], count->second.round(i)) && other.hasAnotherAt(prints[i], prints[i].time - behind)) {
+                            if (!other.has(prints[i], count->second.round(prints[i].place)) && other.hasAnotherAt(prints[i], prints[i].time - behind)) {
                                 path->second.differed = now;
                             }
                         }
