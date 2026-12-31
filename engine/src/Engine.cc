@@ -113,7 +113,7 @@ struct Engine::Count
         uint8_t number;
         uint16_t sum;
         bool certain = false;                   ///< it was given to those who want to be sure whose message it is
-        int64_t place = 0;                      ///< its number, counted on over the rounds, with those that never came
+        int64_t place = 0;                      ///< its number, counted on over the rounds, with those that never came (nextPlace)
         bool same(const Print &other) const
         {
             const auto apart = time < other.time ? other.time - time : time - other.time;
@@ -141,18 +141,21 @@ struct Engine::Count
         if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
             return;
         }
-        prints.push_back({now, message.msgid, message.seq, message.checksum, certain, nextPlace(message.seq)});
+        prints.push_back({now, message.msgid, message.seq, message.checksum, certain, nextPlace(message.seq, now)});
         if (prints.size() > kPrintsKept) {
             prints.pop_front();
         }
     }
-    int64_t nextPlace(uint8_t number) const
+    /// A number that is a few back was overtaken, when it comes right after the last one. After a silence it is one of the next round:
+    /// 240 to 255 were lost. How many whole rounds went by cannot be known: then the place is too low by those
+    int64_t nextPlace(uint8_t number, Time now) const
     {
         if (prints.empty()) {
             return 0;
         }
         const int on = uint8_t(number - prints.back().number);
-        return prints.back().place + (on < 240 ? on : on - 256);        // a few back: it was overtaken
+        const bool overtaken = on >= 240 && now - prints.back().time <= kSameMoment;
+        return prints.back().place + (overtaken ? on - 256 : on);
     }
     /// Those not more than half a round of the numbers (256) away from `place`: [first, last). Searched from the newest
     auto near(int64_t place) const
@@ -711,7 +714,7 @@ void Engine::_received(Link &link, const mavlink_message_t &message, Transport::
             // has sent them. Its heartbeat is taken from the address that messages go to
             const bool heartbeat = message.msgid == MAVLINK_MSG_ID_HEARTBEAT;
             const Count::Print print{now, message.msgid, message.seq, message.checksum};
-            const auto round = count == path->second.counts.end() ? std::pair(Time::min(), Time::max()) : count->second.round(count->second.nextPlace(message.seq));
+            const auto round = count == path->second.counts.end() ? std::pair(Time::min(), Time::max()) : count->second.round(count->second.nextPlace(message.seq, now));
             for (const auto &[peer, other] : path->second.counts) {
                 if (heartbeat || count == path->second.counts.end() || peer == from || !path->second.addresses.contains(peer)) {
                     continue;
