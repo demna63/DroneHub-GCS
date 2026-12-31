@@ -531,14 +531,14 @@ TEST_CASE("before arming, PX4: what it has learned or counted itself is said, bu
     struct Case
     {
         std::string name;
-        bool itself;        // PX4 1.18.0 writes it itself: SENS_MAG_AUTOCAL, SENS_IMU_AUTOCAL, SENS_BAR_AUTOCAL, the land detector
+        bool itself;        // PX4 1.18.0 writes it itself: its sensors, its estimator and its land detector
         bool whole = false; // a whole number
     };
     for (const Case &one : {Case{"CAL_MAG0_XOFF", true}, Case{"CAL_MAG3_ZOFF", true}, Case{"CAL_ACC1_YOFF", true}, Case{"CAL_GYRO2_ZOFF", true},
                             Case{"CAL_BARO3_OFF", true}, Case{"LND_FLIGHT_T_HI", true, true}, Case{"LND_FLIGHT_T_LO", true, true},
+                            Case{"EKF2_MAG_DECL", true},
                             Case{"CAL_MAG0_XSCALE", false}, Case{"CAL_ACC0_ZSCALE", false}, Case{"CAL_MAG1_YODIAG", false},
-                            Case{"CAL_MAG2_ZCOMP", false}, Case{"SENS_DPRES_OFF", false}, Case{"EKF2_MAG_DECL", false},
-                            Case{"COM_MODE0_HASH", false, true}}) {
+                            Case{"CAL_MAG2_ZCOMP", false}, Case{"SENS_DPRES_OFF", false}, Case{"COM_MODE0_HASH", false, true}}) {
         for (const bool withAnother : {false, true}) {
             CAPTURE(one.name);
             CAPTURE(withAnother);
