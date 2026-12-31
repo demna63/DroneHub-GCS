@@ -52,8 +52,7 @@ public:
         _read();
         _handler.opened();
     }
-    /// What a message is to the queue (Transport::send, sendFirst, sendVital)
-    enum class Kind { Other, First, Vital };
+    using Kind = Transport::Kind;
 
     void send(std::span<const uint8_t> data, Kind kind = Kind::Other)
     {

@@ -1,7 +1,5 @@
 #include "Engine.h"
 
-#include <utility>
-
 #include <algorithm>
 #include <tuple>
 
@@ -48,6 +46,39 @@ bool stopsMotors(const mavlink_message_t &message)
     mavlink_command_long_t command;
     mavlink_msg_command_long_decode(&message, &command);
     return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 0.f && command.param2 == 21196.f;
+}
+
+/// What the pilot orders the vehicle to do now. On a link where messages wait it must not stand behind a transfer of parameters
+/// or of the plan, and a full queue must not drop it (#306). It is known by what it is, so it does not matter who sends it: the
+/// engine itself, or the app through one of its links (the emergency stop, "go here", the start of the mission)
+bool isOrder(const mavlink_message_t &message)
+{
+    uint16_t command = 0;
+    if (message.msgid == MAVLINK_MSG_ID_SET_MODE) {
+        return true;
+    } else if (message.msgid == MAVLINK_MSG_ID_COMMAND_LONG) {
+        command = mavlink_msg_command_long_get_command(&message);
+    } else if (message.msgid == MAVLINK_MSG_ID_COMMAND_INT) {
+        command = mavlink_msg_command_int_get_command(&message);
+    } else {
+        return false;
+    }
+    switch (command) {
+    case MAV_CMD_COMPONENT_ARM_DISARM:
+    case MAV_CMD_DO_SET_MODE:
+    case MAV_CMD_NAV_TAKEOFF:
+    case MAV_CMD_NAV_VTOL_TAKEOFF:
+    case MAV_CMD_NAV_LAND:
+    case MAV_CMD_NAV_VTOL_LAND:
+    case MAV_CMD_NAV_RETURN_TO_LAUNCH:
+    case MAV_CMD_DO_REPOSITION:
+    case MAV_CMD_DO_PAUSE_CONTINUE:
+    case MAV_CMD_MISSION_START:
+    case MAV_CMD_DO_FLIGHTTERMINATION:
+        return true;
+    default:
+        return false;
+    }
 }
 } // namespace
 
@@ -575,14 +606,6 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
     return _send(message, {});
 }
 
-Engine::Sent Engine::sendFirst(const mavlink_message_t &message)
-{
-    const bool before = std::exchange(_first, true);    // a listener may send from inside
-    const Sent sent = _send(message, {});
-    _first = before;
-    return sent;
-}
-
 Engine::Sent Engine::sendOn(LinkId link, const mavlink_message_t &message)
 {
     return _send(message, link);
@@ -669,6 +692,7 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     if (message.len < entry->max_msg_len) {
         std::fill(_MAV_PAYLOAD_NON_CONST(&message) + message.len, _MAV_PAYLOAD_NON_CONST(&message) + entry->max_msg_len, char(0));
     }
+    const bool order = isOrder(message);        // now: the checksum is written behind the payload, where zeros of a command were cut off
     (void) mavlink_finalize_message_buffer(&message, _config.systemId, _config.componentId, &station->second->sending,
                                            entry->min_msg_len, entry->max_msg_len, entry->crc_extra);
     if (message.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
@@ -681,7 +705,7 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
     return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
-        : _first ? link.transport->sendFirst({data, length}, peer) : link.transport->send({data, length}, peer);
+        : order ? link.transport->sendFirst({data, length}, peer) : link.transport->send({data, length}, peer);
 }
 
 bool Engine::_isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const

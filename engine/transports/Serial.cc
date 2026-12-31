@@ -95,13 +95,12 @@ void Serial::open(Handler &handler)
     _session->begin();
 }
 
-bool Serial::_send(std::span<const uint8_t> data, Peer to, int kind)
+bool Serial::_send(std::span<const uint8_t> data, Peer to, Kind kind)
 {
     if (to != kOnly || !_session || !_session->opened()) {
         return false;
     }
-    using Kind = Session::Kind;
-    _session->send(data, kind == 2 ? Kind::Vital : kind == 1 ? Kind::First : Kind::Other);
+    _session->send(data, kind);
     return true;
 }
 

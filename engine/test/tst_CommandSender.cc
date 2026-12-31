@@ -114,7 +114,7 @@ TEST_CASE("done is what a heartbeat shows, and the command went out once, exactl
     CHECK(sent.param7 == 0);
 }
 
-TEST_CASE("an order is sent as one, so that it goes out before a transfer that waits on the link. Nothing else is (#306)")
+TEST_CASE("what CommandSender orders is sent as an order, so that it goes out before a transfer that waits on the link (#306)")
 {
     CommandWorld world;
     world.run(3s);                              // heartbeats, and what the engine asks by itself

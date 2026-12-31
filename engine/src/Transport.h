@@ -19,6 +19,9 @@ public:
     using Peer = uint32_t;
     static constexpr Peer kOnly = 0;
 
+    /// What a message is to a queue: send(), sendFirst(), sendVital()
+    enum class Kind { Other, First, Vital };
+
     class Handler
     {
     public:

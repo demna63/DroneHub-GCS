@@ -18,13 +18,13 @@ public:
     ~Tcp() override;
 
     void open(Handler &handler) override;
-    bool send(std::span<const uint8_t> data, Peer to) override { return _send(data, to, 0); }
-    bool sendVital(std::span<const uint8_t> data, Peer to) override { return _send(data, to, 2); }
-    bool sendFirst(std::span<const uint8_t> data, Peer to) override { return _send(data, to, 1); }
+    bool send(std::span<const uint8_t> data, Peer to) override { return _send(data, to, Kind::Other); }
+    bool sendVital(std::span<const uint8_t> data, Peer to) override { return _send(data, to, Kind::Vital); }
+    bool sendFirst(std::span<const uint8_t> data, Peer to) override { return _send(data, to, Kind::First); }
     void close() override;
 
 private:
-    bool _send(std::span<const uint8_t> data, Peer to, int kind);       ///< 0 as it comes, 1 an order, 2 vital
+    bool _send(std::span<const uint8_t> data, Peer to, Kind kind);
 
     struct Session;
 

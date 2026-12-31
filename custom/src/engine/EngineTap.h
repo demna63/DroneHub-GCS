@@ -34,6 +34,7 @@ public:
     }
     bool send(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->send(data, to), data); }
     bool sendVital(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendVital(data, to), data); }
+    bool sendFirst(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendFirst(data, to), data); }
     void forget(Peer peer) override { _transport->forget(peer); }
     void close() override { _transport->close(); }
 
