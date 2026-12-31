@@ -52,15 +52,36 @@ public:
         _read();
         _handler.opened();
     }
-    void send(std::span<const uint8_t> data, bool vital = false)
+    using Kind = Transport::Kind;
+
+    void send(std::span<const uint8_t> data, Kind kind = Kind::Other)
     {
         const auto now = Clock::now();
         _dropOld(now);
-        if (vital ? std::any_of(_waiting.begin(), _waiting.end(), [](const Message &message) { return message.vital; })
-                  : _waitingBytes + data.size() > kMostWaiting) {
-            return;
+        if (kind == Kind::Vital) {
+            if (std::any_of(_waiting.begin(), _waiting.end(), [](const Message &message) { return message.kind == Kind::Vital; })) {
+                return;
+            }
+            _waiting.push_back({now, {data.begin(), data.end()}, kind});
+        } else if (kind == Kind::First) {
+            // Room is made by the others, from the end: they are a transfer that asks again, and the order is asked for once
+            while (_waitingBytes + data.size() > kMostWaiting) {
+                const auto last = std::find_if(_waiting.rbegin(), _waiting.rend(), [](const Message &message) { return message.kind == Kind::Other; });
+                if (last == _waiting.rend()) {
+                    return;                     // only orders wait, a whole queue of them
+                }
+                _waitingBytes -= last->data.size();
+                (void) _waiting.erase(std::next(last).base());
+            }
+            // Before the others, and behind the orders that were given before it
+            const auto place = std::find_if(_waiting.begin(), _waiting.end(), [](const Message &message) { return message.kind == Kind::Other; });
+            (void) _waiting.insert(place, {now, {data.begin(), data.end()}, kind});
+        } else {
+            if (_waitingBytes + data.size() > kMostWaiting) {
+                return;
+            }
+            _waiting.push_back({now, {data.begin(), data.end()}, kind});
         }
-        _waiting.push_back({now, {data.begin(), data.end()}, vital});
         _waitingBytes += data.size();
         _write();
     }
@@ -73,7 +94,7 @@ protected:
 
 private:
     using Clock = std::chrono::steady_clock;
-    struct Message { Clock::time_point time; std::vector<uint8_t> data; bool vital; };
+    struct Message { Clock::time_point time; std::vector<uint8_t> data; Kind kind; };
 
     // While one message is on its way a few more wait for it. What has waited longer is dropped as a whole,
     // but not what is vital
@@ -123,7 +144,7 @@ private:
     void _dropOld(Clock::time_point now)
     {
         std::erase_if(_waiting, [&](const Message &message) {
-            const bool old = !message.vital && now - message.time > kLongest;
+            const bool old = message.kind != Kind::Vital && now - message.time > kLongest;
             _waitingBytes -= old ? message.data.size() : 0;
             return old;
         });

@@ -129,7 +129,7 @@ struct Missions::Shown
 /// What is done with a vehicle, one after the other
 struct Missions::Job
 {
-    enum class Kind { Load, Upload, Check };
+    enum class Kind { Load, Upload, Check, Count };
     Kind kind = Kind::Load;
     std::deque<Part> parts;                 ///< still to do; the first one is being done
 
@@ -149,6 +149,10 @@ struct Missions::Job
     Checked result{true, {}};
     bool readAll = true;
     CheckDone checked;
+
+    // Count: only how many there are
+    Counted count;
+    CountDone counted;
 };
 
 struct Missions::Table
@@ -317,6 +321,7 @@ Missions::Table &Missions::_table(uint8_t systemId)
 void Missions::load(uint8_t systemId)
 {
     Table &table = _table(systemId);
+    _countsGiveWay(systemId, table);            // also to a reading that is going on already: _adds is not called for that one
     const std::deque<Part> all(kMissionParts.begin(), kMissionParts.end());
     const auto isLoad = [](const Job &job) { return job.whole; };
     const auto going = std::find_if(table.jobs.begin(), table.jobs.end(), isLoad);
@@ -355,8 +360,67 @@ void Missions::load(uint8_t systemId, std::vector<Part> parts, LoadDone done)
     _adds(systemId, _table(systemId), std::move(job));
 }
 
+void Missions::count(uint8_t systemId, Part part, CountDone done)
+{
+    Job job;
+    job.kind = Job::Kind::Count;
+    job.parts = {part};
+    job.count.part = part;
+    job.counted = std::move(done);
+    if (!_engine.vehicle(systemId)) {
+        job.count.why = "this vehicle was never heard";
+        job.count.cause = {Reason::NeverHeard, {}, {}};
+        _calls.push_back([done = std::move(job.counted), result = std::move(job.count)]() {
+            if (done) {
+                done(result);
+            }
+        });
+        return;
+    }
+    _adds(systemId, _table(systemId), std::move(job));
+}
+
+/// Who only counts gives way to everything else: the one that is on its way too. Its answer may still come, and is nobody's then
+void Missions::_countsGiveWay(uint8_t systemId, Table &table)
+{
+    const auto gives = [this](Job &job) {
+        job.count.gaveWay = true;
+        _calls.push_back([done = std::move(job.counted), result = std::move(job.count)]() {
+            if (done) {
+                done(result);
+            }
+        });
+    };
+    // First those that wait: else one of them would begin when the first one is taken away
+    for (auto job = table.jobs.begin(); job != table.jobs.end();) {
+        if (job->kind == Job::Kind::Count && job != table.jobs.begin()) {
+            gives(*job);
+            job = table.jobs.erase(job);
+        } else {
+            ++job;
+        }
+    }
+    if (!table.jobs.empty() && table.jobs.front().kind == Job::Kind::Count) {
+        if (table.phase == Table::Phase::List && table.request.tries > 0) {
+            _acknowledges(systemId, table.part());      // else PX4 waits for the questions about the items, and refuses the next part
+        }
+        gives(table.jobs.front());
+        table.jobs.pop_front();
+        table.fresh.clear();
+        if (table.jobs.empty()) {
+            table.phase = Table::Phase::Idle;
+            _roundTrip.end(systemId);
+        } else {
+            _beginsJob(table);
+        }
+    }
+}
+
 void Missions::_adds(uint8_t systemId, Table &table, Job job)
 {
+    if (job.kind != Job::Kind::Count) {
+        _countsGiveWay(systemId, table);
+    }
     table.jobs.push_back(std::move(job));
     if (table.jobs.size() == 1) {
         _roundTrip.begin(systemId);
@@ -366,7 +430,7 @@ void Missions::_adds(uint8_t systemId, Table &table, Job job)
 
 void Missions::_beginsJob(Table &table)
 {
-    if (table.jobs.front().kind != Job::Kind::Upload) {
+    if (table.jobs.front().kind != Job::Kind::Upload && table.jobs.front().kind != Job::Kind::Count) {
         for (const Part part : table.jobs.front().parts) {
             table.of(part).status = {};
             table.of(part).status.state = State::Loading;
@@ -394,6 +458,13 @@ void Missions::_nextPart(uint8_t systemId, Table &table)
     }
     if (job.loaded) {
         _calls.push_back([done = std::move(job.loaded), all = std::move(job.read)]() { done(all); });
+    }
+    if (job.kind == Job::Kind::Count) {
+        _calls.push_back([done = std::move(job.counted), result = std::move(job.count)]() {
+            if (done) {
+                done(result);
+            }
+        });
     }
     if (job.kind == Job::Kind::Check) {
         table.checkedAt = job.readAll ? std::optional(_now()) : std::nullopt;
@@ -499,6 +570,9 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
         return;
     }
     Table &table = _table(systemId);
+    // Before it is looked whether anything has to be read at all: a counting is a job too, and with one in the way a PX4 whose
+    // plan has not changed would be read whole, on the narrow link where the counting is used
+    _countsGiveWay(systemId, table);
     if (isArduPilot(vehicle->autopilot)) {
         _asksCurrent(table);
     } else if (table.jobs.empty() && !vehicle->lost && table.current && _now() - table.currentAt <= _config.heartbeatAtMost) {
@@ -669,6 +743,13 @@ void Missions::_received(const mavlink_message_t &message)
             // The plan is another one now. What is still on its way from before must not be taken for the new one
             table.isAnotherPlan();
             table.beginsAgain(_now(), _roundTrip.wait(message.sysid));
+        } else if (table.phase == Phase::List && table.request.tries > 0 && table.jobs.front().kind == Job::Kind::Count) {
+            // That is all that was asked. The reading ends here, also for the vehicle
+            Job &job = table.jobs.front();
+            job.count.count = int(values.count);
+            job.count.id = values.opaque_id ? std::optional(uint32_t(values.opaque_id)) : std::nullopt;
+            _acknowledges(message.sysid, table.part());
+            _nextPart(message.sysid, table);
         } else if (table.phase == Phase::List && table.request.tries > 0) {
             if (values.count != table.count || values.opaque_id != table.id) {
                 table.isAnotherPlan();
@@ -731,9 +812,20 @@ void Missions::_askList(uint8_t systemId, Table &table)
     toAutopilot(values, systemId, table.part());
     mavlink_message_t message{};
     (void) mavlink_msg_mission_request_list_encode(0, 0, &message, &values);        // the engine sets the sender
-    if (table.request.send(_engine, _now(), message)) {
-        ++table.of(table.part()).status.lists;
+    if (table.request.send(_engine, _now(), message) && table.jobs.front().kind != Job::Kind::Count) {
+        ++table.of(table.part()).status.lists;      // status() says nothing of one that only counts
     }
+}
+
+/// The end of a reading, for the vehicle
+void Missions::_acknowledges(uint8_t systemId, Part part)
+{
+    mavlink_mission_ack_t values{};
+    toAutopilot(values, systemId, part);
+    values.type = MAV_MISSION_ACCEPTED;
+    mavlink_message_t message{};
+    (void) mavlink_msg_mission_ack_encode(0, 0, &message, &values);
+    (void) _engine.send(message);               // without it PX4 waits for more questions, and refuses the next part for 5 s
 }
 
 void Missions::_askItem(uint8_t systemId, Table &table)
@@ -751,12 +843,7 @@ void Missions::_askItem(uint8_t systemId, Table &table)
 void Missions::_complete(uint8_t systemId, Table &table)
 {
     const Part part = table.part();
-    mavlink_mission_ack_t values{};
-    toAutopilot(values, systemId, part);
-    values.type = MAV_MISSION_ACCEPTED;
-    mavlink_message_t message{};
-    (void) mavlink_msg_mission_ack_encode(0, 0, &message, &values);
-    (void) _engine.send(message);               // without it PX4 waits for more questions, and refuses the next part for 5 s
+    _acknowledges(systemId, part);
 
     const auto vehicle = _engine.vehicle(systemId);
     const uint8_t autopilot = vehicle ? vehicle->autopilot : uint8_t(MAV_AUTOPILOT_GENERIC);
@@ -777,6 +864,13 @@ void Missions::_complete(uint8_t systemId, Table &table)
 void Missions::_ends(uint8_t systemId, Table &table, State state, const Why &why)
 {
     const Part part = table.part();
+    if (table.jobs.front().kind == Job::Kind::Count) {      // it could not be counted: nothing is known, and nothing of status() is touched
+        table.jobs.front().count.why = why.text;
+        table.jobs.front().count.cause = why.cause;
+        table.fresh.clear();
+        _nextPart(systemId, table);
+        return;
+    }
     Status &status = table.of(part).status;
     status.state = state;
     status.why = why.text;

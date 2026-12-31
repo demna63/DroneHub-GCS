@@ -269,6 +269,13 @@ TEST_CASE("serial: the heartbeat is not dropped when the queue is full")
     checkHeartbeatInFullQueue(loop, std::make_unique<dh::Serial>(loop, cable.device, 57600), 5000, 1, []() {}, [&]() { return cable.hears(); });
 }
 
+TEST_CASE("serial: an order of the pilot is not dropped when the queue is full of a transfer (#306)")
+{
+    asio::io_context loop;
+    const Cable cable;
+    checkOrderInFullQueue(loop, std::make_unique<dh::Serial>(loop, cable.device, 57600), 5000, []() {}, [&]() { return cable.hears(); });
+}
+
 #ifdef _WIN32
 TEST_CASE("serial: the other end sees DTR and RTS while the port is open")
 {
