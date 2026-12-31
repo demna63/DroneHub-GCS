@@ -1,9 +1,11 @@
 """python -m unittest discover engine/test/sitl"""
+import socket
 import unittest
+from types import SimpleNamespace
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
-from run_link import COMPONENT, GCS, Seen, check_heartbeats, sender_of
+from run_link import COMPONENT, GCS, TO_APP, TO_VEHICLE, Copier, Seen, check_heartbeats, sender_of
 
 
 def beats(times, system=GCS, component=COMPONENT):
@@ -31,6 +33,29 @@ class SenderTest(unittest.TestCase):
         messages = parser.parse_buffer(unknown + known)
         self.assertEqual([sender_of(m) for m in messages], [(3, 7), (5, 6)])
         self.assertTrue(messages[0].get_type().startswith('UNKNOWN'))
+
+
+class CopierTest(unittest.TestCase):
+    def test_every_byte_of_the_vehicle_twice_and_back_only_once(self):
+        def udp():
+            made = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.addCleanup(made.close)
+            made.bind(('127.0.0.1', 0))
+            made.settimeout(5)
+            return made
+        vehicle, second, taken = udp(), udp(), []
+        proxy = SimpleNamespace(_take=lambda *what: taken.append(what), vehicle_side=udp(), vehicle=vehicle.getsockname())
+        copier = Copier(proxy, second.getsockname()[1])
+        self.addCleanup(copier.close)
+        proxy._take(TO_APP, b'from the vehicle')
+        proxy._take(TO_VEHICLE, b'to the vehicle, first way')
+        data, way = second.recvfrom(100)
+        self.assertEqual(data, b'from the vehicle')
+        second.settimeout(0.2)
+        self.assertRaises(TimeoutError, second.recv, 100)
+        self.assertEqual(taken, [(TO_APP, b'from the vehicle'), (TO_VEHICLE, b'to the vehicle, first way')])
+        second.sendto(b'to the vehicle, second way', way)
+        self.assertEqual(vehicle.recv(100), b'to the vehicle, second way')
 
 
 if __name__ == '__main__':

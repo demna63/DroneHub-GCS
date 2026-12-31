@@ -642,6 +642,62 @@ def second_vehicle(run):
         simulator.close()
 
 
+class Copier:
+    """A router that sends what comes from the vehicle on a second way too, byte for byte, and what comes back there to the vehicle"""
+
+    def __init__(self, proxy, port):
+        self.proxy = proxy
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.connect(('127.0.0.1', port))
+        self.stopping = False
+        self.take, proxy._take = proxy._take, self._both
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _both(self, direction, data):
+        """Before anything is lost on the first way"""
+        if direction == TO_APP:
+            with contextlib.suppress(ConnectionError):
+                self.udp.send(data)
+        self.take(direction, data)
+
+    def _run(self):
+        while not self.stopping:
+            if select.select([self.udp], [], [], 0.02)[0]:
+                with contextlib.suppress(ConnectionError):
+                    self.proxy.vehicle_side.sendto(self.udp.recv(65535), self.proxy.vehicle)
+
+    def close(self):
+        self.proxy._take = self.take
+        self.stopping = True
+        self.thread.join(2)
+        self.udp.close()
+
+
+def ask_for_telemetry(run):
+    """As the app does. An ArduPilot that nobody has asked sends one message a second besides its heartbeat"""
+    if run.vehicle.name == 'arducopter':
+        request = mavlink.MAVLink_request_data_stream_message(VEHICLE, 1, mavlink.MAV_DATA_STREAM_ALL, 4, 1)
+        run.proxy.vehicle_side.sendto(request.pack(mavlink.MAVLink(None, srcSystem=GCS - 1, srcComponent=COMPONENT)), run.proxy.vehicle)
+        time.sleep(3)
+
+
+@contextlib.contextmanager
+def copied_way(run):
+    """All that the vehicle sends comes to the same port of the engine from a second address. Gives the proxy of that way"""
+    port = run.ports.app + 7                    # not taken by Ports
+    proxy = Recorder(port, run.ports.app)
+    copier = Copier(run.proxy, port)
+    try:
+        yield proxy
+    finally:
+        copier.close()
+        proxy.close()
+        write_log(proxy, run.work / 'link-other.log')
+        if proxy.error:
+            run.wrong(f'the other proxy: {proxy.error!r}')
+
+
 def kinds_of(state):
     return [event['kind'] for event in state['events']]
 
@@ -762,10 +818,70 @@ def link_two_vehicles(run):
         refused('both are there again')
 
 
+def link_two_addresses(run):
+    """One vehicle that a router sends on two ways to one port, the second one late and with losses: it is one, commands go to it over
+    one of them, and when either way dies the other one is enough (#155)"""
+    found = ['LinkOpened', 'VehicleFound']
+
+    def commands(when, count=5):
+        for number in range(count):
+            start = time.monotonic()
+            run.answers(f'{when}, request {number + 1}')
+            went = [s.name for proxy in (run.proxy, other) for s in proxy.since(start, TO_VEHICLE)].count('COMMAND_LONG')
+            run.check(went == 1, f'{when}: the command went {went} times to the vehicle')
+
+    ask_for_telemetry(run)
+    with copied_way(run) as other:
+        other.disorder({TO_APP: Disorder(seed=1, delay=100, jitter=200)})
+        rule = LosesThreeOfTen()
+        other.use(rule)
+        run.connect()
+        run.wait('both ways are known', lambda state: len(state['vehicles'][0]['ways']) == 2, 5)
+        time.sleep(3)
+        commands('both ways')
+        time.sleep(12)
+        state = run.state()
+        run.check(kinds_of(state) == found and not state['vehicles'][0]['same_id'], f'one vehicle should be found once and stay: {kinds_of(state)}')
+        run.check(rule.count > 100, f'only {rule.count} messages were lost on the second way, so this proves too little')
+        for name, proxy in (('first', run.proxy), ('second', other), ('first', run.proxy)):
+            other.use(Loss())                   # a request is sent once, and the answer to it must not be lost on the only way
+            proxy.cut = True
+            time.sleep(6)                       # an address counts as silent after 5 s (Engine.h: silentAfter)
+            commands(f'the {name} way is gone')
+            proxy.cut = False
+            other.use(LosesThreeOfTen())
+            time.sleep(8)
+            commands(f'the {name} way is back')
+            state = run.state()
+            run.check(kinds_of(state) == found, f'when the {name} way goes and comes back nothing should be said: {kinds_of(state)}')
+
+
+def link_two_vehicles_one_port(run):
+    """The other side of link-two-addresses: two vehicles with one id on one port, each from its own address. They do not count as one
+    on two ways: it is said, and nothing is sent to them as long as both are there"""
+    ask_for_telemetry(run)
+    with second_vehicle(run) as (other, _):
+        other.app = run.proxy.app
+        run.connect()
+        run.wait('two vehicles are noticed', lambda s: s['vehicles'][0]['same_id'], 10)
+        start = time.monotonic()
+        while time.monotonic() < start + 30:
+            answer = run.app.ask('request_message', 10, system=1, message=mavlink.MAVLINK_MSG_ID_SYSTEM_TIME)
+            run.check(answer.get('error') == 'two vehicles have this id', f'a command should be refused: {answer}')
+            time.sleep(0.5)
+        for name, proxy in (('first', run.proxy), ('other', other)):
+            sent = [s.name for s in proxy.since(start, TO_VEHICLE) if s.name == 'COMMAND_LONG']
+            beats = sum(s.name == 'HEARTBEAT' and s.component == 1 for s in proxy.since(start, TO_APP))
+            run.check(not sent, f'the {name} vehicle got {len(sent)} commands')
+            run.check(beats >= 20, f'the {name} vehicle: {beats} heartbeats, so this proves too little')
+        state = run.state()
+        run.check(state['vehicles'][0]['same_id'] and 'SameIdEnded' not in kinds_of(state), f'events: {kinds_of(state)}')
+
+
 SCENARIOS = {f.__name__.replace('_', '-'): f for f in (link_found, link_connect, link_heartbeat, link_delay, link_disorder, link_cut,
                                                         link_one_way, link_tcp, link_serial, link_forwarded, link_forwarded_one_port,
                                                         link_loss_per_way, link_two_ports, link_two_vehicles, link_not_heard,
-                                                        link_not_heard_after_silence)}
+                                                        link_not_heard_after_silence, link_two_addresses, link_two_vehicles_one_port)}
 
 
 def write_log(proxy, path):
@@ -810,7 +926,7 @@ def main(scenarios, description):
     parser.add_argument('--arducopter', type=pathlib.Path, metavar='FILE')
     parser.add_argument('--px4', type=pathlib.Path, metavar='DIR')
     parser.add_argument('--instance', type=int, default=0, choices=range(20), metavar='0..19',
-                        help='of the ports; link-two-vehicles also takes the next one')
+                        help='of the ports; link-two-vehicles and link-two-vehicles-one-port also take the next one')
     arguments = parser.parse_args()
     vehicle = VEHICLES[arguments.vehicle]
     work = arguments.work.resolve()
