@@ -282,7 +282,7 @@ struct ParamWorld : World
     std::shared_ptr<Wire> wire;
     int id = 0;
     ParamVehicle vehicle;
-    dh::Params params{engine, [this]() { return now; }};
+    dh::Params params;
     /// How often each message gets through: 0 is lost, 2 comes twice
     std::function<int(const mavlink_message_t &)> toApp = [](const auto &) { return 1; }, toVehicle = [](const auto &) { return 1; };
     std::function<void(std::vector<mavlink_message_t> &)> order;            ///< of what comes in 100 ms
@@ -291,7 +291,7 @@ struct ParamWorld : World
     int beat = 0;
     bool beats = true;
 
-    explicit ParamWorld(ParamVehicle made) : vehicle(std::move(made))
+    explicit ParamWorld(ParamVehicle made, dh::Params::Config config = {}) : vehicle(std::move(made)), params(engine, config, [this]() { return now; })
     {
         std::tie(wire, id) = link();
         wire->handler->received(vehicle.heartbeat());
