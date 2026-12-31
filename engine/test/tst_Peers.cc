@@ -1275,12 +1275,15 @@ TEST_CASE("one vehicle, two ways, 100 messages a second: a message that is the s
 // was counted from the end of the list of the other address, and that list grows old when its way is silent
 TEST_CASE("one vehicle, two ways, 100 messages a second: one of them is silent for a while and comes back")
 {
-    for (const auto late : {0ms, 20ms, 300ms}) for (const int which : {1, 2}) for (const auto silent : {1s, 2s, 3s, 6s, 12s, 40s}) {
+    // b7's test had 36 cases of 80 s (3 delays, 6 silences): with ASan that took about 18 minutes on a Mac, and all of them
+    // passed with the fix. These 12 are kept: both ways, without and with a delay, and a silence shorter than a round of the
+    // numbers (2.56 s), a little longer, and much longer
+    for (const auto late : {0ms, 300ms}) for (const int which : {1, 2}) for (const auto silent : {1s, 3s, 12s}) {
         ManyWorld world;
         Vehicle vehicle;
         std::deque<std::pair<dh::Engine::Time, Bytes>> slow;
         int said = 0, refused = 0;
-        for (auto passed = 0ms; passed < 80s; passed += 10ms) {
+        for (auto passed = 0ms; passed < 60s; passed += 10ms) {
             world.now += 10ms;
             Bytes data;
             if (said % 100 == 0) {
