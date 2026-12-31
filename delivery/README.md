@@ -194,16 +194,19 @@ command with `arg1` 4, a waypoint, RTL), and the output of the servo as the vehi
 
 | flight | the script said | the servo | lowest above the ground | then |
 |---|---|---|---|---|
-| waypoint at 15 m, no wind | released 4.1 m above the ground | opened at 4.08 m, 0.03 m from the waypoint; shut | 3.96 m | back at 14.8 m, the mission went on |
-| the same, wind 8 m/s | released 3.9 m above the ground | opened at 3.93 m, 0.09 m from the waypoint; shut | 3.80 m | back at 14.1 m, the mission went on |
+| waypoint at 15 m, no wind | released 4.1 m above the ground | opened at 4.08 m, 0.03 m from the waypoint; shut | 3.96 m | back at 14.2 m, the mission went on |
+| the same, wind 8 m/s | released 3.9 m above the ground | opened at 3.94 m, 0.09 m from the waypoint; shut | 3.80 m | back at 14.7 m, the mission went on |
 | no rangefinder | refused: no rangefinder that looks down | stayed shut | did not descend | the mission went on |
-| waypoint at 30 m (26 m to descend, `DHDL_MAX_DN` 20) | refused: no ground 20 m below | stayed shut | 9.96 m, 20 m below the start | back at 29.1 m with the load, the mission went on |
+| waypoint at 30 m (26 m to descend, `DHDL_MAX_DN` 20) | refused: no ground 20 m below | stayed shut | 9.97 m, 20 m below the start | back at 29.3 m with the load, the mission went on |
 | wind 8 m/s, `DHDL_TILT` 1 | refused: tilted 4 deg | stayed shut | 3.80 m | back with the load, the mission went on |
 | RTL from the ground station halfway down | interrupted, the servo has not opened | stayed shut | | RTL |
-| the rangefinder says "too far" from 9.3 m on (`RNGFND1_MAX` 0.1) | refused: the rangefinder has lost the ground | stayed shut | 7.43 m: it stopped within 1.9 m | back at 14.3 m with the load, the mission went on |
-| RTL halfway down, Auto again 28 m from the place | interrupted, the servo has not opened; refused: 30 m from its waypoint | stayed shut | 7.79 m, before the RTL; none after it | the mission went on |
+| the rangefinder says "too far" from 8.8 m on (`RNGFND1_MAX` 0.1) | refused: the rangefinder has lost the ground | stayed shut | 7.23 m: it stopped within 1.6 m | back at 14.5 m with the load, the mission went on |
+| RTL halfway down, Auto again 31 m from the place (RTL had climbed to 15 m by then) | interrupted, the servo has not opened; refused: 32 m from its waypoint | stayed shut | 7.32 m, before the RTL; none after it | the mission went on from 15 m |
+| RTL halfway down, Auto again at once, at the place, 8.2 m up | interrupted; down to 4.0 m; released 4.0 m above the ground | opened at 4.02 m, 0.03 m from the waypoint; shut | | back at **15.0 m, the height of the waypoint**, and not at the 8.2 m where it began anew |
+| RTL with the servo open, Auto again at once, 4.0 m up (`DHDL_OPEN_S` 30) | interrupted after the servo had opened; refused: the servo has opened here before; back up | opened once; shut | 4.0 m | **climbed to 14.8 m first**, then the mission went on |
 | `DHDL_ENABLE` 0 while the servo is open (`DHDL_OPEN_S` 30) | switched off after the servo had opened | shut at once | 3.96 m | the mission went on **from there, 4 m above the ground**: the script does not climb back when it is switched off |
 
 Not flown there: ground that is not flat, a gust at the moment of the release, the limit of the wind (`DHDL_WIND` needs the
-wind estimate of the EKF), a rangefinder that stops altogether and two deliveries in one mission on this version of the script
-(the review of #300 flew both on the one before), and an item begun anew after the servo has opened. No real servo and no latch.
+wind estimate of the EKF), a waypoint with its height above the terrain, a command refused low down and far from its waypoint
+(RTL climbs before the vehicle is far), and on this version of the script a rangefinder that stops altogether and two
+deliveries in one mission (the review of #300 flew both on the one before). No real servo and no latch.
