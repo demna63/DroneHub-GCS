@@ -2,6 +2,7 @@
 
 #include "FirmwarePlugin.h"
 #include "LogManager.h"
+#include "MAVLinkProtocol.h"
 #include "MockLink.h"
 #include "Vehicle.h"
 
@@ -16,6 +17,9 @@ namespace {
 
 constexpr int kNoAnswer = -1;
 constexpr int kNever = -1;
+constexpr int kOurs = -2;           ///< Later::target: this ground station
+constexpr int kAnother = 201;       ///< Later::target: not this one
+constexpr int kWithin = 13000;      ///< ms: the screen stands still while the app waits
 
 enum Start { Px4Mission, Px4Takeoff, ApmMission, ApmGuidedTakeoff };
 enum Text { Nothing, Refused, NotConfirmed };
@@ -95,12 +99,25 @@ bool ArmingAnswerTest::_handled(const mavlink_message_t &message)
     }
     for (const Later &later : std::as_const(_later)) {
         QTimer::singleShot(later.msecs, Qt::PreciseTimer, _vehicle, [this, later]() {
-            if (mockLink()) {
-                mockLink()->sendUnexpectedCommandAck(MAV_CMD_COMPONENT_ARM_DISARM, static_cast<MAV_RESULT>(later.result));
-            }
+            _answers(later.result, later.target);
         });
     }
     return true;
+}
+
+/// As MockLink::sendUnexpectedCommandAck, but for the ground station `target`
+void ArmingAnswerTest::_answers(int result, int target)
+{
+    if (!mockLink()) {
+        return;
+    }
+    const int station = (target == kOurs) ? MAVLinkProtocol::instance()->getSystemId() : target;
+    Q_ASSERT(station != MAVLinkProtocol::instance()->getSystemId() || target == kOurs);
+    mavlink_message_t message{};
+    (void) mavlink_msg_command_ack_pack_chan(static_cast<uint8_t>(_vehicle->id()), MAV_COMP_ID_AUTOPILOT1, mockLink()->outgoingMavlinkChannel(),
+                                             &message, MAV_CMD_COMPONENT_ARM_DISARM, static_cast<uint8_t>(result), 0, 0,
+                                             static_cast<uint8_t>(station), (station == 0) ? 0 : MAV_COMP_ID_MISSIONPLANNER);
+    mockLink()->respondWithMavlinkMessage(message);
 }
 
 /// With a heartbeat at once: the next one of MockLink comes up to a second later
@@ -143,13 +160,15 @@ void ArmingAnswerTest::_whatIsSaid_data()
     QTest::addColumn<QList<Later>>("later");
     QTest::addColumn<int>("armedAfter");
     QTest::addColumn<int>("text");
+    QTest::addColumn<int>("within");
 
     static constexpr struct { const char *name; Start start; } kStarts[] = {
         {"PX4 mission", Px4Mission}, {"PX4 takeoff", Px4Takeoff}, {"ArduPilot mission", ApmMission}, {"ArduPilot takeoff", ApmGuidedTakeoff},
     };
     for (const auto &[name, start] : kStarts) {
-        const auto row = [name, start](const char *what, int answer, int armedAfter, Text text, const QList<Later> &later = {}) {
-            QTest::addRow("%s: %s", name, what) << int(start) << answer << later << armedAfter << int(text);
+        const auto row = [name, start](const char *what, int answer, int armedAfter, Text text, const QList<Later> &later = {},
+                                       int within = kWithin) {
+            QTest::addRow("%s: %s", name, what) << int(start) << answer << later << armedAfter << int(text) << within;
         };
         row("accepted, armed at once", MAV_RESULT_ACCEPTED, 0, Nothing);
         // One heartbeat of PX4 is lost, or the vehicle is slow: they come 1.0 to 1.25 s apart
@@ -172,6 +191,24 @@ void ArmingAnswerTest::_whatIsSaid_data()
         row("in progress again and again", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
             {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {8000, MAV_RESULT_IN_PROGRESS},
              {10000, MAV_RESULT_IN_PROGRESS}, {12000, MAV_RESULT_IN_PROGRESS}, {14000, MAV_RESULT_IN_PROGRESS}});
+
+        // #287. "In progress" keeps the wait up for 7 s at most, so that an "accepted" that the app still waits for always has
+        // its 3 s for the heartbeat: before, one that came after 7 s had only what was left of 10 s
+        row("in progress again and again: 7 s, not more", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
+            {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {8000, MAV_RESULT_IN_PROGRESS}}, 8500);
+        row("in progress for 6.8 s, then accepted, the heartbeat comes 2.7 s later", MAV_RESULT_IN_PROGRESS, 9500, Nothing,
+            {{2000, MAV_RESULT_IN_PROGRESS}, {4000, MAV_RESULT_IN_PROGRESS}, {6000, MAV_RESULT_IN_PROGRESS}, {6800, MAV_RESULT_ACCEPTED}});
+        // #287. Another ground station arms at the same time: what the vehicle answers to it is not for us
+        row("in progress, then another ground station is refused", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
+            {{2500, MAV_RESULT_FAILED, kAnother}});
+        row("in progress, then another ground station is accepted: no more time for us", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
+            {{5000, MAV_RESULT_ACCEPTED, kAnother}}, 7000);
+        row("in progress, then \"in progress\" for another ground station: no more time for us", MAV_RESULT_IN_PROGRESS, kNever, NotConfirmed,
+            {{1400, MAV_RESULT_IN_PROGRESS, kAnother}}, 6600);
+        row("in progress, then refused, and the vehicle says that it is for us", MAV_RESULT_IN_PROGRESS, kNever, Refused,
+            {{2500, MAV_RESULT_FAILED, kOurs}});
+        row("in progress, then accepted for us, the heartbeat comes late", MAV_RESULT_IN_PROGRESS, 6200, Nothing,
+            {{4000, MAV_RESULT_ACCEPTED, kOurs}});
     }
 }
 
@@ -182,6 +219,7 @@ void ArmingAnswerTest::_whatIsSaid()
     QFETCH(QList<Later>, later);
     QFETCH(int, armedAfter);
     QFETCH(int, text);
+    QFETCH(int, within);
     _answer = answer;
     _later = later;
     _armedAfterMs = armedAfter;
@@ -204,7 +242,7 @@ void ArmingAnswerTest::_whatIsSaid()
         _vehicle->firmwarePlugin()->startMission(_vehicle);
         break;
     }
-    QVERIFY2(wait.elapsed() < 13000, qPrintable(QString::number(wait.elapsed())));
+    QVERIFY2(wait.elapsed() < within, qPrintable(QString::number(wait.elapsed())));
     QTest::qWait(300);
 
     // Never a second time, for whatever reason
