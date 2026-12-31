@@ -21,12 +21,14 @@ sim = {
     north = 0, east = 0, height = 1020, ground = 1000, has_location = true,
     has_rangefinder = true, range_most = 40, range_says = true,
     roll = 0, pitch = 0, over_ground = {0, 0}, wind = nil, takes_target = true, target = nil,
-    place_north = 0, place_east = 0,
+    armed = true, index = 3, wp_north = 0, wp_east = 0, before = 16,      -- the item before the command: a waypoint there
 }
 local function place(north, east, height)
     local l = {north = north, east = east, height = height}
     function l:copy() return place(self.north, self.east, self.height) end
     function l:alt(cm) if cm then self.height = cm / 100 else return self.height * 100 end end
+    function l:lat(value) if value then self.north = value else return self.north end end       -- metres stand for degrees here
+    function l:lng(value) if value then self.east = value else return self.east end end
     function l:get_distance(other) return math.sqrt((other.north - self.north) ^ 2 + (other.east - self.east) ^ 2) end
     return l
 end
@@ -62,6 +64,18 @@ function ahrs:wind_estimate()
     function w:y() return sim.wind[2] end
     return w
 end
+arming = {}
+function arming:is_armed() return sim.armed end
+mission = {}
+function mission:get_current_nav_index() return sim.index end
+function mission:get_item(index)
+    if index ~= sim.index - 1 then return nil end
+    local item = {}
+    function item:command() return sim.before end
+    function item:x() return sim.wp_north end
+    function item:y() return sim.wp_east end
+    return item
+end
 rangefinder = {}
 function rangefinder:has_orientation(orientation) return sim.has_rangefinder and orientation == 25 end
 function rangefinder:status_orient(orientation)
@@ -76,7 +90,7 @@ function vehicle:nav_script_time() if sim.id then return sim.id, sim.cmd, sim.ar
 function vehicle:nav_script_time_done(id) sim.done[#sim.done + 1] = id; if id == sim.id then sim.id = nil end end
 function vehicle:set_target_location(target)
     if not sim.takes_target then return false end
-    assert(target.north == sim.place_north and target.east == sim.place_east, "the target is not above the place")
+    assert(target.north == sim.wp_north and target.east == sim.wp_east, "the target is not above the waypoint")
     sim.target = target.height
     sim.targets[#sim.targets + 1] = target.height
     return true
@@ -109,7 +123,6 @@ class Flight:
     def command(self, arg1=0, cmd=1, id=7):
         """The mission comes to NAV_SCRIPT_TIME where the vehicle is now"""
         self.sim.id, self.sim.cmd, self.sim.arg1 = id, cmd, arg1
-        self.sim.place_north, self.sim.place_east = self.sim.north, self.sim.east
         self.sim.target = None
 
     def seconds(self, seconds, until=None):
@@ -192,13 +205,34 @@ class DeliveryTest(unittest.TestCase):
         flight.command(arg1=0)
         self.assertAlmostEqual(self.delivered(flight), 6, delta=0.31)
 
-    def test_above_the_range_of_the_rangefinder_it_descends_until_it_sees_the_ground(self):
+    def test_where_the_rangefinder_does_not_see_the_ground_it_refuses_at_once_and_does_not_descend(self):
+        # Found by the review of #300: a descent without the ground in sight ends on the ground when the rangefinder is wrong
         flight = Flight(range_most=10)                          # 20 m above the ground
         flight.command(arg1=3)
-        self.assertAlmostEqual(self.delivered(flight), 3, delta=0.31)
+        flight.seconds(2)
+        self.assertEqual(flight.done, [7])
+        self.assertEqual(flight.targets, [])
+        self.assertEqual(len(flight.said('refused: the ground is not seen from here')), 1)
+
+    def test_a_rangefinder_that_loses_the_ground_on_the_way_down_stops_the_descent_at_once(self):
+        # Found in SITL by the review of #300: "too far" after the ground was seen sent the vehicle 20 m below where it began,
+        # and it hit the ground. Some rangefinders say that when they have lost the signal: over water, a dark surface, dust
+        for how, change in (('too far', {'range_most': 0.1}), ('nothing', {'range_says': False})):
+            with self.subTest(how=how):
+                flight = Flight()
+                flight.command(arg1=4)
+                self.assertTrue(flight.seconds(60, lambda: flight.above_ground < 9))
+                for name, value in change.items():
+                    flight.set(name, value)
+                lowest = []
+                self.assertTrue(flight.seconds(60, lambda: lowest.append(flight.above_ground) or bool(flight.done)), flight.texts)
+                self.assertGreater(min(lowest), 8)              # it stays where it is, and does not go on to its last target
+                self.assertEqual(len(flight.said('refused: the rangefinder has lost the ground')), 1)
+                self.assertEqual(flight.servo, [SHUT])
+                self.assertAlmostEqual(flight.above_ground, 20, delta=1)
 
     def test_it_never_descends_more_than_is_set_and_refuses_when_the_ground_is_not_there(self):
-        for range_most, why in ((10, 'the ground is never seen'), (100, 'the ground is seen, but too far below')):
+        for range_most, why in ((100, 'the ground is seen, but too far below'),):
             with self.subTest(why=why):
                 flight = Flight(params={'MAX_DN': 15}, height=1050, range_most=range_most)      # 50 m above the ground
                 flight.command(arg1=3)
@@ -259,16 +293,6 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(flight.targets, [])
         self.assertEqual(len(flight.said('refused: no rangefinder that looks down')), 1)
 
-    def test_a_rangefinder_that_stops_talking_on_the_way_down_ends_the_descent(self):
-        flight = Flight()
-        flight.command(arg1=4)
-        flight.seconds(5)
-        flight.set('range_says', False)
-        self.assertTrue(flight.seconds(4, lambda: bool(flight.said('refused: the rangefinder says nothing'))))
-        self.assertTrue(flight.seconds(60, lambda: bool(flight.done)))
-        self.assertEqual(flight.servo, [SHUT])
-        self.assertAlmostEqual(flight.above_ground, 20, delta=1)
-
     def test_when_the_pilot_or_a_failsafe_takes_over_the_servo_is_shut_and_it_says_whether_it_had_opened(self):
         for after_open, words in ((False, 'interrupted, the servo has not opened'), (True, 'interrupted after the servo had opened')):
             with self.subTest(after_open=after_open):
@@ -286,6 +310,84 @@ class DeliveryTest(unittest.TestCase):
                 flight.seconds(20)
                 self.assertEqual(len(flight.targets), targets)  # nothing more is ordered
                 self.assertEqual(flight.done, [])
+
+    def test_the_place_is_the_waypoint_before_the_command_and_not_where_the_vehicle_happens_to_be(self):
+        # Found in SITL by the review of #300: RTL halfway down and Auto again 25 m on began the command anew where the vehicle
+        # was, and the load was released 28 m from the place
+        flight = Flight()
+        flight.command(arg1=4, id=7)
+        flight.seconds(5)
+        flight.set('id', None)                                  # RTL
+        flight.seconds(1)
+        flight.set('north', 28)
+        flight.set('height', 1020)
+        targets = len(flight.targets)
+        flight.command(arg1=4, id=8)                            # Auto again: ArduPilot begins the same item anew
+        flight.seconds(2)
+        self.assertEqual(flight.done, [8])
+        self.assertEqual(len(flight.targets), targets)
+        self.assertEqual(len(flight.said('refused: 28 m from its waypoint')), 1)
+        self.assertEqual(flight.servo, [SHUT, SHUT])
+
+    def test_near_the_waypoint_it_goes_down_above_the_waypoint_itself(self):
+        flight = Flight(north=1.5, east=-1)                     # arrived within the radius of the waypoint
+        flight.command(arg1=4)
+        self.assertIsNotNone(self.delivered(flight))            # the imitation fails a target that is not above the waypoint
+
+    def test_without_a_waypoint_before_the_command_it_refuses(self):
+        flight = Flight(before=22)                              # a takeoff
+        flight.command(arg1=4)
+        flight.seconds(1)
+        self.assertEqual(flight.done, [7])
+        self.assertEqual(flight.targets, [])
+        self.assertEqual(len(flight.said('refused: no waypoint before the command')), 1)
+
+    def test_an_item_at_which_the_servo_has_opened_is_not_done_again_in_that_flight(self):
+        flight = Flight(params={'OPEN_S': 5})
+        flight.command(arg1=4, id=7)
+        self.assertTrue(flight.seconds(60, lambda: OPEN in flight.servo))
+        flight.set('id', None)                                  # the pilot takes Loiter, and then Auto again
+        flight.seconds(2)
+        targets = len(flight.targets)
+        flight.command(arg1=4, id=8)
+        flight.seconds(2)
+        self.assertEqual(flight.done, [8])
+        self.assertEqual(len(flight.targets), targets)
+        self.assertEqual(flight.servo.count(OPEN), 1)
+        self.assertEqual(len(flight.said('refused: the servo has opened here before')), 1)
+        # The next flight is another one
+        flight.set('armed', False)
+        flight.seconds(1)
+        flight.set('armed', True)
+        flight.set('height', 1020)
+        flight.command(arg1=4, id=9)
+        self.assertTrue(flight.seconds(60, lambda: flight.servo.count(OPEN) == 2), flight.texts)
+
+    def test_switched_off_while_it_works_it_shuts_the_servo_and_ends_the_command(self):
+        # Found in SITL by the review of #300: the vehicle stood 4 m up with the servo open for as long as anybody looked
+        for stage in ('down', 'open'):
+            with self.subTest(stage=stage):
+                flight = Flight(params={'OPEN_S': 30})
+                flight.command(arg1=4)
+                if stage == 'open':
+                    self.assertTrue(flight.seconds(60, lambda: OPEN in flight.servo))
+                else:
+                    flight.seconds(5)
+                flight.sim.params['DHDL_ENABLE'] = 0
+                flight.seconds(1)
+                self.assertEqual(flight.servo[-1], SHUT)
+                self.assertEqual(flight.done, [7])
+                self.assertEqual(len(flight.said('switched off')), 1)
+
+    def test_a_vehicle_that_is_no_longer_at_the_height_when_it_should_release_does_not_release(self):
+        flight = Flight(params={'SETTLE_S': 5})
+        flight.command(arg1=4)
+        self.at_the_height(flight, 4)
+        flight.seconds(1)
+        flight.set('ground', 998)                               # 6 m above it now: a slope, or the vehicle was pushed up
+        self.assertTrue(flight.seconds(30, lambda: bool(flight.done)), flight.texts)
+        self.assertEqual(flight.servo, [SHUT])
+        self.assertEqual(len(flight.said('refused: not at the height')), 1)
 
     def test_a_command_for_another_script_is_left_alone(self):
         flight = Flight()
