@@ -1,5 +1,7 @@
 #include "Engine.h"
 
+#include <utility>
+
 #include <algorithm>
 #include <tuple>
 
@@ -573,6 +575,14 @@ Engine::Sent Engine::send(const mavlink_message_t &message)
     return _send(message, {});
 }
 
+Engine::Sent Engine::sendFirst(const mavlink_message_t &message)
+{
+    const bool before = std::exchange(_first, true);    // a listener may send from inside
+    const Sent sent = _send(message, {});
+    _first = before;
+    return sent;
+}
+
 Engine::Sent Engine::sendOn(LinkId link, const mavlink_message_t &message)
 {
     return _send(message, link);
@@ -671,7 +681,7 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
     return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
-                                                     : link.transport->send({data, length}, peer);
+        : _first ? link.transport->sendFirst({data, length}, peer) : link.transport->send({data, length}, peer);
 }
 
 bool Engine::_isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const

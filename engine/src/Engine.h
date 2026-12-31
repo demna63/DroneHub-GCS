@@ -151,6 +151,8 @@ public:
     /// would do it. Without a target or with 0 to everybody on every open link, like the heartbeat.
     /// The sender and the sequence number are set here
     Sent send(const mavlink_message_t &message);
+    /// The same for an order of the pilot: on a link where messages wait it goes out before a transfer (Transport::sendFirst)
+    Sent sendFirst(const mavlink_message_t &message);
     /// The same, but what is for everybody goes out on this link only: for one who sends it on each link himself
     Sent sendOn(LinkId link, const mavlink_message_t &message);
 
@@ -179,6 +181,7 @@ private:
     /// onlyCertain: the others have heard it already, from another address of the same vehicle
     void _deliver(const mavlink_message_t &message, LinkId link, bool certain, bool onlyCertain = false);
     Sent _send(const mavlink_message_t &message, std::optional<LinkId> only);
+    bool _first = false;                    ///< what is being sent is an order of the pilot (sendFirst)
     void _breakPaths(LinkId link);
     void _judge(Known &known);              ///< Lost, or on another link?
     /// With two links: is it one vehicle? `again`: only where answers are missing

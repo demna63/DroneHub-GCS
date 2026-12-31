@@ -114,6 +114,24 @@ TEST_CASE("done is what a heartbeat shows, and the command went out once, exactl
     CHECK(sent.param7 == 0);
 }
 
+TEST_CASE("an order is sent as one, so that it goes out before a transfer that waits on the link. Nothing else is (#306)")
+{
+    CommandWorld world;
+    world.run(3s);                              // heartbeats, and what the engine asks by itself
+    CHECK(world.wire->first.empty());
+    world.order(arm());
+    world.run(300ms);
+    REQUIRE(world.results.size() == 1);
+    std::vector<mavlink_message_t> first;
+    dh::Decoder().feed(world.wire->first, [&](const mavlink_message_t &message) { first.push_back(message); });
+    REQUIRE(first.size() == 1);
+    REQUIRE(first[0].msgid == MAVLINK_MSG_ID_COMMAND_LONG);
+    CHECK(mavlink_msg_command_long_get_command(&first[0]) == MAV_CMD_COMPONENT_ARM_DISARM);
+    world.wire->first.clear();
+    world.run(5s);
+    CHECK(world.wire->first.empty());
+}
+
 TEST_CASE("accepted, but the vehicle does not show it: never done")
 {
     CommandWorld world;

@@ -41,6 +41,12 @@ target_link_libraries(tst_reasons PRIVATE dh_reasons dh_doctest)
 dh_warnings(tst_reasons)
 add_test(NAME tst_reasons COMMAND tst_reasons)
 
+# The queue of a serial port and of TCP, with a port that the test holds back: no socket, no device
+add_executable(tst_stream main.cc tst_Stream.cc)
+target_link_libraries(tst_stream PRIVATE dh_transports dh_doctest)
+dh_warnings(tst_stream)
+add_test(NAME tst_stream COMMAND tst_stream)
+
 # With real sockets and ports
 # Serial needs a pseudo terminal, which some sandboxes refuse. Windows has none: there the suite "cable" needs a pair of
 # virtual ports of com0com, and is run by hand: DH_SERIAL_PAIR=COM10,COM11 tst_serial -ts=cable
