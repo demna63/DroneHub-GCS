@@ -16,7 +16,7 @@ Rules for every script here:
 | script | what it does | state |
 |---|---|---|
 | `lua/dh_energy_guard.lua` | RTL when the battery no longer covers the way back and the reserve | unit tests and ArduCopter 4.7 in the simulator (below): **not for a real vehicle yet** |
-| `lua/dh_delivery.lua` | at a `NAV_SCRIPT_TIME` of the mission: down to a height above the ground, the servo opens and shuts, back up; refuses and climbs back with the load when it cannot do that well | unit tests only. **Never loaded by an ArduPilot yet, not even in the simulator** |
+| `lua/dh_delivery.lua` | at a `NAV_SCRIPT_TIME` of the mission: down to a height above the ground, the servo opens and shuts, back up; refuses and climbs back with the load when it cannot do that well | unit tests and ArduCopter 4.7 in the simulator (below): **not for a real vehicle yet** |
 
 Planned: what to do when the link is lost by where the vehicle is, and a guard for wind and icing.
 
@@ -94,5 +94,24 @@ What has to be known before it is used:
   energy guard: the delivery does not look at the battery itself.
 - The servo is put to `DHDL_PWM_SHUT` when the script is switched on. Set `DHDL_PWM_OPEN` and `DHDL_PWM_SHUT` for the latch on
   the vehicle before the first flight, on the ground, without a load.
-- Not checked yet: all of it in the simulator and on a vehicle. The names of what ArduPilot gives a script are taken from
-  `libraries/AP_Scripting/docs/docs.lua` and `examples/copter-nav-script-time.lua` of ArduPilot.
+- "The place" is where the vehicle is when the command begins, not the waypoint before it: in the simulator that was 0.5 to
+  0.6 m from the waypoint. `DHDL_RADIUS` is measured from there, so it limits the drift on the way down, not the error of the
+  waypoint.
+
+### In the simulator
+
+`test/sitl_delivery.py`: ArduCopter 4.7.3 SITL with a simulated rangefinder, a mission (takeoff, a waypoint 60 m north, the
+command with `arg1` 4, a waypoint, RTL), and the output of the servo as the vehicle reports it. One flight each:
+
+| flight | the script said | the servo | lowest above the ground | then |
+|---|---|---|---|---|
+| waypoint at 15 m, no wind | released 4.1 m above the ground | opened at 4.08 m, 0.59 m from the waypoint; shut | 3.96 m | back at 14.3 m, the mission went on |
+| the same, wind 8 m/s | released 3.9 m above the ground | opened at 3.94 m; shut | 3.80 m | back at 14.7 m, the mission went on |
+| no rangefinder | refused: no rangefinder that looks down | stayed shut | did not descend | the mission went on |
+| waypoint at 30 m (26 m to descend, `DHDL_MAX_DN` 20) | refused: no ground 20 m below | stayed shut | 9.96 m, 20 m below the start | back at 29.1 m with the load, the mission went on |
+| wind 8 m/s, `DHDL_TILT` 1 | refused: tilted 4 deg | stayed shut | 3.80 m | back at 14.5 m with the load, the mission went on |
+| RTL from the ground station halfway down | interrupted, the servo has not opened | stayed shut | | RTL |
+
+Not flown there: a rangefinder that stops on the way down, ground that is not flat, a gust at the moment of the release, the
+limit of the wind (`DHDL_WIND` needs the wind estimate of the EKF), two deliveries in one mission, and RTL while the servo is
+open. No real servo and no latch.
