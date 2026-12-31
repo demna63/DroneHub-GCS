@@ -355,6 +355,22 @@ void Missions::load(uint8_t systemId, std::vector<Part> parts, LoadDone done)
     _adds(systemId, _table(systemId), std::move(job));
 }
 
+void Missions::count(uint8_t, Part part, CountDone done)
+{
+    // The next commit. Until then nobody is asked
+    Counted result;
+    result.part = part;
+    result.why = "counting is not there yet";
+    _calls.push_back([done = std::move(done), result]() {
+        if (done) {
+            done(result);
+        }
+    });
+}
+
+void Missions::_countsGiveWay(uint8_t, Table &) {}
+void Missions::_acknowledges(uint8_t, Part) {}
+
 void Missions::_adds(uint8_t systemId, Table &table, Job job)
 {
     table.jobs.push_back(std::move(job));
