@@ -82,9 +82,10 @@ private:
 
     void _hostChanged();
     void _watch(Vehicle *vehicle);
+    void _removed(Vehicle *vehicle);
     void _begin(Vehicle *vehicle, What what, double height, std::vector<std::string> agreed);
     void _reads(int vehicleId, int number, int read, int count);
-    void _armEnded(int vehicleId, int number, const Result &result);
+    void _armEnded(int vehicleId, int number, Result result);
     void _disarm(Vehicle *vehicle);
     void _newer(int vehicleId, const char *why);
     void _drop(int vehicleId);

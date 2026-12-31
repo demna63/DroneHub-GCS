@@ -88,7 +88,7 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 - Before arming the parameters and the plan are checked. What has changed is shown in `EngineArmCard.qml`; `confirm()` gives the lines back to the
   engine as they came (`std::string`, never made anew). While the parameters are read the card says how many. Until E2 the engine reads the parameters itself, a second time after the app.
 - What changes the mode and goes the way of QGC (go to, orbit, mission start) has to call `Commands::newer()`: the list is in `orderCommand()`.
-- A vehicle whose modes the engine does not know (plane, VTOL, rover) is not armed: it could not be brought back.
+- A vehicle whose modes the engine does not know (plane, VTOL, rover) is not armed: it could not be brought back. Before a VTOL can be flown with the switch on, its modes have to come into `engine/src/Modes`.
 - What the engine does not send, the pilot reads (`EngineUnsent`): each command, by name and with the reason; streams and what the app
   asks by itself once. A new command that the app sends by itself belongs into `isAsked()` in `EngineLink.cc`.
 - After an error of the engine nothing goes to the vehicle, no heartbeat and no emergency stop either (decision of the user, 2026-12-30):

@@ -74,6 +74,9 @@ struct EngineCommands::Result
     std::vector<std::string> toConfirm;
     bool checked = true;            ///< the check before arming has not failed
     bool startsMission = false;
+    /// Why not, when the app says it and not the engine: its words are made on the thread of the screen, for the language may change there
+    enum class Ours { None, UnknownModes, OtherModeNow };
+    Ours ours = Ours::None;
 
     static Result of(const dh::Commands::Result &from)
     {
@@ -220,9 +223,6 @@ void EngineCommands::_hostChanged()
         }); });
         parts.commands.onEvent([this](const dh::Commands::Event &event) {
             using Kind = dh::Commands::Event::Kind;
-            if (event.kind == Kind::ArmedChanged || event.kind == Kind::ModeChanged) {
-                return;
-            }
             (void) QMetaObject::invokeMethod(this, [id = int(event.systemId), kind = event.kind]() {
                 switch (kind) {
                 case Kind::ArmedAgain:
@@ -231,8 +231,11 @@ void EngineCommands::_hostChanged()
                 case Kind::ModeReverted:
                     QGC::showAppMessage(tr("Vehicle %1 has left the flight mode that you have just chosen. Look at its mode.").arg(id));
                     break;
-                default:
+                case Kind::StaysInTakeoff:
                     QGC::showAppMessage(tr("Vehicle %1 is still in the mode Takeoff: the next arming makes it take off.").arg(id));
+                    break;
+                case Kind::ArmedChanged:        // QGC shows these itself
+                case Kind::ModeChanged:
                     break;
                 }
             }, Qt::QueuedConnection);
@@ -240,7 +243,12 @@ void EngineCommands::_hostChanged()
     });
     MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
     (void) connect(vehicles, &MultiVehicleManager::vehicleAdded, this, &EngineCommands::_watch, Qt::UniqueConnection);
-    (void) connect(vehicles, &MultiVehicleManager::vehicleRemoved, this, [this](Vehicle *vehicle) { _newer(vehicle->id(), "the vehicle is gone"); });
+    (void) connect(vehicles, &MultiVehicleManager::vehicleRemoved, this, &EngineCommands::_removed, Qt::UniqueConnection);
+}
+
+void EngineCommands::_removed(Vehicle *vehicle)
+{
+    _newer(vehicle->id(), "the vehicle is gone");
 }
 
 /// After those of the app, or a weak radio would carry both lists at once. So the first arming need not wait for them
@@ -388,7 +396,9 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         const auto modes = parts.commands.modes(id);
         if (modes.empty()) {
             // Who has armed it could not bring it back
-            return ends({.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back."), .toConfirm = {}});
+            Result unknown;
+            unknown.ours = Result::Ours::UnknownModes;
+            return ends(std::move(unknown));
         }
         if (const auto onEngine = _onEngine.lock()) {
             onEngine->numbers[id] = number;
@@ -403,7 +413,7 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
                 result.startsMission = isArmed(*now) && guided && now->customMode == guided->customMode;
                 if (!result.startsMission) {
                     result.how = How::Replaced;
-                    result.text = tr("The vehicle is armed, but the mission was not started: its flight mode has changed.");
+                    result.ours = Result::Ours::OtherModeNow;
                 }
             }
             ends(std::move(result));
@@ -452,8 +462,18 @@ void EngineCommands::_reads(int vehicleId, int number, int read, int count)
     emit changed();
 }
 
-void EngineCommands::_armEnded(int vehicleId, int number, const Result &result)
+void EngineCommands::_armEnded(int vehicleId, int number, Result result)
 {
+    switch (result.ours) {
+    case Result::Ours::None:
+        break;
+    case Result::Ours::UnknownModes:
+        result.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.");
+        break;
+    case Result::Ours::OtherModeNow:
+        result.text = tr("The vehicle is armed, but the mission was not started: its flight mode has changed.");
+        break;
+    }
     const auto open = _requests.find(vehicleId);
     if (open == _requests.end() || open->number != number) {
         return;                         // it was cancelled
