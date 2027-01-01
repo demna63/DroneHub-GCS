@@ -380,6 +380,13 @@ void EnginePlans::load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, 
     }
 }
 
+void EnginePlans::readBeforeArm(int vehicleId)
+{
+    if (_d->host) {
+        (void) _d->host->post([systemId = uint8_t(vehicleId)](EngineParts &parts) { parts.missions.readBeforeArm(systemId); });
+    }
+}
+
 void EnginePlans::write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply)
 {
     const Vehicle *const vehicle = MultiVehicleManager::instance()->getVehicleById(vehicleId);

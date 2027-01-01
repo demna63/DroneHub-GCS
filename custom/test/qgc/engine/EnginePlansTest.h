@@ -20,5 +20,7 @@ private slots:
     void _aCountGivesWayToTheUser();
     void _aCountWithoutAnAnswerIsAFailedCheck();
     void _aCountEndsAsFailedWhenTheEngineStops();
+    void _theQuestionReadsThePlanOnce_data();
+    void _theQuestionReadsThePlanOnce();
     void _everyReasonHasAGeorgianText();
 };
