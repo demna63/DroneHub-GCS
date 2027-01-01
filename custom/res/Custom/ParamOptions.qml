@@ -34,5 +34,7 @@ ParamRow {
             Qt.callLater(() => { combo.currentIndex = Qt.binding(() => root._index()) })
         }
         Accessible.name:        root.label
+
+        StagedEdge { visible: root.staged }
     }
 }
