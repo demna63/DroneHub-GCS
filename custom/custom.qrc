@@ -141,6 +141,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml</file>

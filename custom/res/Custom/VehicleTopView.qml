@@ -95,23 +95,6 @@ Item {
         return d === "" ? "M0 0" : d
     }
 
-    /// Two arcs with arrow heads on the propeller disc, showing the direction of rotation
-    function _spinPath(cx, cy, r, ccw) {
-        let d = ""
-        const h = Math.max(3, r * 0.1)
-        for (const start of [20, 200]) {
-            const a0 = start * Math.PI / 180, a1 = (start + 62) * Math.PI / 180
-            const from = ccw ? a1 : a0, to = ccw ? a0 : a1
-            const x1 = cx + r * Math.sin(to), y1 = cy - r * Math.cos(to)
-            d += `M${cx + r * Math.sin(from)} ${cy - r * Math.cos(from)}A${r} ${r} 0 0 ${ccw ? 0 : 1} ${x1} ${y1}`
-            // Tangent at the end of the arc
-            const t = ccw ? to + Math.PI : to
-            const tx = Math.cos(t), ty = Math.sin(t)
-            d += `M${x1 - tx * h - ty * h} ${y1 - ty * h + tx * h}L${x1} ${y1}L${x1 - tx * h + ty * h} ${y1 - ty * h - tx * h}`
-        }
-        return d
-    }
-
     /// Short pieces in the middle of the arms
     function _escPath() {
         let d = ""
@@ -189,7 +172,7 @@ Item {
                     strokeWidth:    Math.max(1, 1.5 * view._u)
                     fillColor:      "transparent"
                     joinStyle:      ShapePath.MiterJoin
-                    PathSvg { path: view._spinPath(motor.width / 2, motor.height / 2, motor.width * 0.42, motor.modelData.ccw === true) }
+                    PathSvg { path: MotorLayout.spinPath(motor.width / 2, motor.height / 2, motor.width * 0.42, motor.modelData.ccw === true) }
                 }
             }
             Rectangle {

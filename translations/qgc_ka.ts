@@ -490,6 +490,26 @@
       <source>Frame</source>
       <translation>ჩარჩო</translation>
     </message>
+    <message>
+      <source>Fewer frames</source>
+      <translation>ნაკლები ჩარჩო</translation>
+    </message>
+    <message>
+      <source>More frames: %1</source>
+      <translation>სხვა ჩარჩოები: %1</translation>
+    </message>
+    <message>
+      <source>This page does not know the type '%1' for this frame. It stays in the vehicle until you choose another one.</source>
+      <translation>ამ ჩარჩოსთვის ტიპი „%1“ ამ გვერდისთვის უცნობია. აპარატში ის რჩება, სანამ სხვას არ აირჩევთ.</translation>
+    </message>
+    <message>
+      <source>Compare the numbers and the directions with your vehicle, then check every motor on its page.</source>
+      <translation>შეადარეთ ნომრები და მიმართულებები თქვენს აპარატს, შემდეგ კი ყველა ძრავა მათ გვერდზე შეამოწმეთ.</translation>
+    </message>
+    <message>
+      <source>A choice is written to the vehicle at once. Restart the vehicle after it.</source>
+      <translation>არჩევანი აპარატში მაშინვე იწერება. შემდეგ გადატვირთეთ აპარატი.</translation>
+    </message>
   </context>
   <context>
     <name>APMAirframeComponentController</name>
