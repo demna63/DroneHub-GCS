@@ -113,6 +113,10 @@ Item {
     readonly property color accentWashStrong:       "#3858D8CE"
     /// What runs across a button while it is held
     readonly property color holdFill:               "#66FFFFFF"
+    // The safe end of a threshold scale, from quiet to strong
+    readonly property color scaleFill:              "#99FFFFFF"
+    readonly property color scaleFillStrong:        "#B8FFFFFF"
+    readonly property color scaleTick:              "#80FFFFFF"
     /// Bar of the changes that wait: opaque, the page scrolls under it
     readonly property color stagedBarFill:          "#162022"
     readonly property color knobFill:               "#0B1719"
