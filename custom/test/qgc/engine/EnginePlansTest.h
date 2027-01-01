@@ -15,5 +15,10 @@ private slots:
     void _currentItemIsMarked();
     void _missionChangedInTheVehicle();
     void _geoFenceChangedInTheVehicle();
+    void _geoFenceIsOnlyCounted_data();
+    void _geoFenceIsOnlyCounted();
+    void _aCountGivesWayToTheUser();
+    void _aCountWithoutAnAnswerIsAFailedCheck();
+    void _aCountEndsAsFailedWhenTheEngineStops();
     void _everyReasonHasAGeorgianText();
 };

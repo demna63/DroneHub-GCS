@@ -28,6 +28,7 @@ public:
     void load(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) override;
     void write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply) override;
     void clear(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) override;
+    void count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(const Counted &)> counted) override;
     void watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<bool(Items)> changed) override;
 
     /// For the user. `reason`: dh::Missions::Cause::Reason; `item` as the user counts, 0 is the home position, below that there is none;
@@ -43,6 +44,7 @@ private:
     void _endLater(int number, const QString &error);
     void _hostChanged();
     void _offerChanges();
+    void _counted(int number, const Counted &told);
 
     std::unique_ptr<Private> _d;
 };
