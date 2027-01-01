@@ -206,6 +206,7 @@ set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FenceCheck.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossMonitor.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossMonitor.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ExitGuard.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LinkLossWindow.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LostVehicles.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LostVehicles.h
