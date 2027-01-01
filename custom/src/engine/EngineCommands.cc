@@ -243,7 +243,7 @@ void EngineCommands::_hostChanged()
 {
     if (_host.state() != EngineHost::State::Running) {
         _requests.clear();
-        emit changed();
+        _changes();
         return;
     }
     (void) _host.post([this](EngineParts &parts) {
@@ -436,6 +436,7 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         }
         if (const auto onEngine = _onEngine.lock()) {
             onEngine->numbers[id] = number;
+            onEngine->gone[id].clear();         // the engine can refuse before it checks, and then that is the reason
         }
         const auto done = [this, id, what, ends, &parts](const dh::Commands::Result &ended) {
             Result result = Result::of(ended);
@@ -484,7 +485,7 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
     });
     if (posted) {
         _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, 0, 0, {}, {}};
-        emit changed();
+        _changes();
     }
 }
 
@@ -496,7 +497,7 @@ void EngineCommands::_reads(int vehicleId, int number, int read, int count)
     }
     open->parametersRead = read;
     open->parametersCount = count;
-    emit changed();
+    _changes();
 }
 
 void EngineCommands::_armEnded(int vehicleId, int number, Result result)
@@ -519,7 +520,7 @@ void EngineCommands::_armEnded(int vehicleId, int number, Result result)
         open->checking = false;
         open->toConfirm = result.toConfirm;
         qCInfo(EngineCommandsLog) << "not armed before the user agrees:" << toConfirm();
-        emit changed();
+        _changes();
         return;
     }
     if (result.how == How::NotSent && !result.gone.empty()) {
@@ -527,11 +528,11 @@ void EngineCommands::_armEnded(int vehicleId, int number, Result result)
         open->toConfirm.clear();
         open->gone = result.gone;
         qCInfo(EngineCommandsLog) << "not armed before the user agrees, not in the vehicle any more:" << gone();
-        emit changed();
+        _changes();
         return;
     }
     const Request request = _requests.take(vehicleId);
-    emit changed();
+    _changes();
     if (!request.vehicle) {
         return;
     }
@@ -583,12 +584,30 @@ void EngineCommands::_newer(int vehicleId, const char *why)
 void EngineCommands::_drop(int vehicleId)
 {
     if (_requests.remove(vehicleId)) {
-        emit changed();
+        _changes();
     }
+}
+
+/// The question that the user reads does not give way to another one: his finger may be on its way to the button
+void EngineCommands::_changes()
+{
+    const auto isOpen = [this](int id) {
+        const auto one = _requests.constFind(id);
+        return one != _requests.cend() && !one->checking;
+    };
+    if (!isOpen(_asks)) {
+        _asks = 0;
+        const Request *const first = _shown();
+        _asks = first && !first->checking ? first->vehicleId : 0;
+    }
+    emit changed();
 }
 
 const EngineCommands::Request *EngineCommands::_shown() const
 {
+    if (const auto asked = _requests.constFind(_asks); _asks != 0 && asked != _requests.cend()) {
+        return &*asked;
+    }
     // Who has to decide comes before who only has to wait
     const Request *first = nullptr;
     for (const Request &one : _requests) {
@@ -603,6 +622,12 @@ int EngineCommands::vehicleId() const
 {
     const Request *const one = _shown();
     return one ? one->vehicleId : 0;
+}
+
+int EngineCommands::number() const
+{
+    const Request *const one = _shown();
+    return one ? one->number : 0;
 }
 
 bool EngineCommands::checking() const
@@ -643,20 +668,20 @@ QStringList EngineCommands::toConfirm() const
     return lines;
 }
 
-void EngineCommands::confirm()
+void EngineCommands::confirm(int number)
 {
     const Request *const one = _shown();
-    if (!one || one->checking || !one->vehicle || !one->gone.empty()) {
+    if (!one || one->number != number || one->checking || !one->vehicle || !one->gone.empty()) {
         return;
     }
     const Request agreed = *one;
     _begin(agreed.vehicle, agreed.what, agreed.height, agreed.toConfirm);
 }
 
-void EngineCommands::confirmGone()
+void EngineCommands::confirmGone(int number)
 {
     const Request *const one = _shown();
-    if (!one || one->checking || !one->vehicle || one->gone.empty()) {
+    if (!one || one->number != number || one->checking || !one->vehicle || one->gone.empty() || missionGone()) {
         return;
     }
     const Request agreed = *one;
@@ -682,6 +707,12 @@ QStringList EngineCommands::gone() const
         }
     }
     return names;
+}
+
+bool EngineCommands::missionGone() const
+{
+    const Request *const one = _shown();
+    return one && one->what == What::Mission && std::find(one->gone.begin(), one->gone.end(), int(MAV_MISSION_TYPE_MISSION)) != one->gone.end();
 }
 
 void EngineCommands::cancel()

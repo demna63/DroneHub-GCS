@@ -41,6 +41,20 @@ Popup {
         border.color:   card._asks ? Theme.warning : Theme.toastBorder
     }
 
+    /// Agrees to the question that was there when it was pressed
+    component AgreeButton: SettingButton {
+        id: agree
+        property int _pressedOn: 0
+        signal agreed(int number)
+        onPressed:  _pressedOn = card.commands.number
+        onCanceled: _pressedOn = 0
+        onClicked: {
+            const number = _pressedOn !== 0 ? _pressedOn : card.commands.number     // 0: clicked without a press
+            _pressedOn = 0
+            agree.agreed(number)
+        }
+    }
+
     component Line: Text {
         Layout.fillWidth:   true
         textFormat:         Text.PlainText
@@ -61,7 +75,8 @@ Popup {
         }
         Line {
             objectName: "engineArmText"
-            text: card._gone ? qsTr("Uploaded from here, and not in the vehicle any more: %1. Upload it again, or say that this is right.").arg(card.commands.gone.join(", "))
+            text: card._gone && card.commands.missionGone ? qsTr("The mission is not in the vehicle any more, so there is nothing to start. Upload it again.")
+                : card._gone ? qsTr("Uploaded from here, and not in the vehicle any more: %1. Upload it again, or say that this is right.").arg(card.commands.gone.join(", "))
                 : card._asks ? qsTr("These parameters of the vehicle have changed. It is armed only when you agree to all of them.")
                 : card._waits && card.commands.parametersCount > 0
                     ? qsTr("The parameters of the vehicle are being read: %1 of %2.").arg(card.commands.parametersRead).arg(card.commands.parametersCount)
@@ -106,17 +121,17 @@ Popup {
                     mainWindow.showPlanView()
                 }
             }
-            SettingButton {
+            AgreeButton {
                 objectName: "engineArmGone"
-                visible:    card._gone
+                visible:    card._gone && !card.commands.missionGone
                 text:       qsTr("This is right, continue")
-                onClicked:  card.commands.confirmGone()
+                onAgreed:   (number) => card.commands.confirmGone(number)
             }
-            SettingButton {
+            AgreeButton {
                 objectName: "engineArmConfirm"
                 visible:    card._asks && !card._gone
                 text:       qsTr("Agree and continue")
-                onClicked:  card.commands.confirm()
+                onAgreed:   (number) => card.commands.confirm(number)
             }
         }
     }
