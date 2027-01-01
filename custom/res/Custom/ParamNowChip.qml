@@ -16,8 +16,8 @@ Rectangle {
     implicitHeight: Math.round(20 * _k)
     width:          chipRow.implicitWidth + Math.round(16 * root._k)
     visible:        { void(stage.revision); return fact ? stage.contains(fact) : false }
-    radius:         Math.round(8 * root._k)
-    color:          chipMouse.containsMouse ? "#3858D8CE" : "#2458D8CE"
+    radius:         Math.round(Theme.radiusChip * root._k)
+    color:          chipMouse.containsMouse ? Theme.accentWashStrong : Theme.accentWash
 
     Accessible.role: Accessible.Button
     Accessible.name: qsTr("Drop this change")

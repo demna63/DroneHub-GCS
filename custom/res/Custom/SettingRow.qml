@@ -66,8 +66,8 @@ GridLayout {
                 height:                 Math.round(24 * root._k)
                 width:                  chipRow.implicitWidth + Math.round(16 * root._k)
                 visible:                root._changed && root.enabled
-                radius:                 Math.round(8 * root._k)
-                color:                  chipMouse.containsMouse ? "#3858D8CE" : "#2458D8CE"
+                radius:                 Math.round(Theme.radiusChip * root._k)
+                color:                  chipMouse.containsMouse ? Theme.accentWashStrong : Theme.accentWash
 
                 Accessible.role:        Accessible.Button
                 Accessible.name:        qsTr("Reset to default")

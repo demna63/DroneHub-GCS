@@ -223,7 +223,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"use_vehicle","id":2}` | as `connect`: the app shows this vehicle, and the commands are for it |
 | `{"cmd":"select_vehicles"}` | `{"ok":true,"selected":2}`: all of them, for commands to several vehicles |
 | `{"cmd":"disconnect","id":2}` | `{"ok":true}` at once: the link of this vehicle is closed, the app forgets the vehicle a moment later |
-| `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
+| `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0. An end that `ExitGuard` had to cut off is a fault, too: it has the same code |
 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app, and so does a stdin that
 cannot be waited for (`/dev/null` on macOS). With `--unittest` the driver does not start.

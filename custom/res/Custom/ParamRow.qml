@@ -29,6 +29,8 @@ GridLayout {
     readonly property bool staged:      { void(stage.revision); return fact ? stage.contains(fact) : false }
     /// Staged value, or the vehicle's
     readonly property var  value:       { void(stage.revision); return fact ? (void(fact.value), stage.value(fact)) : undefined }
+    /// What the vehicle has confirmed, also while and after a write that it does not answer
+    readonly property var  vehicleValue: { void(stage.revision); return fact ? (void(fact.value), stage.vehicleValue(fact)) : undefined }
 
     readonly property real _k:          ScreenTools.defaultFontPixelHeight / 16
     readonly property real _controlWidth: controlSlot.implicitWidth
@@ -66,7 +68,7 @@ GridLayout {
                 height:         nameText.height
                 width:          badgeText.implicitWidth + Math.round(16 * root._k)
                 visible:        root.badge !== ""
-                radius:         Math.round(8 * root._k)
+                radius:         Math.round(Theme.radiusChip * root._k)
                 color:          Theme.brandPrimary
                 Text {
                     id:                 badgeText

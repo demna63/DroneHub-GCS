@@ -5,6 +5,7 @@
 #include "Decoder.h"
 
 #include "EngineCommandsTest.h"
+#include "FreePort.h"
 
 #include "CustomPlugin.h"
 #include "EngineCommands.h"
@@ -43,12 +44,6 @@ using Clock = std::chrono::steady_clock;
 constexpr int kWaitMsecs = 20000;
 constexpr uint8_t kVehicle = 1;
 constexpr uint32_t kStabilize = 0, kAuto = 3, kGuided = 4, kRtl = 6, kLand = 9;
-
-quint16 freePort()
-{
-    QUdpSocket socket;
-    return socket.bind(QHostAddress::LocalHost, 0) ? socket.localPort() : 0;
-}
 
 CustomPlugin *plugin()
 {

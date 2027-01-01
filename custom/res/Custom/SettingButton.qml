@@ -7,7 +7,7 @@ import QGroundControl.Controls
 /// Quiet button of the settings pages.
 AbstractButton {
     id:             root
-    implicitHeight: Math.round(40 * _k)
+    implicitHeight: Math.round(Theme.controlHeight * _k)
     implicitWidth:  caption.implicitWidth + Math.round(34 * _k)
     hoverEnabled:   !ScreenTools.isMobile
     focusPolicy:    Qt.TabFocus
@@ -34,7 +34,7 @@ AbstractButton {
     }
 
     background: Rectangle {
-        radius:         Math.round(13 * root._k)
+        radius:         Math.round(Theme.radiusControl * root._k)
         color:          root.pressed ? Theme.brandPrimary : root.hovered ? Theme.fieldHover : Theme.fieldFill
         border.width:   1
         border.color:   root.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
@@ -43,7 +43,7 @@ AbstractButton {
             height:     parent.height
             radius:     parent.radius
             visible:    root._progress > 0
-            color:      "#66FFFFFF"
+            color:      Theme.holdFill
         }
     }
     contentItem: Text {

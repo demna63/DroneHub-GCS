@@ -80,6 +80,9 @@ def wait_for_home(vehicle, timeout=90):
     raise Failed(f'the vehicle has no home after {timeout} s')
 
 
+CUT_OFF = 'the end of the application hangs'      # of custom/src/ExitGuard.h
+
+
 class App:
     """The engine under test, behind the commands of README.md."""
     # Where the app keeps its settings, in a home of its own: Qt takes the domain for the folder on macOS, else the name. A daily
@@ -144,7 +147,7 @@ class App:
         self.process.wait()
 
     def close(self):
-        """True when it ended by itself."""
+        """True when it ended by itself, and was not cut off while its end was hanging."""
         clean = False
         try:
             self.ask('quit', 5)
@@ -152,7 +155,12 @@ class App:
         except (Failed, subprocess.TimeoutExpired):
             pass
         stop(self.process)
-        return clean
+        return clean and not cut_off(self.log.read_text(errors='replace'))
+
+
+def cut_off(log):
+    """ExitGuard of the app ends it after 3 s with the code of a good end, so only what it says shows that something was hanging"""
+    return CUT_OFF in log
 
 
 def check_sent(step, loss, most_items=MOST_SENDS):

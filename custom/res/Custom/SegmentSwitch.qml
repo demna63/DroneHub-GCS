@@ -16,8 +16,8 @@ Rectangle {
     readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
 
     implicitWidth:      row.width + Math.round(6 * _k)
-    implicitHeight:     Math.round(40 * _k)
-    radius:             Math.round(13 * _k)
+    implicitHeight:     Math.round(Theme.controlHeight * _k)
+    radius:             Math.round(Theme.radiusControl * _k)
     color:              Theme.fieldFill
     border.width:       1
     border.color:       Theme.fieldEdge
@@ -42,8 +42,8 @@ Rectangle {
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData
                 background: Rectangle {
-                    radius:         Math.round(10 * root._k)
-                    color:          segment.current ? "#38FFFFFF" : segment.hovered ? "#14FFFFFF" : "transparent"
+                    radius:         Math.round(Theme.radiusSegment * root._k)
+                    color:          segment.current ? Theme.selectedFill : segment.hovered ? Theme.segmentHover : "transparent"
                     border.width:   segment.visualFocus ? 1 : 0
                     border.color:   Theme.telemetryAccent
                 }

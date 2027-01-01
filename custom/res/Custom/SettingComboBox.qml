@@ -19,8 +19,8 @@ SettingRow {
     Rectangle {
         visible:                root._segmented
         Layout.preferredWidth:  segments.width + Math.round(6 * root._k)
-        Layout.preferredHeight: Math.round(40 * root._k)
-        radius:                 Math.round(13 * root._k)
+        Layout.preferredHeight: Math.round(Theme.controlHeight * root._k)
+        radius:                 Math.round(Theme.radiusControl * root._k)
         color:                  Theme.fieldFill
         border.width:           1
         border.color:           Theme.fieldEdge
@@ -48,8 +48,8 @@ SettingRow {
                     Accessible.name: modelData
 
                     background: Rectangle {
-                        radius:         Math.round(10 * root._k)
-                        color:          segment.current ? "#38FFFFFF" : segment.hovered ? "#14FFFFFF" : "transparent"
+                        radius:         Math.round(Theme.radiusSegment * root._k)
+                        color:          segment.current ? Theme.selectedFill : segment.hovered ? Theme.segmentHover : "transparent"
                         border.width:   segment.visualFocus ? 1 : 0
                         border.color:   Theme.telemetryAccent
                     }
@@ -77,13 +77,13 @@ SettingRow {
         font.family:            Theme.fontFamilyUi
         font.pointSize:         ScreenTools.defaultFontPointSize * 1.28
         leftPadding:            Math.round(15 * root._k)
-        Layout.preferredHeight: Math.round(40 * root._k)
+        Layout.preferredHeight: Math.round(Theme.controlHeight * root._k)
         Layout.minimumWidth:    Math.round(150 * root._k)
         Layout.maximumWidth:    Math.round(240 * root._k)
         opacity:                enabled ? 1 : 0.45
 
         background: Rectangle {
-            radius:         Math.round(13 * root._k)
+            radius:         Math.round(Theme.radiusControl * root._k)
             color:          combo.hovered || combo.pressed ? Theme.fieldHover : Theme.fieldFill
             border.width:   1
             border.color:   combo.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
