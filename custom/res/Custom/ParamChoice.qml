@@ -41,5 +41,7 @@ ParamRow {
         // enumIndex adds an "Unknown" entry when the vehicle holds a value that is not in the list
         Component.onCompleted:  if (root.fact) { void(root.fact.enumIndex) }
         Accessible.name:        root.label
+
+        StagedEdge { visible: root.staged }
     }
 }
