@@ -117,6 +117,10 @@ found and its parameters are read, but no plan.
 it again with the same home folder. `keeps` says whether the vehicle must still have the mission of the last upload then. `resume_mission` names the mission that must be there afterwards, and the geofence and the rally points
 that must stay. `plan_warning` says whether the Fly view warns about the plan (`expected`).
 
+`other_station_sets_params` cuts the link, changes `values` (real numbers only) on the link of `run.py` and restores the link. The app has `old_within` seconds
+to say that its parameters may be old, and after the link is back `right_within` seconds to have the new ones. In between it may never say that the old
+values are right. Only the engine reads them again by itself, so the scenario has `with_engine`.
+
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
 ### Known failures

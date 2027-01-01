@@ -23,4 +23,7 @@ private slots:
     void _refusedWriteShowsWhatTheVehicleHas();
     void _laterEditIsNotUndone();
     void _nothingIsSent();
+    void _oldOnesAreNotBelieved();
+    void _oldOnesAreSaidToBeOld();
+    void _everyAnswerSaysIt();
 };

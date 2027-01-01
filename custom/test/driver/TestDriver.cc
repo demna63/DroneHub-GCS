@@ -426,7 +426,7 @@ private:
         for (const QString &name : parameters->parameterNames(ParameterManager::defaultComponentId)) {
             values.insert(name, QJsonValue::fromVariant(parameters->getParameter(ParameterManager::defaultComponentId, name)->rawValue()));
         }
-        _answer({{QStringLiteral("ok"), !parameters->missingParameters()}, {QStringLiteral("values"), values}});
+        _answer({{QStringLiteral("ok"), parameters->parametersCurrent() && !parameters->missingParameters()}, {QStringLiteral("values"), values}});
     }
 
     /// The way of Plan View: "Download". Answers with what the app has got, item by item

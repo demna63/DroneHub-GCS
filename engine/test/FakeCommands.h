@@ -32,6 +32,9 @@ struct CommandVehicle : Vehicle
     bool answersQuestions = false;                      ///< also REQUEST_MESSAGE with a COMMAND_ACK, as the true ones do
     uint8_t station = 255, stationComponent = MAV_COMP_ID_MISSIONPLANNER;   ///< whom it answers
 
+    std::vector<std::pair<uint32_t, std::string>> says; ///< its modes, for AVAILABLE_MODES one by one. Empty: it does not know the message
+    std::vector<int> askedModes;                        ///< the indexes that came to it
+
     std::vector<mavlink_command_long_t> sent;           ///< by us, lost or not, without the questions for a message
     std::vector<mavlink_command_long_t> got;
     int flights = 0;                                    ///< it has left the ground
@@ -134,6 +137,13 @@ struct CommandWorld : World
             if (vehicle.answersQuestions) {
                 after(vehicle.back, [this]() { ack(MAV_CMD_REQUEST_MESSAGE, MAV_RESULT_ACCEPTED); });
             }
+            if (command.param1 == float(MAVLINK_MSG_ID_AVAILABLE_MODES)) {
+                const int index = int(command.param2);
+                vehicle.askedModes.push_back(index);
+                if (index >= 1 && size_t(index) <= vehicle.says.size()) {
+                    after(vehicle.back, [this, index]() { nameMode(index); });
+                }
+            }
             if (command.param1 == float(MAVLINK_MSG_ID_HEARTBEAT) && vehicle.beats) {
                 after(vehicle.back, [this, state = Vehicle(vehicle)]() mutable { beat(state); });
             }
@@ -184,6 +194,18 @@ struct CommandWorld : World
                 (void) mavlink_msg_extended_sys_state_pack_status(1, 1, &vehicle.status, &message, MAV_VTOL_STATE_UNDEFINED, state);
             });
         }
+    }
+    void nameMode(int index)
+    {
+        speak([&](mavlink_message_t &message) {
+            mavlink_available_modes_t values{};
+            values.number_modes = uint8_t(vehicle.says.size());
+            values.mode_index = uint8_t(index);
+            values.custom_mode = vehicle.says[size_t(index) - 1].first;
+            const std::string &name = vehicle.says[size_t(index) - 1].second;
+            std::copy_n(name.data(), std::min(name.size(), sizeof(values.mode_name)), values.mode_name);
+            (void) mavlink_msg_available_modes_encode_status(vehicle.systemId, vehicle.componentId, &vehicle.status, &message, &values);
+        });
     }
     /// It has come to us
     void ack(uint16_t number, uint8_t result)
