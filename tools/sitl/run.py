@@ -444,6 +444,12 @@ def check_params(scenario, answer, vehicle_has):
     return problems
 
 
+def check_written_in_flight(values, after):
+    """Nobody can read the parameters while the flight is watched, so what the app has reported as written is compared after it"""
+    return [f'{name}: written in flight is {value}, the vehicle has {after.get(name)}' for name, value in values.items()
+            if name not in after or not params.same(after[name], value)]
+
+
 def check_others(scenario, asked, before, after):
     """may_change: names with any new value; may_become: {name: [from, to]}, that one change and no other."""
     may_change, may_become = re.compile(scenario['may_change']), scenario.get('may_become', {})
@@ -459,7 +465,7 @@ def check_others(scenario, asked, before, after):
 def run(scenario, app_path, vehicle, files, work, ports, engine=False):
     simulator = proxy = app = watcher = broke = None
     engine = engine or scenario.get('with_engine', False)
-    problems, lost, mission, uploaded = [], {}, [], None
+    problems, lost, mission, uploaded, in_flight = [], {}, [], None, {}
     units = scenario.get('units', 'metric')
     try:
         simulator = vehicle(files, work, ports)
@@ -532,6 +538,11 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             elif step['do'] == 'arm_dialog':
                 answer = app.ask('arm_dialog')
             elif step['do'] in flight.STEPS:
+                if step['do'] == 'set_params_in_flight':
+                    if already := [n for n, v in step['values'].items() if n not in before or params.same(before[n], v)]:
+                        raise Failed(f'the scenario changes nothing with {already}')
+                    asked |= set(step['values'])
+                    in_flight.update(step['values'])
                 proxy.cut = {'cut_link': True, 'restore_link': False}.get(step['do'], proxy.cut)
                 if step['do'] == 'break_engine':
                     broke = time.monotonic()
@@ -602,7 +613,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
         if watcher:
             watcher.close()
             watcher = None
-            problems += [f'after the flight: {p}' for p in check_others(scenario, asked, before, read_vehicle(work, simulator))]
+            after = read_vehicle(work, simulator)
+            problems += [f'after the flight: {p}' for p in check_others(scenario, asked, before, after) + check_written_in_flight(in_flight, after)]
     except (Failed, plan.Unreadable, OSError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
     finally:

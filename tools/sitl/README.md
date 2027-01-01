@@ -143,6 +143,7 @@ A flight is the end of a scenario: the parameters are compared after it.
 | `wait` | Only waits for `vehicle` |
 | `break_engine` | An error in the engine of the app (`with_engine`), as a fault in its code would be: from then on the app must write nothing to the vehicle, and say so |
 | `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
+| `set_params_in_flight` | the user writes `values` from a tuning page while the vehicle flies. The app must report them as written; what the vehicle has is compared after the flight, since the watcher has the only link |
 
 `vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
 `home: m` and `near: [lat, lon, m]` (not farther than), `reached` (exactly these items, in this order, counted from 0). `says`: the vehicle
@@ -204,7 +205,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | Command | Answer when it is done |
 |---|---|
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`) |
-| `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"not_sent":[…],"message":…}`; values as the vehicle holds them. `not_written`: sent, but not confirmed. `not_sent`: the app has stopped before it |
+| `{"cmd":"set_params","values":{"WP_ACC":2.75}}`, with `"in_flight":true` the gains of a flying vehicle | `{"ok":…,"written":[…],"not_written":[…],"not_sent":[…],"message":…}`; values as the vehicle holds them. `not_written`: sent, but not confirmed. `not_sent`: the app has stopped before it |
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…,"warning":"…"}`; as in the scenarios, with numbers for `command` and `frame`. `warning`: what the Fly view shows about an incomplete plan |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`: all that the app has; `ok` is false when it knows that some are missing |
 | `{"cmd":"download_mission"}` | `{"ok":…,"message":…,"mission":[{"seq":0,"command":16,"frame":3,"params":[…]}],"fence":[…],"rally":[…]}`: read from the vehicle now |
