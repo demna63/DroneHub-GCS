@@ -48,8 +48,8 @@ ParamRow {
     }
     ToggleButton {
         on:                 root.on
-        // While it is on, the change is in the number
-        changed:            root.staged && !root.on
+        // Off, newly on or another number: until it is written the vehicle does not have what the switch shows
+        changed:            root.staged
         enabled:            !root.stage.writing
         onClicked:          root.toggled(!root.on)
         Accessible.name:    root.label
