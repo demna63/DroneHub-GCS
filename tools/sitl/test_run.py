@@ -1,11 +1,15 @@
 """python3 -m unittest discover tools/sitl: the checks of run.py must fail when the app or the vehicle is wrong"""
 import json
+import pathlib
+import stat
+import sys
+import tempfile
 import types
 import unittest
 from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
+from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
 
@@ -36,6 +40,26 @@ class GroupsTest(unittest.TestCase):
     def test_the_workflow_runs_every_group(self):
         workflow = (SCENARIOS.parents[2] / '.github' / 'workflows' / 'sitl.yml').read_text()
         self.assertIn(f'        group: [{", ".join(GROUPS)}] ', workflow)
+
+
+class EndTest(unittest.TestCase):
+    def ends(self, last_words, code=0):
+        """What App.close() says about an app that ends at once, with these words on stderr"""
+        with tempfile.TemporaryDirectory() as folder:
+            app = pathlib.Path(folder, 'app')
+            app.write_text(f'#!{sys.executable}\nimport sys\nprint(\'DRIVER {{"ready": "x"}}\', flush=True)\nsys.stdin.readline()\n'
+                           f'print(\'DRIVER {{"ok": true}}\', flush=True)\nsys.stderr.write({last_words!r})\nsys.exit({code})\n')
+            app.chmod(app.stat().st_mode | stat.S_IXUSR)
+            return App(app, pathlib.Path(folder)).close()
+
+    def test_an_end_that_was_cut_off_is_not_a_good_one(self):
+        """ExitGuard ends a hanging app with the code of a good end"""
+        self.assertTrue(self.ends('WARNING: something else\n'))
+        self.assertFalse(self.ends(f'DroneHub: {CUT_OFF}, most likely in a question to the DNS. It is cut off\n'))
+        self.assertFalse(self.ends('', code=1))
+
+    def test_the_words_are_those_of_the_app(self):
+        self.assertIn(CUT_OFF, (SCENARIOS.parents[2] / 'custom' / 'src' / 'ExitGuard.h').read_text())
 
 
 class CheckTest(unittest.TestCase):
