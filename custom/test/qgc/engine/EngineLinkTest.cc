@@ -1301,7 +1301,9 @@ void EngineLinkTest::_anAppThatStandsStillDoesNotBlameTheEngine()
     const auto heard = [&]() { const QString text = textOf(*_links, config->name()); return text == kSeen || text == kAnswers; };
     QTRY_VERIFY_WITH_TIMEOUT(heard(), kWaitMsecs);
     int blamed = 0;
-    (void) connect(_links->state(), &EngineState::changed, this, [&]() {
+    // The connection ends with this function: what it counts into is on this function's stack
+    const QObject untilHere;
+    (void) connect(_links->state(), &EngineState::changed, &untilHere, [&]() {
         blamed += !_links->state()->warnings().isEmpty() || textOf(*_links, config->name()) == notKnown;
     });
     QTest::qWait(6000);                 // longer than the engine may be silent, and it answers all the time
