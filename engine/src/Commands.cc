@@ -55,7 +55,8 @@ struct Commands::Known
     std::map<uint32_t, Time> late;          ///< modes that we have ordered: until then a copy of that may still come
     std::optional<Change> changed;          ///< by us just now
     std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
-    bool arms = false;                      ///< an order to arm is open: whether an arming is what the user wants is known at its end
+    std::optional<int> arms;                ///< the flow whose order to arm is open: whether an arming is what the user wants is known at its end
+    bool armedMeanwhile = false;            ///< while that was open, and in the time of `disarmed`
 
     std::optional<bool> armed;              ///< of the last HEARTBEAT
     std::map<bool, Time> lateArm;           ///< what we have ordered, to arm or to disarm: until then a change to that is by us
@@ -473,13 +474,23 @@ void Commands::_orderArm(uint8_t systemId, Done done)
 {
     Known &known = _known[systemId];
     known.lateArm[true] = _late(systemId);
-    known.arms = true;
+    const int id = known.flow->id;
+    known.arms = id;
+    known.armedMeanwhile = false;
     // Not in `done`: that one comes only after the reasons of a refusal, seconds later
-    const auto ended = [this, systemId](How how) {
+    const auto ended = [this, systemId, id](How how) {
         Known &now = _known[systemId];
-        now.arms = false;
-        if (how == How::Done) {
+        if (now.arms != id) {
+            return;                         // a newer one is open
+        }
+        now.arms.reset();
+        // "Done" says only that the vehicle is armed. The user wants it while the order is still his: a takeoff that he has broken off
+        // arms it all the same when that was on its way
+        if (how == How::Done && now.flow && now.flow->id == id) {
             now.disarmed.reset();
+        } else if (now.disarmed && now.armedMeanwhile && now.armed == true) {
+            now.disarmed.reset();
+            _happened.push_back({.kind = Event::Kind::ArmedAgain, .systemId = systemId});
         }
     };
     _send({.systemId = systemId, .command = kDisarm, .params = {1}, .most = 1, .isSo = [](const auto &state) { return state.armed; }},
@@ -677,7 +688,9 @@ void Commands::_heartbeat(const mavlink_message_t &message)
             _happened.push_back({Event::Kind::ModeReverted, message.sysid, change.to, mode});
         }
     }
-    if (known.disarmed && armed && !known.arms) {
+    if (known.arms) {
+        known.armedMeanwhile |= armed && known.disarmed && now < *known.disarmed;
+    } else if (known.disarmed && armed) {
         if (now < *known.disarmed) {
             _happened.push_back({.kind = Event::Kind::ArmedAgain, .systemId = message.sysid});
         }
