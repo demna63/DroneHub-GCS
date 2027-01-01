@@ -580,6 +580,8 @@ void EngineCommandsTest::_aPartThatIsGoneIsAskedAbout()
     QVERIFY(_commands->checking());
     EVENTUALLY(vehicleOf()->armed());
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
+    // Disarmed before the order to arm has ended, it would count as one that may still arrive, and the next one is not sent for a while
+    EVENTUALLY(_commands->vehicleId() == 0);
     vehicleOf()->setArmedShowError(false);
     EVENTUALLY(!vehicleOf()->armed());
     vehicleOf()->setArmedShowError(true);       // it is known now
