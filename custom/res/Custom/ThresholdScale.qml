@@ -28,7 +28,8 @@ Item {
     readonly property real _left:   Math.round(24 * _k)
     readonly property real _span:   Math.max(1, width - _left * 2)
     readonly property real _barY:   Math.round((_levels * 46 + 26) * _k)
-    readonly property real _labelWidth: 116 * _k
+    /// Room that a label needs: translated names can be long
+    readonly property real _labelWidth: Math.max(116 * _k, ...handles.map(handle => labelMetrics.advanceWidth(handle.label) + 14 * _k))
 
     /// Scale values in handle order; NaN = off
     readonly property var _values: {
@@ -56,6 +57,12 @@ Item {
     }
     // Room for a second level is always there, so the page does not jump during a drag
     readonly property int _levels: Math.max(handles.length > 1 ? 2 : 1, ..._rows.map(row => row + 1))
+
+    FontMetrics {
+        id:             labelMetrics
+        font.family:    Theme.fontFamilyUi
+        font.pixelSize: Math.round(13 * root._k)
+    }
 
     implicitHeight: _barY + Math.round((isNaN(current) ? 46 : 86) * _k)
 
@@ -265,7 +272,8 @@ Item {
                     font.pixelSize: Math.round(13 * root._k)
                 }
                 Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    // Above its line, also when the name had to go aside
+                    x:              Math.max(0, Math.min(label.width - width, -label.x - width / 2))
                     text:           isNaN(handleItem.v) ? "" : handleItem.v.toFixed(root.decimals) + " " + root.unit
                     color:          handleItem.tone
                     font.family:    Theme.fontFamilyUi
