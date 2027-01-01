@@ -234,6 +234,57 @@ void StagedParametersTest::_noAckStopsTheRun()
     QVERIFY(_sameRaw(used.at(1), now, second));
 }
 
+/// A flag that was sent and never confirmed is still a change: the pages compare with vehicleValue(), because the Fact can
+/// hold the new value from the moment it is sent
+void StagedParametersTest::_unansweredWriteKeepsTheVehicleValue()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    ignoreLogMessage("Utilities.QGCStateMachine", QtWarningMsg, QRegularExpression("Timeout"));
+    StagedParameters staged;
+    staged.init();
+    Fact *fact = nullptr;
+    const QList<Fact*> facts = _facts();
+    for (Fact *const candidate : facts) {
+        if (!candidate->bitmaskValues().isEmpty()) {
+            fact = candidate;
+            break;
+        }
+    }
+    QVERIFY(fact);
+    const qlonglong bit = fact->bitmaskValues().first().toLongLong();
+    const qlonglong before = fact->cookedValue().toLongLong();
+    const qlonglong wanted = before ^ bit;
+    const auto isShownAsChanged = [&staged, fact, bit]() {
+        return ((staged.vehicleValue(fact).toLongLong() ^ staged.value(fact).toLongLong()) & bit) != 0;
+    };
+    QCOMPARE(staged.vehicleValue(fact).toLongLong(), before);
+    QVERIFY(!isShownAsChanged());
+    QVERIFY(staged.set(fact, wanted).isEmpty());
+    QVERIFY(isShownAsChanged());
+
+    _mockLink->setParamSetFailureMode(MockLink::FailParamSetNoAck);
+    staged.write();
+    QVERIFY(staged.writing());
+    QCOMPARE(fact->cookedValue().toLongLong(), wanted);     // what a comparison with the Fact would take for confirmed
+    QCOMPARE(staged.vehicleValue(fact).toLongLong(), before);
+    QVERIFY(isShownAsChanged());
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 30000);
+    QVERIFY(staged.failed());
+    QCOMPARE(staged.count(), 1);
+    QCOMPARE(staged.vehicleValue(fact).toLongLong(), before);
+    QCOMPARE(staged.value(fact).toLongLong(), wanted);
+    QVERIFY(isShownAsChanged());
+
+    // Confirmed at last: nothing waits, and the new value is the vehicle's
+    _mockLink->setParamSetFailureMode(MockLink::FailParamSetNone);
+    staged.write();
+    QTRY_VERIFY_WITH_TIMEOUT(!staged.writing(), 30000);
+    QVERIFY2(!staged.failed(), qPrintable(staged.message()));
+    QCOMPARE(staged.count(), 0);
+    QCOMPARE(staged.vehicleValue(fact).toLongLong(), wanted);
+    QVERIFY(!isShownAsChanged());
+}
+
 void StagedParametersTest::_rejectionStopsTheRun()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4);

@@ -16,7 +16,7 @@ ParamRow {
     ToggleButton {
         on:                 root.checked
         // Of a bit mask only this bit; the other bits have rows of their own
-        changed:            root.staged && (root.custom || root.bitMask === 0 || ((root.value ^ root.fact.value) & root.bitMask) !== 0)
+        changed:            root.staged && (root.custom || root.bitMask === 0 || ((root.value ^ root.vehicleValue) & root.bitMask) !== 0)
         enabled:            !root.stage.writing
         Accessible.name:    root.label
         onClicked: {

@@ -16,6 +16,8 @@ Loader {
     readonly property int  _bit:        fact && fact.sourceBit !== undefined ? fact.sourceBit : -1
     readonly property bool _derived:    !!fact && _param !== fact
     readonly property var  _value:      { void(_stage.revision); return _param ? (void(_param.value), _stage.value(_param)) : undefined }
+    /// What the vehicle has confirmed: the Fact can hold a new value before the vehicle answers
+    readonly property var  _vehicleValue: { void(_stage.revision); return _param ? (void(_param.value), _stage.vehicleValue(_param)) : undefined }
     readonly property bool _changed:    { void(_stage.revision); return _param ? _stage.contains(_param) : false }
     readonly property real _k:          ScreenTools.defaultFontPixelHeight / 16
 
@@ -47,8 +49,8 @@ Loader {
         id: flag
         ToggleButton {
             on:         loader._bit >= 0 ? (loader._value & (1 << loader._bit)) !== 0 : loader._derived ? loader._value > 0 : !!loader._value
-            changed:    loader._changed && (loader._bit >= 0 ? ((loader._value ^ loader._param.value) & (1 << loader._bit)) !== 0
-                                            : loader._derived ? (loader._value > 0) !== (loader._param.value > 0) : true)
+            changed:    loader._changed && (loader._bit >= 0 ? ((loader._value ^ loader._vehicleValue) & (1 << loader._bit)) !== 0
+                                            : loader._derived ? (loader._value > 0) !== (loader._vehicleValue > 0) : true)
             enabled:    !loader._stage.writing
             onClicked: {
                 const now = loader._value

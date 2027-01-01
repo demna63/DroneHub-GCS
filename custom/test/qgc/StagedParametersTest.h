@@ -20,6 +20,7 @@ private slots:
     void _writtenValueIsInTheVehicle();
     void _lostAckIsRepeated();
     void _noAckStopsTheRun();
+    void _unansweredWriteKeepsTheVehicleValue();
     void _rejectionStopsTheRun();
     void _nothingIsWrittenWhileArmed();
     void _gainsAreWrittenInFlight();
