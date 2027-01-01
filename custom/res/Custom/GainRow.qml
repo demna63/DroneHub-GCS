@@ -21,6 +21,7 @@ ColumnLayout {
     readonly property var  stage:   QGroundControl.corePlugin.stagedParameters
     /// Staged value, or the vehicle's
     readonly property var  value:   { void(stage.revision); return fact ? (void(fact.value), stage.value(fact)) : undefined }
+    readonly property bool staged:  { void(stage.revision); return fact ? stage.contains(fact) : false }
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
     readonly property real _now:    value === undefined ? from : Math.max(from, Math.min(to, Number(value)))
     /// At least a hundred steps over the range
@@ -58,7 +59,7 @@ ColumnLayout {
             units:                  root.fact ? root.fact.units : ""
             enabled:                !root.stage.writing
             invalid:                root.error !== ""
-            changed:                { void(root.stage.revision); return root.fact ? root.stage.contains(root.fact) : false }
+            changed:                root.staged
             accept:                 (text) => {
                 const refused = root.stage.set(root.fact, text)
                 root._refresh()
@@ -92,10 +93,11 @@ ColumnLayout {
             onDropped:              root.error = ""
         }
     }
-    QGCSlider {
+    StagedSlider {
         id:                 slider
         Layout.fillWidth:   true
         enabled:            !root.stage.writing
+        staged:             root.staged
         from:               root.from
         to:                 root.to
         value:              root._now
