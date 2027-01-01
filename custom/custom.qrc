@@ -72,6 +72,7 @@
         <file alias="ParamSlider.qml">res/Custom/ParamSlider.qml</file>
         <file alias="GainRow.qml">res/Custom/GainRow.qml</file>
         <file alias="FocusRing.qml">res/Custom/FocusRing.qml</file>
+        <file alias="Dart.qml">res/Custom/Dart.qml</file>
         <file alias="ParamNowChip.qml">res/Custom/ParamNowChip.qml</file>
         <file alias="SegmentSwitch.qml">res/Custom/SegmentSwitch.qml</file>
         <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
