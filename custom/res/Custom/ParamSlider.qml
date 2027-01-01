@@ -29,11 +29,12 @@ ColumnLayout {
         Layout.fillWidth:   true
         onAccepted:         (value) => root.chosen(value)
     }
-    QGCSlider {
+    StagedSlider {
         id:                     slider
         Layout.fillWidth:       true
         Layout.bottomMargin:    Math.round(8 * root._k)
         enabled:                !number.stage.writing
+        staged:                 number.staged
         from:                   root.from
         to:                     root.to
         value:                  root._now

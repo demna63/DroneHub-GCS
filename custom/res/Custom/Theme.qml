@@ -107,6 +107,7 @@ Item {
     readonly property color navSelectedFill:        "#29FFFFFF"
     /// Switch: on is a filled track, off an empty one
     readonly property color switchOnFill:           "#66FFFFFF"
+    /// Edge of a switch or a flag that is off: it has to be seen as a button in the sun
     readonly property color switchOffEdge:          "#66FFFFFF"
     /// "now ..." chip of a change that waits, and the same while hovered
     readonly property color accentWash:             "#2458D8CE"
