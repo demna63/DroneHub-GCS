@@ -660,7 +660,7 @@ void EngineCommands::confirmGone()
         return;
     }
     const Request agreed = *one;
-    const bool posted = _post([this, id = uint8_t(agreed.vehicleId), missing = agreed.gone](EngineParts &there) {
+    const bool posted = _post([id = uint8_t(agreed.vehicleId), missing = agreed.gone](EngineParts &there) {
         for (const int part : missing) {
             // When it is there again, or cannot be written down, the next check says so
             if (const std::string why = there.missions.confirmGone(id, dh::MissionPart(part)); !why.empty()) {
