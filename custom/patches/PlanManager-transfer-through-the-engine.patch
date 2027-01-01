@@ -10,7 +10,7 @@
          RallyPointController.h
 --- a/src/MissionManager/GeoFenceManager.cc
 +++ b/src/MissionManager/GeoFenceManager.cc
-@@ -374,4 +374,18 @@
+@@ -401,4 +401,18 @@
  bool GeoFenceManager::supported(void) const
  {
      return _vehicle->capabilityBits() & MAV_PROTOCOL_CAPABILITY_MISSION_FENCE;
@@ -60,7 +60,7 @@
  }
  
  PlanManager::~PlanManager()
-@@ -51,6 +56,12 @@
+@@ -49,6 +54,12 @@
  
      _retryCount = 0;
      _setTransactionInProgress(TransactionWrite);
@@ -73,9 +73,9 @@
      _connectToMavlink();
      _writeMissionCount();
  }
-@@ -142,6 +153,13 @@
-     _brokenOffInARow = 0;
-     _itemsArrived.clear();
+@@ -135,6 +146,13 @@
+ 
+     _retryCount = 0;
      _setTransactionInProgress(TransactionRead);
 +    if (_transferred) {
 +        _clearMissionItems();
@@ -87,7 +87,7 @@
      _connectToMavlink();
      _requestList();
  }
-@@ -1099,6 +1117,12 @@
+@@ -873,6 +891,12 @@
  
      emit progressPctChanged(0);
  
@@ -100,7 +100,7 @@
      _connectToMavlink();
  
      SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
-@@ -1192,3 +1216,64 @@
+@@ -966,3 +990,64 @@
          emit inProgressChanged(inProgress());
      }
  }
@@ -167,15 +167,15 @@
 +}
 --- a/src/MissionManager/PlanManager.h
 +++ b/src/MissionManager/PlanManager.h
-@@ -4,6 +4,7 @@
- #include <QtCore/QSet>
+@@ -3,6 +3,7 @@
+ #include <QtCore/QObject>
  #include <QtCore/QTimer>
  #include "MissionItem.h"
 +#include "PlanTransfer.h"
  #include "QGCMAVLink.h"
  
  class Vehicle;
-@@ -20,6 +21,8 @@
+@@ -19,6 +20,8 @@
      ~PlanManager();
  
      bool inProgress(void) const;
@@ -184,7 +184,7 @@
      const QList<MissionItem*>& missionItems(void) { return _missionItems; }
  
      /// Current mission item as reported by MISSION_CURRENT
-@@ -53,6 +56,7 @@
+@@ -52,6 +55,7 @@
          MissingRequestsError,   ///< Vehicle did not request all items during write sequence
          MaxRetryExceeded,       ///< Retry failed
          MissionTypeMismatch,    ///< MAV_MISSION_TYPE does not match _planType
@@ -192,7 +192,7 @@
      } ErrorCode_t;
  
      // These values are public so the unit test can set appropriate signal wait times
-@@ -130,6 +134,8 @@
+@@ -122,6 +126,8 @@
      void _connectToMavlink(void);
      void _disconnectFromMavlink(void);
      QString _planTypeString(void);
@@ -201,7 +201,7 @@
  
  protected:
      Vehicle*            _vehicle =              nullptr;
-@@ -163,7 +169,13 @@
+@@ -142,7 +148,13 @@
      QList<MissionItem*> _writeMissionItems;     ///< Set of mission items currently being written to vehicle
      int                 _currentMissionIndex;
      int                 _lastCurrentIndex;
@@ -217,13 +217,14 @@
  };
 --- /dev/null
 +++ b/src/MissionManager/PlanTransfer.h
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,62 @@
 +#pragma once
 +
 +#include <QtCore/QString>
 +
 +#include <functional>
 +#include <memory>
++#include <optional>
 +#include <vector>
 +
 +#include "MissionItem.h"
@@ -261,6 +262,16 @@
 +    /// The items stay the ones of the caller
 +    virtual void write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply) = 0;
 +    virtual void clear(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) = 0;
++    struct Counted
++    {
++        std::optional<int> count;       ///< as the vehicle counts them
++        /// No count, and no failure: something else was asked for meanwhile and went first. Without a count and without this,
++        /// the vehicle did not answer, it refused, or the transfer itself has stopped
++        bool gaveWay = false;
++    };
++    /// Only how many items the vehicle has of this part: for a check that is repeated. Once and always, but not before this call has
++    /// returned. Nothing that load() has given changes, and watch() hears nothing of it
++    virtual void count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(const Counted &)> counted) = 0;
 +
 +    /// Tells the receiver when the vehicle has something else than the last load() has given, without being asked. `changed` says whether
 +    /// it could take that; if not, it comes again after the next reply
