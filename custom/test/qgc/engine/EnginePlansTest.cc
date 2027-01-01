@@ -242,6 +242,84 @@ void EnginePlansTest::_geoFenceChangedInTheVehicle()
     QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckNoneInVehicle));
 }
 
+void EnginePlansTest::_geoFenceIsOnlyCounted_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::newRow("PX4") << int(MAV_AUTOPILOT_PX4);
+    QTest::newRow("ArduPilot") << int(MAV_AUTOPILOT_ARDUPILOTMEGA);
+}
+
+/// On the ground FenceCheck asks every 30 s, and ArduPilot does not say when its geofence changes. With the engine that was a reading
+/// of the whole geofence each time (#291). One question and its end are enough as long as the number is the one that is known
+void EnginePlansTest::_geoFenceIsOnlyCounted()
+{
+    QFETCH(const int, autopilot);
+    _startEngine();
+    _connect(MAV_AUTOPILOT(autopilot));
+    QVERIFY(!QTest::currentTestFailed());
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+
+    /// @return how many messages of the mission protocol the engine has sent for it
+    const auto counts = [&](GeoFenceManager::CheckResult_t expected) {
+        QTest::qWait(300);
+        checked.clear();
+        const int before = _bridge->byEngine();
+        bool begun = false;
+        [&]() { QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs); }();
+        [&]() { QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs); }();
+        [&]() { QCOMPARE(checked.last().first().toInt(), int(expected)); }();
+        QTest::qWait(300);
+        return _bridge->byEngine() - before;
+    };
+    QCOMPARE(counts(GeoFenceManager::CheckSame), 2);                // MISSION_REQUEST_LIST, and MISSION_ACK so that a PX4 is free again
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(loaded.count(), 1);
+
+    // Another number: now it is read, once
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(3));
+    const int read = counts(GeoFenceManager::CheckOtherInVehicle);
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY2(read > 2 + 3, qPrintable(QString::number(read)));      // the count, and a reading with its three items
+    QCOMPARE(counts(GeoFenceManager::CheckOtherInVehicle), 2);      // it is known that the vehicle has these three
+    QVERIFY(!QTest::currentTestFailed());
+    QCOMPARE(loaded.count(), 1);                                    // nobody has asked for what the vehicle has: the app keeps its own
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
+/// The count is not an errand of the user. What they ask for meanwhile goes first, and the check is not left behind as if it were still
+/// going on: then no other check would ever begin
+void EnginePlansTest::_aCountGivesWayToTheUser()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QVERIFY(!QTest::currentTestFailed());
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+    QTest::qWait(300);
+    checked.clear();
+    bool begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    manager->loadFromVehicle();                                     // at once: the count has not been answered yet
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 2, kWaitMsecs);
+    QCOMPARE(manager->polygons().count() + manager->circles().count() > 0, true);
+    for (const QList<QVariant> &one : std::as_const(checked)) {
+        QVERIFY(one.first().toInt() != int(GeoFenceManager::CheckFailed));     // giving way is not a failure
+    }
+    checked.clear();
+    begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckSame));
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
 /// The pilot reads them. A reason that the engine gets later has to get its text too
 void EnginePlansTest::_everyReasonHasAGeorgianText()
 {
