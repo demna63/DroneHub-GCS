@@ -321,6 +321,37 @@ void EnginePlansTest::_aCountGivesWayToTheUser()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+/// Giving way to the user is no failure. That the vehicle does not answer is one: FenceCheck then says, also before arming, that the
+/// geofence in the vehicle could not be checked. And the check has ended: the next one begins
+void EnginePlansTest::_aCountWithoutAnAnswerIsAFailedCheck()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QVERIFY(!QTest::currentTestFailed());
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+    QTest::qWait(300);
+
+    _mockLink->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequestListNoResponse, MAV_MISSION_ERROR);
+    checked.clear();
+    bool begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), 90000);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckFailed));
+    QCOMPARE(loaded.count(), 1);
+
+    _mockLink->setMissionItemFailureMode(MockLinkMissionItemHandler::FailNone, MAV_MISSION_ERROR);
+    checked.clear();
+    begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckSame));
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
 /// The pilot reads them. A reason that the engine gets later has to get its text too
 void EnginePlansTest::_everyReasonHasAGeorgianText()
 {

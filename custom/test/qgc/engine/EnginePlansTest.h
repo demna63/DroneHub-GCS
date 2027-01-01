@@ -18,5 +18,6 @@ private slots:
     void _geoFenceIsOnlyCounted_data();
     void _geoFenceIsOnlyCounted();
     void _aCountGivesWayToTheUser();
+    void _aCountWithoutAnAnswerIsAFailedCheck();
     void _everyReasonHasAGeorgianText();
 };
