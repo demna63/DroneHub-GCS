@@ -241,6 +241,15 @@ QVariant StagedParameters::value(Fact *fact) const
     return index >= 0 ? _entries.at(index).to : fact->cookedValue();
 }
 
+QVariant StagedParameters::vehicleValue(Fact *fact) const
+{
+    if (!fact) {
+        return QVariant();
+    }
+    const qsizetype index = _indexOf(fact);
+    return index >= 0 ? _entries.at(index).from : fact->cookedValue();
+}
+
 QVariant StagedParameters::rawValue(Fact *fact) const
 {
     // The translator that QGC calls "cooked" turns a cooked value into a raw one
