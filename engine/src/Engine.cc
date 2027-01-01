@@ -71,6 +71,11 @@ bool isOrder(const mavlink_message_t &message)
     case MAVLINK_MSG_ID_SET_POSITION_TARGET_GLOBAL_INT:
     case MAVLINK_MSG_ID_MISSION_SET_CURRENT:
         return true;
+    case MAVLINK_MSG_ID_PARAM_SET:
+        // Not an order, but it must not change places with one: "only while it is disarmed" is looked at when the write is sent,
+        // and an arming that was given after it would else arrive first. They are few: the engine writes one and waits for the
+        // answer. What reads parameters stays behind, there is much of it
+        return true;
     case MAVLINK_MSG_ID_MISSION_ITEM:                       // "go there" of an old ArduPilot: current 2, and 3 for the height
         return mavlink_msg_mission_item_get_current(&message) >= 2;
     case MAVLINK_MSG_ID_MISSION_ITEM_INT:
