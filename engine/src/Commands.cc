@@ -1,5 +1,6 @@
 #include "Commands.h"
 
+#include "Identity.h"
 #include "Request.h"
 
 #include <algorithm>
@@ -148,7 +149,7 @@ Commands::~Commands()
 std::vector<Mode> Commands::modes(uint8_t systemId) const
 {
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle || !_whyNotThisKind(systemId).empty()) {
+    if (!vehicle || !whyNotThisKind(systemId).empty()) {
         return {};
     }
     std::vector<Mode> modes = modesOf(vehicle->autopilot, vehicle->type);
@@ -223,7 +224,7 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, 
     if (!vehicle) {
         return no(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
     }
-    if (const std::string why = _whyNotThisKind(systemId); !why.empty()) {
+    if (const std::string why = whyNotThisKind(systemId); !why.empty()) {
         return no(why);
     }
     Known &known = _known[systemId];
@@ -301,7 +302,7 @@ void Commands::_step(uint8_t systemId, int id)
     if (!vehicle) {
         return _endFlow(systemId, {.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
     }
-    if (const std::string why = _whyNotThisKind(systemId); flow.step == Step::Check && !why.empty()) {
+    if (const std::string why = whyNotThisKind(systemId); flow.step == Step::Check && !why.empty()) {
         return _endFlow(systemId, {.why = why});
     }
     if (!flow.takesOff) {
@@ -507,7 +508,7 @@ void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
     if (!vehicle) {
         return done({.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
     }
-    if (const std::string why = _whyNotThisKind(systemId); !why.empty()) {
+    if (const std::string why = whyNotThisKind(systemId); !why.empty()) {
         return done({.why = why});
     }
     if (modesOf(vehicle->autopilot, vehicle->type).empty()) {
@@ -670,7 +671,7 @@ void Commands::_heartbeat(const mavlink_message_t &message)
     }
 }
 
-std::string Commands::_whyNotThisKind(uint8_t systemId) const
+std::string Commands::whyNotThisKind(uint8_t systemId) const
 {
     const auto known = _known.find(systemId);
     return known == _known.end() || known->second.names.wrong.empty() ? std::string()
@@ -688,8 +689,12 @@ void Commands::_askModes(uint8_t systemId)
         names.settled = false;
         return;
     }
-    if (vehicle->autopilot != MAV_AUTOPILOT_ARDUPILOTMEGA || modesOf(vehicle->autopilot, vehicle->type).empty() || names.settled
-        || names.request.over(kMostModeQuestions) || names.request.waits(_now(), kAgainModes)) {
+    if (vehicle->autopilot != MAV_AUTOPILOT_ARDUPILOTMEGA || modesOf(vehicle->autopilot, vehicle->type).empty() || names.settled) {
+        return;
+    }
+    // One that was wrong gets no mode until it is known better, also not to come home: so it is asked on, as Identity does
+    const bool over = names.request.over(kMostModeQuestions);
+    if ((over && names.wrong.empty()) || names.request.waits(_now(), over ? Identity::seldom : kAgainModes)) {
         return;
     }
     mavlink_command_long_t values{};

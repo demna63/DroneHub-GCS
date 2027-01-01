@@ -77,7 +77,7 @@ struct EngineCommands::Result
     bool checked = true;            ///< the check before arming has not failed
     bool startsMission = false;
     /// Why not, when the app says it and not the engine: its words are made on the thread of the screen, for the language may change there
-    enum class Ours { None, UnknownModes, OtherModeNow };
+    enum class Ours { None, UnknownModes, OtherKind, OtherModeNow };
     Ours ours = Ours::None;
 
     static Result of(const dh::Commands::Result &from)
@@ -417,7 +417,11 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         if (modes.empty()) {
             // Who has armed it could not bring it back
             Result unknown;
-            unknown.ours = Result::Ours::UnknownModes;
+            const std::string why = parts.commands.whyNotThisKind(id);
+            unknown.ours = why.empty() ? Result::Ours::UnknownModes : Result::Ours::OtherKind;
+            if (!why.empty()) {
+                qCWarning(EngineCommandsLog) << why.c_str();
+            }
             return ends(std::move(unknown));
         }
         if (const auto onEngine = _onEngine.lock()) {
@@ -489,6 +493,9 @@ void EngineCommands::_armEnded(int vehicleId, int number, Result result)
         break;
     case Result::Ours::UnknownModes:
         result.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.");
+        break;
+    case Result::Ours::OtherKind:
+        result.text = tr("The vehicle says that it is a multicopter, but its flight modes are those of another kind of vehicle.");
         break;
     case Result::Ours::OtherModeNow:
         result.text = tr("The vehicle is armed, but the mission was not started: its flight mode has changed.");

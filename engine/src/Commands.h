@@ -129,6 +129,8 @@ public:
     /// when it is first heard and when it was lost: one of its modes, until there is one that the table knows too. A firmware
     /// that does not answer is taken for what its HEARTBEAT says: on a bad link nobody may be kept from bringing it home
     std::vector<Mode> modes(uint8_t systemId) const;
+    /// That an ArduPilot calls one of its modes otherwise, and which. Empty: nothing is known against it
+    std::string whyNotThisKind(uint8_t systemId) const;
 
     void onEvent(std::function<void(const Event &)> handler) { _onEvent = std::move(handler); }
     void tick();
@@ -152,7 +154,6 @@ private:
     void _param(const mavlink_message_t &message);
     void _modeName(const mavlink_message_t &message);
     void _askModes(uint8_t systemId);
-    std::string _whyNotThisKind(uint8_t systemId) const;
     Time _late(uint8_t systemId) const;
     void _heartbeat(const mavlink_message_t &message);
     void _landed(const mavlink_message_t &message);

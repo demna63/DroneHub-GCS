@@ -1677,6 +1677,19 @@ TEST_CASE("names of modes: another vehicle with the same id is asked again")
     CHECK(world.commands.modes(1).empty());
 }
 
+TEST_CASE("names of modes: one that was wrong and is back is asked on, seldom, until it answers")
+{
+    NamesWorld world(kPlaneModes);
+    world.comesAs({});                                  // it may be a copter now, and the link is bad
+    world.run(60s);
+    CHECK(world.commands.modes(1).empty());             // nobody knows better
+    CHECK(world.vehicle.askedModes.size() >= 9);
+    CHECK(world.vehicle.askedModes.size() <= 12);
+    world.vehicle.says = kCopterModes;
+    world.run(11s);
+    CHECK(!world.commands.modes(1).empty());
+}
+
 TEST_CASE("names of modes: a PX4 is not asked, its VTOL has a MAV_TYPE of its own")
 {
     NamesWorld world({{px4(4, 3), "Hold"}}, MAV_AUTOPILOT_PX4);
