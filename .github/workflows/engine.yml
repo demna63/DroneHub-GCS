@@ -172,7 +172,7 @@ jobs:
           python-version: '3.12'
 
       - name: Cache com0com
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: com0com.zip
           key: com0com-${{ env.SHA256 }}
@@ -260,7 +260,7 @@ jobs:
 
       - name: Restore PX4
         if: matrix.vehicle == 'px4'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.px4.outputs.folder }}
           key: ${{ steps.px4.outputs.key }}
