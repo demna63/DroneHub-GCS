@@ -29631,4 +29631,73 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>აპარატ %1-ს არ გაეგზავნა: %2. %3</translation>
     </message>
 </context>
+  <context>
+    <name>APMTuningCopterComponent</name>
+    <message>
+      <source>Sluggish</source>
+      <translation>ზანტი</translation>
+    </message>
+    <message>
+      <source>Twitchy</source>
+      <translation>ნერვიული</translation>
+    </message>
+    <message>
+      <source>Soft</source>
+      <translation>რბილი</translation>
+    </message>
+    <message>
+      <source>Crisp</source>
+      <translation>მკვეთრი</translation>
+    </message>
+    <message>
+      <source>Take off in calm weather and hover in Altitude Hold.</source>
+      <translation>აფრინდით უქარო ამინდში და დაკიდეთ აპარატი Altitude Hold-ში.</translation>
+    </message>
+    <message>
+      <source>Turn the switch on. The vehicle shakes each axis by itself; the sticks take over at any time.</source>
+      <translation>ჩართეთ გადამრთველი. აპარატი თვითონ არხევს ღერძებს; სტიკებით ნებისმიერ დროს ჩაერევით.</translation>
+    </message>
+    <message>
+      <source>When it is done, land and disarm with the switch still on. Only then the result is saved.</source>
+      <translation>დასრულების შემდეგ დაეშვით და გამორთეთ ძრავები, გადამრთველი კი ჩართული დატოვეთ. შედეგი მხოლოდ მაშინ ინახება.</translation>
+    </message>
+    <message>
+      <source>With the knob at its lowest</source>
+      <translation>პოტენციომეტრი მინიმუმზე</translation>
+    </message>
+    <message>
+      <source>With the knob at its highest</source>
+      <translation>პოტენციომეტრი მაქსიმუმზე</translation>
+    </message>
+  </context>
+  <context>
+    <name>ResponseSketch</name>
+    <message>
+      <source>Stick</source>
+      <translation>სტიკი</translation>
+    </message>
+    <message>
+      <source>Now</source>
+      <translation>ახლა</translation>
+    </message>
+    <message>
+      <source>After the change</source>
+      <translation>ცვლილების შემდეგ</translation>
+    </message>
+    <message>
+      <source>An example to compare with, not measured on the vehicle</source>
+      <translation>შესადარებელი ნიმუშია, აპარატზე გაზომილი არ არის</translation>
+    </message>
+  </context>
+  <context>
+    <name>LinkedSlider</name>
+    <message>
+      <source>Sets these too: %1</source>
+      <translation>მასთან ერთად იცვლება: %1</translation>
+    </message>
+    <message>
+      <source>These have their own values now, and a change here replaces them: %1</source>
+      <translation>ამათ ახლა საკუთარი მნიშვნელობები აქვთ და აქ შეცვლა მათ გადაწერს: %1</translation>
+    </message>
+  </context>
 </TS>

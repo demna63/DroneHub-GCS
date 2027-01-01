@@ -56,5 +56,9 @@ EngineLinkWarning 1.0 EngineLinkWarning.qml
 LostVehicleMapItem 1.0 LostVehicleMapItem.qml
 SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml
+LinkedSlider 1.0 LinkedSlider.qml
+MotorSpinSection 1.0 MotorSpinSection.qml
 PowerPage 1.0 PowerPage.qml
+ResponseSketch 1.0 ResponseSketch.qml
+StepList 1.0 StepList.qml
 FrameSketch 1.0 FrameSketch.qml
