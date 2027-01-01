@@ -492,6 +492,7 @@ TEST_CASE("before arming: the plan is read when the question is shown, and the c
     CHECK(world.readAll());
 
     const auto took = world.check();
+    world.run(500ms);                                   // the last acknowledgement is still on its way
     CHECK(world.checked->why == whole);
     CHECK(world.vehicle.reads.empty());
     CHECK(world.vehicle.lists == std::vector<Part>{Part::Mission, Part::Fence, Part::Rally});
@@ -525,6 +526,25 @@ TEST_CASE("before arming: it counts once. The next check reads, and so does one 
     world.load();                                       // any other reading ends it
     (void) world.check();
     CHECK(world.readAll());
+}
+
+TEST_CASE("before arming: a count does not make the plan newer. Armed elsewhere more than 30 s after the reading, that is said")
+{
+    for (const auto later : {1s, 10s}) {                // after the reading 28 s, then the count, and then this
+        CAPTURE(later.count());
+        ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+        world.load();
+        world.opensAndReads();
+        world.run(25s);
+        (void) world.check();
+        REQUIRE(world.vehicle.reads.empty());
+        world.run(later);
+        world.vehicle.armed = true;
+        world.run(1s);
+        const auto warnings = world.missions.warnings(1);
+        const auto said = std::count_if(warnings.begin(), warnings.end(), [](const auto &one) { return one.kind == dh::Missions::Warning::Kind::RecheckFailed; });
+        CHECK(said == (later > 5s ? 3 : 0));
+    }
 }
 
 TEST_CASE("before arming: another plan with as many items, sent before the question, is found")

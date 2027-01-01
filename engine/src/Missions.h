@@ -45,6 +45,7 @@ public:
         std::chrono::milliseconds fenceSettles{1000};       ///< ArduPilot may erase a fence that it has accepted, some 0.1 s later
         std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
         std::chrono::milliseconds checkedFor{30000};        ///< so long checkBeforeArm() counts
+        std::chrono::milliseconds armReadFor{30000};        ///< so long what readBeforeArm() has read is only counted
         std::chrono::milliseconds againQuestion{1000};      ///< a question for its number, for a parameter or for a message
         int mostQuestions = 5;
     };
@@ -260,7 +261,9 @@ private:
     void _adds(uint8_t systemId, Table &table, Job job);
     void _countsGiveWay(uint8_t systemId, Table &table);
     void _acknowledges(uint8_t systemId, Part part);
-    void _beginsJob(Table &table);
+    bool _wasReadForArm(const Table &table, Part part) const;
+    void _isAsRead(Table &table, Part part);
+    void _beginsJob(uint8_t systemId, Table &table);
     void _nextPart(uint8_t systemId, Table &table);
     void _upload(uint8_t systemId, Job job);
     void _startsPart(uint8_t systemId, Table &table);
