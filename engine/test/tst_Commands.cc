@@ -668,6 +668,39 @@ TEST_CASE("disarmed, and the next order of the user has not armed it: when it is
     CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
 }
 
+TEST_CASE("disarmed, and the vehicle refuses the next order: while its reasons are collected something arms it, and that is said")
+{
+    // As in the app, which explains what is refused: the user hears of the refusal only after the reasons
+    for (const auto later : {100ms, 500ms, 1000ms, 1500ms}) {
+        for (const bool says : {true, false}) {
+            CAPTURE(later.count());
+            CAPTURE(says);
+            TextsWorld world(MAV_AUTOPILOT_ARDUPILOTMEGA);
+            world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+            world.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_FAILED};
+            world.disarm();
+            while (world.told.empty()) {
+                world.run(10ms);
+            }
+            REQUIRE(world.told[0].how == How::Done);
+            world.run(later);
+            world.commands.arm(1, world.done);
+            world.take();
+            if (says) {
+                world.says("Arm: Compass not calibrated");
+            }
+            world.run(100ms);
+            REQUIRE(!world.vehicle.armed);
+            world.vehicle.armed = true;             // a late copy
+            world.run(10s);
+            REQUIRE(world.told.size() == 2);
+            CHECK(world.told[1].how == How::Refused);
+            REQUIRE(world.happened.size() == 1);
+            CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+        }
+    }
+}
+
 TEST_CASE("the mode was changed, and an earlier one is back: it is said, and nothing is sent")
 {
     VehicleWorld world;
