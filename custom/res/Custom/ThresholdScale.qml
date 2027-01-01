@@ -19,7 +19,7 @@ Item {
     /// off and has no handle. Keep the array constant while the user drags.
     property var    handles:    []
     /// Colour of the bar above the last handle
-    property color  topZone:    "#66FFFFFF"
+    property color  topZone:    Theme.holdFill
 
     readonly property var  stage:   QGroundControl.corePlugin.stagedParameters
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
@@ -239,7 +239,7 @@ Item {
                 radius:         width / 2
                 x:              -width / 2
                 y:              handleItem.knobY - height / 2
-                color:          "#0B1719"
+                color:          Theme.knobFill
                 border.width:   Math.max(2, Math.round(2.4 * root._k))
                 border.color:   handleItem.activeFocus ? Theme.textPrimary : Theme.telemetryAccent
 

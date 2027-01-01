@@ -21,10 +21,10 @@ AbstractButton {
     Accessible.checked: on
 
     background: Rectangle {
-        radius:         Math.round(12 * chip._k)
-        color:          chip.on ? "#3858D8CE" : chip.hovered ? Theme.fieldHover : Theme.fieldFill
+        radius:         Math.round(Theme.radiusMd * chip._k)
+        color:          chip.on ? Theme.selectedFill : chip.hovered ? Theme.fieldHover : "transparent"
         border.width:   1
-        border.color:   chip.visualFocus || chip.on || chip.changed ? Theme.telemetryAccent : Theme.fieldEdge
+        border.color:   chip.visualFocus || chip.changed ? Theme.telemetryAccent : Theme.fieldEdge
     }
     contentItem: Item {
         Row {
@@ -38,14 +38,15 @@ AbstractButton {
                 height:                 width
                 sourceSize.height:      height
                 source:                 "/InstrumentValueIcons/checkmark.svg"
-                color:                  Theme.telemetryAccent
+                color:                  chip.changed ? Theme.telemetryAccent : Theme.textPrimary
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text:                   chip.text
-                color:                  Theme.textPrimary
+                color:                  chip.on ? Theme.textPrimary : Theme.textOnGlass
                 font.family:            Theme.fontFamilyUi
                 font.pixelSize:         Math.round(14 * chip._k)
+                font.weight:            Font.Medium
             }
         }
     }

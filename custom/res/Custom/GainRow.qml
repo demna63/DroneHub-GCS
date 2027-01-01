@@ -58,6 +58,7 @@ ColumnLayout {
             units:                  root.fact ? root.fact.units : ""
             enabled:                !root.stage.writing
             invalid:                root.error !== ""
+            changed:                { void(root.stage.revision); return root.fact ? root.stage.contains(root.fact) : false }
             accept:                 (text) => {
                 const refused = root.stage.set(root.fact, text)
                 root._refresh()

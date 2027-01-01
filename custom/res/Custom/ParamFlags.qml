@@ -38,6 +38,7 @@ ColumnLayout {
 
                 text:       modelData
                 on:         (root._flags & bit) !== 0
+                changed:    !!root.fact && ((Number(root.fact.value) ^ root._flags) & bit) !== 0
                 enabled:    !header.stage.writing && (!root._all || index === 0)
                 onClicked: {
                     const flags = root.firstEntryIsAll && index === 0 && !on ? bit : on ? root._flags & ~bit : root._flags | bit

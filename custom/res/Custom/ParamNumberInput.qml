@@ -11,7 +11,7 @@ TextField {
     /// Called with Enter and when the field loses focus after an edit; returns false to refuse the text
     property var    accept: null
     property bool   invalid: false
-    property bool   changed: false  ///< waits to be written; for fields without a ParamRow
+    property bool   changed: false  ///< waits to be written
     property bool   _edited: false
     readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
 
@@ -24,7 +24,7 @@ TextField {
         return accept ? accept(text.trim().replace(",", ".")) : true
     }
 
-    implicitHeight:     Math.round(40 * _k)
+    implicitHeight:     Math.round(Theme.controlHeight * _k)
     implicitWidth:      Math.round(150 * _k)
     leftPadding:        Math.round(12 * _k)
     rightPadding:       unitText.visible ? unitText.width + Math.round(18 * _k) : leftPadding
@@ -42,7 +42,7 @@ TextField {
     onActiveFocusChanged: if (activeFocus) { selectAll() }
 
     background: Rectangle {
-        radius:         Math.round(13 * root._k)
+        radius:         Math.round(Theme.radiusControl * root._k)
         color:          root.hovered || root.activeFocus ? Theme.fieldHover : Theme.fieldFill
         border.width:   1
         border.color:   root.invalid ? Theme.warning : root.activeFocus || root.changed ? Theme.telemetryAccent : Theme.fieldEdge

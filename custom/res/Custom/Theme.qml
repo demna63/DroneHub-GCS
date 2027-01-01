@@ -101,6 +101,18 @@ Item {
     readonly property color fieldHover:             "#26FFFFFF"
     readonly property color fieldEdge:              "#1FFFFFFF"
     readonly property color rowDivider:             "#1AFFFFFF"
+    /// The chosen one of several: white, because it is what the vehicle has. Teal is for what was changed.
+    readonly property color selectedFill:           "#38FFFFFF"
+    readonly property color segmentHover:           "#14FFFFFF"
+    readonly property color navSelectedFill:        "#29FFFFFF"
+    /// "now ..." chip of a change that waits, and the same while hovered
+    readonly property color accentWash:             "#2458D8CE"
+    readonly property color accentWashStrong:       "#3858D8CE"
+    /// What runs across a button while it is held
+    readonly property color holdFill:               "#66FFFFFF"
+    /// Bar of the changes that wait: opaque, the page scrolls under it
+    readonly property color stagedBarFill:          "#162022"
+    readonly property color knobFill:               "#0B1719"
     /// Settings pages: show only the values that differ from their defaults
     property bool settingsOnlyChanged:              false
     /// Visible StagedBars; without one, MainWindow shows a reminder of unwritten changes
@@ -139,6 +151,14 @@ Item {
     readonly property real  radiusSm:       6
     readonly property real  radiusMd:       12
     readonly property real  radiusLg:       18
+    /// Controls of the settings and setup pages. At a text height of 16 px: multiply by the _k of the item.
+    readonly property real  radiusChip:      8
+    readonly property real  radiusSegment:  10
+    readonly property real  radiusControl:  13
+    readonly property real  radiusPrimary:  15
+    readonly property real  radiusStagedBar: 24
+    readonly property real  controlHeight:  40
+    readonly property real  writeHeight:    44
     readonly property real  spacingUnit:    8
 
     /// Open/collapse duration shared by every Fly View panel (ms).

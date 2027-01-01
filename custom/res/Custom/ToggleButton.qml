@@ -11,7 +11,7 @@ AbstractButton {
     readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
 
     implicitWidth:      Math.round(52 * _k)
-    implicitHeight:     Math.round(40 * _k)
+    implicitHeight:     Math.round(Theme.controlHeight * _k)
     focusPolicy:        Qt.TabFocus
     hoverEnabled:       !ScreenTools.isMobile
     opacity:            enabled ? 1 : 0.45
@@ -24,7 +24,7 @@ AbstractButton {
             width:                  parent.width
             height:                 Math.round(30 * toggle._k)
             radius:                 height / 2
-            color:                  toggle.on ? Theme.brandPrimary : toggle.hovered ? "#38FFFFFF" : "#29FFFFFF"
+            color:                  toggle.on ? Theme.brandPrimary : toggle.hovered ? Theme.selectedFill : Theme.navSelectedFill
             border.width:           1
             border.color:           toggle.visualFocus || toggle.on ? Theme.telemetryAccent : Theme.fieldEdge
             Behavior on color       { ColorAnimation { duration: 120 } }

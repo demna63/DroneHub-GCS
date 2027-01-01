@@ -66,7 +66,7 @@ GridLayout {
                 height:         nameText.height
                 width:          badgeText.implicitWidth + Math.round(16 * root._k)
                 visible:        root.badge !== ""
-                radius:         Math.round(8 * root._k)
+                radius:         Math.round(Theme.radiusChip * root._k)
                 color:          Theme.brandPrimary
                 Text {
                     id:                 badgeText

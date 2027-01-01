@@ -48,8 +48,8 @@ Rectangle {
     }
 
     implicitHeight: layout.implicitHeight + layout.y * 2
-    radius:         Math.round(18 * _k)
-    color:          "#162022"
+    radius:         Math.round(Theme.radiusStagedBar * _k)
+    color:          Theme.stagedBarFill
     border.width:   1
     border.color:   stage.failed ? Theme.warning : Theme.glassEdge
 
@@ -186,7 +186,7 @@ Rectangle {
                 enabled:        root.stage.canWrite && (!root._hold || root.stage.flightObstacle === "")
                 hoverEnabled:   !ScreenTools.isMobile
                 focusPolicy:    Qt.TabFocus
-                implicitHeight: Math.round(44 * root._k)
+                implicitHeight: Math.round(Theme.writeHeight * root._k)
                 implicitWidth:  writeText.implicitWidth + Math.round(44 * root._k)
                 opacity:        enabled ? 1 : 0.45
                 text:           root._hold ? qsTr("Hold to write") : root.stage.failed ? qsTr("Try again") : qsTr("Write to vehicle")
@@ -222,7 +222,7 @@ Rectangle {
                     }
                 }
                 background: Rectangle {
-                    radius:         Math.round(15 * root._k)
+                    radius:         Math.round(Theme.radiusPrimary * root._k)
                     color:          writeButton.pressed ? Qt.darker(Theme.brandPrimary, 1.2) : writeButton.hovered ? Qt.lighter(Theme.brandPrimary, 1.08) : Theme.brandPrimary
                     border.width:   writeButton.visualFocus ? 2 : 0
                     border.color:   Theme.telemetryAccent
@@ -232,7 +232,7 @@ Rectangle {
                         height:     parent.height
                         radius:     parent.radius
                         visible:    writeButton.held > 0
-                        color:      "#66FFFFFF"
+                        color:      Theme.holdFill
                     }
                 }
                 contentItem: Text {
