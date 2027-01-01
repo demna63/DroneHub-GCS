@@ -418,3 +418,123 @@ TEST_CASE("counting: the vehicle is lost meanwhile. It ends with the reason, and
 }
 
 TEST_SUITE_END();
+
+// The check before arming of ArduPilot reads all three parts: it has no ids to compare. On a slow link that is some seconds
+// before every arming. Owner's decision (2027-01-01, #137): a part that was read whole a moment ago is only counted
+
+namespace {
+
+struct ArmCheckWorld : CountWorld
+{
+    using CountWorld::CountWorld;
+    std::optional<dh::Missions::Checked> checked;
+    /// How long the check before arming takes
+    std::chrono::milliseconds check()
+    {
+        checked.reset();
+        forget();
+        const auto began = now;
+        missions.checkBeforeArm(1, [this](const auto &result) { checked = result; });
+        for (int i = 0; i < 3000 && !checked; ++i) {
+            step();
+        }
+        REQUIRE(checked);
+        INFO(checked->why);
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now - began);
+    }
+    int readsOf(Part part) const { return int(std::count_if(vehicle.reads.begin(), vehicle.reads.end(), [part](const auto &one) { return one.first == part; })); }
+};
+
+} // namespace
+
+TEST_CASE("the check before arming: an ArduPilot whose plan was read a moment ago is counted, not read")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    REQUIRE(world.allRight());
+    world.each = 300ms;
+    world.run(31s);
+    (void) world.check();                               // read whole, as the comparison
+    const dh::Missions::Checked whole = *world.checked;
+    REQUIRE(world.readsOf(Part::Fence) == 5);
+    world.each = 300ms;
+
+    const auto took = world.check();
+    CHECK(world.checked->ok == whole.ok);               // it says what a whole reading says
+    CHECK(world.checked->why == whole.why);
+    CHECK(world.vehicle.reads.empty());                 // no item was asked for
+    CHECK(world.vehicle.lists == std::vector<Part>{Part::Mission, Part::Fence, Part::Rally});
+    CHECK(world.vehicle.acks.size() == 3);              // the vehicle is told each time that the reading has ended
+    CHECK(took <= 2500ms);                              // three questions and their answers, 300 ms each way
+    for (const Part part : kParts) {                    // what is known of the plan is what it was
+        CHECK(world.status(part).state == State::Complete);
+    }
+    CHECK(world.status(Part::Mission).count == 6);
+    CHECK(world.missions.plan(1)[Part::Fence].size() == 5);
+
+    // Counting does not make it newer: half a minute after it was read, it is read again
+    world.each = 0ms;
+    world.run(31s);
+    (void) world.check();
+    CHECK(world.checked->why == whole.why);
+    CHECK(world.readsOf(Part::Mission) == 7);
+    CHECK(world.readsOf(Part::Fence) == 5);
+    CHECK(world.readsOf(Part::Rally) == 3);
+}
+
+TEST_CASE("the check before arming: a part that has another number of items is read, the others are only counted")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    REQUIRE(world.allRight());
+    world.vehicle.has[Part::Fence] = polygon(4);        // somebody else has uploaded another fence
+    (void) world.check();
+    CHECK(world.readsOf(Part::Mission) == 0);
+    CHECK(world.readsOf(Part::Fence) == 4);
+    CHECK(world.readsOf(Part::Rally) == 0);
+    CHECK(world.status(Part::Fence).count == 4);
+    CHECK(world.missions.plan(1)[Part::Fence].size() == 4);
+
+    // A part that is gone, or that is there now, is another number too
+    world.vehicle.has[Part::Rally].clear();
+    (void) world.check();
+    CHECK(world.readsOf(Part::Fence) == 0);
+    CHECK(world.status(Part::Rally).count == 0);
+    CHECK(world.missions.plan(1)[Part::Rally].empty());
+}
+
+TEST_CASE("the check before arming: a part that was not read whole, or whose reading is outdated, is read")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    (void) world.check();                               // never read
+    CHECK(world.readsOf(Part::Mission) == 7);
+    CHECK(world.readsOf(Part::Fence) == 5);
+    CHECK(world.readsOf(Part::Rally) == 3);
+    (void) world.check();                               // and that reading counts
+    CHECK(world.vehicle.reads.empty());
+}
+
+TEST_CASE("the check before arming: what the counting cannot see. A point that was moved within the half minute is not noticed")
+{
+    // This is what the decision gives up, and it is written here so that nobody takes it for a check of the points
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    REQUIRE(world.allRight());
+    world.vehicle.has[Part::Fence][0].x += 1000;
+    (void) world.check();
+    CHECK(world.vehicle.reads.empty());
+    CHECK(world.missions.plan(1)[Part::Fence][0].x != world.vehicle.has[Part::Fence][0].x);
+    world.run(31s);
+    (void) world.check();                               // after it, it is
+    CHECK(world.readsOf(Part::Fence) == 5);
+    CHECK(world.missions.plan(1)[Part::Fence][0].x == world.vehicle.has[Part::Fence][0].x);
+}
+
+TEST_CASE("the check before arming: a PX4 is not counted this way, it says its ids")
+{
+    ArmCheckWorld world(MissionVehicle(kPx4, 6, 5, 3));
+    world.load();
+    REQUIRE(world.allRight());
+    (void) world.check();                               // no MISSION_CURRENT yet: it is read, as before
+    CHECK(world.readsOf(Part::Mission) == 6);
+}
