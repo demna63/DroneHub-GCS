@@ -1,5 +1,7 @@
 #include "Commands.h"
 
+#include "Request.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -18,6 +20,8 @@ constexpr std::chrono::seconds kLooksAfter{30};        ///< a takeoff that has b
 constexpr std::chrono::seconds kRises{15};             ///< from the arming until it has left the ground: the motors start slowly
 
 constexpr const char *kWouldTakeOff = "the vehicle is in the mode Takeoff: armed, it would take off. Choose another mode first";
+constexpr int kMostModeQuestions = 5;           ///< for each mode
+constexpr std::chrono::milliseconds kAgainModes{1000};
 constexpr const char *kOtherMode = "another mode was chosen meanwhile";
 
 bool bringsHome(const Mode &mode) { return mode.name == "rtl" || mode.name == "land"; }
@@ -78,6 +82,16 @@ struct Commands::Known
     std::optional<Flow> flow;
     bool goesBack = false;                  ///< Hold is ordered because of `back`
     std::vector<std::string> toConfirm;     ///< what the checks have said, until the user has agreed to all of it
+
+    /// Whether its modes are those of the table (modesDisagree)
+    struct Names
+    {
+        int index = 1;                      ///< the mode that it is asked for
+        Request request;
+        bool settled = false;               ///< one that the table knows was named, since it was heard first or was lost
+        std::string wrong;                  ///< what it has called otherwise. Stays while it is lost: nobody knows better
+    };
+    Names names;
     std::optional<Time> back;               ///< a PX4 that may still go into the mode Takeoff: not to be left there. Until then at least
 };
 
@@ -117,6 +131,7 @@ Commands::Commands(Engine &engine, RoundTrip &roundTrip, std::function<Time()> n
     listen(MAVLINK_MSG_ID_EXTENDED_SYS_STATE, &Commands::_landed);
     listen(MAVLINK_MSG_ID_GLOBAL_POSITION_INT, &Commands::_height);
     listen(MAVLINK_MSG_ID_PARAM_VALUE, &Commands::_param);
+    listen(MAVLINK_MSG_ID_AVAILABLE_MODES, &Commands::_modeName);
 }
 
 Commands::~Commands()
@@ -133,7 +148,7 @@ Commands::~Commands()
 std::vector<Mode> Commands::modes(uint8_t systemId) const
 {
     const auto vehicle = _engine.vehicle(systemId);
-    if (!vehicle) {
+    if (!vehicle || !_whyNotThisKind(systemId).empty()) {
         return {};
     }
     std::vector<Mode> modes = modesOf(vehicle->autopilot, vehicle->type);
@@ -207,6 +222,9 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, 
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
         return no(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
+    }
+    if (const std::string why = _whyNotThisKind(systemId); !why.empty()) {
+        return no(why);
     }
     Known &known = _known[systemId];
     if (known.flow) {
@@ -282,6 +300,9 @@ void Commands::_step(uint8_t systemId, int id)
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
         return _endFlow(systemId, {.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
+    }
+    if (const std::string why = _whyNotThisKind(systemId); flow.step == Step::Check && !why.empty()) {
+        return _endFlow(systemId, {.why = why});
     }
     if (!flow.takesOff) {
         if (flow.px4 && vehicle->customMode == kPx4Takeoff) {
@@ -486,6 +507,9 @@ void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
     if (!vehicle) {
         return done({.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
     }
+    if (const std::string why = _whyNotThisKind(systemId); !why.empty()) {
+        return done({.why = why});
+    }
     if (modesOf(vehicle->autopilot, vehicle->type).empty()) {
         return done({.why = "the modes of this vehicle are not known"});
     }
@@ -646,6 +670,67 @@ void Commands::_heartbeat(const mavlink_message_t &message)
     }
 }
 
+std::string Commands::_whyNotThisKind(uint8_t systemId) const
+{
+    const auto known = _known.find(systemId);
+    return known == _known.end() || known->second.names.wrong.empty() ? std::string()
+                                                                     : "this is not the kind of vehicle that it says: " + known->second.names.wrong;
+}
+
+/// One of its modes after the other, until the table knows one too. ArduCopter 4.7.3 sends only the first when it is asked for all
+void Commands::_askModes(uint8_t systemId)
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    Known::Names &names = _known[systemId].names;
+    if (!vehicle || vehicle->lost) {
+        names.index = 1;                // another one may come back
+        names.request = {};
+        names.settled = false;
+        return;
+    }
+    if (vehicle->autopilot != MAV_AUTOPILOT_ARDUPILOTMEGA || modesOf(vehicle->autopilot, vehicle->type).empty() || names.settled
+        || names.request.over(kMostModeQuestions) || names.request.waits(_now(), kAgainModes)) {
+        return;
+    }
+    mavlink_command_long_t values{};
+    values.target_system = systemId;
+    values.target_component = MAV_COMP_ID_AUTOPILOT1;
+    values.command = MAV_CMD_REQUEST_MESSAGE;
+    values.param1 = float(MAVLINK_MSG_ID_AVAILABLE_MODES);
+    values.param2 = float(names.index);
+    mavlink_message_t message{};
+    (void) mavlink_msg_command_long_encode(0, 0, &message, &values);
+    (void) names.request.send(_engine, _now(), message);
+}
+
+/// Also one that somebody else has asked for
+void Commands::_modeName(const mavlink_message_t &message)
+{
+    const auto vehicle = _engine.vehicle(message.sysid);
+    if (!vehicle || vehicle->autopilot != MAV_AUTOPILOT_ARDUPILOTMEGA) {
+        return;
+    }
+    mavlink_available_modes_t values;
+    mavlink_msg_available_modes_decode(&message, &values);
+    const auto end = std::find(std::begin(values.mode_name), std::end(values.mode_name), '\0');
+    const SaidMode said{values.custom_mode, std::string(std::begin(values.mode_name), size_t(end - std::begin(values.mode_name)))};
+    Known::Names &names = _known[message.sysid].names;
+    const std::vector<Mode> &table = modesOf(vehicle->autopilot, vehicle->type);
+    if (std::none_of(table.begin(), table.end(), [&](const Mode &mode) { return mode.customMode == said.customMode; })) {
+        if (!names.settled && values.mode_index == names.index) {
+            names.settled = values.mode_index >= values.number_modes;       // that was the last one
+            ++names.index;
+            names.request = {};
+        }
+        return;
+    }
+    names.settled = true;
+    names.wrong = modesDisagree(vehicle->autopilot, vehicle->type, {said}).value_or("");
+    if (!names.wrong.empty()) {
+        _sender.stop(message.sysid, kSetMode, "this is not the kind of vehicle that it says");      // its numbers mean something else there
+    }
+}
+
 void Commands::tick()
 {
     const std::shared_ptr<bool> alive = _alive;
@@ -664,6 +749,7 @@ void Commands::tick()
         all.push_back(systemId);
     }
     for (const uint8_t systemId : all) {
+        _askModes(systemId);
         _tickFlow(systemId);
         if (!*alive) {
             return;

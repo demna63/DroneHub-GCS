@@ -150,6 +150,9 @@ private:
     void _tickFlow(uint8_t systemId);
     void _height(const mavlink_message_t &message);
     void _param(const mavlink_message_t &message);
+    void _modeName(const mavlink_message_t &message);
+    void _askModes(uint8_t systemId);
+    std::string _whyNotThisKind(uint8_t systemId) const;
     Time _late(uint8_t systemId) const;
     void _heartbeat(const mavlink_message_t &message);
     void _landed(const mavlink_message_t &message);

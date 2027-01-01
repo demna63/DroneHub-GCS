@@ -1648,6 +1648,22 @@ TEST_CASE("names of modes: the answer comes while it is being armed. It is not a
     CHECK(world.count(kArm) == 0);
 }
 
+TEST_CASE("names of modes: a mode that was ordered before the answer came is not sent any more")
+{
+    NamesWorld world({});
+    world.run(20s);
+    world.loseModes();
+    world.setMode("rtl");
+    world.run(100ms);
+    REQUIRE(world.count(kMode) == 1);
+    world.vehicle.says = kPlaneModes;
+    world.nameMode(1);
+    world.run(60s);
+    CHECK(world.count(kMode) == 1);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how != How::Done);
+}
+
 TEST_CASE("names of modes: another vehicle with the same id is asked again")
 {
     NamesWorld world(kPlaneModes);
