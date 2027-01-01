@@ -1029,6 +1029,7 @@ TEST_CASE("uploads: before arming ArduPilot is read again")
     }
     SUBCASE("another one with as many items") {
         world.vehicle.has[Part::Mission].back().z = 80;
+        world.run(31s);                 // within half a minute of the reading it is only counted, and this is not seen (#137)
         const auto checked = world.check();
         CHECK(!checked.ok);
         CHECK(contains(checked.why, "mission"));

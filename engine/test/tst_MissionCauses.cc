@@ -309,6 +309,7 @@ TEST_CASE("causes: what is wrong before arming, for each part")
         world.vehicle.ids[Part::Rally] = id;
         CHECK(world.check().ok);
         if (autopilot == kArduPilot) {
+            world.run(31s);             // a part that was read whole a moment ago would only be counted (#137)
             world.toApp = [](const auto &message) { return isItem(message, Part::Fence, 1) ? 0 : 1; };
             checked = world.check();
             CHECK_FALSE(checked.ok);

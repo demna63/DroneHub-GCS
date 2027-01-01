@@ -149,6 +149,7 @@ struct Missions::Job
     Checked result{true, {}};
     bool readAll = true;
     CheckDone checked;
+    std::array<bool, kMissionParts.size()> mayCount{};      ///< ArduPilot: this part is not read if it has as many items as a moment ago
 
     // Count: only how many there are
     Counted count;
@@ -167,6 +168,8 @@ struct Missions::Table
         uint32_t print = 0;                 ///< missionId() of them
         int version = 0;                    ///< one more whenever they are set
         bool known = false;                 ///< it was complete once: that there are no items means that there are none
+        std::optional<Time> readAt;         ///< when every item of it came the last time. A count does not make it newer
+        int vehicleCount = 0;               ///< then, as the vehicle counts: of ArduPilot the mission with the home position
     };
     /// A part that is uploaded
     struct Sending
@@ -431,9 +434,17 @@ void Missions::_adds(uint8_t systemId, Table &table, Job job)
 void Missions::_beginsJob(Table &table)
 {
     if (table.jobs.front().kind != Job::Kind::Upload && table.jobs.front().kind != Job::Kind::Count) {
-        for (const Part part : table.jobs.front().parts) {
-            table.of(part).status = {};
-            table.of(part).status.state = State::Loading;
+        Job &job = table.jobs.front();
+        for (const Part part : job.parts) {
+            // Only now it is known what the jobs before this one have left of the part
+            const Table::Read &read = table.of(part);
+            bool &counts = job.mayCount[size_t(part)];
+            counts = counts && job.kind == Job::Kind::Check && read.status.state == State::Complete && read.readAt
+                    && _now() - *read.readAt <= _config.checkedFor;
+            if (!counts) {
+                table.of(part).status = {};
+                table.of(part).status.state = State::Loading;
+            }
         }
     }
     table.beginsPart(_now());
@@ -594,6 +605,7 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
     job.kind = Job::Kind::Check;
     job.parts.assign(kMissionParts.begin(), kMissionParts.end());
     job.checked = std::move(done);
+    job.mayCount.fill(isArduPilot(vehicle->autopilot));
     _adds(systemId, table, std::move(job));
 }
 
@@ -750,7 +762,22 @@ void Missions::_received(const mavlink_message_t &message)
             job.count.id = values.opaque_id ? std::optional(uint32_t(values.opaque_id)) : std::nullopt;
             _acknowledges(message.sysid, table.part());
             _nextPart(message.sysid, table);
+        } else if (table.phase == Phase::List && table.request.tries > 0 && _countIsEnough(message.sysid, table, int(values.count))) {
+            // Read whole a moment ago, and as many as then: the reading ends here, also for the vehicle. What is known of
+            // the part stays as it is
+            Job &job = table.jobs.front();
+            const Part counted = table.part();
+            _acknowledges(message.sysid, counted);
+            _finds(job.result, counted, _doubtsAbout(table, counted));
+            if (std::exchange(table.mark(counted).recheckFailed, false)) {
+                (void) _save(table);
+            }
+            _nextPart(message.sysid, table);
         } else if (table.phase == Phase::List && table.request.tries > 0) {
+            if (std::exchange(table.jobs.front().mayCount[part], false)) {      // another number of items: it is read like any other
+                table.of(table.part()).status = {};
+                table.of(table.part()).status.state = State::Loading;
+            }
             if (values.count != table.count || values.opaque_id != table.id) {
                 table.isAnotherPlan();
             }
@@ -840,6 +867,16 @@ void Missions::_askItem(uint8_t systemId, Table &table)
     }
 }
 
+/// The check before arming of ArduPilot, which has no ids to compare: a part of which every item came within
+/// `checkedFor`, and that has as many items now, is not read again (#137, decided 2027-01-01). A point that was
+/// moved meanwhile is not seen by this; one that was added or taken away is
+bool Missions::_countIsEnough(uint8_t systemId, const Table &table, int count) const
+{
+    (void) systemId;
+    const Table::Read &read = table.of(table.part());
+    return table.jobs.front().mayCount[size_t(table.part())] && read.status.state == State::Complete && count == read.vehicleCount;
+}
+
 void Missions::_complete(uint8_t systemId, Table &table)
 {
     const Part part = table.part();
@@ -852,6 +889,8 @@ void Missions::_complete(uint8_t systemId, Table &table)
     }
     Table::Read &read = table.of(part);
     ++read.version;
+    read.readAt = _now();
+    read.vehicleCount = int(table.fresh.size());
     read.items = part == Part::Mission ? missionFromVehicle(autopilot, std::move(table.fresh)) : std::move(table.fresh);
     read.print = missionId(read.items);
     read.known = true;
