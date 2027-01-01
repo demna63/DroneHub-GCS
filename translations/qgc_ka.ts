@@ -441,6 +441,82 @@
       <source>Tuning - Advanced</source>
       <translation>დაყენება - გაფართოებული</translation>
     </message>
+    <message>
+      <source>Strength</source>
+      <translation>ძალა</translation>
+    </message>
+    <message>
+      <source>Holds against wind</source>
+      <translation>იჭერს ქარში</translation>
+    </message>
+    <message>
+      <source>Brake</source>
+      <translation>მუხრუჭი</translation>
+    </message>
+    <message>
+      <source>Angle P</source>
+      <translation>კუთხის P</translation>
+    </message>
+    <message>
+      <source>How fast it takes the angle</source>
+      <translation>კუთხის აღება</translation>
+    </message>
+    <message>
+      <source>Rate</source>
+      <translation>სიჩქარე</translation>
+    </message>
+    <message>
+      <source>Angle</source>
+      <translation>კუთხე</translation>
+    </message>
+    <message>
+      <source>Overshoot</source>
+      <translation>გადაჭარბება</translation>
+    </message>
+    <message>
+      <source>Delay</source>
+      <translation>დაგვიანება</translation>
+    </message>
+    <message>
+      <source>What it looks like</source>
+      <translation>რას ჰგავს</translation>
+    </message>
+    <message>
+      <source>Too little movement: tilt with the stick a few times</source>
+      <translation>მოძრაობა ცოტაა: სტიკით რამდენჯერმე გადახარეთ</translation>
+    </message>
+    <message>
+      <source>Does not follow clearly, nothing to advise</source>
+      <translation>მკაფიოდ არ მიჰყვება, რჩევა არ არის</translation>
+    </message>
+    <message>
+      <source>Overshoots: lower Angle P a little</source>
+      <translation>გადააჭარბებს: კუთხის P ცოტა შეამცირეთ</translation>
+    </message>
+    <message>
+      <source>Overshoots: lower P a little</source>
+      <translation>გადააჭარბებს: P ცოტა შეამცირეთ</translation>
+    </message>
+    <message>
+      <source>Sluggish: raise Angle P a little</source>
+      <translation>ზანტია: კუთხის P ცოტა გაზარდეთ</translation>
+    </message>
+    <message>
+      <source>Sluggish: raise P a little</source>
+      <translation>ზანტია: P ცოტა გაზარდეთ</translation>
+    </message>
+    <message>
+      <source>Follows well</source>
+      <translation>კარგად მიჰყვება</translation>
+    </message>
+    <message>
+      <source>Measuring</source>
+      <translation>იზომება</translation>
+    </message>
+    <message>
+      <source>The advice is an estimate from telemetry. Fast vibration does not show here: if the motors sound rough or get hot, lower D. Change a little at a time and try it in the air.</source>
+      <translation>რჩევა ტელემეტრიით გაკეთებული შეფასებაა. სწრაფი ვიბრაცია აქ არ ჩანს: თუ ძრავები ხრინწიანად ჟღერს ან ცხელდება, D შეამცირეთ. ცვალეთ ცოტ-ცოტა და ყოველი ცვლილება ჰაერში შეამოწმეთ.</translation>
+    </message>
   </context>
   <context>
     <name>APMAirframeComponent</name>

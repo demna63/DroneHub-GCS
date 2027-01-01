@@ -41,6 +41,7 @@ StagedSetupPage 1.0 StagedSetupPage.qml
 ParamSlider 1.0 ParamSlider.qml
 StagedSlider 1.0 StagedSlider.qml
 StagedEdge 1.0 StagedEdge.qml
+GainCell 1.0 GainCell.qml
 GainRow 1.0 GainRow.qml
 ParamNowChip 1.0 ParamNowChip.qml
 SegmentSwitch 1.0 SegmentSwitch.qml
@@ -58,6 +59,7 @@ SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml
 LinkedSlider 1.0 LinkedSlider.qml
 MotorSpinSection 1.0 MotorSpinSection.qml
+PidScope 1.0 PidScope.qml
 PowerPage 1.0 PowerPage.qml
 ResponseSketch 1.0 ResponseSketch.qml
 StepList 1.0 StepList.qml

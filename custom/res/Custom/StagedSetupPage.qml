@@ -8,6 +8,8 @@ import QGroundControl.Controls
 SetupPage {
     /// Theme.inSettingsPage(): controls take the size of the settings pages
     readonly property bool flatSettingsGroups:  true
+    /// The changes of this page can be written in flight too, by holding the button
+    property alias allowInFlight:               stagedBar.allowInFlight
     readonly property real pageWidth:           Math.min(availableWidth - ScreenTools.defaultFontPixelWidth, ScreenTools.defaultFontPixelHeight * 58)
     readonly property real bottomSpace:         stagedBar.height + ScreenTools.defaultFontPixelHeight * 3
 

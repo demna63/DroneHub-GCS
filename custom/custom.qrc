@@ -72,6 +72,7 @@
         <file alias="ParamSlider.qml">res/Custom/ParamSlider.qml</file>
         <file alias="StagedSlider.qml">res/Custom/StagedSlider.qml</file>
         <file alias="StagedEdge.qml">res/Custom/StagedEdge.qml</file>
+        <file alias="GainCell.qml">res/Custom/GainCell.qml</file>
         <file alias="GainRow.qml">res/Custom/GainRow.qml</file>
         <file alias="FocusRing.qml">res/Custom/FocusRing.qml</file>
         <file alias="Dart.qml">res/Custom/Dart.qml</file>
@@ -92,6 +93,8 @@
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>
         <file alias="LinkedSlider.qml">res/Custom/LinkedSlider.qml</file>
         <file alias="MotorSpinSection.qml">res/Custom/MotorSpinSection.qml</file>
+        <file alias="PidMetrics.js">res/Custom/PidMetrics.js</file>
+        <file alias="PidScope.qml">res/Custom/PidScope.qml</file>
         <file alias="PowerPage.qml">res/Custom/PowerPage.qml</file>
         <file alias="ResponseSketch.qml">res/Custom/ResponseSketch.qml</file>
         <file alias="StepList.qml">res/Custom/StepList.qml</file>
@@ -145,6 +148,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMTuningCopterComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMTuningCopterComponent.qml</file>
