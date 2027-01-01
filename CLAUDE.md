@@ -97,8 +97,6 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
   `groups.json` (CI-ის ჯგუფები), `test_*.py` (`python -m unittest discover tools/sitl`). აღწერა: `tools/sitl/README.md`.
 - `custom/test/driver/` — აპის მართვა stdin-იდან; მხოლოდ `-DDRONEHUB_TEST_DRIVER=ON`-ით, ნაგულისხმევად გამორთულია.
 - `custom/test/qgc/` — Qt ტესტები MockLink-ით; მხოლოდ Debug build-ში `-DQGC_BUILD_TESTING=ON`-ით (`DroneHubGCS --unittest:<სახელი>`).
-- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება. დაკარგული კავშირის დრო არ ითვლება. High-latency ხაზზე მოთხოვნა ჩერდება; მის შემდეგ სია თავიდან მოითხოვება, `noInitialDownloadWhenFlying`-ის დროს კი მხოლოდ disarm-ის შემდეგ. სია, რომელსაც პასუხი არ მოჰყვა, armed-ზე ასევე disarm-ს ელოდება.
-- გეგმის გადაცემა: `custom/patches/PlanManager-repeated-and-late-ack.patch`, `custom/patches/GeoFence-read-back-after-upload.patch`.
 - ⚠️ Mac-ზე `CustomOverrides.cmake` GStreamer-ს ძალით რთავს. CI-ის მსგავს build-ს მის გარეშე `CI=1` სჭირდება configure-ისა და build-ის დროს.
 
 ### წესები
@@ -109,32 +107,18 @@ CI/release build-ებში GStreamer ON ყველა platform-ზე (Linu
 - საკუთარი ბრენჩის push და draft PR: კითხვის გარეშე, ანგარიშში იწერება. merge: როცა დამოუკიდებელი შემმოწმებლის (სესია 1, „issues“) ბოლო `Review: mergeable <sha>` HEAD-ს ემთხვევა (PR-ის ავტორის საკუთარი `Review:` არ ითვლება: ყველა სესია GitHub-ზე ერთი ანგარიშით წერს), CI მწვანეა, კონფლიქტი არ არის და master წითელი არ არის (მფლობელის გადაწყვეტილება, 2027-01-01); რაც ეკრანს ან ფრენის ქცევას ცვლის და გეგმაში დადასტურებული არ არის, ჯერ ეკითხება. issue-ის დახურვა, release და tag მხოლოდ თანხმობით. ატვირთულ ბრენჩს rebase და force-push არ უკეთდება.
 - issue, რომელიც ტესტის სიმართლეს ან ფრენის უსაფრთხოებას ეხება, იმავე ან მომდევნო PR-ში სწორდება; დანარჩენი ეტაპის ბოლოს, ან უფრო ადრე, თუ ღია issue 10-ზე მეტია.
 
-### ეტაპები (ყველა master-შია)
-| | რა | PR |
-|---|---|---|
-| A1 | პარამეტრები, დაკარგული შეტყობინებებით | #131 |
-| A2 | მისია, geofence, rally; geofence-ის უკან წაკითხვა | #135 |
-| A3 | იგივე PX4-ზე; SITL ყოველ PR-ში | #140, #144 |
-| A4 | ფრენები; შემდეგ `sitl.yml`-ის დაყოფა job-ებად | #146, #147 |
-| A5 | დუბლი, დაყოვნება, არეული რიგი; შემდეგ `PlanManager`-ის 4 შესწორება და Qt ტესტები CI-ში | #149, #150 |
-
-### CI (`.github/workflows/sitl.yml`)
-- `changes` → `build` (Release + driver) → `run`: 8 job (2 firmware × `plans`, `flights-a`, `flights-b`, `link`), სულ 40 გაშვება (20 სცენარი ორივე firmware-ზე).
-- `unit` (`build`-ის პარალელურად): Debug GStreamer-ის გარეშე, `MissionManagerTest`, `VehicleAnswerTest`, `PlanUploadTest`, `MapTileReplyTest`, `VideoStopTest`, `EarlyParametersTest`, `ParametersStallTest`, `Px4TakeoffTest` და `FlyActionsUITest`.
-- `scenarios` აჯამებს ყველას. თუ PR სცენარებს არ ეხება, დანარჩენი job-ები გამოტოვებულია და ის მაშინვე მწვანეა.
-- კომპილაციისა და moc-ის ქეში (ccache, შეკუმშული; moccache) მხოლოდ master-ზე ინახება; თითო სახის ორი ბოლო ჩანაწერი რჩება (`old-caches`). PX4 და ArduCopter ქეშიდან აღდგება; key-ში ფაილების checksum არის.
-- #150-ის ბოლო გაშვება: ლოდინი 22:24, სცენარების build 5:18, `unit` 22:10 (ქეშის გარეშე), სცენარები 11:24-ზე დასრულდა.
+### CI
+sitl.yml-ის აღწერა: `tools/sitl/CLAUDE.md` (წაიკითხე `.github/workflows/sitl.yml`-ის შეცვლამდეც).
 
 ### ღია issue-ები
-მიმდინარე სია: `docs/WORK_PLAN_ka.md`. #167, #163, #155, #139 და #141 დახურულია.
+მიმდინარე სია: `docs/WORK_PLAN_ka.md`.
 - **#137** (label `later-own-engine`) arm-ზე geofence-ის მხოლოდ რაოდენობა: გადაადგილებულ წერტილს arm-ისას ვეღარ დავინახავდით.
 - **#133 (გადაწყვეტილია):** ერთი ნაწილის ჩავარდნის შემდეგ დანარჩენი მაინც იგზავნება. ნაწილობრივი ატვირთვა არასდროს ჩანს წარმატებად; ეკრანზე რჩება, რომ გეგმა დრონში არასრულია.
 - **`FailWriteFinalAckNoResponse`** (QGC-ის `MissionManagerTest`): მოლოდინი თანხმობით შეიცვალა (`Tests-lost-final-ack.patch`). წარმატებაა მხოლოდ მაშინ, როცა უკან წაკითხული გეგმა ყველა ელემენტით ემთხვევა.
 
 ### ღია საკითხები
 - **A6, ruleset (დასრულებულია 2026-12-28):** სავალდებულოა 4 შემოწმება: `HUD tokens + translations`, `QGC patches apply (pristine QGC)`, `custom/test (QtTest)` და `scenarios`. `engine.yml`-ის job-ები არ ემატება: `paths` ფილტრის გამო სხვა PR-ები მოლოდინში გაიჭედებოდა.
-- **Qt job-ის ქეში:** #150-ის merge-ის შემდეგ master-ზე შეინახა (881 MiB). გასაზომია `unit`-ის დრო შემდეგ PR-ში.
 - **მეხუთე ჯგუფი არ ემატება**, სანამ ქეშით `build` არ გაიზომება PR-ზე, რომელიც `PlanManager.h`-ს არ ცვლის. თუ 5 წუთს გადააჭარბებს, მაშინ განიხილება.
 
 ### შემდეგი ნაბიჯი
-`docs/WORK_PLAN_ka.md`-ის „რიგი“. აპის დახურვის crash (-11) გასწორდა: #185 (`QGCCacheWorker`-ის ნაკადი) და #191 (`~LogManager` → `QNetworkAccessManager::finished`: რუკის ფილის მოთხოვნა თავის მენეჯერს გადარჩებოდა). #186-ის შემდეგ CI ჩავარდნილი პროგრამის stack-ს ინახავს (`crashes/`, `sitl-logs-*`-ში).
+`docs/WORK_PLAN_ka.md`-ის „რიგი“. #186-ის შემდეგ CI ჩავარდნილი პროგრამის stack-ს ინახავს (`crashes/`, `sitl-logs-*`-ში).

@@ -22,6 +22,11 @@ namespace {
 
 /// Well within the time after which VehicleLinkManager calls a link lost of which it hears nothing
 constexpr int kAskMsecs = 500;
+/// After so many questions without an answer of the engine (4 s), what was told last is not shown as if it still held. Longer than QGC
+/// waits for a heartbeat before it calls the vehicle lost: the two then do not say opposite things for a moment.
+/// Questions are counted, not time: when the app itself stands still, the answers wait in its queue, and the clock would blame the
+/// engine for it. A standstill is one question, however long it was
+constexpr int kSilentAsks = 8;
 /// As long as a vehicle without a heartbeat is not lost
 constexpr std::chrono::milliseconds kAnswersFor{3500};
 
@@ -77,6 +82,7 @@ void EngineState::_hostChanged()
                 const bool switched = event.kind == dh::Engine::Event::Kind::LinkChanged;
                 (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(engine), switched, vehicle = int(event.systemId),
                                                         link = event.link]() {
+                    _unanswered = 0;
                     _told(all);
                     if (switched) {
                         _switched(vehicle, link);
@@ -84,6 +90,7 @@ void EngineState::_hostChanged()
                 }, Qt::QueuedConnection);
             });
         });
+        _unanswered = 0;
         _timer.start();
         return;
     }
@@ -100,9 +107,28 @@ void EngineState::_hostChanged()
 
 void EngineState::_ask()
 {
+    if (_unanswered >= kSilentAsks) {
+        _engineIsSilent();
+    } else {
+        ++_unanswered;
+    }
     (void) _host.post([this](EngineParts &parts) {
-        (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(parts.engine)]() { _told(all); }, Qt::QueuedConnection);
+        (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(parts.engine)]() {
+            _unanswered = 0;
+            _told(all);
+        }, Qt::QueuedConnection);
     });
+}
+
+/// It runs, and does not answer: it hangs, or the computer is too slow for it. QGC calls the vehicle lost by itself then, because no
+/// heartbeat comes through. The list of the links must not go on saying what was true when the engine last spoke
+void EngineState::_engineIsSilent()
+{
+    QList<Told> all;
+    for (auto vehicle = _vehicles.constBegin(); vehicle != _vehicles.constEnd(); ++vehicle) {
+        all.append(Told{.id = vehicle.key().toInt(), .silent = true, .ways = {}});
+    }
+    _told(all);
 }
 
 void EngineState::_told(const QList<Told> &all)
@@ -128,7 +154,9 @@ void EngineState::_told(const QList<Told> &all)
                 heard.append(link);
             }
         }
-        manager->engineSays(heard, _links._byEngineId(told.link));
+        if (!told.silent) {
+            manager->engineSays(heard, _links._byEngineId(told.link));
+        }
 
         const QString warning = _warning(told);
         if (!warning.isEmpty()) {
@@ -155,6 +183,9 @@ void EngineState::_told(const QList<Told> &all)
 
 QString EngineState::_warning(const Told &told) const
 {
+    if (told.silent) {
+        return tr("The part of the app that talks to the vehicle does not answer. What the links are like is not known.");
+    }
     if (told.sameId) {
         return tr("Two vehicles have the same number (%1). Commands are sent to neither. Disconnect one of them.").arg(told.id);
     }
@@ -183,7 +214,9 @@ QVariantList EngineState::_ways(const Told &told, Vehicle &vehicle) const
         const Way way = found == told.ways.end() ? Way() : *found;
         const bool main = link->_engineId == told.link;
         QString text;
-        if (!way.heard) {
+        if (told.silent) {
+            text = tr("Not known: the app does not answer");
+        } else if (!way.heard) {
             text = link->_reason.isEmpty() ? tr("The connection is lost") : tr("The connection is lost: %1").arg(link->_reason);
         } else if (main && told.deaf) {
             text = tr("The vehicle does not hear us");
