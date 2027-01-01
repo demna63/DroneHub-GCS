@@ -131,3 +131,7 @@ the vehicle), PID tuning.
 Lua scripts (ArduPilot): `AutoPilotPlugins/Common/ScriptingComponent.qml` is a whole override through the interceptor (no `_SRC/_DST` pair); the hunk for the
 same file in `SetupPages-staged.patch` stays, but is not what runs. Files go by MAVFTP (`FTPController`) and act at once, as does "Restart scripts"
 (`MAV_CMD_SCRIPTING` 42701, `SCRIPTING_CMD_STOP_AND_RESTART` 3; never while armed). `SCR_*` are staged. The messages are only those that come while the page is open.
+
+## პარამეტრების ვადა და გეგმის გადაცემა
+- პარამეტრების ვადა (`ParameterManager-initial-load.patch`, `InitialConnect-parameters-that-stall.patch`): 30 წმ ახალი პარამეტრის გარეშე → შეტყობინება და დაკარგულების ხელახლა მოთხოვნა; კიდევ 30 წმ → გეგმაზე გადასვლა მათ გარეშე. გაფრთხილება toolbar-ში რჩება, სანამ სია სრული არ გახდება, და მოთხოვნა ყოველ 30 წმ-ში გრძელდება. დაკარგული კავშირის დრო არ ითვლება. High-latency ხაზზე მოთხოვნა ჩერდება; მის შემდეგ სია თავიდან მოითხოვება, `noInitialDownloadWhenFlying`-ის დროს კი მხოლოდ disarm-ის შემდეგ. სია, რომელსაც პასუხი არ მოჰყვა, armed-ზე ასევე disarm-ს ელოდება.
+- გეგმის გადაცემა: `custom/patches/PlanManager-repeated-and-late-ack.patch`, `custom/patches/GeoFence-read-back-after-upload.patch`.
