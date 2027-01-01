@@ -158,10 +158,11 @@ void ConfigSwitchesUITest::_switchedOnAgainItDoesTheSame_data()
     // None of these actions is the one that the page takes for "on"
     QTest::addColumn<QString>("parameter");
     QTest::addColumn<int>("action");
-    QTest::newRow("ground station: land") << QStringLiteral("FS_GCS_ENABLE") << 5;
-    QTest::newRow("radio: land") << QStringLiteral("FS_THR_ENABLE") << 3;
-    QTest::newRow("EKF: altitude hold") << QStringLiteral("FS_EKF_ACTION") << 2;
-    QTest::newRow("dead reckoning: return") << QStringLiteral("FS_DR_ENABLE") << 2;
+    QTest::addColumn<int>("other");             // what Claude suggests
+    QTest::newRow("ground station: land") << QStringLiteral("FS_GCS_ENABLE") << 5 << 3;
+    QTest::newRow("radio: land") << QStringLiteral("FS_THR_ENABLE") << 3 << 4;
+    QTest::newRow("EKF: altitude hold") << QStringLiteral("FS_EKF_ACTION") << 2 << 3;
+    QTest::newRow("dead reckoning: return") << QStringLiteral("FS_DR_ENABLE") << 2 << 3;
 }
 
 /// Off and on again must not turn a return into a landing. Also when "off" was written in between, and the page was left
@@ -169,6 +170,7 @@ void ConfigSwitchesUITest::_switchedOnAgainItDoesTheSame()
 {
     QFETCH(QString, parameter);
     QFETCH(int, action);
+    QFETCH(int, other);
     runWithMockLink([] { return MockLink::startAPMArduCopterMockLink(); }, [&](QPointer<MockLink>, Vehicle *vehicle) {
         ParameterManager *const parameters = vehicle->parameterManager();
         QTRY_VERIFY_WITH_TIMEOUT(parameters->parametersReady(), TestTimeout::longMs());
@@ -213,6 +215,25 @@ void ConfigSwitchesUITest::_switchedOnAgainItDoesTheSame()
         QVERIFY(page);
         QVERIFY(press());
         QCOMPARE(staged->rawValue(fact).toInt(), action);
+        staged->discardAll();
+
+        // Claude suggests another action for what is off now. The user says no with the switch, and later switches it on himself
+        QCOMPARE(staged->suggest(fact, other), QString());
+        QVERIFY(press());
+        QCOMPARE(staged->rawValue(fact).toInt(), 0);
+        QVERIFY(press());
+        QCOMPARE(staged->rawValue(fact).toInt(), action);
+        QCOMPARE(staged->suggestedCount(), 0);
+        staged->discardAll();
+
+        // And for what is on in the vehicle: off and on is the one of the vehicle, not the suggestion without its mark
+        fact->setRawValue(action);
+        QTest::qWait(300);
+        QCOMPARE(staged->suggest(fact, other), QString());
+        QVERIFY(press());
+        QVERIFY(press());
+        QCOMPARE(staged->rawValue(fact).toInt(), action);
+        QVERIFY(!staged->contains(fact));
         staged->discardAll();
         waitForParamRefreshQuiet(vehicle);
     });
