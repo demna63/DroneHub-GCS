@@ -55,6 +55,7 @@ struct Commands::Known
     std::map<uint32_t, Time> late;          ///< modes that we have ordered: until then a copy of that may still come
     std::optional<Change> changed;          ///< by us just now
     std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
+    bool arms = false;                      ///< an order to arm is open: whether an arming is what the user wants is known at its end
 
     std::optional<bool> armed;              ///< of the last HEARTBEAT
     std::map<bool, Time> lateArm;           ///< what we have ordered, to arm or to disarm: until then a change to that is by us
@@ -472,19 +473,22 @@ void Commands::_orderArm(uint8_t systemId, Done done)
 {
     Known &known = _known[systemId];
     known.lateArm[true] = _late(systemId);
-    // Armed by this order, it is what the user wants: no news (ArmedAgain). Armed after it has failed, it is. He may have
-    // disarmed once more meanwhile, and that counts longer
-    const std::optional<Time> disarmed = std::exchange(known.disarmed, std::nullopt);
+    known.arms = true;
+    // Not in `done`: that one comes only after the reasons of a refusal, seconds later
+    const auto ended = [this, systemId](How how) {
+        Known &now = _known[systemId];
+        now.arms = false;
+        if (how == How::Done) {
+            now.disarmed.reset();
+        }
+    };
     _send({.systemId = systemId, .command = kDisarm, .params = {1}, .most = 1, .isSo = [](const auto &state) { return state.armed; }},
-          [this, systemId, disarmed, done = std::move(done)](const Result &result) {
-              if (Known &now = _known[systemId]; result.how != How::Done && !now.disarmed) {
-                  now.disarmed = disarmed;
-              }
+          [this, systemId, done = std::move(done)](const Result &result) {
               if (result.sent > 0) {
                   _known[systemId].lateArm[true] = _late(systemId);
               }
               done(result);
-          });
+          }, ended);
 }
 
 void Commands::_height(const mavlink_message_t &message)
@@ -554,7 +558,7 @@ void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
 }
 
 /// `ended` changes what is known, at once; the user is told when the reasons are there, too
-void Commands::_send(CommandSender::Order order, Done done)
+void Commands::_send(CommandSender::Order order, Done done, std::function<void(How)> ended)
 {
     const uint8_t systemId = order.systemId;
     const bool disarms = order.command == kDisarm;
@@ -562,7 +566,10 @@ void Commands::_send(CommandSender::Order order, Done done)
     if (watch) {
         _watches.insert(*watch);
     }
-    _sender.send(std::move(order), [this, systemId, disarms, watch, done = std::move(done)](const CommandSender::Result &sent) {
+    _sender.send(std::move(order), [this, systemId, disarms, watch, done = std::move(done), ended = std::move(ended)](const CommandSender::Result &sent) {
+        if (ended) {
+            ended(sent.how);
+        }
         Result result{.how = sent.how, .result = sent.result, .why = sent.why, .sent = sent.sent};
         const auto tell = [this, systemId, disarms, done](Result refused) {
             if (disarms && refused.how == How::Refused && refused.reasons.empty() && _known[systemId].flies) {
@@ -670,7 +677,7 @@ void Commands::_heartbeat(const mavlink_message_t &message)
             _happened.push_back({Event::Kind::ModeReverted, message.sysid, change.to, mode});
         }
     }
-    if (known.disarmed && armed) {
+    if (known.disarmed && armed && !known.arms) {
         if (now < *known.disarmed) {
             _happened.push_back({.kind = Event::Kind::ArmedAgain, .systemId = message.sysid});
         }

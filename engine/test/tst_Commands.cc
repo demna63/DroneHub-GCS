@@ -701,6 +701,37 @@ TEST_CASE("disarmed, and the vehicle refuses the next order: while its reasons a
     }
 }
 
+TEST_CASE("disarmed, and an old order arms it while the next one is on its way, which is refused: said once unless it counts as done")
+{
+    for (const auto trip : {5ms, 100ms, 300ms, 600ms}) {
+        for (const auto copy : {0ms, 50ms, 200ms, 500ms, 900ms, 1400ms}) {
+            for (const uint8_t answer : {uint8_t(MAV_RESULT_FAILED), uint8_t(MAV_RESULT_TEMPORARILY_REJECTED)}) {
+                CAPTURE(trip.count());
+                CAPTURE(copy.count());
+                CAPTURE(int(answer));
+                VehicleWorld world;
+                world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+                world.vehicle.armed = true;
+                world.run(1s);
+                world.vehicle.there = world.vehicle.back = trip;
+                world.disarm();
+                for (int i = 0; i < 1000 && world.told.empty(); ++i) {
+                    world.run(10ms);
+                }
+                REQUIRE(world.told.size() == 1);
+                world.vehicle.answers = {answer};
+                world.commands.arm(1, world.done);
+                world.take();
+                world.run(copy);
+                world.vehicle.armed = true;
+                world.run(10s);
+                REQUIRE(world.told.size() == 2);
+                CHECK(world.happened.size() == (world.told[1].how == How::Done ? 0 : 1));
+            }
+        }
+    }
+}
+
 TEST_CASE("the mode was changed, and an earlier one is back: it is said, and nothing is sent")
 {
     VehicleWorld world;
