@@ -475,8 +475,6 @@ class Commands(Program):
 
     def test_a_plan_that_is_not_from_here(self):
         self.vehicle.plan[0][1] = (16, 3, 426611234, 446400987, 99.0)
-        # As many items as were read half a minute ago at most: then it is only counted before arming, and this is not seen (#137)
-        time.sleep(31)
         answer = self.ask('arm', system=1)
         self.assertEqual((answer['ok'], answer['how']), (False, 'not_sent'), answer)
         self.assertIn('mission', answer['message'])

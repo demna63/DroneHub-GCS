@@ -44,8 +44,7 @@ public:
         std::chrono::milliseconds lateFor{10000};           ///< so long, and the round trip more, questions are answered after the end
         std::chrono::milliseconds fenceSettles{1000};       ///< ArduPilot may erase a fence that it has accepted, some 0.1 s later
         std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
-        std::chrono::milliseconds checkedFor{30000};        ///< so long checkBeforeArm() counts, and so long a part of ArduPilot
-                                                            ///< that was read whole is only counted by it
+        std::chrono::milliseconds checkedFor{30000};        ///< so long checkBeforeArm() counts
         std::chrono::milliseconds againQuestion{1000};      ///< a question for its number, for a parameter or for a message
         int mostQuestions = 5;
     };
@@ -228,6 +227,12 @@ public:
     /// and is read only when one is 0 (unknown, or there is nothing) or another one. It does not arm. `done`: from tick()
     void checkBeforeArm(uint8_t systemId, CheckDone done);
 
+    /// The question whether to arm is shown to the user now. ArduPilot is read whole for it, so that the answer does not have to wait:
+    /// the next checkBeforeArm() then only counts what this has read (#137). Once, and for `armReadFor`; any other reading, an
+    /// upload or another number of items ends it. What another station changes between the question and the answer, with as
+    /// many items, is not seen. PX4 says its ids, and nothing is read. One that is going on already is enough
+    void readBeforeArm(uint8_t systemId);
+
     /// The user has read that this part is Gone, and that is right. Empty when it is done, otherwise why not
     std::string confirmGone(uint8_t systemId, Part part);
 
@@ -254,7 +259,6 @@ private:
     Table &_table(uint8_t systemId);
     void _adds(uint8_t systemId, Table &table, Job job);
     void _countsGiveWay(uint8_t systemId, Table &table);
-    bool _countIsEnough(uint8_t systemId, const Table &table, int count) const;
     void _acknowledges(uint8_t systemId, Part part);
     void _beginsJob(Table &table);
     void _nextPart(uint8_t systemId, Table &table);
