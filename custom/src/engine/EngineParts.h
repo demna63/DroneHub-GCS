@@ -19,10 +19,19 @@ struct EngineParts
     EngineParts(asio::io_context &itsLoop, const dh::Engine::Config &config, std::unique_ptr<dh::MissionMarkStore> itsMarks)
         : loop(itsLoop), marks(std::move(itsMarks)), engine(config) {}
 
+    /// StagedParameters waits 15 s for one change. The longest one ends in 13.5 s: read first, write, read back, each 3 times 1.5 s
+    static dh::Params::Config paramsConfig()
+    {
+        dh::Params::Config config;
+        config.mostWrites = 3;
+        config.mostWriteReads = 3;
+        return config;
+    }
+
     asio::io_context &loop;             ///< for the transports
     const std::unique_ptr<dh::MissionMarkStore> marks;      ///< of the uploads, on the disk
     dh::Engine engine;
-    dh::Params params{engine};
+    dh::Params params{engine, paramsConfig(), dh::Engine::Clock::now};
     dh::RoundTrip roundTrip{engine};
     dh::Missions missions{engine, roundTrip, dh::Engine::Clock::now, marks.get()};
     dh::Commands commands{engine, roundTrip};       ///< the only one for the engine. Orders come from EngineCommands

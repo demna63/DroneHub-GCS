@@ -1155,14 +1155,14 @@ bool Params::_readFirst(uint8_t systemId, Table &table)
         return true;
     }
     if (!first.booted && !first.time.waits(now, _config.readAgainAfter)) {
-        if (first.time.over(_config.mostReads)) {
+        if (first.time.over(_config.mostWriteReads)) {
             write.ends(How::NotSent, Why(Reason::StartUnknown, "it is not known whether the vehicle has started since the list was read: ").then(first.time.reason()));
             return false;
         }
         (void) _send(first.time, requestMessage(systemId, MAVLINK_MSG_ID_SYSTEM_TIME));
     }
     if (!first.has && !write.request.waits(now, _config.readAgainAfter)) {
-        if (write.request.over(_config.mostReads)) {
+        if (write.request.over(_config.mostWriteReads)) {
             write.ends(How::NotSent, saysWhy(write.request));
             return false;
         }
@@ -1212,7 +1212,7 @@ bool Params::_readUnlisted(uint8_t systemId, Table &table)
         if (one.request.waits(now, _config.readAgainAfter)) {
             continue;
         }
-        if (one.request.over(_config.mostReads)) {
+        if (one.request.over(_config.mostWriteReads)) {
             write.refuses(name, saysWhy(one.request).then(", and the parameter is not in its list"));
             return false;
         }
@@ -1266,7 +1266,7 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
         write.reading = true;
         write.request = {};
     }
-    if (write.reading && write.request.over(_config.mostReads)) {
+    if (write.reading && write.request.over(_config.mostWriteReads)) {
         if (!item.unlisted) {                   // else the list is as right as before
             table.unsure.insert(name);
         }

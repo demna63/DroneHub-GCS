@@ -41,6 +41,7 @@ public:
         std::chrono::milliseconds pausedAtMost{30000};      ///< while two vehicles have the id
         std::chrono::milliseconds bootAtMost{10000};        ///< a list waits for the vehicle to start. Longer: something is wrong, perhaps a parameter
         int mostWrites = 5;                                 ///< of one parameter
+        int mostWriteReads = 5;                             ///< before a write (Change::shown, or one that is not in the list), and again after one that got no answer
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
         std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
     };

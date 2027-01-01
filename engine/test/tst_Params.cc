@@ -3097,8 +3097,8 @@ struct InFlight : ParamWorld
     int lists = 0, sets = 0;
     std::optional<dh::Params::WriteResult> result;
 
-    explicit InFlight(uint8_t autopilot, const std::function<void(InFlight &)> &midway = {}, std::chrono::seconds back = 5s)
-        : ParamWorld(ParamVehicle(autopilot, 50))
+    explicit InFlight(uint8_t autopilot, const std::function<void(InFlight &)> &midway = {}, std::chrono::seconds back = 5s, dh::Params::Config config = {})
+        : ParamWorld(ParamVehicle(autopilot, 50), config)
     {
         vehicle.armed = true;
         CHECK(load().state == State::Complete);
@@ -3159,6 +3159,66 @@ TEST_CASE("in flight, after the link was lost: one parameter is read, and writte
         world.run(20s);
         CHECK(world.status().state == State::Complete);
         CHECK(world.right());
+    }
+}
+
+TEST_CASE("fewer attempts (the app waits only 15 s for one change): the longest one ends in time, in flight and for a parameter that is not listed")
+{
+    dh::Params::Config config;
+    config.mostWrites = 3;
+    config.mostWriteReads = 3;
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        CAPTURE(int(autopilot));
+        InFlight world(autopilot, {}, 5s, config);
+        int sent = 0, read = 0;
+        world.toVehicle = [&](const auto &message) { sent += isSet(message); read += isRead(message); return isSet(message) ? 0 : 1; };
+        world.toApp = [&](const auto &message) { return !isValue(message) || (sent == 0 && read == 3) ? 1 : 0; };     // only the last answer before the write
+        const auto began = world.now;
+        const auto one = world.write(9.f, 1.5f);
+        CHECK(one.how == How::Unknown);
+        CHECK(sent == 3);
+        CHECK(world.now - began > 11s);
+        CHECK(world.now - began < 14s);
+    }
+    ParamWorld world(ParamVehicle(kPx4, 50), config);
+    REQUIRE(world.load().state == State::Complete);
+    world.toVehicle = [](const auto &message) { return isRead(message) ? 0 : 1; };
+    std::optional<dh::Params::WriteResult> result;
+    const auto began = world.now;
+    world.params.write(1, {{"NOT_LISTED", 9.f, {}}}, [&](const auto &one) { result = one; });
+    while (!result && world.now - began < 20s) {
+        world.step();
+    }
+    REQUIRE(result);
+    CHECK(result->front().how == How::NotSent);
+    CHECK(world.now - began < 5s);
+}
+
+TEST_CASE("fewer attempts: what is read before a write (the value, and when the vehicle has started) is asked for as often as that says, not as often as a reading")
+{
+    dh::Params::Config config;
+    config.mostWriteReads = 3;                  // mostReads stays 5
+    const auto isTimeAsked = [](const mavlink_message_t &message) {
+        return message.msgid == MAVLINK_MSG_ID_COMMAND_LONG && mavlink_msg_command_long_get_command(&message) == MAV_CMD_REQUEST_MESSAGE
+            && int(mavlink_msg_command_long_get_param1(&message)) == MAVLINK_MSG_ID_SYSTEM_TIME;
+    };
+    for (const uint8_t autopilot : {kArduPilot, kPx4}) {
+        for (const bool time : {false, true}) {
+            CAPTURE(int(autopilot));
+            CAPTURE(time);
+            InFlight world(autopilot, {}, 5s, config);
+            int asked = 0;
+            world.toVehicle = [&](const auto &message) {
+                const bool lost = time ? isTimeAsked(message) : isRead(message);
+                asked += lost;
+                return lost ? 0 : 1;
+            };
+            const auto one = world.write(9.f, 1.5f);
+            CHECK(one.how == How::NotSent);
+            CHECK_FALSE(one.why.empty());
+            CHECK(world.sets == 0);
+            CHECK(asked == 3);
+        }
     }
 }
 

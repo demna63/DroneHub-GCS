@@ -26,6 +26,7 @@
 #include "EngineCommands.h"
 #include "EngineHost.h"
 #include "EngineLinks.h"
+#include "EngineParams.h"
 #include "EnginePlans.h"
 #include "EngineState.h"
 #endif
@@ -192,7 +193,10 @@ void CustomPlugin::init()
     if (EngineHost::switchedOn()) {
         (void) _engineHost->start(static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
                                   QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/plan-marks"));
-        (void) new EnginePlans(_engineHost, this);      // before the first vehicle, which looks for it once
+        // Both before the first vehicle, which looks for them once. Also when the engine did not start: then every request ends
+        // with the reason, and nobody goes back to the old way
+        (void) new EngineParams(_engineHost, ParameterManager::parameterCacheDir().filePath(QStringLiteral("engine")), this);
+        (void) new EnginePlans(_engineHost, this);
     }
 #endif
 

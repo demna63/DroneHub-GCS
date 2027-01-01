@@ -22095,6 +22095,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <translation>პარამეტრი %1 არ ჩაიწერა. %2</translation>
     </message>
     <message>
+      <source>%1 parameters were not written. %2</source>
+      <translation>%1 პარამეტრი არ ჩაიწერა. %2</translation>
+    </message>
+    <message>
       <source>Only the parameters of the autopilot can be read</source>
       <translation>მხოლოდ ავტოპილოტის პარამეტრები იკითხება</translation>
     </message>
@@ -22124,6 +22128,10 @@ Note that this will also completely reset everything, including UAVCAN nodes, al
       <location line="+52"/>
       <source>Vehicle %1 did not respond to request for parameters. This will cause %2 to be unable to display its full user interface.</source>
       <translation>აპარატმა %1 არ უპასუხა პარამეტრების მოთხოვნას. ეს გამოიწვევს %2-ს, რომ ვერ აჩვენოს მისი სრული მომხმარებლის ინტერფეისი.</translation>
+    </message>
+    <message>
+      <source>The part of the app that reads and writes parameters has stopped. Start the app again</source>
+      <translation>აპის ნაწილი, რომელიც პარამეტრებს კითხულობს და წერს, გაჩერდა. აპი თავიდან გაუშვით</translation>
     </message>
   </context>
   <context>
@@ -28483,6 +28491,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>დრონმა არ დაადასტურა: %1</translation>
     </message>
     <message>
+      <source>Other parameters are still being written. Write these when that has ended</source>
+      <translation>სხვა პარამეტრები ჯერ კიდევ იწერება. ესენი მისი დასრულების შემდეგ ჩაწერეთ</translation>
+    </message>
+    <message>
       <source>Not confirmed</source>
       <translation>დაუდასტურებელია</translation>
     </message>
@@ -29318,10 +29330,6 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>DroneHub-ის ძრავა შეცდომით გაჩერდა: %1. აპი თავიდან გაუშვით</translation>
     </message>
     <message>
-      <source>The engine of DroneHub cannot write parameters yet. Nothing was sent to the vehicle</source>
-      <translation>DroneHub-ის ძრავას პარამეტრების ჩაწერა ჯერ არ შეუძლია. დრონს არაფერი გაეგზავნა</translation>
-    </message>
-    <message>
       <source>The engine has not heard this vehicle</source>
       <translation>ძრავას ამ დრონისგან ჯერ არაფერი მიუღია</translation>
     </message>
@@ -29412,6 +29420,94 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>The vehicle has no such parameter</source>
       <translation>დრონს ასეთი პარამეტრი არ აქვს</translation>
+    </message>
+    <message>
+      <source>The vehicle has kept the old value</source>
+      <translation>დრონს ძველი მნიშვნელობა დარჩა</translation>
+    </message>
+    <message>
+      <source>The vehicle has set another value</source>
+      <translation>დრონმა სხვა მნიშვნელობა ჩაწერა</translation>
+    </message>
+    <message>
+      <source>The vehicle has refused it: %1</source>
+      <translation>დრონმა უარი თქვა: %1</translation>
+    </message>
+    <message>
+      <source>%1. It may have the old value or the new one</source>
+      <translation>%1. დრონს შეიძლება ძველი მნიშვნელობა ჰქონდეს ან ახალი</translation>
+    </message>
+    <message>
+      <source>%1. Nothing was sent</source>
+      <translation>%1. დრონს არაფერი გაეგზავნა</translation>
+    </message>
+    <message>
+      <source>It is not a value that this parameter can have</source>
+      <translation>ამ პარამეტრს ასეთი მნიშვნელობა ვერ ექნება</translation>
+    </message>
+    <message>
+      <source>The vehicle has not confirmed that all parameters are right</source>
+      <translation>დრონს არ დაუდასტურებია, რომ ყველა პარამეტრი სწორია</translation>
+    </message>
+    <message>
+      <source>The parameters of the vehicle have not been read</source>
+      <translation>დრონის პარამეტრები წაკითხული არ არის</translation>
+    </message>
+    <message>
+      <source>The parameters are being read</source>
+      <translation>პარამეტრები იკითხება</translation>
+    </message>
+    <message>
+      <source>No parameter can have this name</source>
+      <translation>პარამეტრს ასეთი სახელი ვერ ექნება</translation>
+    </message>
+    <message>
+      <source>The parameter is there twice</source>
+      <translation>პარამეტრი ორჯერ წერია</translation>
+    </message>
+    <message>
+      <source>The parameter cannot hold exactly this value</source>
+      <translation>პარამეტრი ზუსტად ამ მნიშვნელობას ვერ შეინახავს</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed</source>
+      <translation>ძრავები ჩართულია</translation>
+    </message>
+    <message>
+      <source>The vehicle has not been heard for some seconds, and it may be armed</source>
+      <translation>დრონისგან რამდენიმე წამია არაფერი ისმის და შეიძლება ძრავები ჩართულია</translation>
+    </message>
+    <message>
+      <source>The vehicle has another value than the one that was shown. Look at it and decide again</source>
+      <translation>დრონს სხვა მნიშვნელობა აქვს, ვიდრე ეკრანზე ჩანდა. ნახეთ და თავიდან გადაწყვიტეთ</translation>
+    </message>
+    <message>
+      <source>It is not known whether the vehicle has started again since the parameters were read</source>
+      <translation>უცნობია, პარამეტრების წაკითხვის შემდეგ დრონი თავიდან ხომ არ ჩაირთო</translation>
+    </message>
+    <message>
+      <source>The vehicle does not allow this change now</source>
+      <translation>დრონი ახლა ამ ცვლილებას არ უშვებს</translation>
+    </message>
+    <message>
+      <source>The vehicle has no such component</source>
+      <translation>დრონს ასეთი კომპონენტი არ აქვს</translation>
+    </message>
+    <message>
+      <source>The vehicle cannot read this parameter</source>
+      <translation>დრონი ამ პარამეტრს ვერ კითხულობს</translation>
+    </message>
+    <message>
+      <source>The value is outside the limits of the vehicle</source>
+      <translation>მნიშვნელობა დრონის ზღვრებს სცდება</translation>
+    </message>
+    <message>
+      <source>The parameter cannot be changed</source>
+      <translation>ამ პარამეტრის შეცვლა შეუძლებელია</translation>
+    </message>
+    <message>
+      <source>The parameter has another type</source>
+      <translation>პარამეტრს სხვა ტიპი აქვს</translation>
     </message>
   </context>
   <context>

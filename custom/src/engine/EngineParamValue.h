@@ -28,3 +28,18 @@ inline std::optional<ParameterTransfer::Value> paramForApp(uint8_t type, const d
         return std::nullopt;
     }
 }
+
+/// The other way. Empty: ParameterManager gives no such value
+inline std::optional<std::variant<int64_t, float>> paramForEngine(const ParameterTransfer::Value &value)
+{
+    switch (value.value.typeId()) {
+    case QMetaType::UInt:
+        return int64_t(value.value.toUInt());
+    case QMetaType::Int:
+        return int64_t(value.value.toInt());
+    case QMetaType::Float:
+        return value.value.toFloat();
+    default:
+        return std::nullopt;
+    }
+}
