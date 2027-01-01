@@ -142,6 +142,14 @@
       <translation>აპარატი ჩანს</translation>
     </message>
     <message>
+      <source>Not known: the app does not answer</source>
+      <translation>უცნობია: აპი არ პასუხობს</translation>
+    </message>
+    <message>
+      <source>The part of the app that talks to the vehicle does not answer. What the links are like is not known.</source>
+      <translation>აპის ის ნაწილი, რომელიც აპარატს ელაპარაკება, არ პასუხობს. კავშირების მდგომარეობა უცნობია.</translation>
+    </message>
+    <message>
       <source>Communication switched: %1</source>
       <translation>კავშირი გადაერთო: %1</translation>
     </message>
