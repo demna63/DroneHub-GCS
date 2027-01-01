@@ -257,6 +257,15 @@ QVariant StagedParameters::rawValue(Fact *fact) const
     return fact && fact->metaData() ? fact->metaData()->cookedTranslator()(value(fact)) : value(fact);
 }
 
+QVariant StagedParameters::ownRawValue(Fact *fact) const
+{
+    const qsizetype index = _indexOf(fact);
+    if (index < 0 || !_entries.at(index).suggested) {
+        return rawValue(fact);
+    }
+    return fact->metaData() ? fact->metaData()->cookedTranslator()(vehicleValue(fact)) : vehicleValue(fact);
+}
+
 QString StagedParameters::setRaw(Fact *fact, const QVariant &rawValue)
 {
     return set(fact, fact && fact->metaData() ? fact->metaData()->rawTranslator()(rawValue) : rawValue);

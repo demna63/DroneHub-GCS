@@ -86,6 +86,8 @@ public:
     /// The same two in the units of the vehicle, for conditions and values that a page definition writes in them
     Q_INVOKABLE QVariant rawValue(Fact *fact) const;
     Q_INVOKABLE QString setRaw(Fact *fact, const QVariant &rawValue);
+    /// As rawValue(), but not what Claude suggests: then the value of the vehicle. What the user himself has chosen
+    Q_INVOKABLE QVariant ownRawValue(Fact *fact) const;
     Q_INVOKABLE bool contains(Fact *fact) const;
     /// A cooked value with all the digits that the parameter holds. Fact::cookedValueString rounds to the
     /// decimal places of the metadata, which hide a part of many values (0.0036 is shown as 0.004).

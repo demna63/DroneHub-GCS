@@ -99,7 +99,7 @@ index cd37bf0..1055f1f 100644
 +                props += [
 +                    f"checked: {exists}!!({toggle.checked})",
 +                    "custom: true",
-+                    f"onToggled: (checked) => stagedFacts.toggle({json.dumps(toggle.onUnchecked)}, checked,"
++                    f"onToggled: (checked) => stagedFacts.toggle({json.dumps(toggle.onUnchecked)}, checked, () => !!({toggle.checked}),"
 +                    f" () => {{ {toggle.onChecked} }}, () => {{ {toggle.onUnchecked} }})",
 +                ]
 +
