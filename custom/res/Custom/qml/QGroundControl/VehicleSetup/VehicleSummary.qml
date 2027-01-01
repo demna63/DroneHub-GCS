@@ -119,7 +119,7 @@ Item {
 
         Column {
             id:     headerText
-            width:  header.narrow ? parent.width : (nextStep.inHeader ? nextStep.x : viewSwitch.x) - Math.round(16 * _k)
+            width:  header.narrow ? parent.width : (nextStep.visible && nextStep.inHeader ? nextStep.x : viewSwitch.x) - Math.round(16 * _k)
             y:      header.narrow ? 0 : (parent.height - height) / 2
 
             Text {
@@ -439,7 +439,7 @@ Item {
     // ---- next step
     AbstractButton {
         id:                         nextStep
-        readonly property bool inHeader: parent.width - viewSwitch.width - width - Math.round(32 * _k) >= 260 * _k
+        readonly property bool inHeader: !header.narrow && parent.width - viewSwitch.width - width - Math.round(32 * _k) >= 260 * _k
         x:                          inHeader ? viewSwitch.x - width - Math.round(16 * _k) : (parent.width - width) / 2
         y:                          inHeader ? (header.height - height) / 2 : parent.height - height - Math.round(6 * _k)
         width:                      Math.min(nextText.implicitWidth + Math.round(44 * _k), Math.round(340 * _k))
