@@ -77,6 +77,14 @@ void FenceCheck::_watchTotal()
     connect(_total, &Fact::rawValueChanged, &_soon, qOverload<>(&QTimer::start));
 }
 
+void FenceCheck::checkBeforeArm()
+{
+    if (_vehicle) {
+        emit armIsAsked(_vehicle->id());
+    }
+    check();
+}
+
 void FenceCheck::_check(bool onlyCount)
 {
     if (!_vehicle || !_manager || !_manager->supported() || !_vehicle->initialPlanRequestComplete()

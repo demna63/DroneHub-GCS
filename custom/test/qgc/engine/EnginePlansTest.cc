@@ -291,6 +291,51 @@ void EnginePlansTest::_geoFenceIsOnlyCounted()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+void EnginePlansTest::_theQuestionReadsThePlanOnce_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::newRow("PX4") << int(MAV_AUTOPILOT_PX4);
+    QTest::newRow("ArduPilot") << int(MAV_AUTOPILOT_ARDUPILOTMEGA);
+}
+
+/// When the question whether to fly is shown, the whole plan of an ArduPilot is read for it (#137), and FenceCheck asks for the
+/// geofence at the same moment. On a slow link the geofence must not be read twice. Of a PX4 only FenceCheck reads
+void EnginePlansTest::_theQuestionReadsThePlanOnce()
+{
+    QFETCH(const int, autopilot);
+    _startEngine();
+    _connect(MAV_AUTOPILOT(autopilot));
+    QVERIFY(!QTest::currentTestFailed());
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+    QTest::qWait(500);
+    auto *const plans = dynamic_cast<EnginePlans*>(PlanTransfer::instance());
+    QVERIFY(plans);
+
+    int before = _bridge->byEngine();
+    plans->readBeforeArm(_vehicle->id());
+    QTest::qWait(2000);
+    const int question = _bridge->byEngine() - before;
+    if (autopilot == MAV_AUTOPILOT_PX4) {
+        QCOMPARE(question, 0);
+    } else {
+        QVERIFY2(question >= 3 * 2 + 6, qPrintable(QString::number(question)));     // three parts, and the six items of the geofence
+    }
+
+    checked.clear();
+    before = _bridge->byEngine();
+    plans->readBeforeArm(_vehicle->id());
+    QVERIFY(manager->checkVehicle(false));
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckSame));
+    QTest::qWait(2000);
+    QCOMPARE(_bridge->byEngine() - before, autopilot == MAV_AUTOPILOT_PX4 ? 2 + 6 : question);
+    QCOMPARE(_bridge->byApp(), 0);
+}
+
 /// The count is not an errand of the user. What they ask for meanwhile goes first, and the check is not left behind as if it were still
 /// going on: then no other check would ever begin
 void EnginePlansTest::_aCountGivesWayToTheUser()

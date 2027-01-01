@@ -144,11 +144,15 @@ struct Missions::Job
     bool whole = false;                     ///< load() of all parts: another one makes it begin again
     std::vector<Loaded> read;
     LoadDone loaded;
+    bool forArm = false;                    ///< readBeforeArm()
+    std::vector<std::pair<std::deque<Part>, LoadDone>> others;      ///< load() of parts that this job reads anyway
 
     // Check
     Checked result{true, {}};
     bool readAll = true;
     CheckDone checked;
+    Time askedAt;
+    std::optional<Time> oldest;             ///< reading that was not repeated
 
     // Count: only how many there are
     Counted count;
@@ -167,6 +171,9 @@ struct Missions::Table
         uint32_t print = 0;                 ///< missionId() of them
         int version = 0;                    ///< one more whenever they are set
         bool known = false;                 ///< it was complete once: that there are no items means that there are none
+        bool forArm = false;                ///< the last reading of it was for readBeforeArm(), and no check has used it yet
+        Time beganAt;                       ///< the last reading that was complete
+        int vehicleCount = 0;               ///< then, as the vehicle counts: of ArduPilot the mission with the home position
     };
     /// A part that is uploaded
     struct Sending
@@ -226,6 +233,7 @@ struct Missions::Table
     Sending sending;
     Phase phase = Phase::Idle;
     Time since;                             ///< of the phase
+    Time partBegan;
     std::chrono::milliseconds pause{0};     ///< of Again and Settle
     Request request;
     std::optional<uint8_t> refusal;         ///< MAV_MISSION_RESULT, instead of the number of items
@@ -278,6 +286,7 @@ struct Missions::Table
     void beginsPart(Time now)
     {
         restarts = 0;
+        partBegan = now;
         isAnotherPlan();
         maybeOff = false;
         enters(Phase::List, now);
@@ -354,6 +363,15 @@ void Missions::load(uint8_t systemId, std::vector<Part> parts, LoadDone done)
         });
         return;
     }
+    Table &table = _table(systemId);
+    if (!table.jobs.empty() && table.jobs.back().forArm) {      // nothing that comes after it could change what it reads
+        Job &reading = table.jobs.back();
+        const bool still = std::all_of(parts.begin(), parts.end(), [&](Part part) { return std::count(reading.parts.begin(), reading.parts.end(), part) > 0; });
+        if (still) {
+            reading.others.emplace_back(eachOnce(parts), std::move(done));
+            return;
+        }
+    }
     Job job;
     job.parts = eachOnce(parts);
     job.loaded = std::move(done);
@@ -411,7 +429,7 @@ void Missions::_countsGiveWay(uint8_t systemId, Table &table)
             table.phase = Table::Phase::Idle;
             _roundTrip.end(systemId);
         } else {
-            _beginsJob(table);
+            _beginsJob(systemId, table);
         }
     }
 }
@@ -424,17 +442,50 @@ void Missions::_adds(uint8_t systemId, Table &table, Job job)
     table.jobs.push_back(std::move(job));
     if (table.jobs.size() == 1) {
         _roundTrip.begin(systemId);
-        _beginsJob(table);
+        _beginsJob(systemId, table);
     }
 }
 
-void Missions::_beginsJob(Table &table)
+/// The check before arming, and the plan was read for it when the question was shown (readBeforeArm)
+bool Missions::_wasReadForArm(const Table &table, Part part) const
+{
+    const Table::Read &read = table.of(part);
+    return table.jobs.front().kind == Job::Kind::Check && read.forArm && read.status.state == State::Complete
+            && _now() - read.beganAt <= _config.armReadFor;
+}
+
+/// The check has all it needs to know about a part without reading it again
+void Missions::_isAsRead(Table &table, Part part)
+{
+    Job &job = table.jobs.front();
+    job.oldest = std::min(job.oldest.value_or(table.of(part).beganAt), table.of(part).beganAt);
+    _finds(job.result, part, _doubtsAbout(table, part));
+    if (std::exchange(table.mark(part).recheckFailed, false)) {
+        (void) _save(table);
+    }
+}
+
+void Missions::_beginsJob(uint8_t systemId, Table &table)
 {
     if (table.jobs.front().kind != Job::Kind::Upload && table.jobs.front().kind != Job::Kind::Count) {
-        for (const Part part : table.jobs.front().parts) {
-            table.of(part).status = {};
-            table.of(part).status.state = State::Loading;
+        Job &job = table.jobs.front();
+        std::deque<Part> left;
+        for (const Part part : job.parts) {
+            if (!_wasReadForArm(table, part)) {
+                table.of(part).status = {};
+                table.of(part).status.state = State::Loading;
+            } else if (table.of(part).beganAt >= job.askedAt) {     // the user has confirmed before it was read: newer than any count
+                _isAsRead(table, part);
+                continue;
+            }
+            left.push_back(part);
         }
+        if (left.empty()) {
+            job.parts.resize(1);
+            _nextPart(systemId, table);
+            return;
+        }
+        job.parts = std::move(left);
     }
     table.beginsPart(_now());
     table.enters(Table::Phase::Begin, _now());
@@ -467,7 +518,11 @@ void Missions::_nextPart(uint8_t systemId, Table &table)
         });
     }
     if (job.kind == Job::Kind::Check) {
-        table.checkedAt = job.readAll ? std::optional(_now()) : std::nullopt;
+        // What was only counted is as old as its reading: who arms with the remote control later must not count from now
+        table.checkedAt = job.readAll ? std::optional(job.oldest.value_or(_now())) : std::nullopt;
+        for (Table::Read &read : table.parts) {
+            read.forArm = false;            // once
+        }
         if (job.checked) {
             _calls.push_back([done = std::move(job.checked), result = std::move(job.result)]() { done(result); });
         }
@@ -477,7 +532,7 @@ void Missions::_nextPart(uint8_t systemId, Table &table)
         table.phase = Table::Phase::Idle;
         _roundTrip.end(systemId);
     } else {
-        _beginsJob(table);
+        _beginsJob(systemId, table);
     }
 }
 
@@ -594,6 +649,23 @@ void Missions::checkBeforeArm(uint8_t systemId, CheckDone done)
     job.kind = Job::Kind::Check;
     job.parts.assign(kMissionParts.begin(), kMissionParts.end());
     job.checked = std::move(done);
+    job.askedAt = _now();
+    _adds(systemId, table, std::move(job));
+}
+
+void Missions::readBeforeArm(uint8_t systemId)
+{
+    const auto vehicle = _engine.vehicle(systemId);
+    if (!vehicle || !isArduPilot(vehicle->autopilot) || !_whyNotSure(*vehicle).empty()) {
+        return;
+    }
+    Table &table = _table(systemId);
+    if (table.armed || std::any_of(table.jobs.begin(), table.jobs.end(), [](const Job &job) { return job.forArm; })) {
+        return;
+    }
+    Job job;
+    job.parts = {Part::Fence, Part::Mission, Part::Rally};      // the screen waits for the geofence
+    job.forArm = true;
     _adds(systemId, table, std::move(job));
 }
 
@@ -750,7 +822,15 @@ void Missions::_received(const mavlink_message_t &message)
             job.count.id = values.opaque_id ? std::optional(uint32_t(values.opaque_id)) : std::nullopt;
             _acknowledges(message.sysid, table.part());
             _nextPart(message.sysid, table);
+        } else if (table.phase == Phase::List && table.request.tries > 0 && _wasReadForArm(table, table.part())
+                   && int(values.count) == table.of(table.part()).vehicleCount) {
+            // As many as were read for the question. It ends here, also for the vehicle
+            _acknowledges(message.sysid, table.part());
+            _isAsRead(table, table.part());
+            _nextPart(message.sysid, table);
         } else if (table.phase == Phase::List && table.request.tries > 0) {
+            table.of(table.part()).forArm = false;
+            table.of(table.part()).status.state = State::Loading;
             if (values.count != table.count || values.opaque_id != table.id) {
                 table.isAnotherPlan();
             }
@@ -852,9 +932,12 @@ void Missions::_complete(uint8_t systemId, Table &table)
     }
     Table::Read &read = table.of(part);
     ++read.version;
+    read.vehicleCount = int(table.fresh.size());
     read.items = part == Part::Mission ? missionFromVehicle(autopilot, std::move(table.fresh)) : std::move(table.fresh);
     read.print = missionId(read.items);
     read.known = true;
+    read.forArm = table.jobs.front().forArm;
+    read.beganAt = table.partBegan;
     read.status.count = int(read.items.size());
     read.status.id = table.id ? std::optional(table.id) : std::nullopt;
     _ends(systemId, table, State::Complete, {});
@@ -882,6 +965,23 @@ void Missions::_ends(uint8_t systemId, Table &table, State state, const Why &why
     Job &job = table.jobs.front();
     if (job.loaded) {
         job.read.push_back({part, status});
+    }
+    if (job.forArm) {
+        job.read.push_back({part, status});
+        std::erase_if(job.others, [&](auto &other) {        // who waits for this part alone does not wait for the rest
+            std::vector<Loaded> has;
+            for (const Part wanted : other.first) {
+                const auto one = std::find_if(job.read.begin(), job.read.end(), [&](const Loaded &loaded) { return loaded.part == wanted; });
+                if (one == job.read.end()) {
+                    return false;
+                }
+                has.push_back(*one);
+            }
+            if (other.second) {
+                _calls.push_back([done = std::move(other.second), has = std::move(has)]() { done(has); });
+            }
+            return true;
+        });
     }
     if (job.kind == Job::Kind::Upload) {
         job.results.push_back(_judged(systemId, table, state, why));

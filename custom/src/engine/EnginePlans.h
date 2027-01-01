@@ -31,6 +31,11 @@ public:
     void count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(const Counted &)> counted) override;
     void watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<bool(Items)> changed) override;
 
+    /// The question whether to fly is shown: the engine reads the plan of an ArduPilot now, so that arming need not wait for it (#137).
+    /// What is asked for with load() meanwhile comes from the same reading. Nothing is shown when that cannot be done: then the
+    /// check before arming reads, as without this
+    void readBeforeArm(int vehicleId);
+
     /// For the user. `reason`: dh::Missions::Cause::Reason; `item` as the user counts, 0 is the home position, below that there is none;
     /// `result`: MAV_MISSION_RESULT, or below 0. Empty when there is no such reason
     static QString causeText(int reason, int item = -1, int result = -1);
