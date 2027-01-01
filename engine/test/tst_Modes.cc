@@ -214,3 +214,47 @@ TEST_CASE("a mode that must not be set has no params: after Takeoff of PX4 the n
     CHECK_FALSE(modeParams(kPx4, kQuad, Mode{"takeoff", "Takeoff", 0x02040000, true}));
     CHECK_FALSE(modeParams(kCopter, MAV_TYPE_FIXED_WING, *modeNamed(kCopter, kQuad, "rtl")));
 }
+
+TEST_CASE("what the vehicle says of its modes: ArduCopter 4.7.3 agrees with the table, a QuadPlane that calls itself a quadrotor does not")
+{
+    // ArduCopter/mode.h, name() of every mode, with its number
+    const std::vector<SaidMode> copter{
+        {27, "Auto RTL"}, {3, "Auto"}, {1, "Acro"}, {0, "Stabilize"}, {2, "Altitude Hold"}, {7, "Circle"}, {5, "Loiter"}, {4, "Guided"},
+        {9, "Land"}, {6, "RTL"}, {11, "Drift"}, {13, "Sport"}, {14, "Flip"}, {15, "Autotune"}, {16, "Position Hold"}, {17, "Brake"},
+        {18, "Throw"}, {19, "Avoid ADSB"}, {20, "Guided No GPS"}, {21, "Smart RTL"}, {22, "Flow Hold"}, {23, "Follow"}, {24, "ZigZag"},
+        {25, "SystemID"}, {26, "Autorotate"}, {28, "Turtle"},
+    };
+    CHECK(modesOf(kCopter, kQuad).size() == copter.size());
+    CHECK_FALSE(modesDisagree(kCopter, kQuad, copter));
+    CHECK_FALSE(modesDisagree(kCopter, MAV_TYPE_HELICOPTER, copter));
+
+    // ArduPlane/mode.h: with Q_MAV_TYPE 2 its HEARTBEAT says MAV_TYPE_QUADROTOR
+    const std::vector<SaidMode> plane{
+        {0, "Manual"}, {1, "Circle"}, {2, "Stabilize"}, {3, "Training"}, {4, "Acro"}, {5, "FBWA"}, {6, "FBWB"}, {7, "Cruise"}, {8, "Autotune"},
+        {10, "Auto"}, {11, "RTL"}, {12, "Loiter"}, {13, "Takeoff"}, {14, "Avoid ADSB"}, {15, "Guided"}, {17, "QStabilize"}, {18, "QHover"},
+        {19, "QLoiter"}, {20, "QLand"}, {21, "QRTL"}, {22, "QAutotune"}, {23, "QAcro"}, {24, "Thermal"}, {25, "Loiter to QLand"}, {26, "Autoland"},
+    };
+    const auto why = modesDisagree(kCopter, kQuad, plane);
+    REQUIRE(why);
+    CHECK(*why == "the vehicle calls its mode 0 \"Manual\", and for this kind of vehicle it is \"Stabilize\"");
+    // Every number that both know is another mode: one alone is enough to see it
+    for (const SaidMode &one : plane) {
+        CAPTURE(one.customMode);
+        CHECK(modesDisagree(kCopter, kQuad, {one}).has_value() == modeOf(kCopter, kQuad, kCustom, one.customMode).has_value());
+    }
+    const auto rtl = modesDisagree(kCopter, kQuad, {{6, "FBWB"}});
+    REQUIRE(rtl);
+    CHECK(*rtl == "the vehicle calls its mode 6 \"FBWB\", and for this kind of vehicle it is \"RTL\"");
+}
+
+TEST_CASE("what the vehicle says of its modes: the case of the letters is nothing, a mode only one of the two knows is no disagreement")
+{
+    CHECK_FALSE(modesDisagree(kCopter, kQuad, {}));
+    CHECK_FALSE(modesDisagree(kCopter, kQuad, {{6, "rtl"}, {16, "POSITION HOLD"}}));
+    CHECK_FALSE(modesDisagree(kCopter, kQuad, {{6, "RTL"}, {45, "Guided custom of a script"}}));    // mode_guided_custom
+    CHECK(modesDisagree(kCopter, kQuad, {{6, "RTL "}}));
+    CHECK(modesDisagree(kCopter, kQuad, {{6, "RT"}}));
+    CHECK(modesDisagree(kCopter, kQuad, {{6, ""}}));
+    // A vehicle of which there is no table: nothing to disagree with
+    CHECK_FALSE(modesDisagree(kCopter, MAV_TYPE_FIXED_WING, {{6, "FBWB"}}));
+}
