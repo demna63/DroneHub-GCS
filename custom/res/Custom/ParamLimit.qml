@@ -36,6 +36,7 @@ ParamRow {
         units:                  root.fact && root.on ? root.fact.units : ""
         enabled:                root.on && !root.stage.writing
         invalid:                root.error !== ""
+        changed:                root.staged && root.on
         accept:                 (text) => {
             const refused = root.stage.set(root.fact, text)
             root._refresh()
@@ -47,6 +48,8 @@ ParamRow {
     }
     ToggleButton {
         on:                 root.on
+        // While it is on, the change is in the number
+        changed:            root.staged && !root.on
         enabled:            !root.stage.writing
         onClicked:          root.toggled(!root.on)
         Accessible.name:    root.label

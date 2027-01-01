@@ -47,6 +47,8 @@ Loader {
         id: flag
         ToggleButton {
             on:         loader._bit >= 0 ? (loader._value & (1 << loader._bit)) !== 0 : loader._derived ? loader._value > 0 : !!loader._value
+            changed:    loader._changed && (loader._bit >= 0 ? ((loader._value ^ loader._param.value) & (1 << loader._bit)) !== 0
+                                            : loader._derived ? (loader._value > 0) !== (loader._param.value > 0) : true)
             enabled:    !loader._stage.writing
             onClicked: {
                 const now = loader._value
