@@ -208,7 +208,8 @@ Item {
         Rectangle {
             required property int index
             readonly property var  handle:  root.handles[index]
-            readonly property real v:       Number(handle.fact.value) * handle.factor
+            /// What it has confirmed: the Fact can hold the new value before the vehicle answers
+            readonly property real v:       (void(root.stage.revision), void(handle.fact.value), Number(root.stage.vehicleValue(handle.fact))) * handle.factor
             objectName:     "was" + index
             visible:        (void(root.stage.revision), root.stage.contains(handle.fact)) && v > 0
             width:          Math.round(12 * root._k)
