@@ -1496,6 +1496,37 @@ TEST_CASE("ways: the pilot can choose the way, and it stays while the vehicle is
     CHECK(world.count(Kind::VehicleLost) == 0);
 }
 
+TEST_CASE("ways: the pilot takes the way that the engine was about to take: nothing is held back any more, and the choice stays as long as one of the engine")
+{
+    TwoWays world;
+    world.commandsFor(10);
+    REQUIRE(world.used() == world.a.id);
+    world.a.up = false;
+    for (int i = 0; i < 500 && world.used() == world.a.id; ++i) {
+        world.run(20ms);
+    }
+    REQUIRE(world.used() == world.b.id);
+    world.a.up = true;
+    world.b.up = false;
+    world.run(5300ms);
+    REQUIRE(world.used() == world.b.id);                // kStaysAfterChange: the engine holds a back
+    CHECK(world.engine.useLink(1, world.a.id));
+    const auto chosen = world.now;
+    const int before = world.a.commands;
+    CHECK(world.stop() == Why::Sent);                   // once: there is no way held back that it would go to as well
+    world.run(100ms);
+    CHECK(world.a.commands == before + 1);
+
+    // Now that one fails, and the other works again. The time that a way stays counts from the choice of the pilot
+    world.a.up = false;
+    world.b.up = true;
+    for (int i = 0; i < 1000 && world.used() == world.a.id; ++i) {
+        world.run(20ms);
+    }
+    REQUIRE(world.used() == world.b.id);
+    CHECK(world.now - chosen >= 6s);
+}
+
 TEST_CASE("ways: a way on which the vehicle is not heard cannot be chosen")
 {
     TwoWays world;
