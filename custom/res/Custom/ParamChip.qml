@@ -24,7 +24,8 @@ AbstractButton {
         radius:         Math.round(Theme.radiusMd * chip._k)
         color:          chip.on ? Theme.selectedFill : chip.hovered ? Theme.fieldHover : "transparent"
         border.width:   1
-        border.color:   chip.visualFocus || chip.changed ? Theme.telemetryAccent : Theme.fieldEdge
+        border.color:   chip.changed ? Theme.telemetryAccent : Theme.fieldEdge
+        FocusRing { shown: chip.visualFocus }
     }
     contentItem: Item {
         Row {

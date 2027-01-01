@@ -84,8 +84,7 @@ SettingRow {
             height:         width
             radius:         width / 2
             color:          Theme.textPrimary
-            border.width:   slider.visualFocus ? 3 : 0
-            border.color:   Theme.telemetryAccent
+            FocusRing { shown: slider.visualFocus }
         }
     }
 
