@@ -8,10 +8,12 @@
 #include <vector>
 
 #include "Fact.h"
+#include "McpTools.h"
 #include "MockLink.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
 #include "ParameterTransfer.h"
+#include "PlanSafety.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 
@@ -152,6 +154,39 @@ void ParameterTransferTest::_partThenWhole()
     QVERIFY(manager->parametersCurrent() && !manager->missingParameters());
     QCOMPARE(missing.count(), 1);
     QVERIFY(manager->parameterExists(kAutopilot, "MPC_XY_CRUISE"));
+}
+
+/// "Any inclusion area is enough" lets a plan pass that the vehicle may not fly any more, when somebody has changed it meanwhile
+void ParameterTransferTest::_oldOnesAreNotBelieved()
+{
+    List list = threeOf();
+    list["FENCE_OPTIONS"] = whole(2);
+    transfer->first = newsOf(State::Complete, true, list, {}, 4);
+    _connectMockLink(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(_vehicle->parameterManager()->parametersCurrent());
+    QVERIFY(PlanSafety::anyInclusion(_vehicle));
+    transfer->news(newsOf(State::Outdated, true, list, "it was lost", 4));
+    QVERIFY(!PlanSafety::anyInclusion(_vehicle));
+    transfer->news(newsOf(State::Complete, true, list, {}, 4));
+    QVERIFY(PlanSafety::anyInclusion(_vehicle));
+}
+
+/// To a program that reads them through the app (MCP)
+void ParameterTransferTest::_oldOnesAreSaidToBeOld()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    const ParameterManager *const manager = _vehicle->parameterManager();
+    QJsonObject state = McpTools::parametersState(manager);
+    QCOMPARE(state.value("parameters_loaded").toBool(), true);
+    QCOMPARE(state.value("parameters_current").toBool(), true);
+    QVERIFY(!state.contains("parameters_warning"));
+    transfer->news(newsOf(State::Outdated, true, threeOf(), "it was lost"));
+    state = McpTools::parametersState(manager);
+    QCOMPARE(state.value("parameters_loaded").toBool(), true);
+    QCOMPARE(state.value("parameters_current").toBool(), false);
+    QVERIFY(state.value("parameters_warning").toString().contains("it was lost"));
 }
 
 /// The connection has to come to its end, and the user reads why there are no parameters

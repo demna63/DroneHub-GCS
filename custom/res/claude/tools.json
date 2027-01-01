@@ -10,7 +10,7 @@
         {
             "name": "get_parameters",
             "title": "Read parameters",
-            "description": "Reads flight controller parameters (PX4 or ArduPilot) that DroneHub GCS has loaded. Give exact names for full details (limits, options, whether a reboot is needed), or search, prefix or changed_only for a list. Values are in the units shown.",
+            "description": "Reads flight controller parameters (PX4 or ArduPilot) that DroneHub GCS has loaded. Give exact names for full details (limits, options, whether a reboot is needed), or search, prefix or changed_only for a list. Values are in the units shown. parameters_current false: they may be old or some are missing, and parameters_warning says why.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
