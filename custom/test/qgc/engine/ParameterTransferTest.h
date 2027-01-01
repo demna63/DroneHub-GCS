@@ -25,4 +25,5 @@ private slots:
     void _nothingIsSent();
     void _oldOnesAreNotBelieved();
     void _oldOnesAreSaidToBeOld();
+    void _everyAnswerSaysIt();
 };

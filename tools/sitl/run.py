@@ -288,6 +288,65 @@ def check_set_params(step, answer, loss, before, after):
     return problems
 
 
+def set_by_another(vehicle, values, timeout=10):
+    """Another ground station writes these, on the link of run.py. Only real parameters: PX4 would want the bytes of an integer"""
+    mav = mavlink.MAVLink(None, srcSystem=240)
+    mav.robust_parsing = True
+    with vehicle.connect() as link:
+        link.settimeout(0.5)
+        for name, value in values.items():
+            message = mav.param_set_encode(1, 1, name.encode(), value, mavlink.MAV_PARAM_TYPE_REAL32).pack(mav)
+            end, next_send, done = time.monotonic() + timeout, 0, False
+            while not done:
+                if time.monotonic() > end:
+                    raise Failed(f'the vehicle did not take {name} from another station')
+                if time.monotonic() >= next_send:
+                    link.sendall(message)
+                    next_send = time.monotonic() + 1
+                try:
+                    data = link.recv(65535)
+                except TimeoutError:
+                    continue
+                done = any(m.get_type() == 'PARAM_VALUE' and m.param_id == name and params.same(m.param_value, value)
+                           for m in mav.parse_buffer(data) or [])
+
+
+def changed_while_away(app, step, proxy, change, before, clock=time.monotonic, sleep=time.sleep):
+    """The link is cut, another station changes parameters, and the link is back. The app has to say that what it has may be old, and may
+    say that it is right only with the new values. Its last answer. change(values): what the other station does; before: of the vehicle"""
+    def ask():
+        answer = app.ask('params')
+        if 'error' in answer:
+            raise Failed(f'params: {answer["error"]}')
+        return answer
+
+    def wait(good, within, what):
+        end = clock() + within
+        while not good(answer := ask()):
+            if clock() > end:
+                raise Failed(f'{what} after {within} s')
+            sleep(0.2)
+        return answer
+
+    def has(answer, values):
+        return all(name in answer['values'] and params.same(answer['values'][name], values[name]) for name in step['values'])
+
+    def right(answer):
+        new = has(answer, step['values'])
+        if answer['ok'] and not new:
+            raise Failed('the app says that its parameters are right, but it has the old values')
+        return answer['ok'] and new
+
+    proxy.cut = True
+    wait(lambda answer: not answer['ok'], step['old_within'], 'the link is cut, and the app still says that its parameters are right')
+    change(step['values'])
+    answer = ask()
+    if answer['ok'] or not has(answer, before):
+        raise Failed('the link is cut, but the app has heard of the change, so the step proves nothing')
+    proxy.cut = False
+    return wait(right, step['right_within'], 'the link is back, and the app has not read the new values')
+
+
 FENCE_STEPS = {'other_station_clears_fence', 'fence_warning', 'arm_dialog'}
 
 
@@ -457,6 +516,11 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 answer = app.ask('download_mission')
             elif step['do'] == 'compare_params':
                 answer = app.ask('params')
+            elif step['do'] == 'other_station_sets_params':
+                if already := [n for n, v in step['values'].items() if n not in before or params.same(before[n], v)]:
+                    raise Failed(f'the scenario changes nothing with {already}')
+                answer = changed_while_away(app, step, proxy, lambda values: set_by_another(simulator, values), before)
+                asked |= set(step['values'])
             elif step['do'] == 'other_station_clears_fence':
                 if not plan.read(simulator)['fence']:
                     raise Failed('there is no geofence to clear')
@@ -518,7 +582,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                     uploaded = step
                     problems += [f'{name}: {p}' for p in plan.check_upload(step, answer, plan.read(simulator))]
                 after = read_vehicle(work, simulator)
-                if step['do'] == 'compare_params':
+                if step['do'] in ('compare_params', 'other_station_sets_params'):
                     print(f'    the app has {len(answer.get("values", {}))} parameters, the vehicle {len(after)}')
                     problems += [f'{name}: {p}' for p in check_params(scenario, answer, after)]
                 if step['do'] == 'set_params':

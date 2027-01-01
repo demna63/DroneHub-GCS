@@ -1,10 +1,11 @@
 """python3 -m unittest discover tools/sitl: the checks of run.py must fail when the app or the vehicle is wrong"""
 import json
+import types
 import unittest
 from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
+from run import GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
 
@@ -108,6 +109,30 @@ class CheckTest(unittest.TestCase):
         self.assertWrong('A: the app has None', app(A=None))        # not a number
         self.assertWrong('TOTAL: the app has 2', app(TOTAL=2))
         self.assertWrong('missing', app(ok=False))
+
+    def test_parameters_changed_while_the_link_was_cut(self):
+        old, new = {'A': 1.0}, {'A': 2.0}
+        step = {'values': new, 'old_within': 3, 'right_within': 3}
+
+        def run_it(*answers):
+            """(ok, values) of each question, the last one again and again. What the vehicle was told, and whether the link was cut then"""
+            left, told, now = list(answers), [], [0.]
+            link = types.SimpleNamespace(cut=False)
+            app = types.SimpleNamespace(ask=lambda _: dict(zip(('ok', 'values'), left.pop(0) if len(left) > 1 else left[0])))
+            answer = changed_while_away(app, step, link, lambda values: told.append((values, link.cut)), old,
+                                        clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+            self.assertFalse(link.cut)
+            return answer, told
+
+        answer, told = run_it((True, old), (False, old), (False, old), (False, old), (False, new), (True, new))
+        self.assertEqual((answer['values'], told), (new, [(new, True)]))
+        for wrong, answers in {
+                'still says': [(True, old)],
+                'proves nothing': [(False, old), (False, new)],
+                'has the old values': [(False, old), (False, old), (True, old)],
+                'has not read': [(False, old)]}.items():
+            with self.subTest(wrong), self.assertRaisesRegex(Failed, wrong):
+                run_it(*answers)
 
     def test_a_link_that_did_nothing(self):
         both = {'to_app': {'dup': 1.0, 'proves': {'twice': ['PARAM_VALUE'], 'answers': [r'MISSION_ACK:\w+ result 1']}}, 'to_vehicle': {'delay': 300}}
