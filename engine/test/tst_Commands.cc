@@ -1536,4 +1536,165 @@ TEST_CASE("takeoff of a PX4 that breaks off: what the user orders while it is br
     CHECK(world.count(kMode) == 1 + 5);
 }
 
+// #292: with Q_MAV_TYPE 2 the HEARTBEAT of a QuadPlane is that of a quadrotor
+
+namespace {
+
+const std::vector<std::pair<uint32_t, std::string>> kPlaneModes{{0, "Manual"}, {1, "Circle"}, {2, "Stabilize"}, {6, "FBWB"}, {11, "RTL"}};
+const std::vector<std::pair<uint32_t, std::string>> kCopterModes{{27, "Auto RTL"}, {3, "Auto"}, {0, "Stabilize"}, {6, "RTL"}};
+
+/// A vehicle that was not heard yet, until it has been asked
+struct NamesWorld : VehicleWorld
+{
+    explicit NamesWorld(std::vector<std::pair<uint32_t, std::string>> says, uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA)
+        : VehicleWorld(autopilot)
+    {
+        commands.checkBy([](uint8_t, const dh::Commands::Answer &answer) { answer(true, ""); });
+        comesAs(std::move(says));
+    }
+    /// It is lost, and then there is one with these modes
+    void comesAs(std::vector<std::pair<uint32_t, std::string>> says)
+    {
+        vehicle.beats = false;
+        run(10s);
+        REQUIRE(engine.vehicle(1)->lost);
+        vehicle.says = std::move(says);
+        vehicle.askedModes.clear();
+        vehicle.beats = true;
+        run(5s);
+        vehicle.sent.clear();
+        told.clear();
+    }
+};
+
+} // namespace
+
+TEST_CASE("names of modes: a plane that calls itself a quadrotor gets no mode and is not armed, but it is disarmed")
+{
+    NamesWorld world(kPlaneModes);
+    CHECK(world.commands.modes(1).empty());
+    for (const char *name : {"rtl", "land", "loiter", "guided"}) {
+        world.setMode(name);
+    }
+    world.commands.arm(1, world.done);
+    world.commands.takeoff(1, 10, world.done);
+    world.run(5s);
+    REQUIRE(world.told.size() == 6);
+    for (const auto &one : world.told) {
+        CHECK(one.how == How::NotSent);
+        CHECK(one.why == "this is not the kind of vehicle that it says: the vehicle calls its mode 0 \"Manual\", and for this kind of vehicle it is \"Stabilize\"");
+    }
+    CHECK(world.vehicle.sent.empty());
+    world.vehicle.armed = true;
+    world.run(2s);
+    world.disarm();
+    world.run(1s);
+    CHECK(!world.vehicle.armed);
+}
+
+TEST_CASE("names of modes: one answer is enough, and an ArduCopter flies as before")
+{
+    NamesWorld world(kCopterModes);
+    CHECK(world.vehicle.askedModes == std::vector<int>{1});
+    CHECK(!world.commands.modes(1).empty());
+    world.setMode("rtl");
+    world.run(1s);
+    CHECK(world.vehicle.mode == 6);
+    world.run(60s);
+    CHECK(world.vehicle.askedModes.size() == 1);
+
+    // A number that the table does not have says nothing: the next one is asked for
+    NamesWorld script({{100, "Of a script"}, {101, "Another"}, {6, "FBWB"}});
+    CHECK(script.vehicle.askedModes == std::vector<int>{1, 2, 3});
+    CHECK(script.commands.modes(1).empty());
+    NamesWorld only({{100, "Of a script"}});
+    CHECK(only.vehicle.askedModes == std::vector<int>{1});
+    CHECK(!only.commands.modes(1).empty());
+}
+
+TEST_CASE("names of modes: who does not answer is asked five times, and can be brought home all the time")
+{
+    NamesWorld world({});
+    world.setMode("rtl");
+    world.run(1s);
+    CHECK(world.vehicle.mode == 6);
+    world.run(60s);
+    CHECK(world.vehicle.askedModes.size() == 5);
+
+    // The first questions are lost
+    int lost = 0;
+    NamesWorld late({});
+    late.vehicle.loses = [&lost](const auto &command) { return command.command == MAV_CMD_REQUEST_MESSAGE && command.param1 == float(MAVLINK_MSG_ID_AVAILABLE_MODES) && ++lost <= 2; };
+    late.comesAs(kPlaneModes);
+    CHECK(lost == 3);
+    CHECK(late.commands.modes(1).empty());
+}
+
+TEST_CASE("names of modes: the answer comes while it is being armed. It is not armed")
+{
+    NamesWorld world({});
+    world.run(20s);
+    std::optional<dh::Commands::Answer> check;
+    world.commands.checkBy([&check](uint8_t, const dh::Commands::Answer &answer) { check = answer; });
+    world.commands.arm(1, world.done);
+    world.vehicle.says = kPlaneModes;
+    world.nameMode(1);
+    world.run(100ms);
+    REQUIRE(check);
+    (*check)(true, "");
+    world.run(5s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::NotSent);
+    CHECK(world.count(kArm) == 0);
+}
+
+TEST_CASE("names of modes: a mode that was ordered before the answer came is not sent any more")
+{
+    NamesWorld world({});
+    world.run(20s);
+    world.loseModes();
+    world.setMode("rtl");
+    world.run(100ms);
+    REQUIRE(world.count(kMode) == 1);
+    world.vehicle.says = kPlaneModes;
+    world.nameMode(1);
+    world.run(60s);
+    CHECK(world.count(kMode) == 1);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how != How::Done);
+}
+
+TEST_CASE("names of modes: another vehicle with the same id is asked again")
+{
+    NamesWorld world(kPlaneModes);
+    REQUIRE(world.commands.modes(1).empty());
+    world.vehicle.beats = false;
+    world.run(10s);
+    CHECK(world.commands.modes(1).empty());             // still: nobody knows better
+    world.comesAs(kCopterModes);
+    CHECK(!world.commands.modes(1).empty());
+    world.comesAs(kPlaneModes);
+    CHECK(world.commands.modes(1).empty());
+}
+
+TEST_CASE("names of modes: one that was wrong and is back is asked on, seldom, until it answers")
+{
+    NamesWorld world(kPlaneModes);
+    world.comesAs({});                                  // it may be a copter now, and the link is bad
+    world.run(60s);
+    CHECK(world.commands.modes(1).empty());             // nobody knows better
+    CHECK(world.vehicle.askedModes.size() >= 9);
+    CHECK(world.vehicle.askedModes.size() <= 12);
+    world.vehicle.says = kCopterModes;
+    world.run(11s);
+    CHECK(!world.commands.modes(1).empty());
+}
+
+TEST_CASE("names of modes: a PX4 is not asked, its VTOL has a MAV_TYPE of its own")
+{
+    NamesWorld world({{px4(4, 3), "Hold"}}, MAV_AUTOPILOT_PX4);
+    CHECK(world.vehicle.askedModes.empty());
+    CHECK(!world.commands.modes(1).empty());
+}
+
 TEST_SUITE_END();

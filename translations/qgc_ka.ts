@@ -40,6 +40,10 @@
       <translation>ძრავა ამ დრონის ფრენის რეჟიმებს არ იცნობს, ამიტომ მის დაბრუნებას ვერ შეძლებდა.</translation>
     </message>
     <message>
+      <source>The vehicle says that it is a multicopter, but its flight modes are those of another kind of vehicle.</source>
+      <translation>დრონი თავს მულტიკოპტერად აცხადებს, მაგრამ მისი ფრენის რეჟიმები სხვა ტიპის აპარატისაა.</translation>
+    </message>
+    <message>
       <source>The vehicle is armed, but the mission was not started: its flight mode has changed.</source>
       <translation>დრონი დაქოქილია, მაგრამ მისია არ დაწყებულა: ფრენის რეჟიმი შეიცვალა.</translation>
     </message>
