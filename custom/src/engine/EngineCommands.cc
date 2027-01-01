@@ -8,6 +8,7 @@
 #include "AppMessages.h"
 #include "EngineCommands.h"
 #include "EngineHost.h"
+#include "EnginePlans.h"
 #include "FirmwarePlugin.h"
 #include "GeoFenceManager.h"
 #include "MissionManager.h"
@@ -74,6 +75,7 @@ struct EngineCommands::Result
     int answer = -1;                ///< MAV_RESULT, or below 0
     QString text;                   ///< why not. The words of the vehicle, else ours
     std::vector<std::string> toConfirm;
+    std::vector<int> gone;          ///< MAV_MISSION_TYPE: that these parts are not there any more is all that is wrong
     bool checked = true;            ///< the check before arming has not failed
     bool startsMission = false;
     /// Why not, when the app says it and not the engine: its words are made on the thread of the screen, for the language may change there
@@ -89,7 +91,7 @@ struct EngineCommands::Result
         if (texts.isEmpty() && !from.why.empty()) {
             texts.append(QString::fromStdString(from.why));
         }
-        return {from.how, from.result ? int(*from.result) : -1, texts.join(QStringLiteral("; ")), from.toConfirm};
+        return {from.how, from.result ? int(*from.result) : -1, texts.join(QStringLiteral("; ")), from.toConfirm, {}};
     }
 };
 
@@ -120,6 +122,7 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     void check(uint8_t systemId, dh::Commands::Answer answer)
     {
         failed[systemId] = false;
+        gone[systemId].clear();
         reads(systemId);
         waiting.push_back({systemId, std::move(answer)});
         if (waiting.size() == 1) {
@@ -198,6 +201,16 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
                 why += (why.empty() || plan.why.empty() ? "" : "; ") + plan.why;
                 const bool ok = params.ok && plan.ok;
                 still->failed[one.systemId] = !ok;
+                const bool onlyGone = params.ok && std::all_of(plan.causes.begin(), plan.causes.end(), [](const auto &cause) {
+                    return cause.second.reason == dh::Missions::Cause::Reason::Gone;
+                });
+                std::vector<int> &missing = still->gone[one.systemId];
+                missing.clear();
+                for (const auto &[part, cause] : plan.causes) {
+                    if (onlyGone) {
+                        missing.push_back(int(part));
+                    }
+                }
                 one.answer(ok, why, linesOf(params));
             });
         });
@@ -207,6 +220,7 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     asio::steady_timer timer;
     std::vector<Check> waiting;             ///< until the parameters are read
     std::map<uint8_t, bool> failed;         ///< the last check
+    std::map<uint8_t, std::vector<int>> gone;       ///< Result::gone of the last check
     std::map<uint8_t, int> numbers;         ///< Request::number of the last order
     std::map<uint8_t, std::tuple<int, int, int>> told;      ///< the last number, and what was read of how many
 };
@@ -229,7 +243,7 @@ void EngineCommands::_hostChanged()
 {
     if (_host.state() != EngineHost::State::Running) {
         _requests.clear();
-        emit changed();
+        _changes();
         return;
     }
     (void) _host.post([this](EngineParts &parts) {
@@ -426,11 +440,15 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         }
         if (const auto onEngine = _onEngine.lock()) {
             onEngine->numbers[id] = number;
+            onEngine->gone[id].clear();         // the engine can refuse before it checks, and then that is the reason
         }
         const auto done = [this, id, what, ends, &parts](const dh::Commands::Result &ended) {
             Result result = Result::of(ended);
             const auto onEngine = _onEngine.lock();
             result.checked = onEngine && !onEngine->failed[id];
+            if (onEngine && result.how == How::NotSent) {
+                result.gone = onEngine->gone[id];
+            }
             const auto now = parts.engine.vehicle(id);
             if (what == What::Mission && now && result.how == How::Done && now->autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA) {
                 const auto guided = dh::modeNamed(now->autopilot, now->type, "guided");
@@ -470,8 +488,8 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
         }
     });
     if (posted) {
-        _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, 0, 0, {}};
-        emit changed();
+        _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, 0, 0, {}, {}};
+        _changes();
     }
 }
 
@@ -483,7 +501,7 @@ void EngineCommands::_reads(int vehicleId, int number, int read, int count)
     }
     open->parametersRead = read;
     open->parametersCount = count;
-    emit changed();
+    _changes();
 }
 
 void EngineCommands::_armEnded(int vehicleId, int number, Result result)
@@ -509,11 +527,19 @@ void EngineCommands::_armEnded(int vehicleId, int number, Result result)
         open->checking = false;
         open->toConfirm = result.toConfirm;
         qCInfo(EngineCommandsLog) << "not armed before the user agrees:" << toConfirm();
-        emit changed();
+        _changes();
+        return;
+    }
+    if (result.how == How::NotSent && !result.gone.empty()) {
+        open->checking = false;
+        open->toConfirm.clear();
+        open->gone = result.gone;
+        qCInfo(EngineCommandsLog) << "not armed before the user agrees, not in the vehicle any more:" << gone();
+        _changes();
         return;
     }
     const Request request = _requests.take(vehicleId);
-    emit changed();
+    _changes();
     if (!request.vehicle) {
         return;
     }
@@ -565,12 +591,30 @@ void EngineCommands::_newer(int vehicleId, const char *why)
 void EngineCommands::_drop(int vehicleId)
 {
     if (_requests.remove(vehicleId)) {
-        emit changed();
+        _changes();
     }
+}
+
+/// The question that the user reads does not give way to another one: his finger may be on its way to the button
+void EngineCommands::_changes()
+{
+    const auto isOpen = [this](int id) {
+        const auto one = _requests.constFind(id);
+        return one != _requests.cend() && !one->checking;
+    };
+    if (!isOpen(_asks)) {
+        _asks = 0;
+        const Request *const first = _shown();
+        _asks = first && !first->checking ? first->vehicleId : 0;
+    }
+    emit changed();
 }
 
 const EngineCommands::Request *EngineCommands::_shown() const
 {
+    if (const auto asked = _requests.constFind(_asks); _asks != 0 && asked != _requests.cend()) {
+        return &*asked;
+    }
     // Who has to decide comes before who only has to wait
     const Request *first = nullptr;
     for (const Request &one : _requests) {
@@ -585,6 +629,12 @@ int EngineCommands::vehicleId() const
 {
     const Request *const one = _shown();
     return one ? one->vehicleId : 0;
+}
+
+int EngineCommands::number() const
+{
+    const Request *const one = _shown();
+    return one ? one->number : 0;
 }
 
 bool EngineCommands::checking() const
@@ -625,14 +675,51 @@ QStringList EngineCommands::toConfirm() const
     return lines;
 }
 
-void EngineCommands::confirm()
+void EngineCommands::confirm(int number)
 {
     const Request *const one = _shown();
-    if (!one || one->checking || !one->vehicle) {
+    if (!one || one->number != number || one->checking || !one->vehicle || !one->gone.empty()) {
         return;
     }
     const Request agreed = *one;
     _begin(agreed.vehicle, agreed.what, agreed.height, agreed.toConfirm);
+}
+
+void EngineCommands::confirmGone(int number)
+{
+    const Request *const one = _shown();
+    if (!one || one->number != number || one->checking || !one->vehicle || one->gone.empty() || missionGone()) {
+        return;
+    }
+    const Request agreed = *one;
+    const bool posted = _post([id = uint8_t(agreed.vehicleId), missing = agreed.gone](EngineParts &there) {
+        for (const int part : missing) {
+            // When it is there again, or cannot be written down, the next check says so
+            if (const std::string why = there.missions.confirmGone(id, dh::MissionPart(part)); !why.empty()) {
+                qCWarning(EngineCommandsLog) << "that a part of the plan is gone was not taken over:" << why.c_str();
+            }
+        }
+    });
+    if (posted) {
+        _begin(agreed.vehicle, agreed.what, agreed.height, {});
+    }
+}
+
+QStringList EngineCommands::gone() const
+{
+    QStringList names;
+    if (const Request *const one = _shown()) {
+        for (const int part : one->gone) {
+            names.append(EnginePlans::partName(part));
+        }
+    }
+    return names;
+}
+
+bool EngineCommands::missionGone() const
+{
+    const Request *const one = _shown();
+    return one && one->what == What::Mission && std::find(one->gone.begin(), one->gone.end(), int(MAV_MISSION_TYPE_MISSION)) != one->gone.end();
 }
 
 void EngineCommands::cancel()

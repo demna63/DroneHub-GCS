@@ -291,6 +291,32 @@ void EnginePlansTest::_geoFenceIsOnlyCounted()
     QCOMPARE(_bridge->byApp(), 0);
 }
 
+/// Another part than the geofence: then nothing else ends the check in GeoFenceManager, and it must not stay "being checked" for ever
+void EnginePlansTest::_aCountGivesWayToAnotherPart()
+{
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QVERIFY(!QTest::currentTestFailed());
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    QSignalSpy mission(_vehicle->missionManager(), &MissionManager::newMissionItemsAvailable);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+    QTest::qWait(500);
+    checked.clear();
+    mission.clear();
+    QVERIFY(manager->checkVehicle(true));
+    _vehicle->missionManager()->loadFromVehicle();                  // at once: the count has not been answered yet
+    QTRY_VERIFY_WITH_TIMEOUT(!mission.isEmpty(), kWaitMsecs);
+    QTest::qWait(500);
+    QVERIFY(checked.isEmpty());                                     // neither good nor failed
+    bool begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckSame));
+}
+
 void EnginePlansTest::_theQuestionReadsThePlanOnce_data()
 {
     QTest::addColumn<int>("autopilot");

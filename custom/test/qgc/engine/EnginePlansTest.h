@@ -18,6 +18,7 @@ private slots:
     void _geoFenceIsOnlyCounted_data();
     void _geoFenceIsOnlyCounted();
     void _aCountGivesWayToTheUser();
+    void _aCountGivesWayToAnotherPart();
     void _aCountWithoutAnAnswerIsAFailedCheck();
     void _aCountEndsAsFailedWhenTheEngineStops();
     void _theQuestionReadsThePlanOnce_data();

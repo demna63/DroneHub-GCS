@@ -23,6 +23,7 @@ Popup {
     readonly property var   commands:   QGroundControl.corePlugin.engineCommands
     readonly property bool  _waits:     commands ? commands.vehicleId !== 0 : false
     readonly property bool  _asks:      _waits && !commands.checking
+    readonly property bool  _gone:      _asks && commands.gone.length > 0
     readonly property real  _k:         ScreenTools.defaultFontPixelHeight / 16
     property bool           _long:      false
 
@@ -38,6 +39,20 @@ Popup {
         color:          Theme.toastFill
         border.width:   card._asks ? 2 : 1
         border.color:   card._asks ? Theme.warning : Theme.toastBorder
+    }
+
+    /// Agrees to the question that was there when it was pressed
+    component AgreeButton: SettingButton {
+        id: agree
+        property int _pressedOn: 0
+        signal agreed(int number)
+        onPressed:  _pressedOn = card.commands.number
+        onCanceled: _pressedOn = 0
+        onClicked: {
+            const number = _pressedOn !== 0 ? _pressedOn : card.commands.number     // 0: clicked without a press
+            _pressedOn = 0
+            agree.agreed(number)
+        }
     }
 
     component Line: Text {
@@ -59,7 +74,10 @@ Popup {
             font.weight:        Font.DemiBold
         }
         Line {
-            text: card._asks ? qsTr("These parameters of the vehicle have changed. It is armed only when you agree to all of them.")
+            objectName: "engineArmText"
+            text: card._gone && card.commands.missionGone ? qsTr("The mission is not in the vehicle any more, so there is nothing to start. Upload it again.")
+                : card._gone ? qsTr("Uploaded from here, and not in the vehicle any more: %1. Upload it again, or say that this is right.").arg(card.commands.gone.join(", "))
+                : card._asks ? qsTr("These parameters of the vehicle have changed. It is armed only when you agree to all of them.")
                 : card._waits && card.commands.parametersCount > 0
                     ? qsTr("The parameters of the vehicle are being read: %1 of %2.").arg(card.commands.parametersRead).arg(card.commands.parametersCount)
                     : qsTr("The parameters and the plan of the vehicle are being checked.")
@@ -69,7 +87,7 @@ Popup {
             Layout.fillWidth:       true
             Layout.fillHeight:      true
             Layout.preferredHeight: Math.min(contentHeight, Math.round(280 * card._k))
-            visible:                card._asks
+            visible:                card._asks && !card._gone
             clip:                   true
             spacing:                Math.round(4 * card._k)
             model:                  card._asks ? card.commands.toConfirm : []
@@ -95,10 +113,25 @@ Popup {
                 onClicked:  card.commands.cancel()
             }
             SettingButton {
+                objectName: "engineArmOpenPlan"
+                visible:    card._gone
+                text:       qsTr("Open the plan")
+                onClicked: {
+                    card.commands.cancel()
+                    mainWindow.showPlanView()
+                }
+            }
+            AgreeButton {
+                objectName: "engineArmGone"
+                visible:    card._gone && !card.commands.missionGone
+                text:       qsTr("This is right, continue")
+                onAgreed:   (number) => card.commands.confirmGone(number)
+            }
+            AgreeButton {
                 objectName: "engineArmConfirm"
-                visible:    card._asks
+                visible:    card._asks && !card._gone
                 text:       qsTr("Agree and continue")
-                onClicked:  card.commands.confirm()
+                onAgreed:   (number) => card.commands.confirm(number)
             }
         }
     }
