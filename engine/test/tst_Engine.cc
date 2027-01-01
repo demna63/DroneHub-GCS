@@ -1,3 +1,4 @@
+#include <cstring>
 #include <doctest.h>
 
 #include "Fake.h"
@@ -270,6 +271,48 @@ TEST_CASE("without a limit nobody has to say that the pilot is there")
     const auto [wire, id] = world.link();
     world.pass(20s);
     CHECK(heartbeatsIn(wire->takeSent()) == 20);
+}
+
+TEST_CASE("a parameter that is written before an order also arrives before it: what was changed on the ground does not reach a vehicle that is armed already (#306)")
+{
+    World world;
+    const auto [wire, link] = world.link();
+    Vehicle vehicle{.systemId = 1};
+    wire->handler->received(vehicle.heartbeat());
+    world.pass(3s);
+    wire->first.clear();
+    mavlink_message_t set{}, read{}, list{}, arm{};
+    mavlink_param_set_t value{};
+    value.target_system = 1;
+    value.target_component = 1;
+    std::memcpy(value.param_id, "FENCE_ACTION", 12);
+    value.param_value = 1;
+    value.param_type = MAV_PARAM_TYPE_REAL32;
+    (void) mavlink_msg_param_set_encode(99, 99, &set, &value);
+    mavlink_param_request_read_t one{};
+    one.target_system = 1;
+    one.param_index = -1;
+    (void) mavlink_msg_param_request_read_encode(99, 99, &read, &one);
+    mavlink_param_request_list_t all{};
+    all.target_system = 1;
+    (void) mavlink_msg_param_request_list_encode(99, 99, &list, &all);
+    mavlink_command_long_t order{};
+    order.target_system = 1;
+    order.target_component = 1;
+    order.command = MAV_CMD_COMPONENT_ARM_DISARM;
+    order.param1 = 1;
+    (void) mavlink_msg_command_long_encode(99, 99, &arm, &order);
+
+    // A reading is as much as it was: it waits behind the orders with everything else
+    CHECK(world.engine.sendOn(link, read));
+    CHECK(world.engine.sendOn(link, list));
+    CHECK(wire->first.empty());
+    // The write and then the order, both in front of what waits, in the order in which they were given
+    CHECK(world.engine.sendOn(link, set));
+    CHECK(world.engine.send(arm));
+    std::vector<uint32_t> ids;
+    dh::Decoder().feed(wire->first, [&](const mavlink_message_t &message) { ids.push_back(message.msgid); });
+    CHECK(ids == std::vector<uint32_t>{MAVLINK_MSG_ID_PARAM_SET, MAVLINK_MSG_ID_COMMAND_LONG});
 }
 
 TEST_CASE("an order of the pilot is sent as one, whoever sends it and on whichever way. Nothing else is (#306)")
