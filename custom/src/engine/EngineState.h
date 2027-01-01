@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QList>
 #include <QtCore/QObject>
@@ -75,7 +74,7 @@ private:
     EngineHost &_host;
     EngineLinks &_links;
     QTimer _timer;
-    QElapsedTimer _answered;            ///< since the engine has last told anything
+    int _unanswered = 0;                ///< questions since the engine has last told anything
     QVariantMap _vehicles;
     QStringList _warnings;
     QHash<int, QString> _said;          ///< the warning of a vehicle that was read out

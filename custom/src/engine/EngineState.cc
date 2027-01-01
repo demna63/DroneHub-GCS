@@ -22,9 +22,11 @@ namespace {
 
 /// Well within the time after which VehicleLinkManager calls a link lost of which it hears nothing
 constexpr int kAskMsecs = 500;
-/// Without an answer of the engine for so long, what was told last is not shown as if it still held. Longer than QGC waits for a heartbeat
-/// before it calls the vehicle lost: the two then do not say opposite things for a moment
-constexpr int kSilentMsecs = 4000;
+/// After so many questions without an answer of the engine (4 s), what was told last is not shown as if it still held. Longer than QGC
+/// waits for a heartbeat before it calls the vehicle lost: the two then do not say opposite things for a moment.
+/// Questions are counted, not time: when the app itself stands still, the answers wait in its queue, and the clock would blame the
+/// engine for it. A standstill is one question, however long it was
+constexpr int kSilentAsks = 8;
 /// As long as a vehicle without a heartbeat is not lost
 constexpr std::chrono::milliseconds kAnswersFor{3500};
 
@@ -80,7 +82,7 @@ void EngineState::_hostChanged()
                 const bool switched = event.kind == dh::Engine::Event::Kind::LinkChanged;
                 (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(engine), switched, vehicle = int(event.systemId),
                                                         link = event.link]() {
-                    _answered.start();
+                    _unanswered = 0;
                     _told(all);
                     if (switched) {
                         _switched(vehicle, link);
@@ -88,7 +90,7 @@ void EngineState::_hostChanged()
                 }, Qt::QueuedConnection);
             });
         });
-        _answered.start();
+        _unanswered = 0;
         _timer.start();
         return;
     }
@@ -105,12 +107,14 @@ void EngineState::_hostChanged()
 
 void EngineState::_ask()
 {
-    if (_answered.elapsed() > kSilentMsecs) {
+    if (_unanswered >= kSilentAsks) {
         _engineIsSilent();
+    } else {
+        ++_unanswered;
     }
     (void) _host.post([this](EngineParts &parts) {
         (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(parts.engine)]() {
-            _answered.start();
+            _unanswered = 0;
             _told(all);
         }, Qt::QueuedConnection);
     });
