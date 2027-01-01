@@ -157,7 +157,7 @@ jobs:
       # QGC's CMake downloads the GStreamer Android SDK (~1 GB tar.xz) into
       # CPM_SOURCE_CACHE/gstreamer-android together with the CPM deps; cache it.
       - name: Cache CPM deps + GStreamer Android SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cpm-cache
           key: cpm-gst-android-${{ env.QGC_TAG }}-gst${{ env.GST_VERSION }}

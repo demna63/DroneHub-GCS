@@ -114,7 +114,7 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
 
       - name: Cache CPM deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cpm-cache
           key: cpm-sitl-${{ env.QGC_TAG }}
@@ -122,7 +122,7 @@ jobs:
       # A new entry per run (the old one is only a start): most of QGC does not change between runs.
       # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
       - name: Restore compiler output
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: qgroundcontrol/.ccache
           key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
@@ -130,7 +130,7 @@ jobs:
 
       # What moc has made: in this folder by default (cmake/Helpers.cmake), at most 256 MB
       - name: Restore moc output
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: qgroundcontrol/.cache/moccache
           key: moccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
@@ -185,14 +185,14 @@ jobs:
       # Only from master: an entry of another branch can be read only there, and it pushes others out.
       - name: Save compiler output
         if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: qgroundcontrol/.ccache
           key: ccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
 
       - name: Save moc output
         if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: qgroundcontrol/.cache/moccache
           key: moccache-sitl-${{ env.QGC_TAG }}-${{ github.run_id }}
@@ -254,7 +254,7 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
 
       - name: Cache CPM deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cpm-cache
           key: cpm-sitl-${{ env.QGC_TAG }}
@@ -262,7 +262,7 @@ jobs:
       # A new entry per run (the old one is only a start): most of QGC does not change between runs.
       # QGC puts the cache there (cmake/Helpers.cmake). Saved after the build, see below.
       - name: Restore compiler output
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: qgroundcontrol/.ccache
           key: ccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
@@ -270,7 +270,7 @@ jobs:
 
       # What moc has made: in this folder by default (cmake/Helpers.cmake), at most 256 MB
       - name: Restore moc output
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: qgroundcontrol/.cache/moccache
           key: moccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
@@ -322,14 +322,14 @@ jobs:
 
       - name: Save compiler output
         if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: qgroundcontrol/.ccache
           key: ccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
 
       - name: Save moc output
         if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: qgroundcontrol/.cache/moccache
           key: moccache-unit-${{ env.QGC_TAG }}-${{ github.run_id }}
@@ -448,7 +448,7 @@ jobs:
 
       - name: Restore the autopilot
         id: autopilot-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.autopilot.outputs.paths }}
           key: ${{ steps.autopilot.outputs.key }}
@@ -482,7 +482,7 @@ jobs:
       # Only after a run that is all right: a copy that was interrupted has the folder too. One of the four saves
       - name: Save the autopilot
         if: matrix.group == 'plans' && steps.autopilot-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.autopilot.outputs.paths }}
           key: ${{ steps.autopilot.outputs.key }}

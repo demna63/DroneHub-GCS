@@ -157,7 +157,7 @@ jobs:
       # QGC's CMake downloads the GStreamer SDK on Windows/macOS (~0.3–0.6 GB) into
       # CPM_SOURCE_CACHE together with the CPM deps; cache it per OS + GStreamer version.
       - name: Cache CPM deps + GStreamer SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cpm-cache
           key: cpm-gst-${{ runner.os }}-${{ env.QGC_TAG }}-gst${{ env.GST_VERSION }}
