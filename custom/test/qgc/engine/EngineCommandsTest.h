@@ -36,6 +36,8 @@ private slots:
     void _takeoff();
     void _mission();
     void _missionIsNotStartedInAnotherMode();
+    void _aPartThatIsGoneIsAskedAbout();
+    void _aPartThatIsGoneIsNotAskedAboutWhenMoreIsWrong();
     void _unknownModesNothingIsArmed();
     void _afterAnErrorNothingIsSent();
 

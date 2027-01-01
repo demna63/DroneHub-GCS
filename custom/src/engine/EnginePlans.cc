@@ -603,6 +603,11 @@ void EnginePlans::_offerChanges()
     }
 }
 
+QString EnginePlans::partName(int part)
+{
+    return nameOf(Part(part));
+}
+
 QString EnginePlans::causeText(int reason, int item, int result)
 {
     QString text;

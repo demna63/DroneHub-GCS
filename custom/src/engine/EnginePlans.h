@@ -40,6 +40,9 @@ public:
     /// `result`: MAV_MISSION_RESULT, or below 0. Empty when there is no such reason
     static QString causeText(int reason, int item = -1, int result = -1);
 
+    /// The name of a part (MAV_MISSION_TYPE), for the user
+    static QString partName(int part);
+
 private:
     struct Private;
     struct Mailbox;

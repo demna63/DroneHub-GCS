@@ -10,6 +10,7 @@
 #include "EngineCommands.h"
 #include "EngineHost.h"
 #include "EngineLinks.h"
+#include "EnginePlans.h"
 #include "LinkManager.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
@@ -54,7 +55,7 @@ CustomPlugin *plugin()
     return qobject_cast<CustomPlugin *>(QGCCorePlugin::instance());
 }
 
-/// An ArduCopter as far as it is asked for here: a few parameters, an empty plan, and it does what it is ordered. On a thread of its
+/// An ArduCopter as far as it is asked for here: a few parameters, a plan as it gets it, empty at first, and it does what it is ordered. On a thread of its
 /// own; everything of it under `mutex`
 class Copter
 {
@@ -101,6 +102,7 @@ public:
     int setModes = 0;                       ///< SET_MODE, the old message
     std::map<std::string, float> params{{"FS_THR_ENABLE", 1}, {"FENCE_ENABLE", 0}, {"RTL_ALT", 1500}, {"BATT_LOW_VOLT", 10.5f}, {"SOMETHING", 7}};
     std::vector<mavlink_command_long_t> heard;
+    std::map<uint8_t, std::vector<mavlink_mission_item_int_t>> plan;        ///< by MAV_MISSION_TYPE
 
 private:
     void _run()
@@ -170,10 +172,36 @@ private:
             break;
         }
         case MAVLINK_MSG_ID_MISSION_REQUEST_LIST:
-            (void) mavlink_msg_mission_count_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, message.sysid, message.compid, 0,
+            (void) mavlink_msg_mission_count_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, message.sysid, message.compid,
+                                                         uint16_t(plan[mavlink_msg_mission_request_list_get_mission_type(&message)].size()),
                                                          mavlink_msg_mission_request_list_get_mission_type(&message), 0);
             _send(answer);
             break;
+        case MAVLINK_MSG_ID_MISSION_REQUEST_INT: {
+            const std::vector<mavlink_mission_item_int_t> &items = plan[mavlink_msg_mission_request_int_get_mission_type(&message)];
+            const uint16_t seq = mavlink_msg_mission_request_int_get_seq(&message);
+            if (seq < items.size()) {
+                mavlink_mission_item_int_t item = items[seq];
+                item.target_system = message.sysid;
+                item.target_component = message.compid;
+                (void) mavlink_msg_mission_item_int_encode_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, &item);
+                _send(answer);
+            }
+            break;
+        }
+        case MAVLINK_MSG_ID_MISSION_COUNT:
+            _upload.assign(mavlink_msg_mission_count_get_count(&message), {});
+            _takes(message, mavlink_msg_mission_count_get_mission_type(&message), 0);
+            break;
+        case MAVLINK_MSG_ID_MISSION_ITEM_INT: {
+            mavlink_mission_item_int_t item;
+            mavlink_msg_mission_item_int_decode(&message, &item);
+            if (item.seq < _upload.size()) {
+                _upload[item.seq] = item;
+                _takes(message, item.mission_type, uint16_t(item.seq + 1));
+            }
+            break;
+        }
         case MAVLINK_MSG_ID_SET_MODE:
             ++setModes;
             break;
@@ -186,6 +214,19 @@ private:
         default:
             break;
         }
+    }
+
+    /// Asks for the next item of an upload, or has them all
+    void _takes(const mavlink_message_t &from, uint8_t type, uint16_t next)
+    {
+        mavlink_message_t answer;
+        if (next < _upload.size()) {
+            (void) mavlink_msg_mission_request_int_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, from.sysid, from.compid, next, type);
+        } else {
+            plan[type] = _upload;
+            (void) mavlink_msg_mission_ack_pack_status(kVehicle, MAV_COMP_ID_AUTOPILOT1, &_status, &answer, from.sysid, from.compid, MAV_MISSION_ACCEPTED, type, 0);
+        }
+        _send(answer);
     }
 
     void _does(const mavlink_command_long_t &command, const mavlink_message_t &message)
@@ -262,6 +303,7 @@ private:
     const uint8_t _type;
     const Clock::time_point _began = Clock::now();
     bool _flies = false;
+    std::vector<mavlink_mission_item_int_t> _upload;
     QUdpSocket *_socket = nullptr;
     mavlink_status_t _status{};
     mutable std::mutex _mutex;
@@ -475,6 +517,98 @@ void EngineCommandsTest::_whatHasChangedDuringALossIsAskedUntilAgreed()
     _commands->confirm();
     EVENTUALLY(vehicleOf()->armed());
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
+}
+
+namespace {
+
+/// From here, by the engine. True when the vehicle has it
+bool uploadsRally(EngineHost &host)
+{
+    const auto done = std::make_shared<std::atomic<int>>(-1);
+    (void) host.post([done](EngineParts &parts) {
+        dh::MissionPlan plan;
+        for (int i = 0; i < 2; ++i) {
+            dh::MissionItem point{};
+            point.command = MAV_CMD_NAV_RALLY_POINT;
+            point.frame = MAV_FRAME_GLOBAL_RELATIVE_ALT;
+            point.autocontinue = 1;
+            point.x = 426600000 + 1000 * i;
+            point.y = 446400000;
+            point.z = 20;
+            plan[dh::MissionPart::Rally].push_back(point);
+        }
+        parts.missions.upload(kVehicle, plan, {}, {dh::MissionPart::Rally},
+                              [done](const std::vector<dh::Missions::Uploaded> &all) { *done = all.front().uploaded(); });
+    });
+    return QTest::qWaitFor([&]() { return *done >= 0; }, kWaitMsecs) && *done == 1;
+}
+
+}  // namespace
+
+/// A part of the plan was uploaded from here and is not in the vehicle any more. The user is asked, and only the button says that it is
+/// right: not to put the question away, and not to arm once more (docs/E3_PLANS_PLAN_ka.md, 20ა)
+void EngineCommandsTest::_aPartThatIsGoneIsAskedAbout()
+{
+    _engineOn();
+    CONNECT(copter);
+    QVERIFY(uploadsRally(*_host));
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(vehicleOf()->armed());
+    vehicleOf()->setArmedShowError(false);
+    EVENTUALLY(!vehicleOf()->armed());
+    const int before = copter.count(MAV_CMD_COMPONENT_ARM_DISARM);
+
+    copter.set([](Copter &one) { one.plan.clear(); });
+    const QStringList rally{EnginePlans::partName(MAV_MISSION_TYPE_RALLY)};
+    for (int times = 0; times < 2; ++times) {
+        vehicleOf()->setArmedShowError(true);
+        EVENTUALLY(_commands->vehicleId() == kVehicle && !_commands->checking());
+        QCOMPARE(_commands->gone(), rally);
+        QVERIFY(_commands->toConfirm().isEmpty());
+        _commands->confirm();                   // the button about parameters says nothing about this
+        QVERIFY(!_commands->checking());
+        if (times == 0) {
+            _commands->cancel();
+            QCOMPARE(_commands->vehicleId(), 0);
+            QVERIFY(_commands->gone().isEmpty());
+        }
+    }
+    QTest::qWait(1000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before);
+
+    _commands->confirmGone();
+    QVERIFY(_commands->checking());
+    EVENTUALLY(vehicleOf()->armed());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), before + 1);
+    vehicleOf()->setArmedShowError(false);
+    EVENTUALLY(!vehicleOf()->armed());
+    vehicleOf()->setArmedShowError(true);       // it is known now
+    EVENTUALLY(vehicleOf()->armed());
+}
+
+/// To agree would not arm it, so there is nothing to ask
+void EngineCommandsTest::_aPartThatIsGoneIsNotAskedAboutWhenMoreIsWrong()
+{
+    _engineOn();
+    CONNECT(copter);
+    QVERIFY(uploadsRally(*_host));
+    copter.set([](Copter &one) {
+        one.plan.clear();
+        mavlink_mission_item_int_t corner{};
+        corner.command = MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION;
+        corner.frame = MAV_FRAME_GLOBAL;
+        corner.param1 = 100;
+        corner.x = 426600000;
+        corner.y = 446400000;
+        corner.mission_type = MAV_MISSION_TYPE_FENCE;
+        one.plan[MAV_MISSION_TYPE_FENCE] = {corner};            // of somebody else
+    });
+    expectAppMessage(QRegularExpression(QStringLiteral("not armed")));
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(_commands->vehicleId() == 0);
+    verifyExpectedLogMessage();
+    QVERIFY(_commands->gone().isEmpty());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
 }
 
 void EngineCommandsTest::_howManyParametersAreReadIsShown()

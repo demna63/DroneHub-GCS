@@ -33,6 +33,7 @@ class EngineCommands : public QObject
     Q_PROPERTY(int          parametersRead  READ parametersRead     NOTIFY changed)     ///< while `checking`
     Q_PROPERTY(int          parametersCount READ parametersCount    NOTIFY changed)     ///< 0: they are not being read, or it is not known
     Q_PROPERTY(QStringList  toConfirm   READ toConfirm      NOTIFY changed)     ///< "RTL_ALT: 30 -> 10"
+    Q_PROPERTY(QStringList  gone        READ gone           NOTIFY changed)     ///< "geofence": uploaded from here, and not in the vehicle any more
 
 public:
     explicit EngineCommands(EngineHost &host, QObject *parent = nullptr);
@@ -54,9 +55,12 @@ public:
     int parametersRead() const;
     int parametersCount() const;
     QStringList toConfirm() const;
+    QStringList gone() const;
 
     /// The user agrees to toConfirm(), to all of it and to nothing else
     Q_INVOKABLE void confirm();
+    /// The user says that it is right that gone() is not in the vehicle. Then it is checked again, and armed if nothing else is wrong
+    Q_INVOKABLE void confirmGone();
     /// Nothing is armed
     Q_INVOKABLE void cancel();
 
@@ -78,6 +82,7 @@ private:
         int parametersRead = 0;
         int parametersCount = 0;
         std::vector<std::string> toConfirm;     ///< as they came: the engine compares them letter by letter
+        std::vector<int> gone;                  ///< MAV_MISSION_TYPE
     };
 
     void _hostChanged();

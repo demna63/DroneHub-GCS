@@ -102,6 +102,18 @@
       <source>Agree and continue</source>
       <translation>თანხმობა და გაგრძელება</translation>
     </message>
+    <message>
+      <source>Uploaded from here, and not in the vehicle any more: %1. Upload it again, or say that this is right.</source>
+      <translation>აქედან აიტვირთა და დრონში აღარ არის: %1. ატვირთეთ თავიდან, ან დაადასტურეთ, რომ ასე სწორია.</translation>
+    </message>
+    <message>
+      <source>Open the plan</source>
+      <translation>გეგმის გახსნა</translation>
+    </message>
+    <message>
+      <source>This is right, continue</source>
+      <translation>გაქრობა სწორია, გაგრძელება</translation>
+    </message>
   </context>
   <context>
     <name>EngineState</name>
