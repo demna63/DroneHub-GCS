@@ -62,6 +62,7 @@ void StagedParameters::_activeVehicleChanged(Vehicle *vehicle)
     _writing = false;
     _inFlight = false;
     _beforeFlight.clear();
+    _switchedOff.clear();
     _failed = false;
     _writtenNeedsReboot = false;
     _message.clear();

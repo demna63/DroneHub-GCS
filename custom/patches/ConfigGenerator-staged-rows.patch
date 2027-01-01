@@ -2,7 +2,7 @@ diff --git a/tools/generators/config_qml/emit.py b/tools/generators/config_qml/e
 index cd37bf0..1055f1f 100644
 --- a/tools/generators/config_qml/emit.py
 +++ b/tools/generators/config_qml/emit.py
-@@ -42,9 +42,111 @@ import QtQuick.Layouts
+@@ -42,9 +42,112 @@ import QtQuick.Layouts
  import QGroundControl
  import QGroundControl.FactControls
  import QGroundControl.Controls
@@ -99,7 +99,8 @@ index cd37bf0..1055f1f 100644
 +                props += [
 +                    f"checked: {exists}!!({toggle.checked})",
 +                    "custom: true",
-+                    f"onToggled: (checked) => {{ if (checked) {{ {toggle.onChecked} }} else {{ {toggle.onUnchecked} }} }}",
++                    f"onToggled: (checked) => stagedFacts.toggle({json.dumps(toggle.onUnchecked)}, checked,"
++                    f" () => {{ {toggle.onChecked} }}, () => {{ {toggle.onUnchecked} }})",
 +                ]
 +
 +    visible = " && ".join(p for p in (guard, f"({ctrl.showWhen})" if ctrl.showWhen else "") if p)
@@ -114,7 +115,7 @@ index cd37bf0..1055f1f 100644
  def _detect_control_type(ctrl: ControlDef) -> str:
      """Detect the best control type for a parameter when not explicitly set."""
      if ctrl.control:
-@@ -82,6 +184,8 @@ def _qml_control(
+@@ -82,6 +185,8 @@ def _qml_control(
      """Generate QML for a single control inside a ConfigSection ColumnLayout."""
      fact_ref = _fact_ref(ctrl, indexed=indexed)
      control_type = _detect_control_type(ctrl)
@@ -123,7 +124,7 @@ index cd37bf0..1055f1f 100644
  
      def _apply_indent(qml: str) -> str:
          """Wrap output with Layout.leftMargin when ctrl.indent is set."""
-@@ -447,7 +551,7 @@ def _qml_repeat_section(sec: SectionDef, sec_idx: int, tr_context: str = "") ->
+@@ -447,7 +552,7 @@ def _qml_repeat_section(sec: SectionDef, sec_idx: int, tr_context: str = "") ->
      if rep.enableParam:
          dv = rep.disabledParamValue
          enable_expr = (
@@ -132,7 +133,7 @@ index cd37bf0..1055f1f 100644
          )
          visible = f"{show_vis} && {enable_expr}"
      else:
-@@ -564,9 +668,7 @@ def _qml_disabled_companion_section(sec: SectionDef, tr_context: str = "") -> st
+@@ -564,9 +669,7 @@ def _qml_disabled_companion_section(sec: SectionDef, tr_context: str = "") -> st
  def _param_line(name: str, p) -> str:
      if p.existsOnly:
          return f'property var {name}: controller.parameterExists(-1, "{p.name}")'

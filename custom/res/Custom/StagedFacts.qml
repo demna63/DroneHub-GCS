@@ -8,6 +8,8 @@ QtObject {
     /// FactPanelController of the page
     required property var panel
     readonly property var _stage: QGroundControl.corePlugin.stagedParameters
+    /// While a switch goes off: {parameter: raw value} of what it changes
+    property var _taken: null
 
     /// The parameter, or null when this vehicle does not have it
     function fact(name) {
@@ -23,9 +25,35 @@ QtObject {
         const stage = _stage
         return {
             get value()     { void(stage.revision); void(source.value); return Number(stage.value(source)) },
-            set value(v)    { stage.set(source, v) },
+            set value(v)    { _take(name, source); stage.set(source, v) },
             get rawValue()  { void(stage.revision); void(source.value); return Number(stage.rawValue(source)) },
-            set rawValue(v) { stage.setRaw(source, v) }
+            set rawValue(v) { _take(name, source); stage.setRaw(source, v) }
+        }
+    }
+
+    function _take(name, source) {
+        if (_taken !== null && _taken[name] === undefined) {
+            _taken[name] = Number(_stage.rawValue(source))
+        }
+    }
+
+    /// A switch whose page says what on and off mean. `off` is the action in words, too: it names the switch, since several can
+    /// change one parameter. On again gives back what off has taken, and the action of the page is only for the first time
+    function toggle(name, checked, on, off) {
+        if (!checked) {
+            _taken = {}
+            off()
+            _stage.rememberSwitchedOff(name, _taken)
+            _taken = null
+            return
+        }
+        on()
+        const before = _stage.switchedOff(name)
+        for (const parameter in before) {
+            const source = fact(parameter)
+            if (source) {
+                _stage.setRaw(source, before[parameter])
+            }
         }
     }
 }
