@@ -140,7 +140,8 @@ private:
 
     class Texts;
 
-    void _send(CommandSender::Order order, Done done);
+    /// ended: at once when the sender knows it, before the reasons of a refusal are there
+    void _send(CommandSender::Order order, Done done, std::function<void(How)> ended = {});
     void _check(uint8_t systemId, Reasons::Ended ended);
     void _orderMode(uint8_t systemId, std::string_view name, Done done);
     void _orderArm(uint8_t systemId, Done done);

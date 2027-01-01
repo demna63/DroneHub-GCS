@@ -593,6 +593,145 @@ TEST_CASE("disarmed, and armed again by a late copy: it is said once, and nothin
     CHECK(world.vehicle.sent.size() == 1);
 }
 
+TEST_CASE("disarmed, and armed again by the user: that is no news")
+{
+    VehicleWorld world;
+    world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+    world.vehicle.armed = true;
+    world.run(1s);
+    world.disarm();
+    world.run(1s);
+    REQUIRE(world.told.size() == 1);
+    REQUIRE(world.told[0].how == How::Done);
+    SUBCASE("it arms") {
+        world.commands.arm(1, world.done);
+        world.run(10s);
+        REQUIRE(world.told.size() == 2);
+        REQUIRE(world.told[1].how == How::Done);
+        CHECK(world.happened.empty());
+    }
+    SUBCASE("the check says no, and a late copy arms it: that is said") {
+        world.commands.checkBy([](uint8_t, auto say) { say(false, "no"); });
+        world.commands.arm(1, world.done);
+        world.take();
+        REQUIRE(world.told.size() == 2);
+        REQUIRE(world.told[1].how == How::NotSent);
+        world.vehicle.armed = true;
+        world.run(5s);
+        REQUIRE(world.happened.size() == 1);
+        CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+    }
+}
+
+TEST_CASE("the first order to arm comes after the user has disarmed, and his next one was not sent: it is said")
+{
+    VehicleWorld world;
+    world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+    world.vehicle.loses = [](const auto &command) { return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 1; };
+    world.commands.arm(1, world.done);
+    world.run(500ms);
+    world.disarm();
+    world.run(500ms);
+    world.commands.arm(1, world.done);
+    world.run(200ms);
+    REQUIRE(!world.told.empty());
+    REQUIRE(world.told.back().how == How::NotSent);
+    REQUIRE(world.happened.empty());
+    world.vehicle.armed = true;
+    world.run(2s);
+    REQUIRE(world.happened.size() == 1);
+    CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+}
+
+TEST_CASE("disarmed, and the next order of the user has not armed it: when it is armed all the same, it is said")
+{
+    VehicleWorld world;
+    world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+    world.vehicle.armed = true;
+    world.run(1s);
+    world.disarm();
+    world.run(200ms);
+    REQUIRE(world.told.size() == 1);
+    REQUIRE(world.told[0].how == How::Done);
+    SUBCASE("refused") { world.vehicle.answers = {MAV_RESULT_FAILED}; }
+    SUBCASE("it never arrives") { world.vehicle.loses = [](const auto &command) { return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 1; }; }
+    world.commands.arm(1, world.done);
+    for (int i = 0; i < 400 && world.told.size() < 2; ++i) {
+        world.run(20ms);
+    }
+    REQUIRE(world.told.size() == 2);
+    REQUIRE(world.told[1].how != How::Done);
+    REQUIRE(world.happened.empty());
+    world.vehicle.armed = true;
+    world.run(1100ms);                                  // a HEARTBEAT comes once a second
+    REQUIRE(world.happened.size() == 1);
+    CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+}
+
+TEST_CASE("disarmed, and the vehicle refuses the next order: while its reasons are collected something arms it, and that is said")
+{
+    // As in the app, which explains what is refused: the user hears of the refusal only after the reasons
+    for (const auto later : {100ms, 500ms, 1000ms, 1500ms}) {
+        for (const bool says : {true, false}) {
+            CAPTURE(later.count());
+            CAPTURE(says);
+            TextsWorld world(MAV_AUTOPILOT_ARDUPILOTMEGA);
+            world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+            world.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_FAILED};
+            world.disarm();
+            while (world.told.empty()) {
+                world.run(10ms);
+            }
+            REQUIRE(world.told[0].how == How::Done);
+            world.run(later);
+            world.commands.arm(1, world.done);
+            world.take();
+            if (says) {
+                world.says("Arm: Compass not calibrated");
+            }
+            world.run(100ms);
+            REQUIRE(!world.vehicle.armed);
+            world.vehicle.armed = true;             // a late copy
+            world.run(10s);
+            REQUIRE(world.told.size() == 2);
+            CHECK(world.told[1].how == How::Refused);
+            REQUIRE(world.happened.size() == 1);
+            CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+        }
+    }
+}
+
+TEST_CASE("disarmed, and an old order arms it while the next one is on its way, which is refused: said once unless it counts as done")
+{
+    for (const auto trip : {5ms, 100ms, 300ms, 600ms}) {
+        for (const auto copy : {0ms, 50ms, 200ms, 500ms, 900ms, 1400ms}) {
+            for (const uint8_t answer : {uint8_t(MAV_RESULT_FAILED), uint8_t(MAV_RESULT_TEMPORARILY_REJECTED)}) {
+                CAPTURE(trip.count());
+                CAPTURE(copy.count());
+                CAPTURE(int(answer));
+                VehicleWorld world;
+                world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+                world.vehicle.armed = true;
+                world.run(1s);
+                world.vehicle.there = world.vehicle.back = trip;
+                world.disarm();
+                for (int i = 0; i < 1000 && world.told.empty(); ++i) {
+                    world.run(10ms);
+                }
+                REQUIRE(world.told.size() == 1);
+                world.vehicle.answers = {answer};
+                world.commands.arm(1, world.done);
+                world.take();
+                world.run(copy);
+                world.vehicle.armed = true;
+                world.run(10s);
+                REQUIRE(world.told.size() == 2);
+                CHECK(world.happened.size() == (world.told[1].how == How::Done ? 0 : 1));
+            }
+        }
+    }
+}
+
 TEST_CASE("the mode was changed, and an earlier one is back: it is said, and nothing is sent")
 {
     VehicleWorld world;
@@ -1013,6 +1152,74 @@ TEST_CASE("takeoff of a PX4 that breaks off: Hold does not come through, or some
         world.beat(world.vehicle);
         world.run(60s);
         CHECK(world.count(kMode) == before);
+    }
+}
+
+TEST_CASE("disarmed, and the user breaks off his takeoff while the arming is on its way: it arms all the same, and that is said")
+{
+    // What he wants is known from the order that is open, not from the vehicle that is armed
+    for (const uint8_t autopilot : {MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_PX4}) {
+        for (const auto trip : {100ms, 300ms, 600ms}) {
+            for (const int how : {0, 1, 2}) {
+                CAPTURE(int(autopilot));
+                CAPTURE(trip.count());
+                CAPTURE(how);
+                ArmWorld world(autopilot);
+                world.vehicle.armed = true;
+                world.run(1s);
+                world.disarm();
+                while (world.told.empty()) {
+                    world.run(20ms);
+                }
+                REQUIRE(world.told[0].how == How::Done);
+                world.vehicle.there = world.vehicle.back = trip;
+                world.takeoff();
+                for (int i = 0; i < 1000 && world.arms() == 0; ++i) {
+                    world.run(10ms);
+                }
+                REQUIRE(world.arms() == 1);
+                REQUIRE(!world.vehicle.armed);
+                if (how == 0) {
+                    world.setMode(world.isPx4() ? "position" : "loiter");
+                } else if (how == 1) {
+                    world.commands.newer(1, "the user has chosen something else");
+                } else {
+                    world.commands.newer(1, "the user has chosen something else");
+                    world.run(20ms);
+                    world.arm();                            // and arms himself, while that one is still open
+                }
+                world.run(8s);
+                CHECK(std::count_if(world.happened.begin(), world.happened.end(),
+                                    [](const Event &event) { return event.kind == Event::Kind::ArmedAgain; }) == 1);
+            }
+        }
+    }
+}
+
+TEST_CASE("disarmed, and the arming of a takeoff that was broken off gets lost: an old one that arms it then is said")
+{
+    for (const auto pause : {0ms, 300ms, 600ms, 900ms, 1200ms, 1500ms, 1800ms, 2100ms, 2400ms}) {
+        CAPTURE(pause.count());
+        ArmWorld world;
+        world.vehicle.armed = true;
+        world.run(1s);
+        world.disarm();
+        while (world.told.empty()) {
+            world.run(10ms);
+        }
+        world.vehicle.loses = [](const auto &command) { return command.command == kArm; };
+        world.takeoff();
+        for (int i = 0; i < 1000 && world.arms() == 0; ++i) {
+            world.run(10ms);
+        }
+        REQUIRE(world.arms() == 1);
+        world.commands.newer(1, "the user has chosen something else");
+        world.run(pause);
+        world.vehicle.armed = true;
+        world.beat(world.vehicle);
+        world.run(3s);
+        REQUIRE(world.happened.size() == 1);
+        CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
     }
 }
 

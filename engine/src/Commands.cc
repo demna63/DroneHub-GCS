@@ -55,6 +55,8 @@ struct Commands::Known
     std::map<uint32_t, Time> late;          ///< modes that we have ordered: until then a copy of that may still come
     std::optional<Change> changed;          ///< by us just now
     std::optional<Time> disarmed;           ///< by us: until then an old arming may still come
+    std::optional<int> arms;                ///< the flow whose order to arm is open: whether an arming is what the user wants is known at its end
+    bool armedMeanwhile = false;            ///< while that was open, and in the time of `disarmed`
 
     std::optional<bool> armed;              ///< of the last HEARTBEAT
     std::map<bool, Time> lateArm;           ///< what we have ordered, to arm or to disarm: until then a change to that is by us
@@ -470,14 +472,34 @@ void Commands::_tickFlow(uint8_t systemId)
 /// Once: a late copy arms what was disarmed meanwhile
 void Commands::_orderArm(uint8_t systemId, Done done)
 {
-    _known[systemId].lateArm[true] = _late(systemId);
+    Known &known = _known[systemId];
+    known.lateArm[true] = _late(systemId);
+    const int id = known.flow->id;
+    known.arms = id;
+    known.armedMeanwhile = false;
+    // Not in `done`: that one comes only after the reasons of a refusal, seconds later
+    const auto ended = [this, systemId, id](How how) {
+        Known &now = _known[systemId];
+        if (now.arms != id) {
+            return;                         // a newer one is open
+        }
+        now.arms.reset();
+        // "Done" says only that the vehicle is armed. The user wants it while the order is still his: a takeoff that he has broken off
+        // arms it all the same when that was on its way
+        if (how == How::Done && now.flow && now.flow->id == id) {
+            now.disarmed.reset();
+        } else if (now.disarmed && now.armedMeanwhile && now.armed == true) {
+            now.disarmed.reset();
+            _happened.push_back({.kind = Event::Kind::ArmedAgain, .systemId = systemId});
+        }
+    };
     _send({.systemId = systemId, .command = kDisarm, .params = {1}, .most = 1, .isSo = [](const auto &state) { return state.armed; }},
           [this, systemId, done = std::move(done)](const Result &result) {
               if (result.sent > 0) {
                   _known[systemId].lateArm[true] = _late(systemId);
               }
               done(result);
-          });
+          }, ended);
 }
 
 void Commands::_height(const mavlink_message_t &message)
@@ -547,7 +569,7 @@ void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
 }
 
 /// `ended` changes what is known, at once; the user is told when the reasons are there, too
-void Commands::_send(CommandSender::Order order, Done done)
+void Commands::_send(CommandSender::Order order, Done done, std::function<void(How)> ended)
 {
     const uint8_t systemId = order.systemId;
     const bool disarms = order.command == kDisarm;
@@ -555,7 +577,10 @@ void Commands::_send(CommandSender::Order order, Done done)
     if (watch) {
         _watches.insert(*watch);
     }
-    _sender.send(std::move(order), [this, systemId, disarms, watch, done = std::move(done)](const CommandSender::Result &sent) {
+    _sender.send(std::move(order), [this, systemId, disarms, watch, done = std::move(done), ended = std::move(ended)](const CommandSender::Result &sent) {
+        if (ended) {
+            ended(sent.how);
+        }
         Result result{.how = sent.how, .result = sent.result, .why = sent.why, .sent = sent.sent};
         const auto tell = [this, systemId, disarms, done](Result refused) {
             if (disarms && refused.how == How::Refused && refused.reasons.empty() && _known[systemId].flies) {
@@ -663,7 +688,9 @@ void Commands::_heartbeat(const mavlink_message_t &message)
             _happened.push_back({Event::Kind::ModeReverted, message.sysid, change.to, mode});
         }
     }
-    if (known.disarmed && armed) {
+    if (known.arms) {
+        known.armedMeanwhile |= armed && known.disarmed && now < *known.disarmed;
+    } else if (known.disarmed && armed) {
         if (now < *known.disarmed) {
             _happened.push_back({.kind = Event::Kind::ArmedAgain, .systemId = message.sysid});
         }
