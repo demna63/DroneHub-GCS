@@ -322,7 +322,7 @@ void EnginePlansTest::_theQuestionReadsThePlanOnce()
     if (autopilot == MAV_AUTOPILOT_PX4) {
         QCOMPARE(question, 0);
     } else {
-        QVERIFY2(question >= 3 * 2 + 5, qPrintable(QString::number(question)));     // three parts, and the items of the geofence
+        QVERIFY2(question >= 3 * 2 + 6, qPrintable(QString::number(question)));     // three parts, and the six items of the geofence
     }
 
     checked.clear();
@@ -332,7 +332,7 @@ void EnginePlansTest::_theQuestionReadsThePlanOnce()
     QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
     QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckSame));
     QTest::qWait(2000);
-    QCOMPARE(_bridge->byEngine() - before, autopilot == MAV_AUTOPILOT_PX4 ? 2 + 5 : question);
+    QCOMPARE(_bridge->byEngine() - before, autopilot == MAV_AUTOPILOT_PX4 ? 2 + 6 : question);
     QCOMPARE(_bridge->byApp(), 0);
 }
 
