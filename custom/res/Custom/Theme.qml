@@ -107,12 +107,15 @@ Item {
     readonly property color navSelectedFill:        "#29FFFFFF"
     /// Switch: on is a filled track, off an empty one
     readonly property color switchOnFill:           "#66FFFFFF"
+    /// Edge of a switch or a flag that is off: it has to be seen as a button in the sun
     readonly property color switchOffEdge:          "#66FFFFFF"
     /// "now ..." chip of a change that waits, and the same while hovered
     readonly property color accentWash:             "#2458D8CE"
     readonly property color accentWashStrong:       "#3858D8CE"
     /// What runs across a button while it is held
     readonly property color holdFill:               "#66FFFFFF"
+    // Filled part of a scale or a slider that stands where the vehicle has it
+    readonly property color scaleFill:              "#99FFFFFF"
     /// Bar of the changes that wait: opaque, the page scrolls under it
     readonly property color stagedBarFill:          "#162022"
     readonly property color knobFill:               "#0B1719"
