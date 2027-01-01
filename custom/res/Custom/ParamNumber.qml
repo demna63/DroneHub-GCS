@@ -32,6 +32,7 @@ ParamRow {
         units:      root.fact ? root.fact.units : ""
         enabled:    !root.stage.writing
         invalid:    root.error !== ""
+        changed:    root.staged
         accept:     (text) => {
             const refused = root.stage.set(root.fact, text)
             root._refresh()

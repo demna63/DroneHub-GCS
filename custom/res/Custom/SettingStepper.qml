@@ -14,7 +14,7 @@ SettingRow {
     component StepButton: AbstractButton {
         id:             stepButton
         width:          Math.round(42 * root._k)
-        height:         Math.round(40 * root._k)
+        height:         Math.round(Theme.controlHeight * root._k)
         focusPolicy:    Qt.TabFocus
         hoverEnabled:   !ScreenTools.isMobile
         opacity:        enabled ? 1 : 0.35
@@ -23,8 +23,8 @@ SettingRow {
         property string iconSource
 
         background: Rectangle {
-            radius:         Math.round(13 * root._k)
-            color:          stepButton.pressed ? Theme.brandPrimary : stepButton.hovered ? "#1FFFFFFF" : "transparent"
+            radius:         Math.round(Theme.radiusControl * root._k)
+            color:          stepButton.pressed ? Theme.brandPrimary : stepButton.hovered ? Theme.fieldEdge : "transparent"
             border.width:   stepButton.visualFocus ? 1 : 0
             border.color:   Theme.telemetryAccent
         }
@@ -42,8 +42,8 @@ SettingRow {
 
     Rectangle {
         Layout.preferredWidth:  Math.round(158 * root._k)
-        Layout.preferredHeight: Math.round(40 * root._k)
-        radius:                 Math.round(13 * root._k)
+        Layout.preferredHeight: Math.round(Theme.controlHeight * root._k)
+        radius:                 Math.round(Theme.radiusControl * root._k)
         color:                  Theme.fieldFill
         border.width:           1
         border.color:           Theme.fieldEdge

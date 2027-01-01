@@ -23,7 +23,7 @@ SettingRow {
     AbstractButton {
         visible:                root.showEnableCheckbox
         Layout.preferredWidth:  Math.round(36 * root._k)
-        Layout.preferredHeight: Math.round(40 * root._k)
+        Layout.preferredHeight: Math.round(Theme.controlHeight * root._k)
         focusPolicy:            Qt.TabFocus
         Accessible.role:        Accessible.CheckBox
         Accessible.name:        root.label
@@ -54,7 +54,7 @@ SettingRow {
         wheelEnabled:           false
         padding:                0
         Layout.preferredWidth:  Math.round((Theme.settingsNarrow ? 110 : 150) * root._k)
-        Layout.preferredHeight: Math.round(40 * root._k)
+        Layout.preferredHeight: Math.round(Theme.controlHeight * root._k)
         onMoved:                root.fact.value = value
         Accessible.name:        root.label
 

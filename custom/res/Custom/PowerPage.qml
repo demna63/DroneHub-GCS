@@ -271,7 +271,7 @@ ColumnLayout {
                 Accessible.name: tabText.text
                 background: Rectangle {
                     radius:         Math.round(12 * page._k)
-                    color:          tab.current ? "#38FFFFFF" : tab.hovered ? Theme.fieldHover : Theme.fieldFill
+                    color:          tab.current ? Theme.selectedFill : tab.hovered ? Theme.fieldHover : Theme.fieldFill
                     border.width:   1
                     border.color:   tab.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
                 }
