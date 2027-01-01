@@ -15,10 +15,12 @@ Item {
     id: view
 
     property var    vehicle:        null
-    /// Part under the pointer or picked in the list: "sensors", "motors", "power", "radio", "airframe"
+    /// Part under the pointer or picked in the list: "sensors", "motors", "esc", "power", "radio", "gimbal", "airframe"
     property string highlighted:    ""
     /// Parts that still need setup, same names
     property var    pending:        []
+    /// Small parts that are drawn only when asked for: "esc", "radio" and "gimbal", multirotors only
+    property var    details:        []
     /// Motors found in the parameters or implied by the vehicle type; 0 when it is not a multirotor
     readonly property int motorCount: _multirotor ? _motors.length : 0
     /// Letters of ArduPilot's motor test beside the numbers: A is the first motor clockwise from the nose
@@ -32,6 +34,7 @@ Item {
     readonly property real _cy:     height / 2
     /// [{ n, x, y, ccw }] in units of the view, n = 0 without a known number, ccw null when unknown
     property var    _motors:        []
+    property Item   _under:         null    // part area with the pointer
     readonly property bool _multirotor: !!vehicle && vehicle.multiRotor
     readonly property real _disc: {
         let gap = 400
@@ -109,12 +112,30 @@ Item {
         return d
     }
 
+    /// Short pieces in the middle of the arms
+    function _escPath() {
+        let d = ""
+        for (const m of _motors) {
+            d += `M${_cx + m.x * 0.48 * _u} ${_cy + m.y * 0.48 * _u}L${_cx + m.x * 0.58 * _u} ${_cy + m.y * 0.58 * _u}`
+        }
+        return d === "" ? "M0 0" : d
+    }
+
     component PartArea: MouseArea {
         property string part
         hoverEnabled:   !ScreenTools.isMobile
         cursorShape:    Qt.PointingHandCursor
-        onEntered:      view.partHovered(part)
-        onExited:       view.partHovered("")
+        onEntered: {
+            view._under = this
+            view.partHovered(part)
+        }
+        // Going straight to the next part, that one may report first
+        onExited: {
+            if (view._under === this) {
+                view._under = null
+                view.partHovered("")
+            }
+        }
         onClicked:      view.partClicked(part)
     }
 
@@ -192,8 +213,83 @@ Item {
                     font.weight:        Font.DemiBold
                 }
             }
-            PartArea { anchors.fill: parent; part: "motors" }
+            PartArea {
+                anchors.fill:       parent
+                part:               "motors"
+                // The corners of the square around a disc reach over the ring of the overview
+                containmentMask:    QtObject {
+                    function contains(point: point): bool {
+                        return Math.hypot(point.x - motor.width / 2, point.y - motor.height / 2) <= motor.width / 2
+                    }
+                }
+            }
         }
+    }
+
+    // ---- ESCs
+    Shape {
+        anchors.fill:           parent
+        visible:                view._multirotor && view.details.includes("esc") && view._motors.length > 0
+        preferredRendererType:  Shape.CurveRenderer
+        ShapePath {
+            strokeColor:    view._color("esc")
+            strokeWidth:    11 * view._u
+            fillColor:      "transparent"
+            capStyle:       ShapePath.FlatCap
+            PathSvg { path: view._escPath() }
+        }
+    }
+    Repeater {
+        model: view._multirotor && view.details.includes("esc") ? view._motors : []
+        PartArea {
+            required property var modelData
+            part:   "esc"
+            width:  24 * view._u
+            height: width
+            x:      view._cx + modelData.x * 0.53 * view._u - width / 2
+            y:      view._cy + modelData.y * 0.53 * view._u - height / 2
+        }
+    }
+
+    // ---- antennas of the radio, behind the body
+    Shape {
+        anchors.fill:           parent
+        visible:                view._multirotor && view.details.includes("radio")
+        preferredRendererType:  Shape.CurveRenderer
+        ShapePath {
+            strokeColor:    view._color("radio")
+            strokeWidth:    2.4 * view._u
+            fillColor:      "transparent"
+            capStyle:       ShapePath.RoundCap
+            PathSvg {
+                path: {
+                    const p = (x, y) => (view._cx + x * view._u) + " " + (view._cy + y * view._u)
+                    return `M${p(-14, 68)}L${p(-26, 98)}M${p(14, 68)}L${p(26, 98)}`
+                }
+            }
+        }
+    }
+    PartArea {
+        part:       "radio"
+        visible:    view._multirotor && view.details.includes(part)
+        x:          view._cx - 32 * view._u
+        y:          view._cy + 71 * view._u
+        width:      64 * view._u
+        height:     31 * view._u
+    }
+
+    // ---- gimbal in front of the nose
+    Rectangle {
+        visible:        view._multirotor && view.details.includes("gimbal")
+        width:          18 * view._u
+        height:         width
+        radius:         width / 2
+        x:              view._cx - width / 2
+        y:              view._cy - 83 * view._u - height / 2
+        color:          Qt.alpha(view._color("gimbal"), 0.22)
+        border.width:   Math.max(1, 1.8 * view._u)
+        border.color:   view._color("gimbal")
+        PartArea { anchors.fill: parent; anchors.margins: -5 * view._u; anchors.bottomMargin: 0; part: "gimbal" }
     }
 
     // ---- wings of a plane or VTOL

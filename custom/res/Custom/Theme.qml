@@ -116,6 +116,8 @@ Item {
     /// Bar of the changes that wait: opaque, the page scrolls under it
     readonly property color stagedBarFill:          "#162022"
     readonly property color knobFill:               "#0B1719"
+    /// Card that opens a page
+    readonly property color cardFill:               "#12FFFFFF"
     /// Settings pages: show only the values that differ from their defaults
     property bool settingsOnlyChanged:              false
     /// Visible StagedBars; without one, MainWindow shows a reminder of unwritten changes
@@ -159,9 +161,12 @@ Item {
     readonly property real  radiusSegment:  10
     readonly property real  radiusControl:  13
     readonly property real  radiusPrimary:  15
+    readonly property real  radiusCard:     16
     readonly property real  radiusStagedBar: 24
     readonly property real  controlHeight:  40
     readonly property real  writeHeight:    44
+    /// What lights up under the pointer, ms
+    readonly property int   motionHover:    150
     readonly property real  spacingUnit:    8
 
     /// Open/collapse duration shared by every Fly View panel (ms).
