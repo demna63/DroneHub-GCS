@@ -1287,4 +1287,31 @@ void EngineLinkTest::_whatASilentEngineSaidLastIsNotShown()
     QTRY_VERIFY_WITH_TIMEOUT(!vehicleOf()->vehicleLinkManager()->communicationLost(), kWaitMsecs);
 }
 
+/// The engine works. The app itself stands still for five seconds (a slow disk, a long calculation), or simply runs for longer than
+/// the engine may be silent: nobody is told that the engine does not answer. The pilot would hear it read out in flight
+void EngineLinkTest::_anAppThatStandsStillDoesNotBlameTheEngine()
+{
+    const QString notKnown = QStringLiteral("Not known: the app does not answer");
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const auto heard = [&]() { const QString text = textOf(*_links, config->name()); return text == kSeen || text == kAnswers; };
+    QTRY_VERIFY_WITH_TIMEOUT(heard(), kWaitMsecs);
+    int blamed = 0;
+    (void) connect(_links->state(), &EngineState::changed, this, [&]() {
+        blamed += !_links->state()->warnings().isEmpty() || textOf(*_links, config->name()) == notKnown;
+    });
+    QTest::qWait(6000);                 // longer than the engine may be silent, and it answers all the time
+    QCOMPARE(blamed, 0);
+    for (int i = 0; i < 3; ++i) {
+        QThread::msleep(5200);          // nothing is handled meanwhile: the answers of the engine wait, and so does the question
+        QTest::qWait(1500);
+        QCOMPARE(blamed, 0);
+    }
+    QVERIFY(heard());
+}
+
 UT_REGISTER_TEST(EngineLinkTest, TestLabel::Unit)

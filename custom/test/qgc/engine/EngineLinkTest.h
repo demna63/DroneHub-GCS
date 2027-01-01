@@ -52,6 +52,7 @@ private slots:
     void _afterAnErrorTheVehicleIsLost();
     void _qgcCallsALinkLostWhenTheEngineSaysNothing();
     void _whatASilentEngineSaidLastIsNotShown();
+    void _anAppThatStandsStillDoesNotBlameTheEngine();
 
 private:
     void _engineOn();
