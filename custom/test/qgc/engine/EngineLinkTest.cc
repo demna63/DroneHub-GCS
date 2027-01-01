@@ -1254,4 +1254,37 @@ void EngineLinkTest::_qgcCallsALinkLostWhenTheEngineSaysNothing()
     QTRY_VERIFY_WITH_TIMEOUT(!vehicleOf()->vehicleLinkManager()->communicationLost(), kWaitMsecs);
 }
 
+/// The engine hangs. QGC calls the vehicle lost by itself, and the list of the links said "The vehicle answers us" in the same window
+/// (review of #311): what the engine said last is not what is known now
+void EngineLinkTest::_whatASilentEngineSaidLastIsNotShown()
+{
+    const QString notKnown = QStringLiteral("Not known: the app does not answer");
+    const QString silent = QStringLiteral("The part of the app that talks to the vehicle does not answer. What the links are like is not known.");
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const auto heard = [&]() { const QString text = textOf(*_links, config->name()); return text == kSeen || text == kAnswers; };
+    QTRY_VERIFY_WITH_TIMEOUT(heard(), kWaitMsecs);
+    QCOMPARE(warningOf(*_links), QString());
+
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    const bool said = QTest::qWaitFor([&]() { return textOf(*_links, config->name()) == notKnown; }, kWaitMsecs);
+    const QString warning = warningOf(*_links);
+    const QStringList warnings = _links->state()->warnings();
+    const bool lost = vehicleOf()->vehicleLinkManager()->communicationLost();
+    go.set_value();
+    QVERIFY(said);
+    QCOMPARE(warning, silent);
+    QCOMPARE(warnings, QStringList(silent));
+    QVERIFY(lost);                      // QGC has said so first: the two do not contradict each other
+    // It answers again: what it says now is shown, and the warning is gone without a word
+    QTRY_VERIFY_WITH_TIMEOUT(heard(), kWaitMsecs);
+    QTRY_COMPARE_WITH_TIMEOUT(warningOf(*_links), QString(), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicleOf()->vehicleLinkManager()->communicationLost(), kWaitMsecs);
+}
+
 UT_REGISTER_TEST(EngineLinkTest, TestLabel::Unit)

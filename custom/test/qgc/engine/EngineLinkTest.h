@@ -51,6 +51,7 @@ private slots:
     void _twoVehiclesOfOneNumberAreSaid();
     void _afterAnErrorTheVehicleIsLost();
     void _qgcCallsALinkLostWhenTheEngineSaysNothing();
+    void _whatASilentEngineSaidLastIsNotShown();
 
 private:
     void _engineOn();
