@@ -132,6 +132,7 @@ void EnginePlansTest::_anOldAnswerEndsNothing()
         }
         void write(int, MAV_MISSION_TYPE, const QList<MissionItem *> &, QObject *, Reply) override { }
         void clear(int, MAV_MISSION_TYPE, QObject *, Reply) override { }
+        void count(int, MAV_MISSION_TYPE, QObject *, std::function<void(std::optional<int>)>) override { }
         void watch(int, MAV_MISSION_TYPE, QObject *, std::function<bool(Items)>) override { }
         bool atOnce = true;                             // while the vehicle connects
         std::vector<Reply> replies;

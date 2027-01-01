@@ -1,4 +1,3 @@
-diff --git a/src/MissionManager/GeoFenceController.cc b/src/MissionManager/GeoFenceController.cc
 --- a/src/MissionManager/GeoFenceController.cc
 +++ b/src/MissionManager/GeoFenceController.cc
 @@ -92,6 +92,12 @@
@@ -30,12 +29,13 @@ diff --git a/src/MissionManager/GeoFenceController.cc b/src/MissionManager/GeoFe
      } else {
          qCDebug(GeoFenceControllerLog) << "GeoFenceController::sendToVehicle";
          _geoFenceManager->sendToVehicle(_breachReturnPoint, _polygons, _circles);
-diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFenceManager.cc
 --- a/src/MissionManager/GeoFenceManager.cc
 +++ b/src/MissionManager/GeoFenceManager.cc
-@@ -3,18 +3,33 @@
+@@ -2,19 +2,35 @@
+ #include "Vehicle.h"
  #include "QmlObjectListModel.h"
  #include "QGCLoggingCategory.h"
++#include "PlanTransfer.h"
  
 +#include <QtCore/QTimer>
 +
@@ -69,7 +69,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
  GeoFenceManager::~GeoFenceManager()
  {
  
-@@ -24,6 +39,14 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
+@@ -24,6 +40,14 @@
                                      QmlObjectListModel&     polygons,
                                      QmlObjectListModel&     circles)
  {
@@ -84,7 +84,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      QList<MissionItem*> fenceItems;
  
      _sendPolygons.clear();
-@@ -89,12 +112,21 @@ void GeoFenceManager::sendToVehicle(const QGeoCoordinate&   breachReturn,
+@@ -89,12 +113,21 @@
          fenceItems.append(item);
      }
  
@@ -106,7 +106,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      _polygons.clear();
      _circles.clear();
      _breachReturnPoint = QGeoCoordinate();
-@@ -102,19 +134,128 @@ void GeoFenceManager::removeAll(void)
+@@ -102,19 +135,151 @@
      PlanManager::removeAll();
  }
  
@@ -133,6 +133,26 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
 +    _readFailed = false;
 +    _onlyCount = onlyCount;
 +    _countKnown = false;
++    PlanTransfer *const transfer = transferred() ? PlanTransfer::instance() : nullptr;
++    if (transfer && onlyCount && _expected) {
++        // PlanTransfer reads a part whole. This check comes every 30 s, and on a narrow link a whole geofence each time is too much
++        const int asked = ++_countsAsked;
++        _counting = true;
++        transfer->count(_vehicle->id(), MAV_MISSION_TYPE_FENCE, this, [this, asked](std::optional<int> count) {
++            if (asked != _countsAsked || !_counting) {
++                return;
++            }
++            _counting = false;
++            if (!count) {
++                _step = StepNone;       // nothing is known and nothing is said: it is asked again
++            } else if (_itemsWanted(*count)) {
++                PlanManager::loadFromVehicle();
++            } else {
++                _planManagerLoadComplete(false);
++            }
++        });
++        return true;
++    }
 +    PlanManager::loadFromVehicle();
 +    return true;
 +}
@@ -147,7 +167,10 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
 +
 +void GeoFenceManager::_cancelCheck(void)
 +{
-+    if (_step == StepCheck) {
++    if (_step == StepCheck && _counting) {
++        _counting = false;          // PlanTransfer lets what comes now go first
++        _step = StepNone;
++    } else if (_step == StepCheck) {
 +        _readFailed = true;
 +        _finishTransaction(false);  // ends in _planManagerLoadComplete
 +    }
@@ -236,7 +259,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
  }
  
  void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
-@@ -123,6 +264,40 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -123,6 +288,40 @@
  
      Q_UNUSED(removeAllRequested);
  
@@ -277,7 +300,7 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      _polygons.clear();
      _circles.clear();
  
-@@ -179,6 +354,20 @@ void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
+@@ -179,6 +378,20 @@
          _breachReturnPoint = QGeoCoordinate();
      }
  
@@ -298,7 +321,6 @@ diff --git a/src/MissionManager/GeoFenceManager.cc b/src/MissionManager/GeoFence
      emit loadComplete();
  }
  
-diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceManager.h
 --- a/src/MissionManager/GeoFenceManager.h
 +++ b/src/MissionManager/GeoFenceManager.h
 @@ -6,6 +6,8 @@
@@ -310,7 +332,7 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
  class Vehicle;
  class QmlObjectListModel;
  
-@@ -23,6 +25,26 @@ class GeoFenceManager : public PlanManager
+@@ -23,6 +25,26 @@
  
      bool supported(void) const;
  
@@ -337,7 +359,7 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
      /// Signals sendComplete when done
      void sendToVehicle(const QGeoCoordinate&    breachReturn,   ///< Breach return point
                         QmlObjectListModel&      polygons,       ///< List of QGCFencePolygons
-@@ -48,6 +70,7 @@ class GeoFenceManager : public PlanManager
+@@ -48,6 +70,7 @@
          UnsupportedCommand,     ///< Usupported command in mission type
          BadPolygonItemFormat,   ///< Error re-creating polygons from mission items
          InvalidCircleRadius,
@@ -345,16 +367,16 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
      } ErrorCode_t;
  
  signals:
-@@ -56,13 +79,38 @@ class GeoFenceManager : public PlanManager
+@@ -56,13 +79,38 @@
      void error              (int errorCode, const QString& errorMsg);
      void removeAllComplete  (bool error);
      void sendComplete       (bool error);
 +    void vehicleChecked     (int checkResult);  ///< DroneHub: also after an upload, which ends with the same comparison
 +    void vehicleHasOther    (void);             ///< DroneHub: polygons() and circles() have changed without loadComplete: found in the vehicle, or sent but not confirmed
-+
+ 
 +protected:
 +    bool _itemsWanted(int count) override;
- 
++
  private slots:
      void _sendComplete              (bool error);
      void _planManagerLoadComplete   (bool removeAllRequested);
@@ -384,7 +406,7 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
  
      QList<QGCFencePolygon>  _polygons;
      QList<QGCFenceCircle>   _circles;
-@@ -70,4 +118,10 @@ private slots:
+@@ -70,4 +118,12 @@
      bool                    _firstParamLoadComplete = false;
      QList<QGCFencePolygon>  _sendPolygons;
      QList<QGCFenceCircle>   _sendCircles;
@@ -394,11 +416,12 @@ diff --git a/src/MissionManager/GeoFenceManager.h b/src/MissionManager/GeoFenceM
 +    bool                    _readFailed = false;
 +    bool                    _onlyCount = false;
 +    bool                    _countKnown = false;
++    bool                    _counting = false;      ///< PlanTransfer is asked for the number, and PlanManager has nothing to do
++    int                     _countsAsked = 0;       ///< the answer to an earlier one ends nothing
  };
-diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.cc
 --- a/src/MissionManager/PlanManager.cc
 +++ b/src/MissionManager/PlanManager.cc
-@@ -335,7 +335,7 @@ void PlanManager::_handleMissionCount(const mavlink_message_t& message)
+@@ -335,7 +335,7 @@
  
      _retryCount = 0;
  
@@ -407,10 +430,9 @@ diff --git a/src/MissionManager/PlanManager.cc b/src/MissionManager/PlanManager.
          _readTransactionComplete();
      } else {
          // Prime read list
-diff --git a/src/MissionManager/PlanManager.h b/src/MissionManager/PlanManager.h
 --- a/src/MissionManager/PlanManager.h
 +++ b/src/MissionManager/PlanManager.h
-@@ -100,6 +100,8 @@ private slots:
+@@ -100,6 +100,8 @@
      void _startAckTimeout(AckType_t ack);
      bool _checkForExpectedAck(AckType_t receivedAck);
      void _readTransactionComplete(void);

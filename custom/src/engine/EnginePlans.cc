@@ -208,6 +208,8 @@ struct EnginePlans::Private
     QPointer<EngineHost> host;
     std::shared_ptr<Mailbox> mailbox = std::make_shared<Mailbox>();
     std::map<int, Request> requests;
+    /// Apart from the requests: a count is no errand of the user, it waits for nobody's turn and nobody is told that the vehicle is silent
+    std::map<int, std::pair<QPointer<QObject>, std::function<void(std::optional<int>)>>> counts;
     std::map<Key, Watch> watches;
     std::set<Key> unread;                   ///< The last reading has failed: the app has an empty list, and the vehicle perhaps a plan
     std::map<int, std::vector<Part>> untrusted;
@@ -472,6 +474,35 @@ void EnginePlans::Private::sent(EnginePlans &plans, int number, const Sending &s
     plans._end(number, textOf(part, command), {});
 }
 
+void EnginePlans::count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(std::optional<int>)> counted)
+{
+    const int number = ++_d->lastNumber;
+    _d->counts[number] = {receiver, std::move(counted)};
+    const bool posted = _d->host && _d->host->post([mailbox = _d->mailbox, number, systemId = uint8_t(vehicleId), part = Part(part)](EngineParts &parts) {
+        parts.missions.count(systemId, part, [mailbox, number](const dh::Missions::Counted &counted) {
+            // It gave way, or there was no answer: no count, and the caller asks again when it wants to
+            mailbox->post([number, count = counted.count](EnginePlans &plans) { plans._counted(number, count); });
+        });
+    });
+    if (!posted) {
+        (void) QMetaObject::invokeMethod(this, [this, number]() { _counted(number, std::nullopt); }, Qt::QueuedConnection);
+    }
+}
+
+/// Whatever comes first: the answer of the engine, or that it has stopped
+void EnginePlans::_counted(int number, std::optional<int> count)
+{
+    const auto found = _d->counts.find(number);
+    if (found == _d->counts.end()) {
+        return;
+    }
+    const auto [receiver, counted] = std::move(found->second);
+    _d->counts.erase(found);
+    if (receiver) {
+        counted(count);
+    }
+}
+
 void EnginePlans::watch(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<bool(Items)> changed)
 {
     std::erase_if(_d->watches, [](const auto &entry) { return !entry.second.receiver; });
@@ -531,6 +562,13 @@ void EnginePlans::_hostChanged()
     }
     for (const int number : numbers) {
         _end(number, text, {});
+    }
+    numbers.clear();
+    for (const auto &[number, one] : _d->counts) {
+        numbers.push_back(number);
+    }
+    for (const int number : numbers) {
+        _counted(number, std::nullopt);
     }
 }
 
