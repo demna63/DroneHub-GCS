@@ -38,6 +38,8 @@ ParamAssign 1.0 ParamAssign.qml
 ParamChip 1.0 ParamChip.qml
 StagedSetupPage 1.0 StagedSetupPage.qml
 ParamSlider 1.0 ParamSlider.qml
+StagedSlider 1.0 StagedSlider.qml
+StagedEdge 1.0 StagedEdge.qml
 GainRow 1.0 GainRow.qml
 ParamNowChip 1.0 ParamNowChip.qml
 SegmentSwitch 1.0 SegmentSwitch.qml
