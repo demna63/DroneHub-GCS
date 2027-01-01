@@ -1155,6 +1155,74 @@ TEST_CASE("takeoff of a PX4 that breaks off: Hold does not come through, or some
     }
 }
 
+TEST_CASE("disarmed, and the user breaks off his takeoff while the arming is on its way: it arms all the same, and that is said")
+{
+    // What he wants is known from the order that is open, not from the vehicle that is armed
+    for (const uint8_t autopilot : {MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_PX4}) {
+        for (const auto trip : {100ms, 300ms, 600ms}) {
+            for (const int how : {0, 1, 2}) {
+                CAPTURE(int(autopilot));
+                CAPTURE(trip.count());
+                CAPTURE(how);
+                ArmWorld world(autopilot);
+                world.vehicle.armed = true;
+                world.run(1s);
+                world.disarm();
+                while (world.told.empty()) {
+                    world.run(20ms);
+                }
+                REQUIRE(world.told[0].how == How::Done);
+                world.vehicle.there = world.vehicle.back = trip;
+                world.takeoff();
+                for (int i = 0; i < 1000 && world.arms() == 0; ++i) {
+                    world.run(10ms);
+                }
+                REQUIRE(world.arms() == 1);
+                REQUIRE(!world.vehicle.armed);
+                if (how == 0) {
+                    world.setMode(world.isPx4() ? "position" : "loiter");
+                } else if (how == 1) {
+                    world.commands.newer(1, "the user has chosen something else");
+                } else {
+                    world.commands.newer(1, "the user has chosen something else");
+                    world.run(20ms);
+                    world.arm();                            // and arms himself, while that one is still open
+                }
+                world.run(8s);
+                CHECK(std::count_if(world.happened.begin(), world.happened.end(),
+                                    [](const Event &event) { return event.kind == Event::Kind::ArmedAgain; }) == 1);
+            }
+        }
+    }
+}
+
+TEST_CASE("disarmed, and the arming of a takeoff that was broken off gets lost: an old one that arms it then is said")
+{
+    for (const auto pause : {0ms, 300ms, 600ms, 900ms, 1200ms, 1500ms, 1800ms, 2100ms, 2400ms}) {
+        CAPTURE(pause.count());
+        ArmWorld world;
+        world.vehicle.armed = true;
+        world.run(1s);
+        world.disarm();
+        while (world.told.empty()) {
+            world.run(10ms);
+        }
+        world.vehicle.loses = [](const auto &command) { return command.command == kArm; };
+        world.takeoff();
+        for (int i = 0; i < 1000 && world.arms() == 0; ++i) {
+            world.run(10ms);
+        }
+        REQUIRE(world.arms() == 1);
+        world.commands.newer(1, "the user has chosen something else");
+        world.run(pause);
+        world.vehicle.armed = true;
+        world.beat(world.vehicle);
+        world.run(3s);
+        REQUIRE(world.happened.size() == 1);
+        CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+    }
+}
+
 TEST_CASE("takeoff: refused at once")
 {
     ArmWorld world(MAV_AUTOPILOT_PX4);
