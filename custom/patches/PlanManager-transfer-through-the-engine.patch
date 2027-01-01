@@ -10,7 +10,7 @@
          RallyPointController.h
 --- a/src/MissionManager/GeoFenceManager.cc
 +++ b/src/MissionManager/GeoFenceManager.cc
-@@ -398,4 +398,18 @@
+@@ -401,4 +401,18 @@
  bool GeoFenceManager::supported(void) const
  {
      return _vehicle->capabilityBits() & MAV_PROTOCOL_CAPABILITY_MISSION_FENCE;
@@ -217,7 +217,7 @@
  };
 --- /dev/null
 +++ b/src/MissionManager/PlanTransfer.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,62 @@
 +#pragma once
 +
 +#include <QtCore/QString>
@@ -262,10 +262,16 @@
 +    /// The items stay the ones of the caller
 +    virtual void write(int vehicleId, MAV_MISSION_TYPE part, const QList<MissionItem *> &items, QObject *receiver, Reply reply) = 0;
 +    virtual void clear(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, Reply reply) = 0;
-+    /// Only how many items the vehicle has of this part, as it counts them: for a check that is repeated. Once and always, but not
-+    /// before this call has returned. None: it is not known. Something else was asked for meanwhile and went first, or nobody has
-+    /// answered. Nothing that load() has given changes, and watch() hears nothing of it
-+    virtual void count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(std::optional<int>)> counted) = 0;
++    struct Counted
++    {
++        std::optional<int> count;       ///< as the vehicle counts them
++        /// No count, and no failure: something else was asked for meanwhile and went first. Without a count and without this,
++        /// the vehicle did not answer, it refused, or the transfer itself has stopped
++        bool gaveWay = false;
++    };
++    /// Only how many items the vehicle has of this part: for a check that is repeated. Once and always, but not before this call has
++    /// returned. Nothing that load() has given changes, and watch() hears nothing of it
++    virtual void count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(const Counted &)> counted) = 0;
 +
 +    /// Tells the receiver when the vehicle has something else than the last load() has given, without being asked. `changed` says whether
 +    /// it could take that; if not, it comes again after the next reply

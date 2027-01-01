@@ -209,7 +209,7 @@ struct EnginePlans::Private
     std::shared_ptr<Mailbox> mailbox = std::make_shared<Mailbox>();
     std::map<int, Request> requests;
     /// Apart from the requests: a count is no errand of the user, it waits for nobody's turn and nobody is told that the vehicle is silent
-    std::map<int, std::pair<QPointer<QObject>, std::function<void(std::optional<int>)>>> counts;
+    std::map<int, std::pair<QPointer<QObject>, std::function<void(const Counted &)>>> counts;
     std::map<Key, Watch> watches;
     std::set<Key> unread;                   ///< The last reading has failed: the app has an empty list, and the vehicle perhaps a plan
     std::map<int, std::vector<Part>> untrusted;
@@ -474,23 +474,22 @@ void EnginePlans::Private::sent(EnginePlans &plans, int number, const Sending &s
     plans._end(number, textOf(part, command), {});
 }
 
-void EnginePlans::count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(std::optional<int>)> counted)
+void EnginePlans::count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver, std::function<void(const Counted &)> counted)
 {
     const int number = ++_d->lastNumber;
     _d->counts[number] = {receiver, std::move(counted)};
     const bool posted = _d->host && _d->host->post([mailbox = _d->mailbox, number, systemId = uint8_t(vehicleId), part = Part(part)](EngineParts &parts) {
         parts.missions.count(systemId, part, [mailbox, number](const dh::Missions::Counted &result) {
-            // It gave way, or there was no answer: no count, and the caller asks again when it wants to
-            mailbox->post([number, items = result.count](EnginePlans &plans) { plans._counted(number, items); });
+            mailbox->post([number, told = Counted{result.count, result.gaveWay}](EnginePlans &plans) { plans._counted(number, told); });
         });
     });
     if (!posted) {
-        (void) QMetaObject::invokeMethod(this, [this, number]() { _counted(number, std::nullopt); }, Qt::QueuedConnection);
+        (void) QMetaObject::invokeMethod(this, [this, number]() { _counted(number, Counted()); }, Qt::QueuedConnection);     // no engine: a failure
     }
 }
 
 /// Whatever comes first: the answer of the engine, or that it has stopped
-void EnginePlans::_counted(int number, std::optional<int> items)
+void EnginePlans::_counted(int number, const Counted &told)
 {
     const auto found = _d->counts.find(number);
     if (found == _d->counts.end()) {
@@ -499,7 +498,7 @@ void EnginePlans::_counted(int number, std::optional<int> items)
     const auto [receiver, counted] = std::move(found->second);
     _d->counts.erase(found);
     if (receiver) {
-        counted(items);
+        counted(told);
     }
 }
 
@@ -568,7 +567,7 @@ void EnginePlans::_hostChanged()
         numbers.push_back(number);
     }
     for (const int number : numbers) {
-        _counted(number, std::nullopt);
+        _counted(number, Counted());
     }
 }
 

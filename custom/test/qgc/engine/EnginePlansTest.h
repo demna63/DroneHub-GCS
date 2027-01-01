@@ -19,5 +19,6 @@ private slots:
     void _geoFenceIsOnlyCounted();
     void _aCountGivesWayToTheUser();
     void _aCountWithoutAnAnswerIsAFailedCheck();
+    void _aCountEndsAsFailedWhenTheEngineStops();
     void _everyReasonHasAGeorgianText();
 };

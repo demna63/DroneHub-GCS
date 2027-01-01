@@ -132,7 +132,7 @@ void EnginePlansTest::_anOldAnswerEndsNothing()
         }
         void write(int, MAV_MISSION_TYPE, const QList<MissionItem *> &, QObject *, Reply) override { }
         void clear(int, MAV_MISSION_TYPE, QObject *, Reply) override { }
-        void count(int, MAV_MISSION_TYPE, QObject *, std::function<void(std::optional<int>)>) override { }
+        void count(int, MAV_MISSION_TYPE, QObject *, std::function<void(const Counted &)>) override { }
         void watch(int, MAV_MISSION_TYPE, QObject *, std::function<bool(Items)>) override { }
         bool atOnce = true;                             // while the vehicle connects
         std::vector<Reply> replies;
@@ -350,6 +350,41 @@ void EnginePlansTest::_aCountWithoutAnAnswerIsAFailedCheck()
     QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), kWaitMsecs);
     QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckSame));
     QCOMPARE(_bridge->byApp(), 0);
+}
+
+/// The engine stops while it counts, and then there is none: each time the check ends at once and as failed. Without that the check
+/// would stay "going on", and no other one of the geofence would ever begin, also not the one before arming
+void EnginePlansTest::_aCountEndsAsFailedWhenTheEngineStops()
+{
+    expectLogMessage("DroneHub.EngineHost", QtCriticalMsg, QRegularExpression("has failed and stays off: broken on purpose"));
+    _startEngine();
+    _connect(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QVERIFY(!QTest::currentTestFailed());
+    put(_mockLink, MAV_MISSION_TYPE_FENCE, fenceOf(5));
+    GeoFenceManager *const manager = _vehicle->geoFenceManager();
+    QSignalSpy loaded(manager, &GeoFenceManager::loadComplete), checked(manager, &GeoFenceManager::vehicleChecked);
+    manager->loadFromVehicle();
+    QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 1, kWaitMsecs);
+    QTest::qWait(300);
+
+    _mockLink->setMissionItemFailureMode(MockLinkMissionItemHandler::FailReadRequestListNoResponse, MAV_MISSION_ERROR);
+    checked.clear();
+    bool begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    QTest::qWait(500);                  // the question is on its way, and the vehicle does not answer
+    QVERIFY(checked.isEmpty());
+    QVERIFY(_host->post([](EngineParts &) { throw std::runtime_error("broken on purpose"); }));
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), 5000);         // not the half minute that the vehicle would have had
+    verifyExpectedLogMessage();
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckFailed));
+
+    // And with an engine that has stopped: nothing can be asked any more
+    checked.clear();
+    begun = false;
+    QTRY_VERIFY_WITH_TIMEOUT(begun || (begun = manager->checkVehicle(true)), kWaitMsecs);
+    QTRY_VERIFY_WITH_TIMEOUT(!checked.isEmpty(), 5000);
+    QCOMPARE(checked.last().first().toInt(), int(GeoFenceManager::CheckFailed));
+    QCOMPARE(loaded.count(), 1);
 }
 
 /// The pilot reads them. A reason that the engine gets later has to get its text too

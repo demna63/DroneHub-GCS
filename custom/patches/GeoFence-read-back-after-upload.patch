@@ -106,7 +106,7 @@
      _polygons.clear();
      _circles.clear();
      _breachReturnPoint = QGeoCoordinate();
-@@ -102,19 +135,151 @@
+@@ -102,19 +135,154 @@
      PlanManager::removeAll();
  }
  
@@ -138,14 +138,17 @@
 +        // PlanTransfer reads a part whole. This check comes every 30 s, and on a narrow link a whole geofence each time is too much
 +        const int asked = ++_countsAsked;
 +        _counting = true;
-+        transfer->count(_vehicle->id(), MAV_MISSION_TYPE_FENCE, this, [this, asked](std::optional<int> count) {
++        transfer->count(_vehicle->id(), MAV_MISSION_TYPE_FENCE, this, [this, asked](const PlanTransfer::Counted &told) {
 +            if (asked != _countsAsked || !_counting) {
 +                return;
 +            }
 +            _counting = false;
-+            if (!count) {
-+                _step = StepNone;       // nothing is known and nothing is said: it is asked again
-+            } else if (_itemsWanted(*count)) {
++            if (!told.count && told.gaveWay) {
++                _step = StepNone;       // the user went first: nothing is known and nothing is said, it is asked again
++            } else if (!told.count) {
++                _readFailed = true;     // no answer: the check has failed, as a reading that gets none
++                _planManagerLoadComplete(false);
++            } else if (_itemsWanted(*told.count)) {
 +                PlanManager::loadFromVehicle();
 +            } else {
 +                _planManagerLoadComplete(false);
@@ -259,7 +262,7 @@
  }
  
  void GeoFenceManager::_planManagerLoadComplete(bool removeAllRequested)
-@@ -123,6 +288,40 @@
+@@ -123,6 +291,40 @@
  
      Q_UNUSED(removeAllRequested);
  
@@ -300,7 +303,7 @@
      _polygons.clear();
      _circles.clear();
  
-@@ -179,6 +378,20 @@
+@@ -179,6 +381,20 @@
          _breachReturnPoint = QGeoCoordinate();
      }
  
