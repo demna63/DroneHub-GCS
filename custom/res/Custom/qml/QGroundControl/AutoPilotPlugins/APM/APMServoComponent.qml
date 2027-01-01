@@ -13,33 +13,6 @@ StagedSetupPage {
     id:             configPage
     pageComponent:  pageComponent
 
-    /// A limit or the trim of an output: name, number, and the value the vehicle still has
-    component LimitCell: Column {
-        id:         limitCell
-        readonly property real _k: ScreenTools.defaultFontPixelHeight / 16
-        property string label
-        property var    fact
-        spacing:    Math.round(4 * limitCell._k)
-        visible:    fact !== null
-
-        Text {
-            height:         Math.round(18 * limitCell._k)     // the same for Georgian and Latin letters
-            text:           limitCell.label
-            color:          Theme.textOnGlass
-            font.family:    Theme.fontFamilyUi
-            font.pixelSize: Math.round(13 * limitCell._k)
-        }
-        ParamCell {
-            width:              parent.width
-            fact:               limitCell.fact
-            Accessible.name:    limitCell.fact ? limitCell.fact.name : ""
-        }
-        ParamNowChip {
-            fact:               limitCell.fact
-            maximumTextWidth:   limitCell.width - Math.round(34 * limitCell._k)
-        }
-    }
-
     FactPanelController { id: controller }
     StagedFacts { id: stagedFacts; panel: controller }
     ServoOutputMonitorController { id: servoMonitor }
@@ -331,9 +304,9 @@ StagedSetupPage {
                                 readonly property int  columns:     servo.narrow ? 2 : 4
                                 readonly property real cellWidth:   Math.floor((width - spacing * (columns - 1)) / columns)
 
-                                LimitCell { width: limits.cellWidth; label: qsTr("Min");  fact: servo.minFact }
-                                LimitCell { width: limits.cellWidth; label: qsTr("Trim"); fact: servo.trimFact }
-                                LimitCell { width: limits.cellWidth; label: qsTr("Max");  fact: servo.maxFact }
+                                LabeledCell { width: limits.cellWidth; label: qsTr("Min");  fact: servo.minFact }
+                                LabeledCell { width: limits.cellWidth; label: qsTr("Trim"); fact: servo.trimFact }
+                                LabeledCell { width: limits.cellWidth; label: qsTr("Max");  fact: servo.maxFact }
                                 Column {
                                     width:      limits.cellWidth
                                     spacing:    Math.round(4 * _k)

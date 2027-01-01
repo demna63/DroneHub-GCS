@@ -76,6 +76,8 @@
         <file alias="ParamNowChip.qml">res/Custom/ParamNowChip.qml</file>
         <file alias="SegmentSwitch.qml">res/Custom/SegmentSwitch.qml</file>
         <file alias="ThresholdScale.qml">res/Custom/ThresholdScale.qml</file>
+        <file alias="AngleDial.qml">res/Custom/AngleDial.qml</file>
+        <file alias="LabeledCell.qml">res/Custom/LabeledCell.qml</file>
         <file alias="SearchPalette.qml">res/Custom/SearchPalette.qml</file>
         <file alias="BatteryAlertCard.qml">res/Custom/BatteryAlertCard.qml</file>
         <file alias="PlanDraftCard.qml">res/Custom/PlanDraftCard.qml</file>

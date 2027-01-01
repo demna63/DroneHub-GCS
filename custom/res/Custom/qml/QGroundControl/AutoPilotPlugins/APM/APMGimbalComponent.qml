@@ -30,12 +30,12 @@ StagedSetupPage {
                     visible:    gimbalParams.instanceCount === 0
                     text:       qsTr("Gimbal settings are not available for this firmware version.")
                 }
-                QGCTabBar {
-                    id:                 tabBar
-                    Layout.fillWidth:   true
+                SegmentSwitch {
+                    id:                 gimbalSwitch
+                    Layout.topMargin:   Math.round(14 * ScreenTools.defaultFontPixelHeight / 16)
                     visible:            gimbalParams.instanceCount > 1
-                    QGCTabButton { text: qsTr("Gimbal 1") }
-                    QGCTabButton { text: qsTr("Gimbal 2") }
+                    options:            [qsTr("Gimbal 1"), qsTr("Gimbal 2")]
+                    onChosen:           (index) => { current = index }
                 }
                 Repeater {
                     model: Math.min(gimbalParams.instanceCount, 2)
@@ -43,7 +43,7 @@ StagedSetupPage {
                         required property int index
                         Layout.fillWidth:   true
                         instance:           index + 1
-                        visible:            tabBar.currentIndex === index
+                        visible:            gimbalSwitch.current === index
                     }
                 }
             }
