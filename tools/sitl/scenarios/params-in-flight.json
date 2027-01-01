@@ -1,5 +1,5 @@
 {
-  "about": "The link is lost in flight and comes back, and the user writes a gain of the controller while the vehicle hovers: it arrives.",
+  "about": "The link is lost in flight and comes back, and the user writes a gain of the controller while the vehicle hovers: it arrives. Not in the moment in which the link is back: until the vehicle has said again who it is, the app writes nothing and says so. A user needs longer than these 2 s.",
   "with_engine": true,
   "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
   "may_become": {
@@ -84,7 +84,8 @@
         ]
       },
       "within": 10,
-      "app_within": 15
+      "app_within": 15,
+      "steady": 2
     },
     {
       "do": "set_params_in_flight",
