@@ -124,7 +124,10 @@ public:
     /// the user orders something else, no further step follows. A PX4 that is left disarmed in the mode Takeoff is brought back to Hold
     void takeoff(uint8_t systemId, float height, Done done, std::vector<std::string> agreed = {});
 
-    /// That can be set. Empty also when nobody knows the modes of such a vehicle
+    /// That can be set. Empty also when nobody knows the modes of such a vehicle, and when an ArduPilot calls one of its modes
+    /// otherwise than the table does: a QuadPlane may call itself a quadrotor, and its number 6 is not RTL (#292). It is asked
+    /// when it is first heard and when it was lost: one of its modes, until there is one that the table knows too. A firmware
+    /// that does not answer is taken for what its HEARTBEAT says: on a bad link nobody may be kept from bringing it home
     std::vector<Mode> modes(uint8_t systemId) const;
 
     void onEvent(std::function<void(const Event &)> handler) { _onEvent = std::move(handler); }
