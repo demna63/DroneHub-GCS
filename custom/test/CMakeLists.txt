@@ -148,3 +148,15 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME tst_LinkLossWindow COMMAND tst_LinkLossWindow)
+
+qt_add_executable(tst_ExitGuard
+    tst_ExitGuard.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/ExitGuard.h
+)
+target_include_directories(tst_ExitGuard PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_ExitGuard PRIVATE Qt6::Core Qt6::Test)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tst_ExitGuard PRIVATE -Wall -Wextra -Werror)
+endif()
+
+add_test(NAME tst_ExitGuard COMMAND tst_ExitGuard)
