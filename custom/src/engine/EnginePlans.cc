@@ -479,9 +479,9 @@ void EnginePlans::count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver,
     const int number = ++_d->lastNumber;
     _d->counts[number] = {receiver, std::move(counted)};
     const bool posted = _d->host && _d->host->post([mailbox = _d->mailbox, number, systemId = uint8_t(vehicleId), part = Part(part)](EngineParts &parts) {
-        parts.missions.count(systemId, part, [mailbox, number](const dh::Missions::Counted &counted) {
+        parts.missions.count(systemId, part, [mailbox, number](const dh::Missions::Counted &result) {
             // It gave way, or there was no answer: no count, and the caller asks again when it wants to
-            mailbox->post([number, count = counted.count](EnginePlans &plans) { plans._counted(number, count); });
+            mailbox->post([number, items = result.count](EnginePlans &plans) { plans._counted(number, items); });
         });
     });
     if (!posted) {
@@ -490,7 +490,7 @@ void EnginePlans::count(int vehicleId, MAV_MISSION_TYPE part, QObject *receiver,
 }
 
 /// Whatever comes first: the answer of the engine, or that it has stopped
-void EnginePlans::_counted(int number, std::optional<int> count)
+void EnginePlans::_counted(int number, std::optional<int> items)
 {
     const auto found = _d->counts.find(number);
     if (found == _d->counts.end()) {
@@ -499,7 +499,7 @@ void EnginePlans::_counted(int number, std::optional<int> count)
     const auto [receiver, counted] = std::move(found->second);
     _d->counts.erase(found);
     if (receiver) {
-        counted(count);
+        counted(items);
     }
 }
 

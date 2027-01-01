@@ -44,7 +44,7 @@ private:
     void _endLater(int number, const QString &error);
     void _hostChanged();
     void _offerChanges();
-    void _counted(int number, std::optional<int> count);
+    void _counted(int number, std::optional<int> items);
 
     std::unique_ptr<Private> _d;
 };
