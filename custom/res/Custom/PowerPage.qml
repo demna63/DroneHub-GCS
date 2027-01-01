@@ -232,8 +232,8 @@ ColumnLayout {
             enabled:    meterInput.enabled && meterInput.text !== ""
             onClicked: {
                 const measured = Number(meterInput.text.trim().replace(",", "."))
-                // The reading came from the vehicle's own factor, not from a staged one
-                const factor = meter.fact.value
+                // The reading came from the vehicle's own factor, not from a staged or an unconfirmed one
+                const factor = page.stage.vehicleValue(meter.fact)
                 meterInput._edited = false
                 if (!(measured > 0) || !(meter.reading > 0.05)) {
                     meter.error = qsTr("Type a number above zero")
