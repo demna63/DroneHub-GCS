@@ -258,3 +258,20 @@ TEST_CASE("what the vehicle says of its modes: the case of the letters is nothin
     // A vehicle of which there is no table: nothing to disagree with
     CHECK_FALSE(modesDisagree(kCopter, MAV_TYPE_FIXED_WING, {{6, "FBWB"}}));
 }
+
+TEST_CASE("what the vehicle says of its modes: a CUAV v5 with ArduCopter 4.7.3, as it answered on 2027-01-01")
+{
+    // Asked one by one (MAV_CMD_REQUEST_MESSAGE 435, param2 = index 1..24): 24 answers. Asked for all of them (param2 = 0),
+    // this firmware sent the first alone. Sport (13) and Autorotate (26) are not in this build
+    const std::vector<SaidMode> said{
+        {27, "Auto RTL"}, {3, "Auto"}, {1, "Acro"}, {0, "Stabilize"}, {2, "Altitude Hold"}, {7, "Circle"}, {5, "Loiter"}, {4, "Guided"},
+        {9, "Land"}, {6, "RTL"}, {11, "Drift"}, {14, "Flip"}, {15, "Autotune"}, {16, "Position Hold"}, {17, "Brake"}, {18, "Throw"},
+        {19, "Avoid ADSB"}, {20, "Guided No GPS"}, {21, "Smart RTL"}, {22, "Flow Hold"}, {23, "Follow"}, {24, "ZigZag"}, {25, "SystemID"},
+        {28, "Turtle"},
+    };
+    CHECK_FALSE(modesDisagree(kCopter, kQuad, said));
+    for (const SaidMode &one : said) {
+        CAPTURE(one.customMode);
+        CHECK(modeOf(kCopter, kQuad, kCustom, one.customMode).has_value());
+    }
+}
