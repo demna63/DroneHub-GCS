@@ -623,6 +623,26 @@ TEST_CASE("disarmed, and armed again by the user: that is no news")
     }
 }
 
+TEST_CASE("the first order to arm comes after the user has disarmed, and his next one was not sent: it is said")
+{
+    VehicleWorld world;
+    world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+    world.vehicle.loses = [](const auto &command) { return command.command == MAV_CMD_COMPONENT_ARM_DISARM && command.param1 == 1; };
+    world.commands.arm(1, world.done);
+    world.run(500ms);
+    world.disarm();
+    world.run(500ms);
+    world.commands.arm(1, world.done);
+    world.run(200ms);
+    REQUIRE(!world.told.empty());
+    REQUIRE(world.told.back().how == How::NotSent);
+    REQUIRE(world.happened.empty());
+    world.vehicle.armed = true;
+    world.run(2s);
+    REQUIRE(world.happened.size() == 1);
+    CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+}
+
 TEST_CASE("the mode was changed, and an earlier one is back: it is said, and nothing is sent")
 {
     VehicleWorld world;
