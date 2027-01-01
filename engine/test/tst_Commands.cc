@@ -663,7 +663,7 @@ TEST_CASE("disarmed, and the next order of the user has not armed it: when it is
     REQUIRE(world.told[1].how != How::Done);
     REQUIRE(world.happened.empty());
     world.vehicle.armed = true;
-    world.run(500ms);
+    world.run(1100ms);                                  // a HEARTBEAT comes once a second
     REQUIRE(world.happened.size() == 1);
     CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
 }

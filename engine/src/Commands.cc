@@ -450,12 +450,13 @@ void Commands::_orderArm(uint8_t systemId, Done done)
 {
     Known &known = _known[systemId];
     known.lateArm[true] = _late(systemId);
-    // Armed from now on, it is what the user wants: no news (ArmedAgain). Unless this order never leaves
+    // Armed by this order, it is what the user wants: no news (ArmedAgain). Armed after it has failed, it is. He may have
+    // disarmed once more meanwhile, and that counts longer
     const std::optional<Time> disarmed = std::exchange(known.disarmed, std::nullopt);
     _send({.systemId = systemId, .command = kDisarm, .params = {1}, .most = 1, .isSo = [](const auto &state) { return state.armed; }},
           [this, systemId, disarmed, done = std::move(done)](const Result &result) {
-              if (result.how == How::NotSent) {
-                  _known[systemId].disarmed = disarmed;
+              if (Known &now = _known[systemId]; result.how != How::Done && !now.disarmed) {
+                  now.disarmed = disarmed;
               }
               if (result.sent > 0) {
                   _known[systemId].lateArm[true] = _late(systemId);
