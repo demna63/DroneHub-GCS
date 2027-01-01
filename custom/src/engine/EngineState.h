@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QList>
 #include <QtCore/QObject>
@@ -56,6 +57,7 @@ private:
         bool sameId = false;
         bool twoAddresses = false;
         bool deaf = false;
+        bool silent = false;            ///< the engine itself says nothing: then nothing of the above is known
         QList<Way> ways;
     };
     struct OnEngine;
@@ -63,6 +65,7 @@ private:
     void _hostChanged();
     void _ask();
     void _told(const QList<Told> &all);
+    void _engineIsSilent();
     void _switched(int vehicleId, int link);
     void _wanted(int vehicleId, LinkInterface *link);           ///< The user has chosen it
     QString _warning(const Told &told) const;
@@ -72,6 +75,7 @@ private:
     EngineHost &_host;
     EngineLinks &_links;
     QTimer _timer;
+    QElapsedTimer _answered;            ///< since the engine has last told anything
     QVariantMap _vehicles;
     QStringList _warnings;
     QHash<int, QString> _said;          ///< the warning of a vehicle that was read out
