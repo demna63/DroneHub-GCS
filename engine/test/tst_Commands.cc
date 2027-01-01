@@ -593,6 +593,36 @@ TEST_CASE("disarmed, and armed again by a late copy: it is said once, and nothin
     CHECK(world.vehicle.sent.size() == 1);
 }
 
+TEST_CASE("disarmed, and armed again by the user: that is no news")
+{
+    VehicleWorld world;
+    world.commands.checkBy([](uint8_t, auto say) { say(true, ""); });
+    world.vehicle.armed = true;
+    world.run(1s);
+    world.disarm();
+    world.run(1s);
+    REQUIRE(world.told.size() == 1);
+    REQUIRE(world.told[0].how == How::Done);
+    SUBCASE("it arms") {
+        world.commands.arm(1, world.done);
+        world.run(10s);
+        REQUIRE(world.told.size() == 2);
+        REQUIRE(world.told[1].how == How::Done);
+        CHECK(world.happened.empty());
+    }
+    SUBCASE("the check says no, and a late copy arms it: that is said") {
+        world.commands.checkBy([](uint8_t, auto say) { say(false, "no"); });
+        world.commands.arm(1, world.done);
+        world.take();
+        REQUIRE(world.told.size() == 2);
+        REQUIRE(world.told[1].how == How::NotSent);
+        world.vehicle.armed = true;
+        world.run(5s);
+        REQUIRE(world.happened.size() == 1);
+        CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+    }
+}
+
 TEST_CASE("the mode was changed, and an earlier one is back: it is said, and nothing is sent")
 {
     VehicleWorld world;
