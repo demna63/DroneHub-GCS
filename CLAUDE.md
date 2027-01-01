@@ -82,6 +82,7 @@ MockLink Release-ში გამორთულია (upstream-ის ქც�
 CI/release build-ებში GStreamer ON ყველა platform-ზე (Linux = apt, ubuntu-24.04; Win/macOS/Android = QGC CMake auto-download + `actions/cache`); `CustomOverrides.cmake` CI-ში აღარ აიძულებს OFF-ს. build ვარდება, თუ package-ში GStreamer არ არის. Viewer3D 5.1-ში ყოველთვის იწყობა (`QGC_VIEWER3D` option არ არსებობს).
 
 ## სამუშაო წესი
+- სად ვართ და რა დარჩა (ეტაპები, ღია PR-ები, რიგი): `docs/WORK_PLAN_ka.md`. ყოველი შერწყმის შემდეგ ახლდება
 - კოდი ჯერ, ახსნა მერე; ახსნა მოკლე
 - დიდი ცვლილებამდე გეგმა დამიდასტურე
 - დაშვებებს ხმამაღლა ვაცხადებ
