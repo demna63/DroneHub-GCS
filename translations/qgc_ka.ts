@@ -2825,15 +2825,174 @@
   <context>
     <name>APMFlightSafetyComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFlightSafetyComponent.cc" line="+20"/>
-      <location line="+2"/>
-      <location line="+2"/>
-      <location line="+2"/>
+      <source>Returns at %1</source>
+      <translation>ბრუნდება %1-ზე</translation>
+    </message>
+    <message>
+      <source>Returns at its height</source>
+      <translation>ბრუნდება იმ სიმაღლეზე, სადაც არის</translation>
+    </message>
+    <message>
+      <source>Then lands by the mission</source>
+      <translation>მერე მისიის მიხედვით ჯდება</translation>
+    </message>
+    <message>
+      <source>Circles and does not land</source>
+      <translation>წრეზე დადის და არ ჯდება</translation>
+    </message>
+    <message>
+      <source>Waits %1 s</source>
+      <translation>იცდის %1 წმ</translation>
+    </message>
+    <message>
+      <source>Stays at %1</source>
+      <translation>ჩერდება %1-ზე</translation>
+    </message>
+    <message>
+      <source>Lands at %1</source>
+      <translation>ჯდება %1 სიჩქარით</translation>
+    </message>
+    <message>
+      <source>Fence %1</source>
+      <translation>ზღუდე %1</translation>
+    </message>
+    <message>
+      <source>Not below %1</source>
+      <translation>არა ნაკლებ %1</translation>
+    </message>
+    <message>
+      <source>Radius %1</source>
+      <translation>რადიუსი %1</translation>
+    </message>
+    <message>
+      <source>The fence is lower than the return altitude: the vehicle returns at %1</source>
+      <translation>ზღუდე დაბრუნების სიმაღლეზე დაბალია: აპარატი %1-ზე დაბრუნდება</translation>
+    </message>
+    <message>
+      <source>The fence has a ceiling that is not counted from home, so it is not drawn. If it is lower than the return altitude, the vehicle returns lower</source>
+      <translation>ზღუდის ჭერი Home-იდან არ ითვლება, ამიტომ არ არის დახატული. თუ ის დაბრუნების სიმაღლეზე დაბალია, აპარატი უფრო დაბლა დაბრუნდება</translation>
+    </message>
+    <message>
+      <source>The fence has a ceiling that is not counted from home, so it is not drawn. On the way home the vehicle may break it</source>
+      <translation>ზღუდის ჭერი Home-იდან არ ითვლება, ამიტომ არ არის დახატული. დაბრუნებისას აპარატმა შეიძლება დაარღვიოს</translation>
+    </message>
+    <message>
+      <source>Counted from sea level, not from home (%1)</source>
+      <translation>ითვლება ზღვის დონიდან და არა Home-იდან (%1)</translation>
+    </message>
+    <message>
+      <source>Counted from the origin of the vehicle, not from home (%1)</source>
+      <translation>ითვლება აპარატის ათვლის წერტილიდან (origin) და არა Home-იდან (%1)</translation>
+    </message>
+    <message>
+      <source>Counted from the terrain, not from home (%1)</source>
+      <translation>ითვლება რელიეფიდან და არა Home-იდან (%1)</translation>
+    </message>
+    <message>
+      <source>Comes on by itself when the vehicle arms</source>
+      <translation>შეიარაღებისას თვითონ ჩაირთვება</translation>
+    </message>
+    <message>
+      <source>Comes on by itself after a takeoff of the autopilot. After a manual takeoff it stays off</source>
+      <translation>ავტოპილოტის აფრენის შემდეგ თვითონ ჩაირთვება. ხელით აფრენის შემდეგ გამორთული რჩება</translation>
+    </message>
+    <message>
+      <source>Comes on by itself only after a Guided takeoff. In a mission and after a manual takeoff it stays off</source>
+      <translation>თვითონ მხოლოდ Guided აფრენის შემდეგ ჩაირთვება. მისიასა და ხელით აფრენის შემდეგ გამორთული რჩება</translation>
+    </message>
+    <message>
+      <source>The fence is not drawn: without a Guided takeoff it is off. After one, the vehicle may return lower than here</source>
+      <translation>ზღუდე ნახატზე არ არის: Guided აფრენის გარეშე ის გამორთულია. Guided აფრენის შემდეგ აპარატი შეიძლება აქ ნაჩვენებზე დაბლა დაბრუნდეს</translation>
+    </message>
+    <message>
+      <source>Then lands like a copter</source>
+      <translation>მერე კოპტერივით ჯდება</translation>
+    </message>
+    <message>
+      <source>The fence is lower than the return altitude: on the way home the vehicle would break it</source>
+      <translation>ზღუდე დაბრუნების სიმაღლეზე დაბალია: აპარატი დაბრუნებისას მას დაარღვევს</translation>
+    </message>
+    <message>
+      <source>Above home</source>
+      <translation>Home-იდან</translation>
+    </message>
+    <message>
+      <source>Above home. If it flies higher, it does not come down for the way.</source>
+      <translation>Home-იდან. თუ უფრო მაღლა დაფრინავს, გზაზე არ დაეშვება.</translation>
+    </message>
+    <message>
+      <source>Close to home it climbs less</source>
+      <translation>Home-თან ახლოს უფრო ნაკლებს ადის</translation>
+    </message>
+    <message>
+      <source>Time to take over before it comes down</source>
+      <translation>დრო, რომ დაშვებამდე მართვა აიღოთ</translation>
+    </message>
+    <message>
+      <source>Off: it comes down at once</source>
+      <translation>გამორთულია: მაშინვე ეშვება</translation>
+    </message>
+    <message>
+      <source>%1 s</source>
+      <translation>%1 წმ</translation>
+    </message>
+    <message>
+      <source>It stays at this height and lands only if the radio is lost</source>
+      <translation>ამ სიმაღლეზე ჩერდება და მხოლოდ რადიოს დაკარგვისას ჯდება</translation>
+    </message>
+    <message>
+      <source>0: it lands</source>
+      <translation>0: ჯდება</translation>
+    </message>
+    <message>
+      <source>It circles above home until someone takes over</source>
+      <translation>Home-ის თავზე წრეზე დადის, სანამ მართვას არ აიღებთ</translation>
+    </message>
+    <message>
+      <source>The mission needs DO_LAND_START</source>
+      <translation>მისიაში DO_LAND_START უნდა იყოს</translation>
+    </message>
+    <message>
+      <source>No boundary is chosen, so the fence holds nothing</source>
+      <translation>საზღვარი არ არის არჩეული, ამიტომ ზღუდე არაფერს აკავებს</translation>
+    </message>
+    <message>
+      <source>Off: nothing stops the vehicle from flying too high or too far</source>
+      <translation>გამორთულია: აპარატს ვერაფერი შეაჩერებს, თუ ძალიან მაღლა ან შორს წავა</translation>
+    </message>
+    <message>
+      <source>The vehicle only reports and flies on</source>
+      <translation>აპარატი მხოლოდ შეგატყობინებთ და ფრენას გააგრძელებს</translation>
+    </message>
+    <message>
+      <source>Drawn in the plan</source>
+      <translation>გეგმაში იხაზება</translation>
+    </message>
+    <message>
+      <source>The vehicle keeps this distance from the boundary</source>
+      <translation>აპარატი საზღვრიდან ამ მანძილს იცავს</translation>
+    </message>
+    <message>
+      <source>All checks run before arming</source>
+      <translation>შეიარაღებამდე ყველა შემოწმება ტარდება</translation>
+    </message>
+    <message>
+      <source>Skipped: %1</source>
+      <translation>გამოტოვებულია: %1</translation>
+    </message>
+    <message>
+      <source>No check runs before arming</source>
+      <translation>შეიარაღებამდე არცერთი შემოწმება არ ტარდება</translation>
+    </message>
+    <message>
+      <source>Only the chosen checks run before arming</source>
+      <translation>შეიარაღებამდე მხოლოდ არჩეული შემოწმებები ტარდება</translation>
+    </message>
+    <message>
       <source>Configure Return to Launch, geofence, and arming checks.</source>
       <translation>Return to Launch-ის, გეოღობისა და დაქოქვის შემოწმებების კონფიგურაცია.</translation>
     </message>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFlightSafetyComponent.h" line="+26"/>
       <source>Flight Safety</source>
       <translation>ფრენის უსაფრთხოება</translation>
     </message>

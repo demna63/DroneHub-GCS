@@ -102,6 +102,7 @@
         <file alias="PidScope.qml">res/Custom/PidScope.qml</file>
         <file alias="PowerPage.qml">res/Custom/PowerPage.qml</file>
         <file alias="ResponseSketch.qml">res/Custom/ResponseSketch.qml</file>
+        <file alias="ReturnSketch.qml">res/Custom/ReturnSketch.qml</file>
         <file alias="StepList.qml">res/Custom/StepList.qml</file>
         <file alias="StickPad.qml">res/Custom/StickPad.qml</file>
         <file alias="PoseCard.qml">res/Custom/PoseCard.qml</file>
@@ -168,6 +169,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMFailsafesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFailsafesComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMSensorsComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMSensorsComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMTuningCopterComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMTuningCopterComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMFlightSafetyComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFlightSafetyComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/Common/MotorComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/MotorComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/Common/RadioComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/RadioComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml</file>
