@@ -12,6 +12,7 @@ from proxy import TO_APP, TO_VEHICLE, Loss
 from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
+from run import check_written_in_flight
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -74,6 +75,11 @@ class CheckTest(unittest.TestCase):
         self.assertWrong("not for []", check_plans(False, every))
         self.assertWrong('for None', check_plans(True, None))          # an app that does not say it
         self.assertWrong('for None', check_plans(False, None))
+
+    def test_written_in_flight(self):
+        self.assertEqual(check_written_in_flight({'A': 0.2}, {'A': 0.20000000298023224, 'B': 1.0}) + check_written_in_flight({}, {'B': 1.0}), [])
+        self.assertWrong('A: written in flight is 0.2, the vehicle has 0.3', check_written_in_flight({'A': 0.2}, {'A': 0.3}))
+        self.assertWrong('the vehicle has None', check_written_in_flight({'A': 0.2}, {'B': 1.0}))
 
     def test_broken_engine(self):
         once = [float(second) for second in range(10)]

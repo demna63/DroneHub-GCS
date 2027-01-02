@@ -158,7 +158,7 @@ private:
         } else if (name == QStringLiteral("disconnect")) {
             _disconnect(command.value(QStringLiteral("id")).toInt());
         } else if (name == QStringLiteral("set_params")) {
-            _setParams(command.value(QStringLiteral("values")).toObject());
+            _setParams(command.value(QStringLiteral("values")).toObject(), command.value(QStringLiteral("in_flight")).toBool());
         } else if (name == QStringLiteral("upload_mission")) {
             _uploadMission(command);
         } else if (name == QStringLiteral("params")) {
@@ -354,7 +354,8 @@ private:
     }
 
     /// The way of the setup pages: into the list of changes, then "Write to vehicle"
-    void _setParams(const QJsonObject &values)
+    /// inFlight: the way of the tuning pages, for the gains of a flying vehicle
+    void _setParams(const QJsonObject &values, bool inFlight)
     {
         Vehicle *const vehicle = _testVehicle();
         if (!vehicle) {
@@ -380,10 +381,15 @@ private:
                 return;
             }
         }
+        if (const QString obstacle = inFlight ? staged->flightObstacle() : QString(); !obstacle.isEmpty()) {
+            staged->discardAll();
+            _refuse(obstacle);
+            return;
+        }
         _busy = true;
         // Queued: write() reports changes also before it has started, and the answer is for the end of the run
         _waiting = connect(staged, &StagedParameters::changed, this, [this, staged, values]() { _reportWritten(staged, values); }, Qt::QueuedConnection);
-        staged->write();
+        inFlight ? staged->writeInFlight() : staged->write();
         _reportWritten(staged, values);     // nothing to write: no signal
     }
 
