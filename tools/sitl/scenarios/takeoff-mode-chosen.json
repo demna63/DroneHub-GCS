@@ -101,6 +101,12 @@
           },
           "within": 5
         }
+      },
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is in the air, so there is nothing to tell",
+          "message": null
+        }
       }
     },
     {
@@ -153,7 +159,24 @@
       },
       "message": "(აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): .+",
       "mode": "rtl",
-      "steady": 5
+      "steady": 5,
+      "engine_on": {
+        "arducopter": {
+          "why": "the owner has decided on 2027-01-02: a mode that the user has chosen in flight and that got lost is sent again. So the vehicle returns, and there is nothing to tell",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              2,
+              2
+            ]
+          },
+          "vehicle": {
+            "armed": true,
+            "landed": false,
+            "mode": "rtl"
+          },
+          "message": null
+        }
+      }
     },
     {
       "do": "act",
