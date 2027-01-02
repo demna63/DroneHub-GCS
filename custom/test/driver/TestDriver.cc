@@ -309,7 +309,7 @@ private:
     }
 
     /// The links on which the vehicle is heard now, by name, the one that messages go to first
-    static QJsonArray _ways(const Vehicle *vehicle)
+    static QJsonArray _ways(Vehicle *vehicle)
     {
         const VehicleLinkManager *const links = vehicle->vehicleLinkManager();
         const QStringList names = links->linkNames();
