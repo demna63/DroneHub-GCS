@@ -391,6 +391,9 @@ void Commands::_endFlow(uint8_t systemId, Result result)
     if (flow.takesOff && flow.px4 && flow.sent > 0 && result.how != How::Done) {
         known.back = std::max(_late(systemId), _now() + kLooksAfter);
     }
+    if (flow.takesOff && result.why.reason == Reason::OtherMode) {
+        result.leftArmed = known.armed == true;
+    }
     flow.done(result);
 }
 
