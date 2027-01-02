@@ -4175,6 +4175,17 @@ Click Ok to start calibration.</source>
     </message>
   </context>
   <context>
+    <name>CalibrationPanel</name>
+    <message>
+      <source>Next</source>
+      <translation>შემდეგი</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>გაუქმება</translation>
+    </message>
+  </context>
+  <context>
     <name>APMSensorsComponentController</name>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMSensorsComponentController.cc" line="+147"/>
@@ -25251,42 +25262,238 @@ Click 'Ok' to upload the Plan anyway.</source>
   <context>
     <name>SensorsComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/SensorsComponent.cc" line="+7"/>
-      <source>Sensors</source>
-      <translation>სენსორები</translation>
+      <source>The mounting was changed, but not written to the vehicle. Write or drop the changes first.</source>
+      <translation>დაყენება შეცვლილია, მაგრამ დრონში ჩაწერილი არ არის. ჯერ ჩაწერეთ ან გააუქმეთ ცვლილებები.</translation>
     </message>
     <message>
-      <location line="+21"/>
-      <source>Configure and calibrate gyroscope, accelerometer, magnetometer, and airspeed sensors.</source>
-      <translation>გიროსკოპის, აქსელერომეტრის, მაგნიტომეტრისა და ჰაერის სიჩქარის სენსორების კონფიგურაცია და კალიბრაცია.</translation>
+      <source>Complete or cancel the current calibration first</source>
+      <translation>ჯერ დაასრულეთ ან გააუქმეთ მიმდინარე კალიბრაცია</translation>
     </message>
     <message>
-      <location line="+93"/>
+      <source>has to be calibrated</source>
+      <translation>დასაკალიბრებელია</translation>
+    </message>
+    <message>
+      <source>calibrated</source>
+      <translation>დაკალიბრებულია</translation>
+    </message>
+    <message>
+      <source>Calibrate</source>
+      <translation>დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>Calibration complete</source>
+      <translation>დაკალიბრება დასრულდა</translation>
+    </message>
+    <message>
+      <source>Reboot the vehicle prior to flight.</source>
+      <translation>ფრენის წინ აპარატი გადატვირთეთ.</translation>
+    </message>
+    <message>
+      <source>Reboot Vehicle</source>
+      <translation>აპარატის გადატვირთვა</translation>
+    </message>
+    <message>
       <source>Compass</source>
       <translation>კომპასი</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>The vehicle is turned around every axis, away from metal and wires</source>
+      <translation>აპარატს ყველა ღერძის გარშემო აბრუნებთ, ლითონისა და სადენებისგან მოშორებით</translation>
+    </message>
+    <message>
+      <source>Calibrate Compass</source>
+      <translation>კომპასის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Compass calibration you will need to rotate your vehicle through a number of positions.</source>
+      <translation>კომპასის კალიბრაციისას აპარატი რამდენიმე მდგომარეობაში უნდა აბრუნოთ.</translation>
+    </message>
+    <message>
       <source>Gyroscope</source>
       <translation>გიროსკოპი</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>The vehicle stands still</source>
+      <translation>აპარატი უძრავად დგას</translation>
+    </message>
+    <message>
+      <source>Calibrate Gyroscope</source>
+      <translation>გიროსკოპის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Gyroscope calibration you will need to place your vehicle on a surface and leave it still.</source>
+      <translation>დადეთ აპარატი ზედაპირზე და არ გაანძრიოთ.</translation>
+    </message>
+    <message>
       <source>Accelerometer</source>
       <translation>აქსელერომეტრი</translation>
     </message>
     <message>
-      <location line="+3"/>
-      <source>Level Horizon</source>
-      <translation>დონის ჰორიზონტი</translation>
+      <source>Six positions, each one held still for a few seconds</source>
+      <translation>ექვსი მდგომარეობა, თითოეულში რამდენიმე წამი უძრავად</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>Calibrate Accelerometer</source>
+      <translation>აქსელერომეტრის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Accelerometer calibration you will need to place your vehicle on all six sides on a perfectly level surface and hold it still in each orientation for a few seconds.</source>
+      <translation>აქსელერომეტრის კალიბრაციისას აპარატი სწორ ზედაპირზე ექვსივე მხარეს უნდა დადოთ და თითოეულ მდგომარეობაში რამდენიმე წამი უძრავად გააჩეროთ.</translation>
+    </message>
+    <message>
+      <source>Level Horizon</source>
+      <translation>ჰორიზონტის გასწორება</translation>
+    </message>
+    <message>
+      <source>The vehicle stands as it flies level</source>
+      <translation>აპარატი დგას ისე, როგორც სწორად ფრენისას</translation>
+    </message>
+    <message>
+      <source>First the accelerometer and the gyroscope have to be calibrated</source>
+      <translation>ჯერ აქსელერომეტრი და გიროსკოპი უნდა დაკალიბრდეს</translation>
+    </message>
+    <message>
+      <source>Now: roll %1°, pitch %2°</source>
+      <translation>ახლა: roll %1°, pitch %2°</translation>
+    </message>
+    <message>
+      <source>To level the horizon you need to place the vehicle in its level flight position and leave still.</source>
+      <translation>დააყენეთ აპარატი ისე, როგორც სწორ ფრენაში დგას, და არ გაანძრიოთ.</translation>
+    </message>
+    <message>
       <source>Airspeed</source>
       <translation>ჰაერის სიჩქარე</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>The sensor is sheltered from the wind, then you blow into it</source>
+      <translation>სენსორი ქარისგან დაიცავით, მერე შიგნით ჩაბერეთ</translation>
+    </message>
+    <message>
+      <source>Calibrate Airspeed</source>
+      <translation>ჰაერის სიჩქარის სენსორის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Airspeed calibration you will need to keep your airspeed sensor out of any wind and then blow across the sensor. Do not touch the sensor or obstruct any holes during the calibration.</source>
+      <translation>სენსორი ქარისგან დაიცავით, მერე შიგნით ჩაბერეთ. კალიბრაციისას სენსორს არ შეეხოთ და ნახვრეტები არ დაფაროთ.</translation>
+    </message>
+    <message>
+      <source>Level</source>
+      <translation>სწორად</translation>
+    </message>
+    <message>
+      <source>On its left side</source>
+      <translation>მარცხენა გვერდზე</translation>
+    </message>
+    <message>
+      <source>On its right side</source>
+      <translation>მარჯვენა გვერდზე</translation>
+    </message>
+    <message>
+      <source>Nose down</source>
+      <translation>ცხვირით ქვემოთ</translation>
+    </message>
+    <message>
+      <source>Nose up</source>
+      <translation>ცხვირით ზემოთ</translation>
+    </message>
+    <message>
+      <source>Upside down</source>
+      <translation>ამობრუნებული</translation>
+    </message>
+    <message>
+      <source>Rotate</source>
+      <translation>აბრუნეთ</translation>
+    </message>
+    <message>
+      <source>Hold Still</source>
+      <translation>არ გაანძრიოთ</translation>
+    </message>
+    <message>
+      <source>Mounting</source>
+      <translation>დაყენება</translation>
+    </message>
+    <message>
+      <source>Autopilot Orientation</source>
+      <translation>ავტოპილოტის ორიენტაცია</translation>
+    </message>
+    <message>
+      <source>If it is mounted in the direction of flight, select %1</source>
+      <translation>თუ ფრენის მიმართულებით არის დამონტაჟებული, აირჩიეთ %1</translation>
+    </message>
+    <message>
+      <source>Mag %1 Orientation</source>
+      <translation>კომპასი %1: ორიენტაცია</translation>
+    </message>
+    <message>
+      <source>An internal compass turns with the autopilot and has no orientation of its own</source>
+      <translation>შიდა კომპასი ავტოპილოტთან ერთად ბრუნავს და საკუთარი ორიენტაცია არ აქვს</translation>
+    </message>
+    <message>
+      <source>After a new orientation calibrate the sensors again</source>
+      <translation>ორიენტაციის შეცვლის შემდეგ სენსორები ხელახლა დააკალიბრეთ</translation>
+    </message>
+    <message>
+      <source>Factory Reset</source>
+      <translation>ქარხნული კალიბრაცია</translation>
+    </message>
+    <message>
+      <source>Erases the calibration of the accelerometers, the gyroscopes and the compasses</source>
+      <translation>შლის აქსელერომეტრების, გიროსკოპებისა და კომპასების კალიბრაციას</translation>
+    </message>
+    <message>
+      <source>Erase calibration</source>
+      <translation>კალიბრაციის წაშლა</translation>
+    </message>
+    <message>
+      <source>The calibration of the accelerometers, the gyroscopes and the compasses will be erased in the vehicle at once. It cannot fly until they are calibrated again.</source>
+      <translation>აქსელერომეტრების, გიროსკოპებისა და კომპასების კალიბრაცია დრონში მაშინვე წაიშლება. სანამ ხელახლა არ დაკალიბრდება, ვერ იფრენს.</translation>
+    </message>
+    <message>
+      <source>Set autopilot orientation before calibrating.</source>
+      <translation>დააყენეთ ავტოპილოტის ორიენტაცია დაკალიბრებამდე.</translation>
+    </message>
+    <message>
+      <source>Click Ok to start calibration.</source>
+      <translation>დასაწყებად დააჭირეთ OK-ს.</translation>
+    </message>
+    <message>
+      <source>Calibration Cancel</source>
+      <translation>კალიბრაციის გაუქმება</translation>
+    </message>
+    <message>
+      <source>Waiting for Vehicle to response to Cancel. This may take a few seconds.</source>
+      <translation>აპარატის პასუხს ველოდებით. რამდენიმე წამი შეიძლება დასჭირდეს.</translation>
+    </message>
+    <message>
+      <source>Compass Calibration Complete</source>
+      <translation>კომპასის კალიბრაცია დასრულებულია</translation>
+    </message>
+    <message>
+      <source>Compass %1</source>
+      <translation>კომპასი %1</translation>
+    </message>
+    <message>
+      <source>external</source>
+      <translation>გარე</translation>
+    </message>
+    <message>
+      <source>internal</source>
+      <translation>შიდა</translation>
+    </message>
+    <message>
+      <source>If an external compass points another way, correct it under Orientations</source>
+      <translation>თუ გარე კომპასი სხვა მხარეს იყურება, „ორიენტაციებში“ შეასწორეთ</translation>
+    </message>
+    <message>
+      <source>Sensors</source>
+      <translation>სენსორები</translation>
+    </message>
+    <message>
+      <source>Configure and calibrate gyroscope, accelerometer, magnetometer, and airspeed sensors.</source>
+      <translation>გიროსკოპის, აქსელერომეტრის, მაგნიტომეტრისა და ჰაერის სიჩქარის სენსორების კონფიგურაცია და კალიბრაცია.</translation>
+    </message>
+    <message>
       <source>Orientations</source>
       <translation>ორიენტაციები</translation>
     </message>
