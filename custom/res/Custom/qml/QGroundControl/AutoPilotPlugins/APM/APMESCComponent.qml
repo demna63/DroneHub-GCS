@@ -26,6 +26,12 @@ StagedSetupPage {
             readonly property var    _type:         stagedFacts.view(_prefix + "PWM_TYPE")
             /// 4...7: DShot150 to DShot1200
             readonly property bool   _dshot:        !!_type && _type.rawValue >= 4 && _type.rawValue <= 7
+            /// What the vehicle has confirmed: the Fact can hold the new value before it answers
+            readonly property real   _calibrationState: {
+                const stage = QGroundControl.corePlugin.stagedParameters
+                void(stage.revision)
+                return _calibration ? (void(_calibration.value), Number(stage.vehicleValue(_calibration))) : NaN
+            }
             readonly property var    _calibration:  stagedFacts.fact(_quadPlane ? "Q_ESC_CAL" : "ESC_CALIBRATION")
 
             ColumnLayout {
@@ -98,6 +104,11 @@ StagedSetupPage {
                         text:       spin._arm && spin._low && spin._arm.value >= spin._low.value
                                     ? qsTranslate("PowerPage", "\"%1\" must be lower than \"%2\"").arg(qsTr("Spin when armed")).arg(qsTr("Spin minimum")) : ""
                     }
+                    ParamNote {
+                        warning:    true
+                        visible:    !!spin._arm && spin._arm.value <= 0
+                        text:       qsTr("At 0 the propellers stand still on an armed vehicle, and it looks safe")
+                    }
                     ParamNumber { Layout.fillWidth: true; label: qsTr("Spin when armed"); fact: stagedFacts.fact(_prefix + "SPIN_ARM") }
                     ParamNumber { Layout.fillWidth: true; divider: true; label: qsTr("Spin minimum"); fact: stagedFacts.fact(_prefix + "SPIN_MIN") }
                     ParamNumber { id: spinMax; Layout.fillWidth: true; divider: true; label: qsTr("Spin maximum"); fact: stagedFacts.fact(_prefix + "SPIN_MAX") }
@@ -108,14 +119,14 @@ StagedSetupPage {
                     visible:            _calibration !== null
                     heading:            qsTr("Calibration")
 
-                    readonly property bool _ready: !!_calibration && _calibration.rawValue === 3
+                    readonly property bool _ready: _calibrationState === 3
 
                     ParamNote { warning: true; text: qsTr("WARNING: Remove props prior to calibration!") }
                     // Starts at the next power-up, so it is written like any other parameter
                     SettingButton {
                         Layout.topMargin:   ScreenTools.defaultFontPixelHeight * 0.4
                         text:               qsTr("Calibrate")
-                        enabled:            !!_calibration && _calibration.rawValue === 0 && !QGroundControl.corePlugin.stagedParameters.writing
+                        enabled:            _calibrationState === 0 && !QGroundControl.corePlugin.stagedParameters.writing
                         onClicked:          QGroundControl.corePlugin.stagedParameters.set(_calibration, 3)
                     }
                     ParamNote { text: parent._ready ? qsTr("Now perform these steps:") : qsTr("Click Calibrate to start, then:") }
