@@ -47,18 +47,28 @@ public:
     /// an error of the engine
     bool post(std::function<void(EngineParts &)> work);
 
+    /// False: it runs, and has said nothing for 4 s. It hangs, or the computer is too slow for it. Its heartbeat has ended by then, too
+    bool answers() const { return _answers; }
+
 signals:
     /// Always on the thread of this object
     void stateChanged();
+    void answersChanged();
 
 private:
     struct Thread;
 
     void _run(uint8_t systemId, const QString &marks);
     void _pilotIsThere();
+    void _ask();
+    void _setAnswers(bool answers);
     void _failed(const char *what);
 
     std::unique_ptr<Thread> _thread;
     std::atomic<State> _state = State::Off;
     QTimer _sign;                       ///< of the pilot's side
+    QTimer _question;
+    int _unanswered = 0;                ///< questions since the last answer
+    bool _asked = false;                ///< one is on its way
+    bool _answers = true;
 };

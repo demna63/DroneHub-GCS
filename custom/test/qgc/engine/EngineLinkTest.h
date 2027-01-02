@@ -40,6 +40,8 @@ private slots:
     void _commandThatIsNotSentIsSaid();
     void _streamThatIsNotSentIsSaidOnce();
     void _afterAnErrorTheEmergencyStopSaysThatItIsNotSent();
+    void _anEmergencyStopThatTheEngineComesToTooLateIsNotSent();
+    void _whatTheEngineItselfHasStaysOnTheScreen();
     void _everyMessageOfTheAppIsKnown();
     void _unknownMessageIsSaid();
     void _openedBeforeTheStartIsNoLinkOfQgc();

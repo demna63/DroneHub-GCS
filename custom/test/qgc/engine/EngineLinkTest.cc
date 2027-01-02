@@ -900,6 +900,66 @@ void EngineLinkTest::_afterAnErrorTheEmergencyStopSaysThatItIsNotSent()
     QCOMPARE(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM), 0);
 }
 
+/// The pilot has pressed it, nothing has happened, and he has landed by himself: it must not stop the motors of his next flight
+void EngineLinkTest::_anEmergencyStopThatTheEngineComesToTooLateIsNotSent()
+{
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const auto stop = [&config]() {
+        mavlink_message_t message {};
+        (void) mavlink_msg_command_long_pack(255, MAV_COMP_ID_MISSIONPLANNER, &message, kVehicle, MAV_COMP_ID_AUTOPILOT1, MAV_CMD_COMPONENT_ARM_DISARM,
+                                             0, 0, 21196, 0, 0, 0, 0, 0);
+        write(config, message);
+    };
+    const QString text = QStringLiteral("NOT SENT to vehicle %1: Emergency stop. The engine does not answer").arg(kVehicle);
+    LogManager::clearCapturedMessages();
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    stop();
+    const bool noticed = QTest::qWaitFor([this]() { return !_host->answers(); }, kWaitMsecs);
+    const int before = timesRead(text);
+    stop();                                             // now it is known at once
+    const int atOnce = timesRead(text);
+    QTest::qWait(8000);                                 // the same text is not said again for some seconds
+    go.set_value();
+    QVERIFY(noticed);
+    QCOMPARE(before, 0);
+    QCOMPARE(atOnce, 1);
+    QTRY_COMPARE_WITH_TIMEOUT(timesRead(text), 2, kWaitMsecs);      // the first one
+    QTest::qWait(1000);
+    QCOMPARE(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    stop();
+    QTRY_COMPARE_WITH_TIMEOUT(drone.commands(MAV_CMD_COMPONENT_ARM_DISARM), 1, kWaitMsecs);
+}
+
+/// A message can be closed, and then nothing would say why no vehicle appears
+void EngineLinkTest::_whatTheEngineItselfHasStaysOnTheScreen()
+{
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    _engineOn();
+    QVERIFY(_links->state()->warnings().isEmpty());
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    const bool said = QTest::qWaitFor([this]() { return !_links->state()->warnings().isEmpty(); }, kWaitMsecs);
+    const QStringList warnings = _links->state()->warnings();
+    go.set_value();
+    QVERIFY(said);
+    QCOMPARE(warnings, QStringList(QStringLiteral("The part of the app that talks to the vehicle does not answer. Nothing is sent.")));
+    QTRY_VERIFY_WITH_TIMEOUT(_links->state()->warnings().isEmpty(), kWaitMsecs);
+
+    ignoreLogMessage("DroneHub.EngineHost", QtCriticalMsg, QRegularExpression(QStringLiteral("broken on purpose")));
+    QVERIFY(_host->post([](EngineParts &) { throw std::runtime_error("broken on purpose"); }));
+    const QStringList stopped(QStringLiteral("The engine has stopped because of an error. Nothing is sent to the vehicle. Restart the app when the vehicle is safe."));
+    QTRY_COMPARE_WITH_TIMEOUT(_links->state()->warnings(), stopped, kWaitMsecs);
+    QTest::qWait(5000);
+    QCOMPARE(_links->state()->warnings(), stopped);
+}
+
 /// Each one that QGC could send, by its own table: were one of them not known to the engine, it would never leave the computer
 void EngineLinkTest::_everyMessageOfTheAppIsKnown()
 {
@@ -1251,6 +1311,7 @@ void EngineLinkTest::_afterAnErrorTheVehicleIsLost()
 /// An engine that hangs tells nothing any more, and that must not look as if the vehicle were still heard
 void EngineLinkTest::_qgcCallsALinkLostWhenTheEngineSaysNothing()
 {
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
     _engineOn();
     const quint16 port = freePort();
     SharedLinkConfigurationPtr config = udp(port);
@@ -1271,6 +1332,7 @@ void EngineLinkTest::_qgcCallsALinkLostWhenTheEngineSaysNothing()
 /// (review of #311): what the engine said last is not what is known now
 void EngineLinkTest::_whatASilentEngineSaidLastIsNotShown()
 {
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
     const QString notKnown = QStringLiteral("Not known: the app does not answer");
     const QString silent = QStringLiteral("The part of the app that talks to the vehicle does not answer. What the links are like is not known.");
     _engineOn();

@@ -29,6 +29,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <future>
 #include <climits>
 #include <map>
 #include <mutex>
@@ -931,6 +932,82 @@ void EngineCommandsTest::_afterAnErrorNothingIsSent()
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
     QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 0);
     QCOMPARE(copter.get(&Copter::setModes), 0);
+}
+
+void EngineCommandsTest::_whatTheEngineComesToTooLateIsNotGiven_data()
+{
+    QTest::addColumn<QString>("order");
+    QTest::addColumn<QString>("message");
+    QTest::newRow("arm") << QStringLiteral("arm") << QStringLiteral("was not armed. The engine has come to it too late");
+    QTest::newRow("disarm") << QStringLiteral("disarm") << QStringLiteral("was not disarmed. The engine has come to it too late");
+    QTest::newRow("mode") << QStringLiteral("mode") << QStringLiteral("flight mode RTL. The engine has come to it too late");
+}
+
+/// It stands still for a moment that nobody notices, and by then the pilot has done something else
+void EngineCommandsTest::_whatTheEngineComesToTooLateIsNotGiven()
+{
+    QFETCH(QString, order);
+    QFETCH(QString, message);
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late")));
+    _engineOn();
+    CONNECT(copter);
+    if (order == QStringLiteral("disarm")) {
+        copter.set([](Copter &one) { one.armed = true; });
+        EVENTUALLY(vehicleOf()->armed());
+    }
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    expectAppMessage(QRegularExpression(message));
+    if (order == QStringLiteral("mode")) {
+        vehicleOf()->setFlightMode(vehicleOf()->rtlFlightMode());
+    } else {
+        vehicleOf()->setArmedShowError(order == QStringLiteral("arm"));
+    }
+    QTest::qWait(3200);                 // EngineHost::kOrderGoodFor
+    const bool answers = _host->answers();
+    go.set_value();
+    QVERIFY(answers);                   // or this is the other test
+    QTest::qWait(5000);
+    verifyExpectedLogMessage();
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 0);
+    QCOMPARE(_commands->vehicleId(), 0);
+}
+
+/// The check before arming is open when the engine hangs. After a minute nobody waits for the motors any more
+void EngineCommandsTest::_anEngineThatHungArmsNothingWhenItGoesOn()
+{
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.answersParams = false; });
+    vehicleOf()->setArmedShowError(true);
+    QTest::qWait(500);
+    QVERIFY(_commands->checking());
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    expectAppMessage(QRegularExpression(QStringLiteral("not known whether the vehicle is armed: look at it. The engine does not answer")));
+    const bool noticed = QTest::qWaitFor([this]() { return !_host->answers(); }, kWaitMsecs);
+    const int open = _commands->vehicleId();
+    QTest::qWait(100);
+    verifyExpectedLogMessage();
+    expectAppMessage(QRegularExpression(QStringLiteral("order was not sent: the engine does not answer")));
+    vehicleOf()->setFlightMode(vehicleOf()->rtlFlightMode());
+    verifyExpectedLogMessage();
+    copter.set([](Copter &one) { one.answersParams = true; });
+    go.set_value();
+    QVERIFY(noticed);
+    QCOMPARE(open, 0);
+    EVENTUALLY(_host->answers());
+    QTest::qWait(8000);
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 0);
+    QVERIFY(!copter.get(&Copter::armed));
+
+    // And the next one is an order as always
+    vehicleOf()->setArmedShowError(true);
+    EVENTUALLY(vehicleOf()->armed());
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 1);
 }
 
 /// The pilot reads them. A reason that the engine gets later has to get its text too

@@ -24,6 +24,12 @@ namespace {
 
 constexpr auto kPilotSilentAfter = std::chrono::seconds(3);
 constexpr auto kSignEvery = std::chrono::seconds(1);
+/// Well within the time after which VehicleLinkManager calls a link lost of which it hears nothing
+constexpr auto kAskEvery = std::chrono::milliseconds(500);
+/// So many questions without an answer are 4 s: longer than QGC waits for a heartbeat before it calls the vehicle lost, so the two do not
+/// say opposite things for a moment. Questions are counted, not time: when the app itself stands still, the answers wait in its queue, and
+/// the clock would blame the engine for it. A standstill is one question, however long it was
+constexpr int kSilentAsks = 8;
 constexpr auto kTick = std::chrono::milliseconds(50);       // as dh-engine, the program that the engine is tested with
 
 void tick(asio::steady_timer &timer, EngineParts &parts)
@@ -58,6 +64,8 @@ EngineHost::EngineHost(QObject *parent)
 {
     _sign.setInterval(kSignEvery);
     (void) connect(&_sign, &QTimer::timeout, this, &EngineHost::_pilotIsThere);
+    _question.setInterval(kAskEvery);
+    (void) connect(&_question, &QTimer::timeout, this, &EngineHost::_ask);
 }
 
 EngineHost::~EngineHost()
@@ -79,6 +87,7 @@ bool EngineHost::start(uint8_t systemId, const QString &marks)
     _thread->thread = std::thread([this, systemId, marks]() { _run(systemId, marks); });
     _pilotIsThere();
     _sign.start();
+    _question.start();
     qCInfo(EngineHostLog) << "the engine runs";
     emit stateChanged();
     return true;
@@ -90,6 +99,7 @@ void EngineHost::stop()
         return;
     }
     _sign.stop();
+    _question.stop();
     asio::post(_thread->loop, [this]() { _thread->loop.stop(); });
     _thread->thread.join();
     State running = State::Running;
@@ -112,6 +122,44 @@ bool EngineHost::post(std::function<void(EngineParts &)> work)
     }
     asio::post(_thread->loop, [this, work = std::move(work)]() { work(*_thread->parts); });
     return true;
+}
+
+void EngineHost::_ask()
+{
+    if (_state != State::Running) {
+        _question.stop();               // what it is then says state()
+        _setAnswers(true);
+        return;
+    }
+    if (_unanswered >= kSilentAsks) {
+        _setAnswers(false);
+    } else {
+        ++_unanswered;
+    }
+    if (_asked) {
+        return;
+    }
+    _asked = post([this](EngineParts &) {
+        (void) QMetaObject::invokeMethod(this, [this]() {
+            _asked = false;
+            _unanswered = 0;
+            _setAnswers(true);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void EngineHost::_setAnswers(bool answers)
+{
+    if (_answers == answers) {
+        return;
+    }
+    _answers = answers;
+    if (answers) {
+        qCInfo(EngineHostLog) << "the engine answers again";
+    } else {
+        qCWarning(EngineHostLog) << "the engine runs and does not answer";
+    }
+    emit answersChanged();
 }
 
 /// From the thread of the screen, and that is the point: when it hangs, nobody is flying, and the vehicle has to notice it

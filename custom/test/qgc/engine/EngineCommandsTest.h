@@ -45,6 +45,9 @@ private slots:
     void _aPartThatIsGoneIsNotAskedAboutWhenMoreIsWrong();
     void _unknownModesNothingIsArmed();
     void _afterAnErrorNothingIsSent();
+    void _whatTheEngineComesToTooLateIsNotGiven_data();
+    void _whatTheEngineComesToTooLateIsNotGiven();
+    void _anEngineThatHungArmsNothingWhenItGoesOn();
     void _everyReasonHasAGeorgianText();
 
 private:
