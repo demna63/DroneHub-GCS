@@ -736,6 +736,8 @@ QString EngineCommands::causeText(int reason)
         return tr("The engine never sends this command");
     case Reason::Newer:
         return tr("A newer command has replaced it");
+    case Reason::StoodStill:
+        return tr("The engine did not answer for some seconds, and the command is not repeated. Look at the vehicle");
     case Reason::NoAnswer:
         return tr("The vehicle does not answer");
     case Reason::NoAnswerMayArrive:

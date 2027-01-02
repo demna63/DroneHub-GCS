@@ -187,6 +187,7 @@ struct Params::Table
         Request request;                        ///< of the one at `at`: to write it, and then to read it
         bool sent = false;                      ///< once at least
         bool reading = false;
+        bool stopped = false;                   ///< nothing of it is sent any more
         bool ended = false;
         When when = When::Always;
 
@@ -238,6 +239,9 @@ struct Params::Table
             sent = reading = false;
             ++at;
             ended = how != Written::How::Written || at == changes.size();
+            if (stopped && !ended) {
+                ends(Written::How::NotSent, Why(Reason::StoodStill, "the program stood still, and it is not written any more"));
+            }
         }
     };
     /// The vehicle has confirmed our value. For a while another one may be a late answer from before: it does not count until
@@ -507,6 +511,20 @@ struct Params::Table
         }
     }
     /// What has not ended yet: nothing more of it is sent
+    void stopsWrites()
+    {
+        for (Write &write : writes) {
+            if (!write.ended && !write.sent) {
+                write.ends(Written::How::NotSent, Why(Reason::StoodStill, "the program stood still, and it is not written any more"));
+            } else if (!write.ended) {
+                write.stopped = true;
+                if (!write.reading) {
+                    write.reading = true;
+                    write.request = {};
+                }
+            }
+        }
+    }
     void endsWrites(const Why &why)
     {
         for (Write &write : writes) {
@@ -1043,7 +1061,14 @@ void Params::tick()
             }
         });
     };
+    // The computer slept, or something held this thread: what the vehicle may already have is read back, and nothing more is written
+    const Time at = _now();
+    const Time before = std::exchange(_ticked, at).value_or(at);
+    const bool stoodStill = at - before >= _config.standstill;
     for (const auto &[systemId, table] : _tables) {
+        if (stoodStill) {
+            table->stopsWrites();
+        }
         saysState(systemId, *table);            // of a message or of load(): it may be another one at the end of this tick()
         _tickIdentity(systemId, *table);
         _tickWrites(systemId, *table);

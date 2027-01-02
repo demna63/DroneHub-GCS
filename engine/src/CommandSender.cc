@@ -130,6 +130,7 @@ private:
     void _askState(Open &one);
     std::optional<Result> _judge(Known &known, Open &one);      ///< Empty: it goes on
     void _judgeAll();
+    void _afterStandstill();
     void _end(Known &known, Open &one, Result result);
     void _tell();
     Duration _arrivesWithin(uint8_t systemId) const;            ///< a command, and what the vehicle says after it
@@ -145,6 +146,7 @@ private:
     bool _closed = false;
     bool _busy = false;                                 ///< _known is being read or changed. The engine may call back in the middle of it
     bool _telling = false;
+    std::optional<Time> _ticked;
     int _orders = 0;
 };
 
@@ -533,7 +535,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
         return {};
     }
     if (!one.stopped.empty()) {
-        return ends(How::Replaced, one.stopped);
+        return ends(one.stopped.reason == Reason::StoodStill ? How::Unknown : How::Replaced, one.stopped);
     }
     if (!one.once && !one.progress && one.tries < one.order.most && !linkRefuses) {
         if (one.refusedByLink == 0 || now - one.tried >= _config.refusedAgain) {
@@ -573,10 +575,30 @@ void CommandSender::Work::tick()
         return;
     }
     _busy = true;
+    _afterStandstill();
     _judgeAll();
     _busy = false;
     _takeOrders();
     _tell();
+}
+
+/// The computer slept, or something held this thread. The pilot may have taken over meanwhile, so what has no answer yet is not
+/// repeated. Its answer may be waiting to be read: it gets the time of one
+void CommandSender::Work::_afterStandstill()
+{
+    const Time now = _now();
+    const Time before = std::exchange(_ticked, now).value_or(now);
+    if (now - before < _config.standstill) {
+        return;
+    }
+    for (auto &[systemId, known] : _known) {
+        for (std::list<Open> *const list : {&known.open, &known.waiting}) {
+            for (Open &one : *list) {
+                one.stopped = {Reason::StoodStill, "the program stood still, and it is not sent again"};
+                one.last = now;
+            }
+        }
+    }
 }
 
 void CommandSender::Work::_judgeAll()

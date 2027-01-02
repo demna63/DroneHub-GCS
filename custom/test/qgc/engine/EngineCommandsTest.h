@@ -47,6 +47,8 @@ private slots:
     void _afterAnErrorNothingIsSent();
     void _whatTheEngineComesToTooLateIsNotGiven_data();
     void _whatTheEngineComesToTooLateIsNotGiven();
+    void _whatWasSentBeforeAHangIsNotSentAgain_data();
+    void _whatWasSentBeforeAHangIsNotSentAgain();
     void _anEngineThatHungArmsNothingWhenItGoesOn();
     void _everyReasonHasAGeorgianText();
 

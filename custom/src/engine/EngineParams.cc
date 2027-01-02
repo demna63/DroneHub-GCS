@@ -512,6 +512,8 @@ QString EngineParams::causeText(int reason)
         return tr("The vehicle does not answer");
     case Reason::LinkRefuses:
         return tr("Nothing could be sent over the link");
+    case Reason::StoodStill:
+        return tr("The engine did not answer for some seconds, and nothing more is written");
     case Reason::CutOften:
         return tr("The connection breaks too often to read all parameters");
     case Reason::WasLost:

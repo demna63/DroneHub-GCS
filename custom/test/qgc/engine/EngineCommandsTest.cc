@@ -373,6 +373,8 @@ void EngineCommandsTest::init()
     // At the first takeoff QGC reads the barometer of the computer (Vehicle.cc), and most have none
     ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("[Pp]ressure")));
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression(QStringLiteral("showAppMessage")));
+    // Here QGC reads the parameters and the plan itself. To arm and the mode would be a fault
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("QGC itself has sent (PARAM|MISSION)_")));
     ignoreLogMessage("DroneHub.EngineCommands", QtInfoMsg, QRegularExpression(QStringLiteral("before the user agrees")));
     ignoreLogMessage("DroneHub.EngineHost", QtInfoMsg, QRegularExpression(QStringLiteral("the engine")));
     ignoreLogMessage("default", QtInfoMsg, kAny);
@@ -980,6 +982,42 @@ void EngineCommandsTest::_whatTheEngineComesToTooLateIsNotGiven()
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
     QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 0);
     QCOMPARE(_commands->vehicleId(), 0);
+}
+
+void EngineCommandsTest::_whatWasSentBeforeAHangIsNotSentAgain_data()
+{
+    QTest::addColumn<bool>("disarms");
+    QTest::newRow("RTL") << false;
+    QTest::newRow("disarm") << true;
+}
+
+/// It did not arrive, and after the hang the pilot may have taken over with his transmitter
+void EngineCommandsTest::_whatWasSentBeforeAHangIsNotSentAgain()
+{
+    QFETCH(bool, disarms);
+    const uint16_t command = disarms ? MAV_CMD_COMPONENT_ARM_DISARM : MAV_CMD_DO_SET_MODE;
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    _engineOn();
+    CONNECT(copter);
+    copter.set([command](Copter &one) { one.armed = true; one.loses[command] = 1; });
+    EVENTUALLY(vehicleOf()->armed());
+    const uint32_t before = copter.get(&Copter::mode);
+    if (disarms) {
+        vehicleOf()->setArmedShowError(false);
+    } else {
+        vehicleOf()->setFlightMode(vehicleOf()->rtlFlightMode());
+    }
+    EVENTUALLY(copter.count(command) == 1);
+    std::promise<void> go;
+    QVERIFY(_host->post([hangs = go.get_future().share()](EngineParts &) { hangs.wait(); }));
+    QTest::qWait(8000);
+    expectAppMessage(QRegularExpression(QStringLiteral("The engine did not answer for some seconds, and the command is not repeated")));
+    go.set_value();
+    QTest::qWait(8000);
+    verifyExpectedLogMessage();
+    QCOMPARE(copter.count(command), 1);
+    QVERIFY(copter.get(&Copter::armed));
+    QCOMPARE(copter.get(&Copter::mode), before);
 }
 
 /// The check before arming is open when the engine hangs. After a minute nobody waits for the motors any more

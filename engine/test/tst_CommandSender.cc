@@ -286,6 +286,38 @@ TEST_CASE("to disarm is sent up to five times, and not once more when the vehicl
     }
 }
 
+TEST_CASE("after a standstill nothing is sent again that was sent before it, and what the vehicle says still counts")
+{
+    for (const bool disarms : {false, true}) {
+        CAPTURE(disarms);
+        CommandWorld world;
+        world.vehicle.armed = true;
+        world.run(1s);
+        bool onlyAnswerIsLost = false;
+        SUBCASE("it has not arrived") {}
+        SUBCASE("only its answer is lost") { onlyAnswerIsLost = true; }
+        const uint16_t command = disarms ? uint16_t(kArm) : uint16_t(MAV_CMD_DO_SET_MODE);
+        world.vehicle.loses = [&](const auto &one) { return one.command == command && !onlyAnswerIsLost; };
+        world.order(disarms ? disarm() : mode(6));
+        REQUIRE(world.count(command) == 1);
+        world.now += 10s;
+        world.wire->handler->received(world.vehicle.heartbeat());       // it has waited to be read
+        world.vehicle.loses = {};
+        world.run(30s);
+        CHECK(world.count(command) == 1);
+        REQUIRE(world.results.size() == 1);
+        CHECK(world.results[0].how == (onlyAnswerIsLost ? How::Done : How::Unknown));
+        if (!onlyAnswerIsLost) {
+            CHECK(world.results[0].why.reason == dh::CommandSender::Reason::StoodStill);
+        }
+        // The next one is an order as always
+        world.order(disarms ? disarm() : mode(6));
+        world.run(5s);
+        CHECK(world.results.size() == 2);
+        CHECK(world.results.back().how == How::Done);
+    }
+}
+
 TEST_CASE("to disarm ends an open arm, which is not called done; an arm ends nothing")
 {
     CommandWorld world;

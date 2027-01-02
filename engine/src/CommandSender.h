@@ -36,6 +36,7 @@ public:
         Duration progress{5000};        ///< at least so long after an IN_PROGRESS, each time from the beginning
         Duration old{3000};             ///< a HEARTBEAT: how the vehicle is now is not known any more
         Duration refusedAgain{200};     ///< the link has not taken it
+        Duration standstill{3000};      ///< so long without tick(): nothing that was ordered before is sent any more
     };
 
     /// Of the last HEARTBEAT
@@ -84,6 +85,7 @@ public:
         TooMany,
         NotAllowed,             ///< this is never sent: a mistake of the program
         Newer,                  ///< something newer counts
+        StoodStill,             ///< the program, for some seconds: whoever gave the order has long done something else
         // What the vehicle does
         NoAnswer,
         NoAnswerMayArrive,      ///< sent once: it may still do it

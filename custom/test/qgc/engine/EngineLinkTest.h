@@ -44,6 +44,7 @@ private slots:
     void _whatTheEngineItselfHasStaysOnTheScreen();
     void _everyMessageOfTheAppIsKnown();
     void _unknownMessageIsSaid();
+    void _whatOnlyTheEngineMaySendIsNoticed();
     void _openedBeforeTheStartIsNoLinkOfQgc();
     void _tcpIsLostOnceAndBackOnce();
     void _seenIsNotCalledGood();

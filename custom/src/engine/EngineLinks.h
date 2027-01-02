@@ -3,6 +3,7 @@
 #include <QtCore/QHash>
 #include <QtCore/QObject>
 #include <QtCore/QSet>
+#include <QtCore/QStringList>
 
 #include "EngineUnsent.h"
 #include "LinkConfiguration.h"
@@ -32,6 +33,9 @@ public:
     bool carriesVehicles(const LinkInterface &link) const;
     /// What is known of them, for the user
     EngineState *state() const { return _state; }
+    /// What QGC has sent by itself although the engine alone sends it: a fault of this app, two that write one plan or one parameter
+    /// disturb each other. Each name once. The emergency stop is none: it goes past the engine on purpose
+    QStringList besideEngine() const { return _besideEngine; }
 
 private:
     friend class EngineLink;
@@ -56,6 +60,7 @@ private:
     QHash<quint64, EngineLink *> _links;
     quint64 _lastTicket = 0;
     QSet<QString> _refused;             ///< names of what is tried again and again: said once
+    QStringList _besideEngine;
     QSet<int> _signed;                  ///< vehicles that sign
     bool _watching = false;
 };
