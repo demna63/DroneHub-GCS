@@ -209,6 +209,19 @@ class Narrow:
             self.least_free = min(self.least_free, self.free(now))
         return True
 
+    def goes_on(self, before, now):
+        """What waits in `before`, sent in part or not at all yet, now waits here. None of it is lost, also when there is less room"""
+        when = now
+        for there, came, waiting in before.waiting:
+            # Of the first one, which is on its way, only the rest
+            when += min(len(waiting.data), max(0.0, there - now) * before.rate) / self.rate
+            self.waiting.append((when, came, waiting))
+        before.waiting.clear()
+        self.told = before.told
+        self.most = max(0, len(self.waiting) - 1)
+        if self.buffer is not None:
+            self.least_free = self.free(now)
+
     def unsent(self, now):
         """Bytes that wait, with the rest of the message on its way"""
         return max(0.0, self.waiting[-1][0] - now) * self.rate if self.waiting else 0.0
@@ -261,9 +274,12 @@ class Line:
         if behind:
             self.delayed[-1][1].append(Waiting(data, message.get_type(), self.rule, self.count, now, behind, trace_of(message), True))
 
-    def through(self, narrow):
-        """A Narrow from now on, or None. What waited in the one before goes first"""
-        if self.narrow:
+    def through(self, narrow, now):
+        """A Narrow from now on, or None. What waited in the one before goes first, and through the new one if there is one: each step of
+        a scenario has its own, which counts only what it has carried"""
+        if self.narrow and narrow:
+            narrow.goes_on(self.narrow, now)
+        elif self.narrow:
             self.left += [waiting for *_, waiting in self.narrow.waiting]
             self.narrow.waiting.clear()
         self.narrow = narrow
@@ -374,8 +390,9 @@ class Proxy:
     def narrow(self, links):
         """{direction: Narrow} from now on, as wide as it is for a direction that is not named"""
         with self.lock:
+            now = time.monotonic()
             for direction, line in self.lines.items():
-                line.through(links.get(direction))
+                line.through(links.get(direction), now)
 
     def traced(self):
         """{direction: how many lines the log has}"""
