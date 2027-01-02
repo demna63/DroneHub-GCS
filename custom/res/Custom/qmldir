@@ -68,5 +68,6 @@ ResponseSketch 1.0 ResponseSketch.qml
 StepList 1.0 StepList.qml
 StickPad 1.0 StickPad.qml
 FrameSketch 1.0 FrameSketch.qml
+AirframeSketch 1.0 AirframeSketch.qml
 CalibrationPanel 1.0 CalibrationPanel.qml
 PoseCard 1.0 PoseCard.qml

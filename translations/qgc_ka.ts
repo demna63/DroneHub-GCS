@@ -4896,7 +4896,7 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/AirframeComponent.qml" line="+31"/>
       <source>Your vehicle is using a custom airframe configuration. </source>
-      <translation>თქვენი აპარატი იყენებს საჰაერო ჩარჩოს მორგებულ კონფიგურაციას.</translation>
+      <translation>აპარატს აქვს კონსტრუქციის საკუთარი კონფიგურაცია, რომელიც ამ სიაში არ არის.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -4908,12 +4908,12 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location line="+1"/>
       <source>If you want to reset your airframe configuration and select a standard configuration, click 'Reset' below.</source>
-      <translation>თუ გსურთ გადატვირთოთ თქვენი საჰაერო ჩარჩოს კონფიგურაცია და აირჩიოთ სტანდარტული კონფიგურაცია, დააწკაპუნეთ „გადატვირთვა“ ქვემოთ.</translation>
+      <translation>თუ გსურთ ამ კონფიგურაციის გაუქმება და სტანდარტული კონსტრუქციის არჩევა, დააჭირეთ „საწყისზე დაბრუნებას“.</translation>
     </message>
     <message>
       <location line="+3"/>
       <source>Reset</source>
-      <translation>გადატვირთვა</translation>
+      <translation>საწყისზე დაბრუნება</translation>
     </message>
     <message>
       <location line="+60"/>
@@ -4923,7 +4923,7 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location line="+1"/>
       <source>Airframe is not set.</source>
-      <translation>საჰაერო ჩარჩო არ არის დაყენებული.</translation>
+      <translation>კონსტრუქცია არჩეული არ არის.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -4934,7 +4934,7 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <location line="+9"/>
       <location line="+1"/>
       <source>Apply and Restart</source>
-      <translation>მიმართეთ და გადატვირთეთ</translation>
+      <translation>გამოყენება და გადატვირთვა</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -4950,6 +4950,36 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <location line="+12"/>
       <source>Configure the airframe type and apply default tuning parameters.</source>
       <translation>კონსტრუქციის ტიპის კონფიგურაცია და ნაგულისხმევი დაყენების პარამეტრების გამოყენება.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Multirotors</source>
+      <translation>მულტიროტორები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Planes</source>
+      <translation>თვითმფრინავები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Other vehicles</source>
+      <translation>სხვა აპარატები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>In the vehicle: %1</source>
+      <translation>აპარატში: %1</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Chosen: %1</source>
+      <translation>არჩეულია: %1</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Applying resets all parameters except the radio calibration and restarts the vehicle.</source>
+      <translation>ყველა პარამეტრი, რადიოს კალიბრაციის გარდა, საწყის მნიშვნელობას დაუბრუნდება და აპარატი გადაიტვირთება.</translation>
     </message>
   </context>
   <context>
