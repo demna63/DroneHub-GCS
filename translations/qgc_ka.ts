@@ -967,6 +967,216 @@
       <source>Airspeed</source>
       <translation>ჰაერის სიჩქარე</translation>
     </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>0: not compared with the ground speed</source>
+      <translation>0: მიწისპირა სიჩქარეს არ ადარებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>0: off</source>
+      <translation>0: გამორთულია</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>0: the minimum is used instead</source>
+      <translation>0: მის ნაცვლად მინიმალური ითვლება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>0: warns at the difference above</source>
+      <translation>0: ზემოთ მითითებულ სხვაობაზე აფრთხილებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>A sensor that fails the check is not switched off: the plane goes on flying by it</source>
+      <translation>სენსორი, რომელმაც შემოწმება ვერ გაიარა, არ გამოირთვება: თვითმფრინავი ისევ მისით იფრენს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>At every start</source>
+      <translation>ყოველ ჩართვაზე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>By hand, once after each start</source>
+      <translation>ხელით, ყოველი ჩართვის შემდეგ ერთხელ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Calibrate it by hand at the first setup</source>
+      <translation>პირველი დაყენებისას ხელით დააკალიბრეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Change it only by the datasheet of the sensor</source>
+      <translation>შეცვალეთ მხოლოდ სენსორის datasheet-ის მიხედვით</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Check with EKF3</source>
+      <translation>EKF3-ით შემოწმება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Cover the tube from the wind while the vehicle starts</source>
+      <translation>სანამ აპარატი ირთვება, მილი ქარისგან დაფარეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Cruise</source>
+      <translation>საკრუიზო</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Do not use</source>
+      <translation>არ გამოიყენოს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>EKF3 check</source>
+      <translation>EKF3-ის შემოწმება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>For gliders with the tube behind the propeller</source>
+      <translation>პლანერებისთვის, რომლებსაც მილი პროპელერის უკან აქვთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Higher: shows a higher speed</source>
+      <translation>მეტი: უფრო დიდ სიჩქარეს აჩვენებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Keep the last one</source>
+      <translation>დარჩეს ბოლო</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Lower: stricter, and a switched off sensor comes back later</source>
+      <translation>ნაკლები: უფრო მკაცრია, გამორთული სენსორი კი უფრო გვიან ბრუნდება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Maximum</source>
+      <translation>მაქსიმალური</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Minimum</source>
+      <translation>მინიმალური</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Must be more than the strongest wind you fly in</source>
+      <translation>უნდა აღემატებოდეს ყველაზე ძლიერ ქარს, რომელშიც ფრინავთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Nothing checks the sensor in flight: if the tube gets blocked, the plane believes it</source>
+      <translation>ფრენისას სენსორს არაფერი ამოწმებს: თუ მილი დაიხშო, თვითმფრინავი მაინც მას დაუჯერებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Only for a calibration flight: switch it off after it</source>
+      <translation>მხოლოდ საკალიბრაციო ფრენისთვის: მერე გამორთეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Only shown and logged: the plane does not fly by it</source>
+      <translation>მხოლოდ ჩანს და ლოგში იწერება: თვითმფრინავი ამით არ ფრინავს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Only with the motor off</source>
+      <translation>მხოლოდ გამორთული ძრავით</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Report the offset</source>
+      <translation>წანაცვლების შეტყობინება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Stall</source>
+      <translation>ჩავარდნა (stall)</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Switch it on again when it recovers</source>
+      <translation>გამოსწორებისას ისევ ჩართვა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Switch off a failed sensor</source>
+      <translation>გაუმართავი სენსორის გამორთვა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>The calibration sets it</source>
+      <translation>კალიბრაცია აყენებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>The cruise speed is outside the minimum and the maximum</source>
+      <translation>საკრუიზო სიჩქარე მინიმალურსა და მაქსიმალურს შორის არ არის</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>The maximum is too close to the minimum: ArduPilot advises at least 50 % above it, or the height will not hold well</source>
+      <translation>მაქსიმალური სიჩქარე მინიმალურთან ძალიან ახლოსაა: ArduPilot სულ ცოტა 50 %-ით მეტს გვირჩევს, თორემ სიმაღლეს კარგად ვერ შეინარჩუნებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>The minimum is below the stall speed: the plane may fall</source>
+      <translation>მინიმალური სიჩქარე ჩავარდნის სიჩქარეზე ნაკლებია: თვითმფრინავი შეიძლება ჩავარდეს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>The minimum is too close to the stall speed: ArduPilot advises 20 % above it</source>
+      <translation>მინიმალური სიჩქარე ჩავარდნისას ძალიან ახლოსაა: ArduPilot 20 %-ით მეტს გვირჩევს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>This vehicle only shows and logs the airspeed: it does not fly by it</source>
+      <translation>ეს აპარატი ჰაერის სიჩქარეს მხოლოდ აჩვენებს და ლოგში წერს: ამით არ ფრინავს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>To try it on the ground, blow gently towards the tube: the airspeed must rise</source>
+      <translation>მიწაზე შესამოწმებლად მილისკენ ნელა შეუბერეთ: ჰაერის სიჩქარემ უნდა მოიმატოს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Use</source>
+      <translation>გამოიყენოს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Warns when the tube was probably not covered at the calibration</source>
+      <translation>აფრთხილებს, თუ კალიბრაციისას მილი ალბათ დაფარული არ იყო</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Without a sensor the plane estimates its airspeed from the ground speed and the wind</source>
+      <translation>სენსორის გარეშე თვითმფრინავი ჰაერის სიჩქარეს მიწისპირა სიჩქარითა და ქარით აფასებს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Without voltage correction</source>
+      <translation>ძაბვის კორექციის გარეშე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Works after a reboot</source>
+      <translation>მოქმედებს გადატვირთვის შემდეგ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirspeedComponent.qml"/>
+      <source>Zero at the start</source>
+      <translation>განულება ჩართვისას</translation>
+    </message>
   </context>
   <context>
     <name>APMAirspeedComponentSummary</name>
