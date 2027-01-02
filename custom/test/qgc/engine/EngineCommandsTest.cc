@@ -21,6 +21,7 @@
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 
+#include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
 #include <QtNetwork/QUdpSocket>
 #include <QtTest/QTest>
@@ -391,9 +392,16 @@ void EngineCommandsTest::_engineOn()
 
 void EngineCommandsTest::cleanup()
 {
+    QList<QPointer<QObject>> vehicles;
+    for (int i = 0; i < MultiVehicleManager::instance()->vehicles()->count(); ++i) {
+        vehicles.append(MultiVehicleManager::instance()->vehicles()->get(i));
+    }
     LinkManager::instance()->disconnectAll();
     QTRY_VERIFY_WITH_TIMEOUT(LinkManager::instance()->links().isEmpty(), kWaitMsecs);
     QTRY_COMPARE_WITH_TIMEOUT(MultiVehicleManager::instance()->vehicles()->count(), 0, kWaitMsecs);
+    // QGC deletes it 20 ms after it has left the list. Until then it takes the link of the next test for its own (the same number),
+    // and dies without giving it back: "still have vehicle references"
+    QTRY_VERIFY_WITH_TIMEOUT(std::all_of(vehicles.begin(), vehicles.end(), [](const auto &one) { return one.isNull(); }), kWaitMsecs);
     settleEventLoopForCleanup();
     plugin()->setEngineLinks(_linksOfApp);
     plugin()->setEngineCommands(_commandsOfApp);
