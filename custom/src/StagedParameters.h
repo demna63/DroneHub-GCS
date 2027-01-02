@@ -7,6 +7,7 @@
 #include <QtCore/QStringList>
 #include <QtCore/QTimer>
 #include <QtCore/QVariantList>
+#include <QtCore/QVariantMap>
 
 class Fact;
 class Vehicle;
@@ -85,6 +86,8 @@ public:
     /// The same two in the units of the vehicle, for conditions and values that a page definition writes in them
     Q_INVOKABLE QVariant rawValue(Fact *fact) const;
     Q_INVOKABLE QString setRaw(Fact *fact, const QVariant &rawValue);
+    /// As rawValue(), but not what Claude suggests: then the value of the vehicle. What the user himself has chosen
+    Q_INVOKABLE QVariant ownRawValue(Fact *fact) const;
     Q_INVOKABLE bool contains(Fact *fact) const;
     /// A cooked value with all the digits that the parameter holds. Fact::cookedValueString rounds to the
     /// decimal places of the metadata, which hide a part of many values (0.0036 is shown as 0.004).
@@ -94,6 +97,11 @@ public:
     Q_INVOKABLE void write();
     /// Writes also while the vehicle is armed. Does nothing when there is a flightObstacle().
     Q_INVOKABLE void writeInFlight();
+
+    /// What a switch of a setup page took away when it was switched off: {parameter: raw value}. Switched on again it gives that back,
+    /// so that a return does not become a landing (StagedFacts.qml). Until another vehicle is the active one
+    Q_INVOKABLE void rememberSwitchedOff(const QString &switchName, const QVariantMap &rawValues) { _switchedOff.insert(switchName, rawValues); }
+    Q_INVOKABLE QVariantMap switchedOff(const QString &switchName) const { return _switchedOff.value(switchName); }
 
 signals:
     void changed();
@@ -142,6 +150,7 @@ private:
     /// Values (cooked) from before the first change in flight, by component and name: the way back is always open
     QHash<QString, QVariant> _beforeFlight;
     QString             _newBeforeFlight;   ///< Its key that came with the change that is being written; empty when it was there
+    QHash<QString, QVariantMap> _switchedOff;
     bool                _failed = false;
     bool                _writtenNeedsReboot = false;
 

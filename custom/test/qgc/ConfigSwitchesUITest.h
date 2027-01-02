@@ -10,4 +10,6 @@ class ConfigSwitchesUITest : public VehicleConfigUITestBase
 private slots:
     void _failsafeSwitchesShowTheVehicle_data();
     void _failsafeSwitchesShowTheVehicle();
+    void _switchedOnAgainItDoesTheSame_data();
+    void _switchedOnAgainItDoesTheSame();
 };

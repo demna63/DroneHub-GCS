@@ -117,7 +117,8 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
 ## Generated setup pages
 Safety, APMFailsafes, APMFlightSafety, APMLogging and APMTuningCopter come from `VehicleConfig/*.json` through
 `tools/generators/config_qml` (patch `ConfigGenerator-staged-rows`). Rows are `Param*.qml`; expressions read parameters through
-`stagedFacts.view("NAME")`, never `controller.getParameterFact`, or the page would ignore a change that waits.
+`stagedFacts.view("NAME")`, never `controller.getParameterFact`, or the page would ignore a change that waits. A switch (`toggleCheckbox`) goes through
+`stagedFacts.toggle()`: switched off and on again it gives back the value that it had, not the one of the page.
 Link loss: `LinkMonitor` in QML, `LinkLossMonitor` in C++ (last 5 s), not `vehicle.mavlinkLossPercent` (whole connection).
 Last position after the link closed in flight: `LostVehicles` → `customMapItems()` (`LostVehicleMapItem.qml`) + `LostVehicleCard.qml`. QGC deletes the
 vehicle with its last link, so nothing that must outlive it may be read from `activeVehicle`.
