@@ -2822,104 +2822,175 @@
   <context>
     <name>APMFollowComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFollowComponent.qml" line="+182"/>
+      <source>It follows system %1, and this ground station is %2</source>
+      <translation>მიჰყვება სისტემას %1, ეს სადგური კი არის %2</translation>
+    </message>
+    <message>
+      <source>The offsets are counted from north, not from the way of the ground station</source>
+      <translation>ადგილი ითვლება ჩრდილოეთიდან და არა სადგურის მოძრაობის მიმართულებიდან</translation>
+    </message>
+    <message>
+      <source>The height is not counted from Home</source>
+      <translation>სიმაღლე Home-იდან არ ითვლება</translation>
+    </message>
+    <message>
+      <source>The vehicle turns as the ground station does</source>
+      <translation>აპარატი სადგურის მსგავსად ბრუნავს</translation>
+    </message>
+    <message>
+      <source>Up to %1</source>
+      <translation>მაქსიმუმ %1</translation>
+    </message>
+    <message>
+      <source>Not a number</source>
+      <translation>ეს რიცხვი არ არის</translation>
+    </message>
+    <message>
+      <source>The rest shows after writing</source>
+      <translation>დანარჩენი ჩაწერის შემდეგ გამოჩნდება</translation>
+    </message>
+    <message>
+      <source>The ground station does not know its own position: the vehicle has nothing to follow</source>
+      <translation>სადგურმა საკუთარი პოზიცია არ იცის: აპარატს არ ეცოდინება, ვის მიჰყვეს</translation>
+    </message>
+    <message>
+      <source>This app does not send its position: &quot;Stream GCS Position&quot; in the settings is off</source>
+      <translation>აპი საკუთარ პოზიციას არ აგზავნის: პარამეტრებში „Stream GCS Position“ გამორთულია</translation>
+    </message>
+    <message>
+      <source>The place is further than the farthest distance: the vehicle will not follow</source>
+      <translation>ადგილი ყველაზე შორ მანძილზე შორსაა: აპარატი არ გაგყვებათ</translation>
+    </message>
+    <message>
+      <source>Place</source>
+      <translation>ადგილი</translation>
+    </message>
+    <message>
+      <source>The distance it has when it begins to follow</source>
+      <translation>ის მანძილი, რომელიც გაყოლის დაწყებისას აქვს</translation>
+    </message>
+    <message>
+      <source>As it is</source>
+      <translation>როგორც არის</translation>
+    </message>
+    <message>
+      <source>Chosen</source>
+      <translation>არჩეული</translation>
+    </message>
+    <message>
+      <source>From the way of the ground station. While it stands, it can be counted from north</source>
+      <translation>სადგურის მოძრაობის მიმართულებიდან. სანამ დგას, შეიძლება ჩრდილოეთიდან ითვლებოდეს</translation>
+    </message>
+    <message>
+      <source>Above Home, not above you: if you walk uphill, the vehicle does not climb</source>
+      <translation>Home-იდან და არა თქვენგან: თუ აღმართზე ახვალთ, აპარატი მაღლა არ აიწევს</translation>
+    </message>
+    <message>
+      <source>Not below Home</source>
+      <translation>Home-ზე დაბლა არ შეიძლება</translation>
+    </message>
+    <message>
+      <source>Farthest distance</source>
+      <translation>ყველაზე შორი მანძილი</translation>
+    </message>
+    <message>
+      <source>Further away it stops following. 0: no limit</source>
+      <translation>უფრო შორს აღარ მიჰყვება. 0: ზღვარი არ არის</translation>
+    </message>
+    <message>
+      <source>Direction</source>
+      <translation>მიმართულება</translation>
+    </message>
+    <message>
       <source>Enable Follow Me</source>
       <translation>გაყოლის რეჟიმის ჩართვა</translation>
     </message>
     <message>
-      <location line="+19"/>
       <source>Waiting for Vehicle to update</source>
       <translation>ველოდებით აპარატის განახლებას</translation>
     </message>
     <message>
-      <location line="+12"/>
       <source>The vehicle parameters required for follow me are currently set in a way which is not supported. Using follow with this setup may lead to unpredictable/hazardous results.</source>
       <translation>გაყოლის რეჟიმისთვის საჭირო აპარატის პარამეტრები ამჟამად დაყენებულია მხარდაუჭერელი სახით. ამ გამართვით გაყოლის რეჟიმის გამოყენებამ შეიძლება გამოიწვიოს არაპროგნოზირებადი ან სახიფათო შედეგები.</translation>
     </message>
     <message>
-      <location line="+5"/>
       <source>Reset To Supported Settings</source>
       <translation>მხარდაჭერილ პარამეტრებზე დაბრუნება</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Follow Me Settings</source>
       <translation>Follow Me პარამეტრები</translation>
     </message>
     <message>
-      <location line="+7"/>
       <source>Vehicle Position</source>
       <translation>აპარატის პოზიცია</translation>
     </message>
     <message>
-      <location line="+5"/>
       <source>Maintain Current Offsets</source>
       <translation>მიმდინარე ცდომილებების შენარჩუნება</translation>
     </message>
     <message>
-      <location line="+0"/>
       <source>Specify Offsets</source>
       <translation>ცდომილებების მითითება</translation>
     </message>
     <message>
-      <location line="+13"/>
       <source>Point Vehicle</source>
       <translation>აპარატის მიბრუნება</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Maintain current vehicle orientation</source>
       <translation>შეინარჩუნეთ აპარატის მიმდინარე ორიენტაცია</translation>
     </message>
     <message>
-      <location line="+0"/>
       <source>Point at ground station location</source>
       <translation>მიბრუნება სახმელეთო სადგურისკენ</translation>
     </message>
     <message>
-      <location line="+0"/>
       <source>Same direction as ground station movement</source>
       <translation>სახმელეთო სადგურის მოძრაობის იდენტური მიმართულებით</translation>
     </message>
     <message>
-      <location line="+7"/>
       <source>Vehicle Offsets</source>
       <translation>აპარატის ცდომილებები</translation>
     </message>
     <message>
-      <location line="+5"/>
       <source>Angle</source>
       <translation>კუთხე</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Distance</source>
       <translation>მანძილი</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Height</source>
       <translation>სიმაღლე</translation>
     </message>
     <message>
-      <location line="+42"/>
       <source>Click in the graphic to change angle</source>
       <translation>დააწკაპუნეთ გრაფიკაზე კუთხის შესაცვლელად</translation>
     </message>
     <message>
-      <location line="+161"/>
       <source>L</source>
       <translation>ლ</translation>
     </message>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFollowComponent.h" line="+13"/>
       <source>Configure the vehicle to track the ground station position.</source>
       <translation>აპარატის კონფიგურაცია სახმელეთო სადგურის პოზიციის მისადევნებლად.</translation>
     </message>
+  </context>
+  <context>
+    <name>FollowSketch</name>
     <message>
-      <location line="+12"/>
-      <source>Follow Me</source>
-      <translation>გამომყევი</translation>
+      <source>Way of the ground station</source>
+      <translation>სადგურის მიმართულება</translation>
+    </message>
+    <message>
+      <source>Keeps the place where it began to follow</source>
+      <translation>ინარჩუნებს ადგილს, სადაც გაყოლა დაიწყო</translation>
+    </message>
+    <message>
+      <source>Height of Home</source>
+      <translation>Home-ის სიმაღლე</translation>
     </message>
   </context>
   <context>
