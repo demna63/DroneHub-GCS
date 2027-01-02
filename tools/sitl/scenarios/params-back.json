@@ -1,0 +1,39 @@
+{
+  "about": "The link is cut and another ground station changes a parameter meanwhile. The app says that its parameters may be old, and after the link is back it has the new value before it calls them right.",
+  "with_engine": true,
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. It has no MIS_TOTAL",
+      "may_change": "^CAL_BARO0_OFF$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "other_station_sets_params",
+      "values": {
+        "FENCE_ALT_MAX": 87.5
+      },
+      "old_within": 15,
+      "right_within": 60,
+      "on": {
+        "px4": {
+          "why": "its name in PX4",
+          "values": {
+            "GF_MAX_HOR_DIST": 1250.5
+          }
+        }
+      }
+    }
+  ]
+}

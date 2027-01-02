@@ -26,23 +26,22 @@ namespace {
 constexpr double kLowRally = 5.;    // m, lower than anything the way home could pass over
 constexpr int kNamed = 3;
 
-/// PX4 lets a vehicle be in any inclusion area. ArduPilot wants it in all of them unless FENCE_OPTIONS says otherwise.
-bool anyInclusion(Vehicle *vehicle)
+QString listed(const QStringList &names)
+{
+    return names.count() <= kNamed ? names.join(QStringLiteral(", "))
+                                   : names.first(kNamed).join(QStringLiteral(", ")) + QStringLiteral(" +%1").arg(names.count() - kNamed);
+}
+}
+
+bool PlanSafety::anyInclusion(Vehicle *vehicle)
 {
     if (!vehicle->apmFirmware()) {
         return true;
     }
     static const QString name = QStringLiteral("FENCE_OPTIONS");
     ParameterManager *const parameters = vehicle->parameterManager();
-    return parameters && parameters->parametersReady() && parameters->parameterExists(ParameterManager::defaultComponentId, name)
+    return parameters && parameters->parametersCurrent() && parameters->parameterExists(ParameterManager::defaultComponentId, name)
         && (parameters->getParameter(ParameterManager::defaultComponentId, name)->rawValue().toInt() & 0x2);
-}
-
-QString listed(const QStringList &names)
-{
-    return names.count() <= kNamed ? names.join(QStringLiteral(", "))
-                                   : names.first(kNamed).join(QStringLiteral(", ")) + QStringLiteral(" +%1").arg(names.count() - kNamed);
-}
 }
 
 QString PlanSafety::warning(PlanMasterController *plan)

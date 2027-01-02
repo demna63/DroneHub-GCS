@@ -3,6 +3,7 @@
 #include "Messages.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace dh {
 
@@ -96,6 +97,23 @@ bool isMulticopter(uint8_t type)
     default:
         return false;
     }
+}
+
+std::optional<std::string> modesDisagree(uint8_t autopilot, uint8_t type, const std::vector<SaidMode> &said)
+{
+    const auto same = [](std::string_view ours, std::string_view theirs) {
+        return std::equal(ours.begin(), ours.end(), theirs.begin(), theirs.end(), [](char one, char other) {
+            return std::tolower(static_cast<unsigned char>(one)) == std::tolower(static_cast<unsigned char>(other));
+        });
+    };
+    for (const SaidMode &one : said) {
+        const auto ours = find(modesOf(autopilot, type), [&](const Mode &mode) { return mode.customMode == one.customMode; });
+        if (ours && !same(ours->label, one.name)) {
+            return "the vehicle calls its mode " + std::to_string(one.customMode) + " \"" + one.name + "\", and for this kind of vehicle it is \""
+                    + std::string(ours->label) + "\"";
+        }
+    }
+    return {};
 }
 
 const std::vector<Mode> &modesOf(uint8_t autopilot, uint8_t type)

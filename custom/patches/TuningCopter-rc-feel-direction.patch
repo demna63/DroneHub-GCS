@@ -1,0 +1,13 @@
+diff --git a/src/AutoPilotPlugins/APM/VehicleConfig/APMTuningCopter.VehicleConfig.json b/src/AutoPilotPlugins/APM/VehicleConfig/APMTuningCopter.VehicleConfig.json
+index e5734f2..d89f688 100644
+--- a/src/AutoPilotPlugins/APM/VehicleConfig/APMTuningCopter.VehicleConfig.json
++++ b/src/AutoPilotPlugins/APM/VehicleConfig/APMTuningCopter.VehicleConfig.json
+@@ -50,7 +50,7 @@
+                 {
+                     "param": "ATC_INPUT_TC",
+                     "label": "RC Roll/Pitch Feel",
+-                    "description": "Slide to the left for soft control, slide to the right for crisp control",
++                    "description": "Slide to the left for crisp control, slide to the right for soft control",
+                     "control": "factslider",
+                     "optional": true
+                 },

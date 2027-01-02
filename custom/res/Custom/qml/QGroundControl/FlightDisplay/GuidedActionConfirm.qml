@@ -90,7 +90,7 @@ Item {
     onVisibleChanged: {
         if (visible) {
             if (_startsFlight) {
-                QGroundControl.corePlugin.fenceCheck.check()
+                QGroundControl.corePlugin.fenceCheck.checkBeforeArm()
             }
             slider.forceActiveFocus()
         }

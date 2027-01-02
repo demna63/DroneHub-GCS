@@ -1,0 +1,27 @@
+diff --git a/src/main.cc b/src/main.cc
+--- a/src/main.cc
++++ b/src/main.cc
+@@ -1,5 +1,6 @@
+ #include "QGCApplication.h"
+ #include "QGCCommandLineParser.h"
++#include "ExitGuard.h"
+ #include "LogManager.h"
+ #include "QGCLoggingCategory.h"
+ #include "Platform.h"
+@@ -23,6 +24,8 @@ int main(int argc, char *argv[])
+         return *exitCode;
+     }
+ 
++    ExitGuard exitGuard;        // DroneHub: before the app, so that it goes after it
++
+     QGCApplication app(argc, argv, args);
+ 
+     LogManager::installHandler(args.logOutput);
+@@ -67,5 +70,7 @@ int main(int argc, char *argv[])
+     // Destroy LogManager while Qt is still fully functional (before static destruction).
+     delete LogManager::instance();
+ 
++    // DroneHub: everything is saved. From here on only ~QGCApplication is left, and that waits for every question to the DNS
++    exitGuard.start(exitCode);
+     return exitCode;
+ }

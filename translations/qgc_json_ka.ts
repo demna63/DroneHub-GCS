@@ -2048,8 +2048,8 @@
         <translation>მარჯვნივ უფრო მკვეთრი აწევისთვის, მარცხნივ უფრო რბილისთვის</translation>
     </message>
     <message>
-        <source>Slide to the left for soft control, slide to the right for crisp control</source>
-        <translation>მარცხნივ რბილი მართვისთვის, მარჯვნივ მკვეთრისთვის</translation>
+        <source>Slide to the left for crisp control, slide to the right for soft control</source>
+        <translation>მარცხნივ მკვეთრი მართვისთვის, მარჯვნივ რბილისთვის</translation>
     </message>
     <message>
         <source>Adjust the amount the motors spin to indicate armed. Should be lower than Minimum Thrust.</source>

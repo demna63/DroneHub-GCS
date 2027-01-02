@@ -40,6 +40,10 @@
       <translation>ძრავა ამ დრონის ფრენის რეჟიმებს არ იცნობს, ამიტომ მის დაბრუნებას ვერ შეძლებდა.</translation>
     </message>
     <message>
+      <source>The vehicle says that it is a multicopter, but its flight modes are those of another kind of vehicle.</source>
+      <translation>დრონი თავს მულტიკოპტერად აცხადებს, მაგრამ მისი ფრენის რეჟიმები სხვა ტიპის აპარატისაა.</translation>
+    </message>
+    <message>
       <source>The vehicle is armed, but the mission was not started: its flight mode has changed.</source>
       <translation>დრონი დაქოქილია, მაგრამ მისია არ დაწყებულა: ფრენის რეჟიმი შეიცვალა.</translation>
     </message>
@@ -101,6 +105,22 @@
     <message>
       <source>Agree and continue</source>
       <translation>თანხმობა და გაგრძელება</translation>
+    </message>
+    <message>
+      <source>The mission is not in the vehicle any more, so there is nothing to start. Upload it again.</source>
+      <translation>მისია დრონში აღარ არის, ამიტომ დასაწყები არაფერია. ატვირთეთ თავიდან.</translation>
+    </message>
+    <message>
+      <source>Uploaded from here, and not in the vehicle any more: %1. Upload it again, or say that this is right.</source>
+      <translation>აქედან აიტვირთა და დრონში აღარ არის: %1. ატვირთეთ თავიდან, ან დაადასტურეთ, რომ ასე სწორია.</translation>
+    </message>
+    <message>
+      <source>Open the plan</source>
+      <translation>გეგმის გახსნა</translation>
+    </message>
+    <message>
+      <source>This is right, continue</source>
+      <translation>გაქრობა სწორია, გაგრძელება</translation>
     </message>
   </context>
   <context>

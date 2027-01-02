@@ -418,3 +418,238 @@ TEST_CASE("counting: the vehicle is lost meanwhile. It ends with the reason, and
 }
 
 TEST_SUITE_END();
+
+// The check before arming of ArduPilot reads all three parts: it has no ids to compare. On a slow link that is some seconds
+// before every arming. Owner's decision (2027-01-01, #137): the plan is read when the question "Arm?" is shown
+// (readBeforeArm), and only after that reading, once, the check counts. In every other case it reads, as it always did
+
+namespace {
+
+bool isSecondOfFence(const mavlink_message_t &message)
+{
+    return message.msgid == MAVLINK_MSG_ID_MISSION_ITEM_INT && mavlink_msg_mission_item_int_get_seq(&message) == 1
+        && Part(mavlink_msg_mission_item_int_get_mission_type(&message)) == Part::Fence;
+}
+
+struct ArmCheckWorld : CountWorld
+{
+    using CountWorld::CountWorld;
+    std::optional<dh::Missions::Checked> checked;
+    void ask()
+    {
+        checked.reset();
+        missions.checkBeforeArm(1, [this](const auto &result) { checked = result; });
+    }
+    /// How long it takes until there is an answer
+    std::chrono::milliseconds answer()
+    {
+        const auto began = now;
+        for (int i = 0; i < 3000 && !checked; ++i) {
+            step();
+        }
+        REQUIRE(checked);
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now - began);
+    }
+    std::chrono::milliseconds check()
+    {
+        forget();
+        ask();
+        return answer();
+    }
+    void opens()
+    {
+        forget();
+        missions.readBeforeArm(1);
+    }
+    bool idle() const
+    {
+        return std::all_of(std::begin(kParts), std::end(kParts), [this](Part part) { return status(part).state != State::Loading; });
+    }
+    void opensAndReads()
+    {
+        opens();
+        for (int i = 0; i < 3000 && (i < 2 || !idle()); ++i) {
+            step();
+        }
+        REQUIRE(allRight());
+        run(500ms + each);
+    }
+    int readsOf(Part part) const { return int(std::count_if(vehicle.reads.begin(), vehicle.reads.end(), [part](const auto &one) { return one.first == part; })); }
+    bool readAll() const { return readsOf(Part::Mission) == 7 && readsOf(Part::Fence) == 5 && readsOf(Part::Rally) == 3; }
+};
+
+} // namespace
+
+TEST_CASE("before arming: the plan is read when the question is shown, and the check after it only counts")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    (void) world.check();
+    REQUIRE(world.readAll());
+    const std::string whole = world.checked->why;       // what a whole reading says
+    world.each = 300ms;
+    world.opensAndReads();
+    CHECK(world.readAll());
+
+    const auto took = world.check();
+    world.run(500ms);                                   // the last acknowledgement is still on its way
+    CHECK(world.checked->why == whole);
+    CHECK(world.vehicle.reads.empty());
+    CHECK(world.vehicle.lists == std::vector<Part>{Part::Mission, Part::Fence, Part::Rally});
+    CHECK(world.vehicle.acks.size() == 3);              // the vehicle is told each time that the reading has ended
+    CHECK(took <= 2500ms);
+    CHECK(world.allRight());
+    CHECK(world.missions.plan(1)[Part::Fence].size() == 5);
+}
+
+TEST_CASE("before arming: it counts once. The next check reads, and so does one without the question, or half a minute after it")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    (void) world.check();
+    CHECK(world.readAll());                             // read a moment ago, but nobody was asked
+    (void) world.check();
+    CHECK(world.readAll());
+
+    world.opensAndReads();
+    (void) world.check();
+    CHECK(world.vehicle.reads.empty());
+    (void) world.check();
+    CHECK(world.readAll());
+
+    world.opensAndReads();
+    world.run(31s);
+    (void) world.check();
+    CHECK(world.readAll());
+
+    world.opensAndReads();
+    world.load();                                       // any other reading ends it
+    (void) world.check();
+    CHECK(world.readAll());
+}
+
+TEST_CASE("before arming: a count does not make the plan newer. Armed elsewhere more than 30 s after the reading, that is said")
+{
+    for (const auto later : {1s, 10s}) {                // after the reading 28 s, then the count, and then this
+        CAPTURE(later.count());
+        ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+        world.load();
+        world.opensAndReads();
+        world.run(25s);
+        (void) world.check();
+        REQUIRE(world.vehicle.reads.empty());
+        world.run(later);
+        world.vehicle.armed = true;
+        world.run(1s);
+        const auto warnings = world.missions.warnings(1);
+        const auto said = std::count_if(warnings.begin(), warnings.end(), [](const auto &one) { return one.kind == dh::Missions::Warning::Kind::RecheckFailed; });
+        CHECK(said == (later > 5s ? 3 : 0));
+    }
+}
+
+TEST_CASE("before arming: another plan with as many items, sent before the question, is found")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    REQUIRE(world.allRight());
+    world.vehicle.has[Part::Mission].back().z = 80;
+    world.opensAndReads();
+    CHECK(world.missions.plan(1).mission.back().z == 80);
+    (void) world.check();
+    CHECK(world.missions.plan(1).mission.back().z == 80);
+}
+
+TEST_CASE("before arming: after the question, another number of items is read, and as many others are not noticed")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    world.opensAndReads();
+    world.vehicle.has[Part::Fence] = polygon(4);
+    (void) world.check();
+    CHECK(world.readsOf(Part::Mission) == 0);
+    CHECK(world.readsOf(Part::Fence) == 4);
+    CHECK(world.readsOf(Part::Rally) == 0);
+    CHECK(world.missions.plan(1)[Part::Fence].size() == 4);
+
+    // What the decision gives up: only between the question and the answer of the user
+    world.opensAndReads();
+    world.vehicle.has[Part::Mission].back().z = 80;
+    (void) world.check();
+    CHECK(world.vehicle.reads.empty());
+    (void) world.check();
+    CHECK(world.missions.plan(1).mission.back().z == 80);
+}
+
+TEST_CASE("before arming: who confirms while it is still being read waits for the rest, and nothing is read twice")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    world.each = 300ms;
+    world.opens();
+    for (int i = 0; i < 300 && world.vehicle.reads.size() < 2; ++i) {
+        world.step();
+    }
+    REQUIRE(world.vehicle.reads.size() >= 2);
+    world.ask();
+    (void) world.answer();
+    CHECK(world.readAll());
+    CHECK(world.vehicle.lists.size() == 4);             // only the part that was on its way is counted
+}
+
+TEST_CASE("before arming: a part that could not be read for the question is read by the check")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    world.toApp = [](const auto &message) { return isSecondOfFence(message) ? 0 : 1; };
+    world.opens();
+    for (int i = 0; i < 3000 && (i < 2 || !world.idle()); ++i) {
+        world.step();
+    }
+    REQUIRE(world.status(Part::Fence).state == State::Incomplete);
+    world.toApp = [](const auto &) { return 1; };
+    (void) world.check();
+    CHECK(world.readsOf(Part::Fence) == 5);
+    CHECK(world.readsOf(Part::Mission) == 0);
+}
+
+TEST_CASE("before arming: who asks for the geofence meanwhile gets it from this reading, and it is not read a second time")
+{
+    ArmCheckWorld world(MissionVehicle(kArduPilot, 6, 5, 3));
+    world.load();
+    world.opens();
+    world.missions.readBeforeArm(1);                    // the question is shown again: one reading is enough
+    std::vector<dh::Missions::Loaded> fence;
+    int answers = 0;
+    world.missions.load(1, {Part::Fence}, [&](const auto &all) { fence = all; ++answers; });
+    for (int i = 0; i < 3000 && (i < 2 || !world.idle()); ++i) {
+        world.step();
+    }
+    world.run(1s);
+    REQUIRE(answers == 1);
+    REQUIRE(fence.size() == 1);
+    CHECK(fence[0].part == Part::Fence);
+    CHECK(fence[0].status.state == State::Complete);
+    CHECK(world.readAll());
+    (void) world.check();
+    CHECK(world.vehicle.reads.empty());
+}
+
+TEST_CASE("before arming: nothing is read for the question from a PX4, from an armed vehicle or from one that is not known")
+{
+    ArmCheckWorld px4(MissionVehicle(kPx4, 6, 5, 3));
+    px4.load();
+    px4.opens();
+    px4.run(2s);
+    CHECK(px4.vehicle.lists.empty());
+
+    ArmCheckWorld armed(MissionVehicle(kArduPilot, 6, 5, 3));
+    armed.load();
+    armed.vehicle.armed = true;
+    armed.run(2s);
+    armed.opens();
+    armed.run(2s);
+    CHECK(armed.vehicle.lists.empty());
+    armed.missions.readBeforeArm(9);
+    armed.run(1s);
+    CHECK(armed.vehicle.lists.empty());
+}

@@ -37,4 +37,18 @@ std::optional<ModeParams> modeParams(uint8_t autopilot, uint8_t type, const Mode
 /// Not a helicopter
 bool isMulticopter(uint8_t type);
 
+/// A mode as the vehicle itself names it, in AVAILABLE_MODES
+struct SaidMode
+{
+    uint32_t customMode = 0;
+    std::string name;
+};
+
+/// Whether what the vehicle says of its modes is what the table of this MAV_TYPE says. Empty: every number that both know
+/// has the same name. Otherwise which one has not, for the user.
+/// HEARTBEAT.type is not enough: a QuadPlane of ArduPlane calls itself what Q_MAV_TYPE says, also a quadrotor, and its
+/// number 6 is FBWB, not RTL. A number that only one of the two knows is no disagreement: a firmware built without a mode,
+/// or a mode of a script
+std::optional<std::string> modesDisagree(uint8_t autopilot, uint8_t type, const std::vector<SaidMode> &said);
+
 } // namespace dh

@@ -196,7 +196,8 @@ void CustomPlugin::init()
         // Both before the first vehicle, which looks for them once. Also when the engine did not start: then every request ends
         // with the reason, and nobody goes back to the old way
         (void) new EngineParams(_engineHost, ParameterManager::parameterCacheDir().filePath(QStringLiteral("engine")), this);
-        (void) new EnginePlans(_engineHost, this);
+        auto *const plans = new EnginePlans(_engineHost, this);
+        (void) connect(_fenceCheck, &FenceCheck::armIsAsked, plans, &EnginePlans::readBeforeArm);
     }
 #endif
 

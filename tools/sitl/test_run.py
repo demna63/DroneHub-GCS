@@ -1,12 +1,18 @@
 """python3 -m unittest discover tools/sitl: the checks of run.py must fail when the app or the vehicle is wrong"""
 import json
+import pathlib
+import stat
+import sys
+import tempfile
+import types
 import unittest
 from collections import Counter
 
 from proxy import TO_APP, TO_VEHICLE, Loss
-from run import GROUPS, MOST_SENDS, SCENARIOS, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
+from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
+from run import check_written_in_flight
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -37,6 +43,26 @@ class GroupsTest(unittest.TestCase):
         self.assertIn(f'        group: [{", ".join(GROUPS)}] ', workflow)
 
 
+class EndTest(unittest.TestCase):
+    def ends(self, last_words, code=0):
+        """What App.close() says about an app that ends at once, with these words on stderr"""
+        with tempfile.TemporaryDirectory() as folder:
+            app = pathlib.Path(folder, 'app')
+            app.write_text(f'#!{sys.executable}\nimport sys\nprint(\'DRIVER {{"ready": "x"}}\', flush=True)\nsys.stdin.readline()\n'
+                           f'print(\'DRIVER {{"ok": true}}\', flush=True)\nsys.stderr.write({last_words!r})\nsys.exit({code})\n')
+            app.chmod(app.stat().st_mode | stat.S_IXUSR)
+            return App(app, pathlib.Path(folder)).close()
+
+    def test_an_end_that_was_cut_off_is_not_a_good_one(self):
+        """ExitGuard ends a hanging app with the code of a good end"""
+        self.assertTrue(self.ends('WARNING: something else\n'))
+        self.assertFalse(self.ends(f'DroneHub: {CUT_OFF}, most likely in a question to the DNS. It is cut off\n'))
+        self.assertFalse(self.ends('', code=1))
+
+    def test_the_words_are_those_of_the_app(self):
+        self.assertIn(CUT_OFF, (SCENARIOS.parents[2] / 'custom' / 'src' / 'ExitGuard.h').read_text())
+
+
 class CheckTest(unittest.TestCase):
     def assertWrong(self, text, problems):
         self.assertTrue(any(text in p for p in problems), problems)
@@ -49,6 +75,11 @@ class CheckTest(unittest.TestCase):
         self.assertWrong("not for []", check_plans(False, every))
         self.assertWrong('for None', check_plans(True, None))          # an app that does not say it
         self.assertWrong('for None', check_plans(False, None))
+
+    def test_written_in_flight(self):
+        self.assertEqual(check_written_in_flight({'A': 0.2}, {'A': 0.20000000298023224, 'B': 1.0}) + check_written_in_flight({}, {'B': 1.0}), [])
+        self.assertWrong('A: written in flight is 0.2, the vehicle has 0.3', check_written_in_flight({'A': 0.2}, {'A': 0.3}))
+        self.assertWrong('the vehicle has None', check_written_in_flight({'A': 0.2}, {'B': 1.0}))
 
     def test_broken_engine(self):
         once = [float(second) for second in range(10)]
@@ -108,6 +139,30 @@ class CheckTest(unittest.TestCase):
         self.assertWrong('A: the app has None', app(A=None))        # not a number
         self.assertWrong('TOTAL: the app has 2', app(TOTAL=2))
         self.assertWrong('missing', app(ok=False))
+
+    def test_parameters_changed_while_the_link_was_cut(self):
+        old, new = {'A': 1.0}, {'A': 2.0}
+        step = {'values': new, 'old_within': 3, 'right_within': 3}
+
+        def run_it(*answers):
+            """(ok, values) of each question, the last one again and again. What the vehicle was told, and whether the link was cut then"""
+            left, told, now = list(answers), [], [0.]
+            link = types.SimpleNamespace(cut=False)
+            app = types.SimpleNamespace(ask=lambda _: dict(zip(('ok', 'values'), left.pop(0) if len(left) > 1 else left[0])))
+            answer = changed_while_away(app, step, link, lambda values: told.append((values, link.cut)), old,
+                                        clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+            self.assertFalse(link.cut)
+            return answer, told
+
+        answer, told = run_it((True, old), (False, old), (False, old), (False, old), (False, new), (True, new))
+        self.assertEqual((answer['values'], told), (new, [(new, True)]))
+        for wrong, answers in {
+                'still says': [(True, old)],
+                'proves nothing': [(False, old), (False, new)],
+                'has the old values': [(False, old), (False, old), (True, old)],
+                'has not read': [(False, old)]}.items():
+            with self.subTest(wrong), self.assertRaisesRegex(Failed, wrong):
+                run_it(*answers)
 
     def test_a_link_that_did_nothing(self):
         both = {'to_app': {'dup': 1.0, 'proves': {'twice': ['PARAM_VALUE'], 'answers': [r'MISSION_ACK:\w+ result 1']}}, 'to_vehicle': {'delay': 300}}

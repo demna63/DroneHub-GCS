@@ -45,6 +45,7 @@ public:
         std::chrono::milliseconds fenceSettles{1000};       ///< ArduPilot may erase a fence that it has accepted, some 0.1 s later
         std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
         std::chrono::milliseconds checkedFor{30000};        ///< so long checkBeforeArm() counts
+        std::chrono::milliseconds armReadFor{30000};        ///< so long what readBeforeArm() has read is only counted
         std::chrono::milliseconds againQuestion{1000};      ///< a question for its number, for a parameter or for a message
         int mostQuestions = 5;
     };
@@ -227,6 +228,12 @@ public:
     /// and is read only when one is 0 (unknown, or there is nothing) or another one. It does not arm. `done`: from tick()
     void checkBeforeArm(uint8_t systemId, CheckDone done);
 
+    /// The question whether to arm is shown to the user now. ArduPilot is read whole for it, so that the answer does not have to wait:
+    /// the next checkBeforeArm() then only counts what this has read (#137). Once, and for `armReadFor`; any other reading, an
+    /// upload or another number of items ends it. What another station changes between the question and the answer, with as
+    /// many items, is not seen. PX4 says its ids, and nothing is read. One that is going on already is enough
+    void readBeforeArm(uint8_t systemId);
+
     /// The user has read that this part is Gone, and that is right. Empty when it is done, otherwise why not
     std::string confirmGone(uint8_t systemId, Part part);
 
@@ -254,7 +261,9 @@ private:
     void _adds(uint8_t systemId, Table &table, Job job);
     void _countsGiveWay(uint8_t systemId, Table &table);
     void _acknowledges(uint8_t systemId, Part part);
-    void _beginsJob(Table &table);
+    bool _wasReadForArm(const Table &table, Part part) const;
+    void _isAsRead(Table &table, Part part);
+    void _beginsJob(uint8_t systemId, Table &table);
     void _nextPart(uint8_t systemId, Table &table);
     void _upload(uint8_t systemId, Job job);
     void _startsPart(uint8_t systemId, Table &table);

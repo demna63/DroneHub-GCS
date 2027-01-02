@@ -1,0 +1,124 @@
+{
+  "about": "The link is lost in flight and comes back, and the user writes a gain of the controller while the vehicle hovers: it arrives. Not in the moment in which the link is back: until the vehicle has said again who it is, the app writes nothing and says so. A user needs longer than these 2 s.",
+  "with_engine": true,
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect"
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "arm",
+      "vehicle": {
+        "armed": true,
+        "landed": true
+      },
+      "within": 5
+    },
+    {
+      "do": "act",
+      "action": "takeoff",
+      "altitude": 10,
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "steady": 3,
+      "highest": 11.5
+    },
+    {
+      "do": "cut_link",
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 15,
+      "steady": 8
+    },
+    {
+      "do": "restore_link",
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 10,
+      "app_within": 15,
+      "steady": 2
+    },
+    {
+      "do": "set_params_in_flight",
+      "values": {
+        "ATC_RAT_YAW_P": 0.2
+      },
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 5,
+      "steady": 3,
+      "on": {
+        "px4": {
+          "why": "its name in PX4",
+          "values": {
+            "MC_YAWRATE_P": 0.25
+          }
+        }
+      }
+    },
+    {
+      "do": "act",
+      "action": "land",
+      "vehicle": {
+        "armed": false,
+        "landed": true
+      },
+      "within": 60
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 #include "ParameterTransferTest.h"
 
+#include <QtCore/QFile>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QRegularExpression>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
@@ -8,10 +12,16 @@
 #include <vector>
 
 #include "Fact.h"
+#include "LinkLossMonitor.h"
+#include "McpProtocol.h"
+#include "McpTools.h"
 #include "MockLink.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
 #include "ParameterTransfer.h"
+#include "PlanDraft.h"
+#include "PlanSafety.h"
+#include "StagedParameters.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 
@@ -152,6 +162,80 @@ void ParameterTransferTest::_partThenWhole()
     QVERIFY(manager->parametersCurrent() && !manager->missingParameters());
     QCOMPARE(missing.count(), 1);
     QVERIFY(manager->parameterExists(kAutopilot, "MPC_XY_CRUISE"));
+}
+
+/// "Any inclusion area is enough" lets a plan pass that the vehicle may not fly any more, when somebody has changed it meanwhile
+void ParameterTransferTest::_oldOnesAreNotBelieved()
+{
+    List list = threeOf();
+    list["FENCE_OPTIONS"] = whole(2);
+    transfer->first = newsOf(State::Complete, true, list, {}, 4);
+    _connectMockLink(MAV_AUTOPILOT_ARDUPILOTMEGA);
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(_vehicle->parameterManager()->parametersCurrent());
+    QVERIFY(PlanSafety::anyInclusion(_vehicle));
+    transfer->news(newsOf(State::Outdated, true, list, "it was lost", 4));
+    QVERIFY(!PlanSafety::anyInclusion(_vehicle));
+    transfer->news(newsOf(State::Complete, true, list, {}, 4));
+    QVERIFY(PlanSafety::anyInclusion(_vehicle));
+}
+
+/// To a program that reads them through the app (MCP)
+void ParameterTransferTest::_oldOnesAreSaidToBeOld()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    const ParameterManager *const manager = _vehicle->parameterManager();
+    QJsonObject state = McpTools::parametersState(manager);
+    QCOMPARE(state.value("parameters_loaded").toBool(), true);
+    QCOMPARE(state.value("parameters_current").toBool(), true);
+    QVERIFY(!state.contains("parameters_warning"));
+    transfer->news(newsOf(State::Outdated, true, threeOf(), "it was lost"));
+    state = McpTools::parametersState(manager);
+    QCOMPARE(state.value("parameters_loaded").toBool(), true);
+    QCOMPARE(state.value("parameters_current").toBool(), false);
+    QVERIFY(state.value("parameters_warning").toString().contains("it was lost"));
+}
+
+/// Not only the status: a program may ask for a parameter alone, or suggest a value
+void ParameterTransferTest::_everyAnswerSaysIt()
+{
+    _connectMockLink(MAV_AUTOPILOT_PX4);
+    QVERIFY(!QTest::currentTestFailed());
+    StagedParameters staged;
+    staged.init();
+    PlanDraft draft;
+    const LinkLossMonitor linkLoss;
+    McpTools tools(&staged, &draft, &linkLoss);
+    McpProtocol protocol{QString(), QString()};
+    QFile list(QStringLiteral(":/custom/claude/tools.json"));
+    QVERIFY(list.open(QIODevice::ReadOnly));
+    QCOMPARE(protocol.loadTools(list.readAll()), QString());
+    tools.init(protocol);
+    const auto ask = [&protocol](const QString &tool, const QJsonObject &arguments) {
+        const QJsonObject call{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", QJsonObject{{"name", tool}, {"arguments", arguments}}}};
+        const QJsonObject result = QJsonDocument::fromJson(protocol.handle(QJsonDocument(call).toJson(QJsonDocument::Compact))).object().value("result").toObject();
+        return QJsonDocument::fromJson(result.value("content").toArray().first().toObject().value("text").toString().toUtf8()).object();
+    };
+    const QJsonObject byName{{"names", QJsonArray{"MPC_XY_CRUISE"}}};
+    const QJsonObject bySearch{{"prefix", "MPC_"}};
+    const QJsonObject change{{"reason", "a test"}, {"changes", QJsonArray{QJsonObject{{"name", "MPC_XY_CRUISE"}, {"value", 6}}}}};
+
+    for (const bool current : {true, false}) {
+        if (!current) {
+            transfer->news(newsOf(State::Outdated, true, threeOf(), "it was lost"));
+        }
+        for (const QJsonObject &question : {byName, bySearch}) {
+            const QJsonObject answer = ask("get_parameters", question);
+            QCOMPARE(answer.value("parameters").toArray().count(), 1);
+            QCOMPARE(answer.value("parameters_current").toBool(!current), current);
+            QCOMPARE(answer.value("parameters_warning").toString().contains("it was lost"), !current);
+        }
+        const QJsonObject suggested = ask("suggest_parameters", change);
+        QCOMPARE(suggested.value("waiting_for_the_user").toArray(), QJsonArray{"MPC_XY_CRUISE"});
+        QCOMPARE(suggested.value("note").toString().contains("may be old"), !current);
+    }
+    QVERIFY(transfer->writes.empty());
 }
 
 /// The connection has to come to its end, and the user reads why there are no parameters
