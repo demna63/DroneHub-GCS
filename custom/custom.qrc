@@ -146,6 +146,7 @@
         <file alias="QGroundControl/Controls/AppSettings.qml">res/Custom/qml/QGroundControl/Controls/AppSettings.qml</file>
         <file alias="QGroundControl/AppSettings/SettingsPage.qml">res/Custom/qml/QGroundControl/AppSettings/SettingsPage.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PowerComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/SensorsComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/SensorsComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/ActuatorFact.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/ActuatorFact.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml</file>
