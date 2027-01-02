@@ -8,6 +8,7 @@
 #include "AppMessages.h"
 #include "EngineCommands.h"
 #include "EngineHost.h"
+#include "EngineParams.h"
 #include "EnginePlans.h"
 #include "FirmwarePlugin.h"
 #include "GeoFenceManager.h"
@@ -73,25 +74,66 @@ struct EngineCommands::Result
 {
     How how = How::NotSent;
     int answer = -1;                ///< MAV_RESULT, or below 0
-    QString text;                   ///< why not. The words of the vehicle, else ours
+    QStringList said;               ///< why not, in the words of the vehicle
+    dh::Commands::Why why;          ///< the same, of the engine. The user reads it when the vehicle has said nothing
+    bool leftArmed = false;         ///< the takeoff has failed, and the vehicle is armed
     std::vector<std::string> toConfirm;
     std::vector<int> gone;          ///< MAV_MISSION_TYPE: that these parts are not there any more is all that is wrong
     bool checked = true;            ///< the check before arming has not failed
     bool startsMission = false;
-    /// Why not, when the app says it and not the engine: its words are made on the thread of the screen, for the language may change there
-    enum class Ours { None, UnknownModes, OtherKind, OtherModeNow };
-    Ours ours = Ours::None;
+    bool otherModeNow = false;      ///< armed, but the mission cannot be started any more
+    /// What the check before arming has found, for its own words
+    struct Found
+    {
+        dh::Params::Reason parameters = dh::Params::Reason::None;
+        std::vector<std::pair<dh::MissionPart, dh::Missions::Cause>> plan;
+    };
+    Found found;
 
     static Result of(const dh::Commands::Result &from)
     {
-        QStringList texts;
+        QStringList said;
         for (const std::string &reason : from.reasons) {
-            texts.append(QString::fromStdString(reason));
+            said.append(QString::fromStdString(reason));
         }
-        if (texts.isEmpty() && !from.why.empty()) {
-            texts.append(QString::fromStdString(from.why));
+        if (!from.why.empty()) {
+            qCInfo(EngineCommandsLog) << "not done:" << from.why.c_str();
         }
-        return {from.how, from.result ? int(*from.result) : -1, texts.join(QStringLiteral("; ")), from.toConfirm, {}};
+        return {.how = from.how, .answer = from.result ? int(*from.result) : -1, .said = said, .why = from.why, .leftArmed = from.leftArmed,
+                .toConfirm = from.toConfirm};
+    }
+
+    /// Only on the thread of the screen: the language may change there
+    QString text() const
+    {
+        if (otherModeNow) {
+            return tr("The vehicle is armed, but the mission was not started: its flight mode has changed.");
+        }
+        QString text = said.join(QStringLiteral("; "));
+        if (text.isEmpty() && why.reason == dh::Commands::Reason::CheckFailed) {
+            text = foundText();
+        }
+        if (text.isEmpty()) {
+            text = causeText(int(why.reason));
+        }
+        if (text.isEmpty()) {
+            text = QString::fromStdString(why);
+        }
+        return !leftArmed ? text : text.isEmpty() ? tr("The vehicle stays armed") : tr("%1. The vehicle stays armed").arg(text);
+    }
+
+    /// Empty: one of the reasons has no text, and then the user must not read only the others
+    QString foundText() const
+    {
+        QStringList texts;
+        if (found.parameters != dh::Params::Reason::None) {
+            texts.append(EngineParams::causeText(int(found.parameters)));
+        }
+        for (const auto &[part, cause] : found.plan) {
+            const QString text = EnginePlans::causeText(int(cause.reason), cause.item.value_or(-1), cause.result ? int(*cause.result) : -1);
+            texts.append(text.isEmpty() ? text : QStringLiteral("%1: %2").arg(EnginePlans::partName(int(part)), text));
+        }
+        return texts.contains(QString()) ? QString() : texts.join(QStringLiteral("; "));
     }
 };
 
@@ -123,6 +165,7 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     {
         failed[systemId] = false;
         gone[systemId].clear();
+        found[systemId] = {};
         reads(systemId);
         waiting.push_back({systemId, std::move(answer)});
         if (waiting.size() == 1) {
@@ -204,6 +247,7 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
                 const bool onlyGone = params.ok && std::all_of(plan.causes.begin(), plan.causes.end(), [](const auto &cause) {
                     return cause.second.reason == dh::Missions::Cause::Reason::Gone;
                 });
+                still->found[one.systemId] = {params.ok ? dh::Params::Reason::None : params.why.reason, plan.causes};
                 std::vector<int> &missing = still->gone[one.systemId];
                 missing.clear();
                 for (const auto &[part, cause] : plan.causes) {
@@ -221,6 +265,7 @@ struct EngineCommands::OnEngine : std::enable_shared_from_this<EngineCommands::O
     std::vector<Check> waiting;             ///< until the parameters are read
     std::map<uint8_t, bool> failed;         ///< the last check
     std::map<uint8_t, std::vector<int>> gone;       ///< Result::gone of the last check
+    std::map<uint8_t, Result::Found> found;         ///< of the last check
     std::map<uint8_t, int> numbers;         ///< Request::number of the last order
     std::map<uint8_t, std::tuple<int, int, int>> told;      ///< the last number, and what was read of how many
 };
@@ -366,7 +411,7 @@ bool EngineCommands::orderMode(Vehicle *vehicle, uint32_t customMode)
                     return;
                 }
                 if (result.how != How::Done) {
-                    QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1. %2").arg(label, result.text).trimmed());
+                    QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1. %2").arg(label, result.text()).trimmed());
                 }
                 _said(to, MAV_CMD_DO_SET_MODE, result);
             }, Qt::QueuedConnection);
@@ -432,7 +477,8 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
             // Who has armed it could not bring it back
             Result unknown;
             const std::string why = parts.commands.whyNotThisKind(id);
-            unknown.ours = why.empty() ? Result::Ours::UnknownModes : Result::Ours::OtherKind;
+            unknown.why = why.empty() ? dh::Commands::Why(dh::Commands::Reason::UnknownModes, "the modes of this vehicle are not known")
+                                      : dh::Commands::Why(dh::Commands::Reason::OtherKind, why);
             if (!why.empty()) {
                 qCWarning(EngineCommandsLog) << why.c_str();
             }
@@ -448,6 +494,7 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
             result.checked = onEngine && !onEngine->failed[id];
             if (onEngine && result.how == How::NotSent) {
                 result.gone = onEngine->gone[id];
+                result.found = onEngine->found[id];
             }
             const auto now = parts.engine.vehicle(id);
             if (what == What::Mission && now && result.how == How::Done && now->autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA) {
@@ -455,7 +502,7 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
                 result.startsMission = isArmed(*now) && guided && now->customMode == guided->customMode;
                 if (!result.startsMission) {
                     result.how = How::Replaced;
-                    result.ours = Result::Ours::OtherModeNow;
+                    result.otherModeNow = true;
                 }
             }
             ends(std::move(result));
@@ -506,19 +553,6 @@ void EngineCommands::_reads(int vehicleId, int number, int read, int count)
 
 void EngineCommands::_armEnded(int vehicleId, int number, Result result)
 {
-    switch (result.ours) {
-    case Result::Ours::None:
-        break;
-    case Result::Ours::UnknownModes:
-        result.text = tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.");
-        break;
-    case Result::Ours::OtherKind:
-        result.text = tr("The vehicle says that it is a multicopter, but its flight modes are those of another kind of vehicle.");
-        break;
-    case Result::Ours::OtherModeNow:
-        result.text = tr("The vehicle is armed, but the mission was not started: its flight mode has changed.");
-        break;
-    }
     const auto open = _requests.find(vehicleId);
     if (open == _requests.end() || open->number != number) {
         return;                         // it was cancelled
@@ -549,7 +583,7 @@ void EngineCommands::_armEnded(int vehicleId, int number, Result result)
         const QString text = request.what == What::Arm ? tr("The vehicle was not armed. %1")
                            : request.what == What::TakeOff ? tr("The takeoff has not succeeded. %1") : tr("The mission was not started. %1");
         // "Unknown": it may be armed all the same
-        QGC::showAppMessage((result.how == How::Unknown ? tr("It is not known whether the vehicle is armed: look at it. %1") : text).arg(result.text).trimmed());
+        QGC::showAppMessage((result.how == How::Unknown ? tr("It is not known whether the vehicle is armed: look at it. %1") : text).arg(result.text()).trimmed());
     }
     _said(request.vehicle, MAV_CMD_COMPONENT_ARM_DISARM, result);
 }
@@ -564,7 +598,7 @@ void EngineCommands::_disarm(Vehicle *vehicle)
                     return;
                 }
                 if (result.how != How::Done) {
-                    QGC::showAppMessage(tr("The vehicle was not disarmed. %1").arg(result.text).trimmed());
+                    QGC::showAppMessage(tr("The vehicle was not disarmed. %1").arg(result.text()).trimmed());
                 }
                 _said(to, MAV_CMD_COMPONENT_ARM_DISARM, result);
             }, Qt::QueuedConnection);
@@ -641,6 +675,93 @@ bool EngineCommands::checking() const
 {
     const Request *const one = _shown();
     return one && one->checking;
+}
+
+/// For the user. Empty: there is none
+QString EngineCommands::causeText(int reason)
+{
+    using Reason = dh::Commands::Reason;
+    switch (Reason(reason)) {
+    case Reason::None:
+        break;
+    case Reason::NoVehicle:
+        return tr("The engine has not heard this vehicle");
+    case Reason::NotHeardLately:
+        return tr("The vehicle has not been heard for some seconds, so it is not known how it is now");
+    case Reason::Lost:
+        return tr("The connection to the vehicle is lost");
+    case Reason::LinkRefuses:
+        return tr("Nothing could be sent over the link");
+    case Reason::StillOpen:
+        return tr("The same command is still waiting for its answer");
+    case Reason::MayStillArrive:
+        return tr("The command before may still reach the vehicle. Try again in some seconds");
+    case Reason::TooMany:
+        return tr("Too many commands are waiting for an answer");
+    case Reason::NotAllowed:
+        return tr("The engine never sends this command");
+    case Reason::Newer:
+        return tr("A newer command has replaced it");
+    case Reason::NoAnswer:
+        return tr("The vehicle does not answer");
+    case Reason::NoAnswerMayArrive:
+        return tr("The vehicle does not answer. The command may still reach it");
+    case Reason::AnswerToOlder:
+        return tr("The answer is perhaps to the command before. This one may still reach the vehicle");
+    case Reason::NotDone:
+        return tr("The vehicle has accepted the command, but does not do it");
+    case Reason::NotShown:
+        return tr("The vehicle does not show whether it has done it");
+    case Reason::RefusedNotShown:
+        return tr("The vehicle has refused it, but does not show how it is now");
+    case Reason::SaysNothingMore:
+        return tr("The vehicle has begun, and says nothing more");
+    case Reason::InTheAir:
+        return tr("The vehicle is in the air");
+    case Reason::OtherKind:
+        return tr("The vehicle says that it is a multicopter, but its flight modes are those of another kind of vehicle.");
+    case Reason::UnknownModes:
+        return tr("The engine does not know the flight modes of this vehicle, so it could not bring it back.");
+    case Reason::NoSuchMode:
+        return tr("The engine does not know this flight mode of the vehicle");
+    case Reason::ModeCannotBeSet:
+        return tr("This flight mode cannot be chosen from here");
+    case Reason::OtherMode:
+        return tr("Another flight mode was chosen meanwhile");
+    case Reason::ArmedByOther:
+        return tr("Somebody else has armed the vehicle");
+    case Reason::DisarmedAgain:
+        return tr("The vehicle is disarmed again");
+    case Reason::InModeTakeoff:
+        return tr("The vehicle is in the mode Takeoff: when it is armed, it takes off. Choose another mode first");
+    case Reason::BeingArmed:
+        return tr("The vehicle is being armed already");
+    case Reason::NobodyChecks:
+        return tr("It cannot be checked whether the plan in the vehicle is the one that you know");
+    case Reason::CheckFailed:
+        return tr("The check before arming has failed");
+    case Reason::CheckSilent:
+        return tr("The check before arming does not end");
+    case Reason::NoParameters:
+        return tr("The parameters of the vehicle do not come any more, so they could not be checked");
+    case Reason::ToConfirm:
+        return tr("Something has changed in the vehicle, and you have to agree to it first");
+    case Reason::OnlyMulticopter:
+        return tr("Only a multicopter takes off this way");
+    case Reason::WrongHeight:
+        return tr("The height must be more than 0 m");
+    case Reason::ArmedAlready:
+        return tr("The vehicle is armed already");
+    case Reason::ArmedUnknown:
+        return tr("It is not known yet whether the vehicle is armed");
+    case Reason::SeaLevelUnknown:
+        return tr("The height of the vehicle above the sea is not known");
+    case Reason::DisarmedOnGround:
+        return tr("The vehicle was disarmed before it left the ground");
+    case Reason::NotSeenRising:
+        return tr("The vehicle is armed, but does not show that it has left the ground");
+    }
+    return {};
 }
 
 QString EngineCommands::title() const

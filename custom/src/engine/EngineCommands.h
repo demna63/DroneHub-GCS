@@ -52,6 +52,9 @@ public:
     bool orderTakeoff(Vehicle *vehicle, double height);         ///< m above where it stands
     bool orderMission(Vehicle *vehicle);
 
+    /// dh::Commands::Reason. Empty: there is no text for it
+    static QString causeText(int reason);
+
     int vehicleId() const;
     int number() const;
     bool checking() const;

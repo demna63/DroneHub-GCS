@@ -42,15 +42,18 @@ class Commands
 public:
     using Time = Engine::Time;
     using How = CommandSender::How;
+    using Reason = CommandSender::Reason;
+    using Why = CommandSender::Why;
 
     struct Result
     {
         How how = How::NotSent;
         std::optional<uint8_t> result{};        ///< MAV_RESULT of the last answer that counts
         std::vector<std::string> reasons{};     ///< of the vehicle, as it wrote them
-        std::string why{};                      ///< in our words
+        Why why{};                              ///< in our words
         int sent = 0;
         std::vector<std::string> toConfirm{};   ///< to arm: what the user has to agree to first, all of it. See BeforeArm
+        bool leftArmed = false;                 ///< the takeoff has failed after the vehicle was armed. Also when it has said why
     };
     using Done = std::function<void(const Result &)>;
 
@@ -149,7 +152,7 @@ private:
     void _step(uint8_t systemId, int flow);
     void _next(uint8_t systemId, int flow, const Result &result);
     void _endFlow(uint8_t systemId, Result result);
-    void _stopFlow(uint8_t systemId, const std::string &why);
+    void _stopFlow(uint8_t systemId, const Why &why);
     void _tickFlow(uint8_t systemId);
     void _height(const mavlink_message_t &message);
     void _param(const mavlink_message_t &message);

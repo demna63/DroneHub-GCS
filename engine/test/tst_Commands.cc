@@ -19,6 +19,7 @@ static doctest::String toString(Commands::How how)
 namespace {
 
 using Event = dh::Commands::Event;
+using Reason = dh::Commands::Reason;
 
 constexpr uint32_t px4(uint32_t main, uint32_t sub = 0) { return main << 16 | sub << 24; }
 
@@ -151,7 +152,7 @@ TEST_CASE("one that has not gone out yet and is stopped is never sent")
     SUBCASE("the link has not taken it") {
         world.wire->takes = false;
         world.order(mode(6));
-        world.sender->stop(1, kMode, "something newer");
+        world.sender->stop(1, kMode, {Reason::Newer, "something newer"});
         world.run(50ms);
         world.wire->takes = true;
     }
@@ -161,7 +162,7 @@ TEST_CASE("one that has not gone out yet and is stopped is never sent")
             world.sender->send({.systemId = 1, .command = uint16_t(MAV_CMD_DO_SET_SERVO + number)}, [](const auto &) {});
         }
         world.order(mode(6));
-        world.sender->stop(1, kMode, "something newer");
+        world.sender->stop(1, kMode, {Reason::Newer, "something newer"});
     }
     world.run(20s);
     REQUIRE(world.results.size() == 1);
@@ -1227,21 +1228,43 @@ TEST_CASE("takeoff: refused at once")
 {
     ArmWorld world(MAV_AUTOPILOT_PX4);
     std::string why;
+    Reason reason{};
     float height = 10;
-    SUBCASE("no height") { height = 0; why = "height"; }
-    SUBCASE("no number") { height = NAN; why = "height"; }
-    SUBCASE("armed") { world.vehicle.armed = true; world.beat(world.vehicle); why = "armed"; }
-    SUBCASE("in the mode Takeoff already") { world.pilot(kPx4Takeoff); why = "Takeoff"; }
-    SUBCASE("a plane") { world.vehicle.type = MAV_TYPE_FIXED_WING; world.beat(world.vehicle); why = "multicopter"; }
-    SUBCASE("how high it stands is not known") { world.run(10s); why = "above the sea"; }
-    SUBCASE("the check") { world.ok = false; why = "changed by somebody else"; }
+    SUBCASE("no height") { height = 0; why = "height"; reason = Reason::WrongHeight; }
+    SUBCASE("no number") { height = NAN; why = "height"; reason = Reason::WrongHeight; }
+    SUBCASE("armed") { world.vehicle.armed = true; world.beat(world.vehicle); why = "armed"; reason = Reason::ArmedAlready; }
+    SUBCASE("in the mode Takeoff already") { world.pilot(kPx4Takeoff); why = "Takeoff"; reason = Reason::InModeTakeoff; }
+    SUBCASE("a plane") { world.vehicle.type = MAV_TYPE_FIXED_WING; world.beat(world.vehicle); why = "multicopter"; reason = Reason::OnlyMulticopter; }
+    SUBCASE("how high it stands is not known") { world.run(10s); why = "above the sea"; reason = Reason::SeaLevelUnknown; }
+    SUBCASE("the check") { world.ok = false; why = "changed by somebody else"; reason = Reason::CheckFailed; }
     world.takeoff(height);
     world.run(5s);
     REQUIRE(world.told.size() == 1);
     CHECK(world.told[0].how == How::NotSent);
     CAPTURE(world.told[0].why);
     CHECK(world.told[0].why.find(why) != std::string::npos);
+    CHECK(world.told[0].why.reason == reason);
     CHECK(world.vehicle.sent.empty());
+}
+
+TEST_CASE("takeoff: ArduCopter is armed, and then refuses to take off: that it stays armed is told, also when it says why")
+{
+    ArmWorld world;
+    world.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_ACCEPTED, MAV_RESULT_FAILED};
+    world.takeoff();
+    world.run(10s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Refused);
+    CHECK(world.vehicle.armed);
+    CHECK(world.told[0].leftArmed);
+
+    ArmWorld before;
+    before.vehicle.answers = {MAV_RESULT_ACCEPTED, MAV_RESULT_FAILED};
+    before.takeoff();
+    before.run(10s);
+    REQUIRE(before.told.size() == 1);
+    CHECK(!before.vehicle.armed);
+    CHECK(!before.told[0].leftArmed);
 }
 
 TEST_CASE("takeoff: armed, but it does not leave the ground: that is not done")

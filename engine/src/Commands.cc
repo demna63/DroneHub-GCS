@@ -20,10 +20,11 @@ constexpr std::chrono::seconds kNoParam{10};           ///< of that, without any
 constexpr std::chrono::seconds kLooksAfter{30};        ///< a takeoff that has broken off, as the app does (Px4Takeoff)
 constexpr std::chrono::seconds kRises{15};             ///< from the arming until it has left the ground: the motors start slowly
 
-constexpr const char *kWouldTakeOff = "the vehicle is in the mode Takeoff: armed, it would take off. Choose another mode first";
+Commands::Why wouldTakeOff() { return {Commands::Reason::InModeTakeoff, "the vehicle is in the mode Takeoff: armed, it would take off. Choose another mode first"}; }
 constexpr int kMostModeQuestions = 5;           ///< for each mode
 constexpr std::chrono::milliseconds kAgainModes{1000};
-constexpr const char *kOtherMode = "another mode was chosen meanwhile";
+Commands::Why otherMode() { return {Commands::Reason::OtherMode, "another mode was chosen meanwhile"}; }
+Commands::Why noVehicle() { return {Commands::Reason::NoVehicle, Engine::Sent{Engine::Sent::Why::NoVehicle}.text()}; }
 
 bool bringsHome(const Mode &mode) { return mode.name == "rtl" || mode.name == "land"; }
 
@@ -162,13 +163,13 @@ std::vector<Mode> Commands::modes(uint8_t systemId) const
 void Commands::disarm(uint8_t systemId, Done done)
 {
     const std::shared_ptr<bool> alive = _alive;
-    _stopFlow(systemId, "a newer command: to disarm");
+    _stopFlow(systemId, {Reason::Newer, "a newer command: to disarm"});
     if (!*alive) {
         return;
     }
     // In the air it is refused, and to return or to land must not end with that
     if (const Known &known = _known[systemId]; !known.orders.empty() && !known.orders.rbegin()->second.home) {
-        _sender.stop(systemId, kSetMode, "a newer command: to disarm");
+        _sender.stop(systemId, kSetMode, {Reason::Newer, "a newer command: to disarm"});
     }
     _known[systemId].lateArm[false] = _late(systemId);
     _send({.systemId = systemId, .command = kDisarm, .params = {0}, .most = 5, .isSo = [](const auto &state) { return !state.armed; },
@@ -186,7 +187,7 @@ void Commands::setMode(uint8_t systemId, std::string_view name, Done done)
 {
     const std::shared_ptr<bool> alive = _alive;
     if (const auto known = _known.find(systemId); known != _known.end() && known->second.flow && known->second.flow->takesOff) {
-        _stopFlow(systemId, "a newer command: another mode");
+        _stopFlow(systemId, {Reason::Newer, "a newer command: another mode"});
         if (!*alive) {
             return;
         }
@@ -202,9 +203,9 @@ void Commands::newer(uint8_t systemId, const std::string &why)
     }
     known->second.changed.reset();          // the next mode is not a return to the one before
     const std::shared_ptr<bool> alive = _alive;
-    _stopFlow(systemId, why);
+    _stopFlow(systemId, {Reason::Newer, why});
     if (*alive) {
-        _sender.stop(systemId, kSetMode, why);
+        _sender.stop(systemId, kSetMode, {Reason::Newer, why});
     }
 }
 
@@ -221,36 +222,36 @@ void Commands::takeoff(uint8_t systemId, float height, Done done, std::vector<st
 /// What the vehicle said before the check is known again after it: in _step()
 void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, std::vector<std::string> agreed)
 {
-    const auto no = [&done](const std::string &why) { done({.why = why}); };
+    const auto no = [&done](Why why) { done({.why = std::move(why)}); };
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
-        return no(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
+        return no(noVehicle());
     }
     if (const std::string why = whyNotThisKind(systemId); !why.empty()) {
-        return no(why);
+        return no({Reason::OtherKind, why});
     }
     Known &known = _known[systemId];
     if (known.flow) {
-        return no("the vehicle is being armed already");
+        return no({Reason::BeingArmed, "the vehicle is being armed already"});
     }
     if (!_beforeArm) {
-        return no("nobody can check whether the plan in the vehicle is the one that you know");
+        return no({Reason::NobodyChecks, "nobody can check whether the plan in the vehicle is the one that you know"});
     }
     Known::Flow flow{.id = ++_flows, .takesOff = takesOff, .px4 = vehicle->autopilot == MAV_AUTOPILOT_PX4, .height = height,
                      .before = vehicle->customMode};
     if (flow.px4 && vehicle->customMode == kPx4Takeoff) {
-        return no(kWouldTakeOff);
+        return no(wouldTakeOff());
     }
     if (takesOff) {
         const auto guided = modeNamed(vehicle->autopilot, vehicle->type, "guided");
         if (!isMulticopter(vehicle->type) || (!flow.px4 && !guided)) {
-            return no("only a multicopter takes off this way");
+            return no({Reason::OnlyMulticopter, "only a multicopter takes off this way"});
         }
         if (!std::isfinite(height) || height <= 0) {
-            return no("the height must be more than 0 m");
+            return no({Reason::WrongHeight, "the height must be more than 0 m"});
         }
         if (known.armed.value_or(true)) {
-            return no(known.armed ? "the vehicle is armed already" : "whether the vehicle is armed is not known yet");
+            return no(known.armed ? Why(Reason::ArmedAlready, "the vehicle is armed already") : Why(Reason::ArmedUnknown, "whether the vehicle is armed is not known yet"));
         }
         flow.ours = flow.px4 ? kPx4Takeoff : guided->customMode;
         flow.reached = flow.before == flow.ours;
@@ -279,14 +280,14 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, 
             return;
         }
         if (!ok) {
-            return _endFlow(systemId, {.why = why.empty() ? "the check before arming has failed" : why, .toConfirm = open});
+            return _endFlow(systemId, {.why = {Reason::CheckFailed, why.empty() ? "the check before arming has failed" : why}, .toConfirm = open});
         }
         if (!std::ranges::all_of(open, [&agreed](const auto &one) { return std::ranges::find(agreed, one) != agreed.end(); })) {
             std::string all;
             for (const std::string &one : open) {
                 all += (all.empty() ? "" : "; ") + one;
             }
-            return _endFlow(systemId, {.why = "to be confirmed first, it has changed: " + all, .toConfirm = open});
+            return _endFlow(systemId, {.why = {Reason::ToConfirm, "to be confirmed first, it has changed: " + all}, .toConfirm = open});
         }
         open.clear();
         _step(systemId, id);
@@ -302,23 +303,23 @@ void Commands::_step(uint8_t systemId, int id)
     const auto next = [this, systemId, id](const Result &result) { _next(systemId, id, result); };
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
-        return _endFlow(systemId, {.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
+        return _endFlow(systemId, {.why = noVehicle()});
     }
     if (const std::string why = whyNotThisKind(systemId); flow.step == Step::Check && !why.empty()) {
-        return _endFlow(systemId, {.why = why});
+        return _endFlow(systemId, {.why = {Reason::OtherKind, why}});
     }
     if (!flow.takesOff) {
         if (flow.px4 && vehicle->customMode == kPx4Takeoff) {
-            return _endFlow(systemId, {.why = kWouldTakeOff});
+            return _endFlow(systemId, {.why = wouldTakeOff()});
         }
         flow.step = Step::Arm;
         return _orderArm(systemId, next);
     }
     if (vehicle->customMode != (flow.step == Step::Check ? flow.before : flow.ours)) {
-        return _endFlow(systemId, {.how = How::Replaced, .why = kOtherMode});
+        return _endFlow(systemId, {.how = How::Replaced, .why = otherMode()});
     }
     if (known.armed != (flow.step == Step::Arm)) {
-        return _endFlow(systemId, {.how = How::Replaced, .why = known.armed == true ? "somebody else has armed the vehicle" : "the vehicle is disarmed again"});
+        return _endFlow(systemId, {.how = How::Replaced, .why = known.armed == true ? Why(Reason::ArmedByOther, "somebody else has armed the vehicle") : Why(Reason::DisarmedAgain, "the vehicle is disarmed again")});
     }
     const auto takeOff = [&](CommandSender::Order order) {
         order.systemId = systemId;
@@ -334,7 +335,7 @@ void Commands::_step(uint8_t systemId, int id)
             return _orderMode(systemId, "guided", next);
         }
         if (!known.seaLevelAt || _now() - *known.seaLevelAt > kOldHeight) {
-            return _endFlow(systemId, {.why = "how high the vehicle stands above the sea is not known"});
+            return _endFlow(systemId, {.why = {Reason::SeaLevelUnknown, "how high the vehicle stands above the sea is not known"}});
         }
         // NaN: where it is
         return takeOff({.params = {0, 0, 0, NAN, NAN, NAN, known.seaLevel + flow.height}, .isSo = [](const auto &state) { return state.mode == kPx4Takeoff; }});
@@ -372,6 +373,7 @@ void Commands::_next(uint8_t systemId, int id, const Result &result)
             return;
         }
         Result refused = result;
+        refused.leftArmed = true;
         refused.why += std::string(refused.why.empty() ? "" : "; ") + "the vehicle is armed";
         return _endFlow(systemId, std::move(refused));
     }
@@ -393,7 +395,7 @@ void Commands::_endFlow(uint8_t systemId, Result result)
 }
 
 /// Nothing more is sent of it
-void Commands::_stopFlow(uint8_t systemId, const std::string &why)
+void Commands::_stopFlow(uint8_t systemId, const Why &why)
 {
     const auto known = _known.find(systemId);
     if (known == _known.end() || !known->second.flow) {
@@ -414,7 +416,7 @@ void Commands::_tickFlow(uint8_t systemId)
     using Step = Known::Flow::Step;
     Known &known = _known[systemId];
     if (known.flow && known.flow->step == Step::Check && _now() >= known.flow->checked) {
-        return _endFlow(systemId, {.why = "the check before arming does not answer"});
+        return _endFlow(systemId, {.why = {Reason::CheckSilent, "the check before arming does not answer"}});
     }
     if (known.flow && known.flow->step == Step::Check && _readingBy) {
         Known::Flow &flow = *known.flow;
@@ -424,8 +426,8 @@ void Commands::_tickFlow(uint8_t systemId)
         }
         flow.reading = reading;
         if (reading && _now() - flow.param >= kNoParam) {
-            return _endFlow(systemId, {.why = "no parameter has come for " + std::to_string(kNoParam.count()) + " s: " + std::to_string(reading->known) +
-                                              (reading->count > 0 ? " of " + std::to_string(reading->count) : "") + " are read"});
+            return _endFlow(systemId, {.why = {Reason::NoParameters, "no parameter has come for " + std::to_string(kNoParam.count()) + " s: " + std::to_string(reading->known) +
+                                              (reading->count > 0 ? " of " + std::to_string(reading->count) : "") + " are read"}});
         }
     }
     if (known.flow && known.flow->takesOff) {
@@ -435,19 +437,19 @@ void Commands::_tickFlow(uint8_t systemId)
             return _endFlow(systemId, {.how = How::Done, .sent = 1});
         }
         if (known.mode && *known.mode != flow.ours && (flow.reached || *known.mode != flow.before)) {
-            return _stopFlow(systemId, kOtherMode);
+            return _stopFlow(systemId, otherMode());
         }
         if (begun && flow.step == Step::Rise && known.armed == false) {
-            return _endFlow(systemId, {.how = How::NotDone, .why = "the vehicle was disarmed before it left the ground", .sent = 1});
+            return _endFlow(systemId, {.how = How::NotDone, .why = {Reason::DisarmedOnGround, "the vehicle was disarmed before it left the ground"}, .sent = 1});
         }
         if (flow.step == Step::Rise && _now() >= *flow.until) {
-            return _endFlow(systemId, {.how = How::Unknown, .why = "the vehicle is armed, but does not show that it has left the ground", .sent = 1});
+            return _endFlow(systemId, {.how = How::Unknown, .why = {Reason::NotSeenRising, "the vehicle is armed, but does not show that it has left the ground"}, .sent = 1});
         }
         return;
     }
     if (known.goesBack && known.armed == true) {
         known.goesBack = false;
-        return _sender.stop(systemId, kSetMode, "somebody has armed the vehicle");
+        return _sender.stop(systemId, kSetMode, {Reason::ArmedByOther, "somebody has armed the vehicle"});
     }
     if (!known.back || known.flow || !known.orders.empty()) {
         return;
@@ -528,18 +530,18 @@ void Commands::_orderMode(uint8_t systemId, std::string_view name, Done done)
 {
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
-        return done({.why = Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
+        return done({.why = noVehicle()});
     }
     if (const std::string why = whyNotThisKind(systemId); !why.empty()) {
-        return done({.why = why});
+        return done({.why = {Reason::OtherKind, why}});
     }
     if (modesOf(vehicle->autopilot, vehicle->type).empty()) {
-        return done({.why = "the modes of this vehicle are not known"});
+        return done({.why = {Reason::UnknownModes, "the modes of this vehicle are not known"}});
     }
     const auto mode = modeNamed(vehicle->autopilot, vehicle->type, name);
     const auto params = mode ? modeParams(vehicle->autopilot, vehicle->type, *mode) : std::nullopt;
     if (!params) {
-        return done({.why = mode ? "this mode cannot be set" : "this vehicle has no such mode"});
+        return done({.why = mode ? Why(Reason::ModeCannotBeSet, "this mode cannot be set") : Why(Reason::NoSuchMode, "this vehicle has no such mode")});
     }
     const uint32_t number = mode->customMode;
     Known &known = _known[systemId];
@@ -584,7 +586,7 @@ void Commands::_send(CommandSender::Order order, Done done, std::function<void(H
         Result result{.how = sent.how, .result = sent.result, .why = sent.why, .sent = sent.sent};
         const auto tell = [this, systemId, disarms, done](Result refused) {
             if (disarms && refused.how == How::Refused && refused.reasons.empty() && _known[systemId].flies) {
-                refused.why = "the vehicle is in the air";
+                refused.why = {Reason::InTheAir, "the vehicle is in the air"};
             }
             done(refused);
         };
@@ -672,7 +674,7 @@ void Commands::_heartbeat(const mavlink_message_t &message)
     // A mode that nobody here has ordered: the last wish is not ours. Whether the pilot or the vehicle itself has chosen it,
     // the HEARTBEAT does not say
     if (const auto ordered = known.ordered(); ordered && known.mode && mode != *known.mode && mode != *ordered && !known.late.contains(mode)) {
-        _sender.stop(message.sysid, kSetMode, "the mode was changed on the vehicle meanwhile");
+        _sender.stop(message.sysid, kSetMode, {Reason::OtherMode, "the mode was changed on the vehicle meanwhile"});
     }
     known.mode = mode;
 
@@ -759,7 +761,7 @@ void Commands::_modeName(const mavlink_message_t &message)
     names.settled = true;
     names.wrong = modesDisagree(vehicle->autopilot, vehicle->type, {said}).value_or("");
     if (!names.wrong.empty()) {
-        _sender.stop(message.sysid, kSetMode, "this is not the kind of vehicle that it says");      // its numbers mean something else there
+        _sender.stop(message.sysid, kSetMode, {Reason::OtherKind, "this is not the kind of vehicle that it says"});      // its numbers mean something else there
     }
 }
 
