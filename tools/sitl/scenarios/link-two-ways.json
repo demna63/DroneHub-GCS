@@ -113,12 +113,22 @@
       "ways": [
         "second"
       ],
-      "message": ".*second.*",
+      "message": "(კომუნიკაციის გადართვა მეორად ბმულზე\\.|Switching communication to secondary link\\.)",
       "on": {
         "px4": {
           "why": "It waits 10 s for a heartbeat and holds for 5 s before it returns",
           "within": 22,
           "steady": 18
+        }
+      },
+      "engine_on": {
+        "arducopter": {
+          "why": "The engine names the link that it uses now",
+          "message": "(კავშირი გადაერთო: second|Communication switched: second)"
+        },
+        "px4": {
+          "why": "The engine names the link that it uses now",
+          "message": "(კავშირი გადაერთო: second|Communication switched: second)"
         }
       }
     },
