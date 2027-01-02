@@ -3082,7 +3082,7 @@
         <message>
             <extracomment>.sections[Low Battery Failsafe].title</extracomment>
             <source>Low Battery Failsafe</source>
-            <translation>დაბალ ბატარეა Failsafe</translation>
+            <translation>ბატარეის failsafe</translation>
         </message>
         <message>
             <extracomment>.sections[Low Battery Failsafe].keywords[0]</extracomment>
@@ -3127,7 +3127,7 @@
         <message>
             <extracomment>.sections[Low Battery Failsafe].controls[2].label</extracomment>
             <source>Battery failsafe level</source>
-            <translation>ბატარეის failsafe დონე</translation>
+            <translation>ბატარეის კრიტიკული დონე</translation>
         </message>
         <message>
             <extracomment>.sections[Low Battery Failsafe].controls[3].label</extracomment>
@@ -3137,7 +3137,7 @@
         <message>
             <extracomment>.sections[Object Detection].title</extracomment>
             <source>Object Detection</source>
-            <translation>ობიექტების აღმოჩენა</translation>
+            <translation>დაბრკოლებები</translation>
         </message>
         <message>
             <extracomment>.sections[Object Detection].keywords[0]</extracomment>
@@ -3167,12 +3167,12 @@
         <message>
             <extracomment>.sections[Object Detection].controls[0].label</extracomment>
             <source>Collision prevention minimum distance</source>
-            <translation>შეჯახების პრევენციის მინიმალური მანძილი</translation>
+            <translation>შეჯახების პრევენცია</translation>
         </message>
         <message>
             <extracomment>.sections[Object Detection].controls[1].label</extracomment>
             <source>Show obstacle distance overlay</source>
-            <translation>დაბრკოლებამდე მანძილის ჩვენება</translation>
+            <translation>დაბრკოლების ჩვენება</translation>
         </message>
         <message>
             <extracomment>.sections[RC/Joystick Loss Failsafe].title</extracomment>
@@ -3212,12 +3212,12 @@
         <message>
             <extracomment>.sections[RC/Joystick Loss Failsafe].controls[1].label</extracomment>
             <source>RC/joystick loss timeout</source>
-            <translation>RC/ჯოისტიკის დაკარგვის ვადა</translation>
+            <translation>დაკარგვის დრო</translation>
         </message>
         <message>
             <extracomment>.sections[Data Link Loss Failsafe].title</extracomment>
             <source>Data Link Loss Failsafe</source>
-            <translation>მონაცემთა ბმულის დაკარგვა Failsafe</translation>
+            <translation>სადგურის დაკარგვის failsafe</translation>
         </message>
         <message>
             <extracomment>.sections[Data Link Loss Failsafe].keywords[0]</extracomment>
@@ -3247,12 +3247,12 @@
         <message>
             <extracomment>.sections[Data Link Loss Failsafe].controls[1].label</extracomment>
             <source>Data link loss timeout</source>
-            <translation>მონაცემთა კავშირის დაკარგვის ვადა</translation>
+            <translation>დაკარგვის დრო</translation>
         </message>
         <message>
             <extracomment>.sections[Geofence Failsafe].title</extracomment>
             <source>Geofence Failsafe</source>
-            <translation>გეოზღუდის Failsafe</translation>
+            <translation>გეოზღუდის failsafe</translation>
         </message>
         <message>
             <extracomment>.sections[Geofence Failsafe].keywords[0]</extracomment>
@@ -3307,7 +3307,7 @@
         <message>
             <extracomment>.sections[Return to launch settings].title</extracomment>
             <source>Return to launch settings</source>
-            <translation>გაშვების წერტილში დაბრუნების პარამეტრები</translation>
+            <translation>სახლში დაბრუნება</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].keywords[0]</extracomment>
@@ -3337,42 +3337,42 @@
         <message>
             <extracomment>.sections[Return to launch settings].controls[0].label</extracomment>
             <source>Climb to altitude of</source>
-            <translation>ასვლა სიმაღლეზე</translation>
+            <translation>დაბრუნების სიმაღლე</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].controls[1].label</extracomment>
             <source>Return to launch, then:</source>
-            <translation>გაშვების წერტილში დაბრუნება, შემდეგ:</translation>
+            <translation>დაბრუნების შემდეგ:</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].controls[1].options[0].label</extracomment>
             <source>Land immediately</source>
-            <translation>სასწრაფოდ მიწა</translation>
+            <translation>მაშინვე ჯდება</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].controls[1].options[1].label</extracomment>
             <source>Loiter and do not land</source>
-            <translation>გაიქეცი და არ დაეშვა</translation>
+            <translation>ჰაერში რჩება</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].controls[1].options[2].label</extracomment>
             <source>Loiter and land after specified time</source>
-            <translation>ლოიტერი და მიწა განსაზღვრული დროის შემდეგ</translation>
+            <translation>ელოდება და მერე ჯდება</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].controls[2].label</extracomment>
             <source>Loiter time</source>
-            <translation>ლოიტერის დრო</translation>
+            <translation>ლოდინის დრო</translation>
         </message>
         <message>
             <extracomment>.sections[Return to launch settings].controls[3].label</extracomment>
             <source>Loiter altitude</source>
-            <translation>ლოიტერის სიმაღლე</translation>
+            <translation>ლოდინის სიმაღლე</translation>
         </message>
         <message>
             <extracomment>.sections[Land Mode Settings].title</extracomment>
             <source>Land Mode Settings</source>
-            <translation>დაჯდომის რეჟიმის პარამეტრები</translation>
+            <translation>დაჯდომა</translation>
         </message>
         <message>
             <extracomment>.sections[Land Mode Settings].keywords[0]</extracomment>
@@ -3402,7 +3402,7 @@
         <message>
             <extracomment>.sections[Land Mode Settings].controls[1].label</extracomment>
             <source>Disarm after</source>
-            <translation>განიარაღება შემდეგ</translation>
+            <translation>რამდენ ხანში</translation>
         </message>
     </context>
     <context>

@@ -24948,6 +24948,242 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Configure failsafe actions, geofence, return to launch, and land mode settings.</source>
       <translation>failsafe მოქმედებების, გეოღობის, აფრენის წერტილში დაბრუნებისა და დაშვების რეჟიმის კონფიგურაცია.</translation>
     </message>
+    <message>
+      <source>Only a warning</source>
+      <translation>მხოლოდ გაფრთხილება</translation>
+    </message>
+    <message>
+      <source>Return</source>
+      <translation>დაბრუნება</translation>
+    </message>
+    <message>
+      <source>Land</source>
+      <translation>დაჯდომა</translation>
+    </message>
+    <message>
+      <source>Return at critical, land at emergency</source>
+      <translation>დაბრუნება, ბოლოს დაჯდომა</translation>
+    </message>
+    <message>
+      <source>The same, without watching the flight time left</source>
+      <translation>იგივე, დარჩენილი დროის გათვალისწინების გარეშე</translation>
+    </message>
+    <message>
+      <source>Does nothing</source>
+      <translation>არაფერს აკეთებს</translation>
+    </message>
+    <message>
+      <source>Hold</source>
+      <translation>ადგილზე დგომა</translation>
+    </message>
+    <message>
+      <source>Terminate</source>
+      <translation>ფრენის შეწყვეტა</translation>
+    </message>
+    <message>
+      <source>Disarm</source>
+      <translation>განიარაღება</translation>
+    </message>
+    <message>
+      <source>Mission</source>
+      <translation>მისია</translation>
+    </message>
+    <message>
+      <source>the other automatic modes</source>
+      <translation>სხვა ავტომატური რეჟიმები</translation>
+    </message>
+    <message>
+      <source>Offboard</source>
+      <translation>Offboard</translation>
+    </message>
+    <message>
+      <source>external modes</source>
+      <translation>გარე რეჟიმები</translation>
+    </message>
+    <message>
+      <source>Altitude Cruise</source>
+      <translation>Altitude Cruise</translation>
+    </message>
+    <message>
+      <source>The motors stop at once and the vehicle falls</source>
+      <translation>ძრავები მაშინვე ჩერდება და აპარატი ვარდება</translation>
+    </message>
+    <message>
+      <source>The vehicle flies on</source>
+      <translation>აპარატი ფრენას აგრძელებს</translation>
+    </message>
+    <message>
+      <source>Except: %1</source>
+      <translation>გარდა: %1</translation>
+    </message>
+    <message>
+      <source>Below %1</source>
+      <translation>%1-ზე დაბლა</translation>
+    </message>
+    <message>
+      <source>Battery low</source>
+      <translation>ბატარეა დაბალია</translation>
+    </message>
+    <message>
+      <source>Battery critical</source>
+      <translation>ბატარეა კრიტიკულია</translation>
+    </message>
+    <message>
+      <source>Battery in emergency</source>
+      <translation>ბატარეა საგანგებო დონეზეა</translation>
+    </message>
+    <message>
+      <source>Radio or joystick lost</source>
+      <translation>რადიო ან ჯოისტიკი დაიკარგა</translation>
+    </message>
+    <message>
+      <source>No sticks for %1</source>
+      <translation>სტიკები არ ჩანს %1</translation>
+    </message>
+    <message>
+      <source>Never noticed: sticks are switched off</source>
+      <translation>ვერ შეამჩნევს: სტიკები გამორთულია</translation>
+    </message>
+    <message>
+      <source>This station lost</source>
+      <translation>ეს სადგური დაიკარგა</translation>
+    </message>
+    <message>
+      <source>No contact for %1</source>
+      <translation>კავშირი არ არის %1</translation>
+    </message>
+    <message>
+      <source>while landing</source>
+      <translation>დაჯდომისას</translation>
+    </message>
+    <message>
+      <source>Farther than %1</source>
+      <translation>%1-ზე შორს</translation>
+    </message>
+    <message>
+      <source>Higher than %1</source>
+      <translation>%1-ზე მაღლა</translation>
+    </message>
+    <message>
+      <source>Fence crossed</source>
+      <translation>ზღუდე გადაიკვეთა</translation>
+    </message>
+    <message>
+      <source>Only the fence of the plan</source>
+      <translation>მხოლოდ გეგმის ზღუდე</translation>
+    </message>
+    <message>
+      <source>Before it returns or lands, the vehicle holds for %1, so that the pilot can take over (COM_FAIL_ACT_T)</source>
+      <translation>დაბრუნებამდე ან დაჯდომამდე აპარატი %1 ადგილზე დგას, რომ პილოტმა მართვა აიღოს (COM_FAIL_ACT_T)</translation>
+    </message>
+    <message>
+      <source>The vehicle flies on until the battery is empty</source>
+      <translation>აპარატი ბატარეის დაცლამდე ფრენას აგრძელებს</translation>
+    </message>
+    <message>
+      <source>The levels have to go down: first the warning, then the failsafe, then the emergency</source>
+      <translation>დონეები უნდა მცირდებოდეს: ჯერ გაფრთხილება, მერე failsafe, მერე საგანგებო</translation>
+    </message>
+    <message>
+      <source>Needs a distance sensor, and works in Position mode only</source>
+      <translation>საჭიროა მანძილის სენსორი; მუშაობს მხოლოდ Position რეჟიმში</translation>
+    </message>
+    <message>
+      <source>Off: the vehicle does not stop in front of an obstacle</source>
+      <translation>გამორთულია: აპარატი დაბრკოლების წინ არ ჩერდება</translation>
+    </message>
+    <message>
+      <source>Distance</source>
+      <translation>მანძილი</translation>
+    </message>
+    <message>
+      <source>A setting of this station: it applies at once</source>
+      <translation>ამ სადგურის პარამეტრია: მაშინვე მოქმედებს</translation>
+    </message>
+    <message>
+      <source>The vehicle listens to no sticks (COM_RC_IN_MODE is 4), so it does not notice that they are lost</source>
+      <translation>აპარატი სტიკებს არ უსმენს (COM_RC_IN_MODE არის 4), ამიტომ მათ დაკარგვას ვერ შეამჩნევს</translation>
+    </message>
+    <message>
+      <source>Nothing happens in: %1 (%2)</source>
+      <translation>არაფერი ხდება ამ რეჟიმებში: %1 (%2)</translation>
+    </message>
+    <message>
+      <source>Armed without a radio or a joystick, the vehicle does not miss them</source>
+      <translation>თუ აპარატი რადიოსა და ჯოისტიკის გარეშე შეიარაღდა, მათ დაკარგვაზე არ რეაგირებს</translation>
+    </message>
+    <message>
+      <source>Returns at %1</source>
+      <translation>ბრუნდება %1-ზე</translation>
+    </message>
+    <message>
+      <source>Comes down to %1 and stays there</source>
+      <translation>%1-მდე ეშვება და იქ რჩება</translation>
+    </message>
+    <message>
+      <source>Lands at %1</source>
+      <translation>ჯდება %1-ით</translation>
+    </message>
+    <message>
+      <source>Then lands</source>
+      <translation>მერე ჯდება</translation>
+    </message>
+    <message>
+      <source>Waits %1 at %2</source>
+      <translation>%1 ელოდება %2-ზე</translation>
+    </message>
+    <message>
+      <source>Comes down to %1</source>
+      <translation>%1-მდე ეშვება</translation>
+    </message>
+    <message>
+      <source>Fence %1</source>
+      <translation>ზღუდე %1</translation>
+    </message>
+    <message>
+      <source>Radius %1</source>
+      <translation>რადიუსი %1</translation>
+    </message>
+    <message>
+      <source>The fence is lower than the return altitude: on the way home the vehicle would break it</source>
+      <translation>ზღუდე დაბრუნების სიმაღლეზე დაბალია: სახლისკენ აპარატი მას გადაკვეთს</translation>
+    </message>
+    <message>
+      <source>Off: no limit around home</source>
+      <translation>გამორთულია: სახლიდან მანძილი შეუზღუდავია</translation>
+    </message>
+    <message>
+      <source>Distance from home</source>
+      <translation>მანძილი სახლიდან</translation>
+    </message>
+    <message>
+      <source>Off: no limit above home</source>
+      <translation>გამორთულია: სიმაღლე შეუზღუდავია</translation>
+    </message>
+    <message>
+      <source>Height above home</source>
+      <translation>სიმაღლე სახლიდან</translation>
+    </message>
+    <message>
+      <source>The action is the same for the fence that is drawn in the plan</source>
+      <translation>გეგმაში დახატულ ზღუდეზე იგივე მოქმედება სრულდება</translation>
+    </message>
+    <message>
+      <source>Close to home it climbs less</source>
+      <translation>სახლთან ახლოს ნაკლებად ადის</translation>
+    </message>
+    <message>
+      <source>If it flies higher, it does not come down for the way</source>
+      <translation>თუ უფრო მაღლა ფრენს, გზისთვის არ ეშვება</translation>
+    </message>
+    <message>
+      <source>Disarm after landing</source>
+      <translation>განიარაღება დაჯდომის შემდეგ</translation>
+    </message>
+    <message>
+      <source>Off: on the ground the motors turn until the pilot disarms</source>
+      <translation>გამორთულია: მიწაზე ძრავები პილოტის განიარაღებამდე ტრიალებს</translation>
+    </message>
   </context>
   <context>
     <name>SafetyComponentSummary</name>
