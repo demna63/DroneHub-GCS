@@ -42,6 +42,9 @@ Item {
     readonly property bool _overFence:  !isNaN(ceiling) && !_keeps && returnAltitude > ceiling
     readonly property color _wayColor:  _overFence ? Theme.warning : returnStaged ? Theme.telemetryAccent : Theme.textPrimary
 
+    /// The ceiling runs close above the way, through the place of its text
+    readonly property bool _textBelow:  !isNaN(ceiling) && !_overFence && _wayY - _y(ceiling) < wayLabel.height + Math.round(14 * _k)
+
     /// Lines of nearly the same height stay apart from the ground
     function _y(altitude) { return Math.round(_ground - Math.max(0.1, altitude / _highest) * (_ground - _top)) }
 
@@ -164,8 +167,16 @@ Item {
         color:  Theme.textPrimary
     }
     Label {
-        x:              root._start + Math.round(8 * root._k)
-        y:              root._wayY - height - Math.round((root.lands ? 5 : 9) * root._k)
+        id:             wayLabel
+        readonly property real _wayX:       root._start + Math.round(8 * root._k)
+        /// Under the way only when it ends before the descent
+        readonly property bool _aboveFence: root._textBelow && _wayX + width > root._home - Math.round(9 * root._k)
+        x:              _aboveFence ? root._home - root._wall : _wayX
+        y: {
+            const gap = Math.round((root.lands ? 5 : 9) * root._k)
+            return !root._textBelow ? root._wayY - height - gap
+                    : !_aboveFence ? root._wayY + gap : root._y(root.ceiling) - height - Math.round(3 * root._k)
+        }
         text:           root.returnText
         color:          root._wayColor
         font.weight:    Font.DemiBold
@@ -173,9 +184,9 @@ Item {
     Label {
         id:         homeLabel
         x:          root._narrow ? 0 : root._home + Math.round(12 * root._k)
-        // Under the ceiling of the fence, when the way is above it
+        // Under the ceiling of the fence, when the way is above it, and never on the ground
         y:          root._narrow ? root._ground + Math.round(32 * root._k)
-                                 : (root._overFence ? root._y(root.ceiling) : root._wayY) + Math.round(10 * root._k)
+                                 : Math.min((root._overFence ? root._y(root.ceiling) : root._wayY) + Math.round(10 * root._k), root._ground - height - Math.round(4 * root._k))
         width:      root._narrow ? root.width : root._wall - Math.round(18 * root._k)
         wrapMode:   Text.WordWrap
         text:       root.homeText
