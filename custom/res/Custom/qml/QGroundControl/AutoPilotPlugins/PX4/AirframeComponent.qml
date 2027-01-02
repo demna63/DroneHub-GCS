@@ -14,6 +14,8 @@ import Custom
 SetupPage {
     id:             airframePage
     pageComponent:  _custom ? customFrame : airframeList
+    // A very narrow page needs the room for the list. Not while disabled: the reason stands beside the description
+    pageDescription: _tight && enabled || !vehicleComponent ? "" : vehicleComponent.description
 
     /// Theme.inSettingsPage(): controls take the size of the settings pages
     readonly property bool flatSettingsGroups:  true
@@ -270,7 +272,7 @@ SetupPage {
                     wrapMode:           Text.WordWrap
                     color:              Theme.textPrimary
                     font.family:        Theme.fontFamilyUi
-                    font.pixelSize:     Math.round(15 * airframePage._k)
+                    font.pixelSize:     Math.round((airframePage._tight ? 13.5 : 15) * airframePage._k)
                     font.weight:        Font.DemiBold
                 }
                 BarText {
@@ -288,7 +290,7 @@ SetupPage {
                     objectName:     "airframeSetup_warning"
                     text:           airframePage._tight ? qsTr("Resets the parameters.") : airframePage._warning
                     color:          Theme.warning
-                    font.pixelSize: Math.round(13.5 * airframePage._k)
+                    font.pixelSize: Math.round((airframePage._tight ? 13 : 13.5) * airframePage._k)
                     font.weight:    Font.Normal
                 }
             }
@@ -330,7 +332,7 @@ SetupPage {
                     horizontalAlignment:    Text.AlignHCenter
                     verticalAlignment:      Text.AlignVCenter
                     font.family:            Theme.fontFamilyUi
-                    font.pixelSize:         Math.round(15 * airframePage._k)
+                    font.pixelSize:         Math.round((airframePage._tight ? 13.5 : 15) * airframePage._k)
                     font.weight:            Font.DemiBold
                 }
             }
