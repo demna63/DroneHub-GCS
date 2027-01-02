@@ -107,14 +107,15 @@
       "not_before": 3.8,
       "on": {
         "px4": {
-          "why": "COM_DL_LOSS_T is 10 s, and it holds for COM_FAIL_ACT_T (5 s) before it acts; ArduPilot acts 5 s after the last heartbeat. The last heartbeat can be 1 s old. PX4 says the reason in an event and not as text",
+          "why": "COM_DL_LOSS_T is 10 s, and it holds for COM_FAIL_ACT_T (5 s) before it acts; ArduPilot acts 5 s after the last heartbeat. The last heartbeat can be 1 s old. PX4 says the reason in an event and not as text: the app reads it",
           "seconds": 28,
           "within": 27,
           "not_before": 14,
           "vehicle": {
             "armed": true,
             "mode": "rtl"
-          }
+          },
+          "message": "GCS connection loss: switching to RTL in 5 seconds"
         }
       }
     },
