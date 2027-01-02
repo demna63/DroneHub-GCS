@@ -1224,6 +1224,90 @@ TEST_CASE("disarmed, and the arming of a takeoff that was broken off gets lost: 
     }
 }
 
+namespace {
+/// Disarmed by the user, who then wants to take off and breaks it off while the arming is on its way
+struct BrokenOffWorld : ArmWorld
+{
+    dh::Engine::Time until{};                   ///< so long an arming counts as an old one that comes late
+
+    explicit BrokenOffWorld(std::chrono::milliseconds way, std::chrono::milliseconds pause = 0ms)
+    {
+        vehicle.armed = true;
+        run(1s);
+        vehicle.there = vehicle.back = way;
+        disarm();
+        while (told.empty()) {
+            run(10ms);
+        }
+        until = now + 2 * trip.wait(1);
+        run(pause);
+        takeoff();
+        for (int i = 0; i < 1000 && arms() == 0; ++i) {
+            run(10ms);
+        }
+        commands.newer(1, "the user has chosen something else");
+    }
+    bool seenArmed() const { return std::ranges::any_of(changes, [](const Event &event) { return event.kind == Event::Kind::ArmedChanged && event.armed; }); }
+};
+} // namespace
+
+TEST_CASE("the arming of a takeoff that was broken off is seen once, and then the link is bad: it is said all the same")
+{
+    for (const auto way : {100ms, 300ms}) {
+        CAPTURE(way.count());
+        BrokenOffWorld world(way);
+        REQUIRE(world.arms() == 1);
+        world.changes.clear();
+        for (int i = 0; i < 1000 && !world.seenArmed(); ++i) {
+            world.run(10ms);
+        }
+        REQUIRE(world.seenArmed());
+        world.vehicle.beats = false;
+        world.vehicle.loses = [](const auto &) { return true; };
+        world.later.clear();
+        world.run(5s);
+        REQUIRE(world.happened.size() == 1);
+        CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+    }
+}
+
+TEST_CASE("the arming of a takeoff that was broken off is seen after the time for an old one: it is not called one")
+{
+    int inTime = 0, late = 0;
+    for (auto pause = 0ms; pause <= 3000ms; pause += 100ms) {
+        CAPTURE(pause.count());
+        BrokenOffWorld world(300ms, pause);
+        world.changes.clear();
+        for (int i = 0; i < 1000 && !world.seenArmed(); ++i) {
+            world.run(10ms);
+        }
+        REQUIRE(world.seenArmed());
+        const auto left = world.until - world.now;
+        world.run(5s);
+        if (left > 50ms) {
+            ++inTime;
+            CHECK(world.happened.size() == 1);
+        } else if (left < -50ms) {
+            ++late;
+            CHECK(world.happened.empty());
+        }
+    }
+    CHECK(inTime > 0);
+    CHECK(late > 0);
+}
+
+TEST_CASE("a takeoff was broken off, and the check of the next order runs when its arming comes: it is not the one that the user waits for")
+{
+    BrokenOffWorld world(300ms);
+    world.slow = true;
+    world.arm();
+    world.run(3s);
+    CHECK(world.vehicle.armed);
+    CHECK(world.arms() == 1);
+    REQUIRE(world.happened.size() == 1);
+    CHECK(world.happened[0].kind == Event::Kind::ArmedAgain);
+}
+
 TEST_CASE("takeoff: refused at once")
 {
     ArmWorld world(MAV_AUTOPILOT_PX4);
