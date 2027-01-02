@@ -90,3 +90,14 @@
                  link->loadSettings(settings, root);
                  addConfiguration(link);
              }
+--- a/src/Comms/LinkInterface.h
++++ b/src/Comms/LinkInterface.h
+@@ -40,6 +40,8 @@
+     uint8_t mavlinkChannel() const;
+     bool mavlinkChannelIsSet() const;
+     bool decodedFirstMavlinkPacket() const { return _decodedFirstMavlinkPacket; }
++    /// DroneHub: over ExpressLRS. An answer may stand behind two seconds of telemetry
++    bool isElrs() const { return isEngineLink() && _config && !_config->elrsRate().isEmpty(); }
+     void setDecodedFirstMavlinkPacket(bool decodedFirstMavlinkPacket) { _decodedFirstMavlinkPacket = decodedFirstMavlinkPacket; }
+     void writeBytesThreadSafe(const char *bytes, int length);
+     /// Single message-level send chokepoint: re-signs (if signing is active), serializes, then writes. All

@@ -50,7 +50,7 @@
  #include <QtCore/QRegularExpression>
  #include <QtCore/QStandardPaths>
  #include <QtCore/QThread>
-@@ -219,28 +220,77 @@
+@@ -219,28 +220,78 @@
      return _toolIndicatorList;
  }
  
@@ -64,7 +64,8 @@
 -    bool vehicleArmed = false;
 +    // DroneHub: only the vehicle says whether it has refused. Upstream looked at the heartbeat alone, for 1.5 s: PX4 sends one
 +    // every 1.0 to 1.25 s, so when one was late the pilot read "rejected" while the vehicle took off
-+    constexpr int roundsWithoutAnswer = 15;     // of 100 ms, as upstream
++    const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
++    const int roundsWithoutAnswer = (link && link->isElrs()) ? 60 : 15;         // of 100 ms, as upstream. ExpressLRS: 2 s behind
 +    constexpr int roundsWhenAccepted = 30;      // time for one more heartbeat, should one be lost
 +    constexpr int roundsWhenInProgress = 55;    // the vehicle has the command: no shorter than the 5 s of the command queue
 +    // "In progress" keeps the wait up only so long, however often it is said: the screen stands still meanwhile. An "accepted"

@@ -11,7 +11,7 @@
 +        // DroneHub: it is sent only once, and over ExpressLRS the answer stands behind up to two seconds of telemetry. Said to have
 +        // failed before that, the vehicle flies there all the same
 +        const SharedLinkInterfacePtr link = _vehicle->vehicleLinkManager()->primaryLink().lock();
-+        const bool elrs = link && link->isEngineLink() && !link->linkConfiguration()->elrsRate().isEmpty();
++        const bool elrs = link && link->isElrs();
 +        _ackTimeoutTimer->setInterval(elrs ? 5000 : ackTimeout);
 +        break;
 +    }

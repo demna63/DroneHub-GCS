@@ -16,7 +16,7 @@
 +        // DroneHub: over ExpressLRS once a second, as its documentation asks for. More does not get through, and takes the room of
 +        // the parameters and the plan
 +        const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
-+        const bool elrs = link && link->isEngineLink() && !link->linkConfiguration()->elrsRate().isEmpty();
++        const bool elrs = link && link->isElrs();
 +
          for (size_t i = 0; i < std::size(rgStreamInfo); i++) {
              const StreamInfo_s &streamInfo = rgStreamInfo[i];

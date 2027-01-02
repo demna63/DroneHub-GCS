@@ -525,7 +525,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
     units = scenario.get('units', 'metric')
     try:
         two_ways = scenario.get('two_ways', False)
-        simulator = vehicle(files, work, ports, two_ways=two_ways)
+        rate = scenario.get('narrow', {}).get('to_app', {}).get('bytes_per_second')
+        simulator = vehicle(files, work, ports, two_ways=two_ways, rate=rate)
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
         second = Proxy(ports.vehicle_2, ports.app_2) if two_ways else None
