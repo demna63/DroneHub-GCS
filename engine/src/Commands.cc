@@ -726,7 +726,9 @@ void Commands::_askModes(uint8_t systemId)
     }
     // One that was wrong gets no mode until it is known better, also not to come home: so it is asked on, as Identity does
     const bool over = names.request.over(kMostModeQuestions);
-    if ((over && names.wrong.empty()) || names.request.waits(_now(), over ? Identity::seldom : kAgainModes)) {
+    // Over a narrow link the same again before its answer takes the room of the plan, which is read before arming. And that goes first
+    const auto again = over ? Identity::seldom : std::max(kAgainModes, _roundTrip.measured(systemId) ? _roundTrip.wait(systemId) : kAgainModes);
+    if (_known[systemId].flow || (over && names.wrong.empty()) || names.request.waits(_now(), again)) {
         return;
     }
     mavlink_command_long_t values{};
