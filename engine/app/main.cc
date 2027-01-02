@@ -40,6 +40,7 @@ public:
     /// `marks`: none, then what is known about an upload ends with the program
     Driver(std::unique_ptr<dh::MarkFiles> marks, bool allowCommands) : _timer(_loop), _marks(std::move(marks))
     {
+        _params.measureWith(_roundTrip);
         if (allowCommands) {
             _allowCommands();
         }
@@ -946,8 +947,8 @@ private:
     asio::io_context _loop;             // before the engine: its links live in it
     asio::steady_timer _timer;
     dh::Engine _engine;
-    dh::Params _params{_engine};
     dh::RoundTrip _roundTrip{_engine};
+    dh::Params _params{_engine};
     std::unique_ptr<dh::MarkFiles> _marks;
     dh::Missions _missions{_engine, _roundTrip, &std::chrono::steady_clock::now, _marks.get()};
     int _orders = 0;

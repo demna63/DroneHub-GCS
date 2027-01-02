@@ -4192,3 +4192,48 @@ TEST_CASE("ArduPilot has a queue: a missing one is asked for again after 1.5 s, 
     }
     CHECK(world.mostAtOnce <= 10);
 }
+
+/// Over ExpressLRS the answer stands behind the telemetry. Asked again before it is there, the vehicle seems not to answer at all
+TEST_CASE("slow link: what is missing is asked for once, when it is known how long an answer takes")
+{
+    for (const bool measured : {false, true}) {
+        CAPTURE(measured);
+        ParamWorld world(ParamVehicle(kArduPilot, 300));
+        dh::RoundTrip roundTrip(world.engine, [&world]() { return world.now; });
+        if (measured) {
+            world.params.measureWith(roundTrip);
+        }
+        world.toApp = losesFirst([](int index) { return index >= 50 && index < 250; });
+        std::deque<std::pair<dh::Engine::Time, mavlink_message_t>> late;
+        world.toVehicle = [&](const mavlink_message_t &message) {
+            if (message.msgid == MAVLINK_MSG_ID_TIMESYNC && mavlink_msg_timesync_get_tc1(&message) == 0) {
+                mavlink_message_t answer{};
+                (void) mavlink_msg_timesync_pack_status(1, MAV_COMP_ID_AUTOPILOT1, &world.vehicle.status, &answer, 1,
+                                                        mavlink_msg_timesync_get_ts1(&message), message.sysid, message.compid);
+                late.emplace_back(world.now + 2s, answer);
+            }
+            return 1;
+        };
+        world.order = [&](std::vector<mavlink_message_t> &coming) {
+            for (const mavlink_message_t &message : std::exchange(coming, {})) {
+                late.emplace_back(world.now + 2s, message);
+            }
+            for (; !late.empty() && late.front().first <= world.now; late.pop_front()) {
+                coming.push_back(late.front().second);
+            }
+        };
+        world.meanwhile = [&]() { roundTrip.tick(); };
+        const auto status = world.load(200s);
+        CHECK_MESSAGE((status.state == State::Complete) == measured, static_cast<const std::string &>(status.why), ", known ", status.known, ", reads ", status.reads);
+        if (measured) {
+            CHECK(world.right());
+            CHECK(world.vehicle.reads.size() == 200);
+        }
+        // Nothing goes on any more, and nothing is asked of the vehicle
+        world.run(3s);
+        int questions = 0;
+        world.toVehicle = [&](const auto &message) { questions += message.msgid == MAVLINK_MSG_ID_TIMESYNC; return 1; };
+        world.run(10s);
+        CHECK(questions == 0);
+    }
+}
