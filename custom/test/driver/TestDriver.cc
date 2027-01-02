@@ -42,6 +42,7 @@
 #include "EngineCommands.h"
 #include "EngineHost.h"
 #include "EngineLinks.h"
+#include "EngineState.h"
 #endif
 #include "Fact.h"
 #include "FenceCheck.h"
@@ -152,6 +153,8 @@ private:
             _connect(command.value(QStringLiteral("udp_port")).toInt(), command.value(QStringLiteral("units")).toString());
         } else if (name == QStringLiteral("connect_another")) {
             _connectAnother(command.value(QStringLiteral("udp_port")).toInt());
+        } else if (name == QStringLiteral("second_way")) {
+            _secondWay(command.value(QStringLiteral("udp_port")).toInt());
         } else if (name == QStringLiteral("use_vehicle")) {
             _useVehicle(command.value(QStringLiteral("id")).toInt());
         } else if (name == QStringLiteral("select_vehicles")) {
@@ -185,6 +188,8 @@ private:
             _statusMenu();
         } else if (name == QStringLiteral("break_engine")) {
             _breakEngine();
+        } else if (name == QStringLiteral("hang")) {
+            _hang(command.value(QStringLiteral("seconds")).toInt());
         } else if (name == QStringLiteral("close_messages")) {
             _closeMessages();
         } else {
@@ -281,6 +286,68 @@ private:
             _busy = false;
             _refuse(QStringLiteral("cannot open the port"));
         }
+    }
+
+    /// Another link to the same vehicle, as ELRS beside Wi-Fi. Answers at once: `ways` of the state says when the vehicle is heard there
+    void _secondWay(int port)
+    {
+        if (port <= 0 || port > 65535 || !_configuration || _another || MultiVehicleManager::instance()->vehicles()->count() != 1) {
+            _refuse(QStringLiteral("needs a udp_port and one vehicle"));
+            return;
+        }
+        auto *const configuration = new UDPConfiguration(QStringLiteral("second"));
+        configuration->setLocalPort(static_cast<quint16>(port));
+        _another = SharedLinkConfigurationPtr(configuration);
+        LinkManager::instance()->setConnectionsAllowed();
+        const bool connected = LinkManager::instance()->createConnectedLink(_another);
+        LinkManager::instance()->setConnectionsSuspended(QStringLiteral("test driver"));
+        if (connected) {
+            _answer({{QStringLiteral("ok"), true}});
+        } else {
+            _refuse(QStringLiteral("cannot open the port"));
+        }
+    }
+
+    /// The links on which the vehicle is heard now, by name, the one that messages go to first
+    static QJsonArray _ways(Vehicle *vehicle)
+    {
+        const VehicleLinkManager *const links = vehicle->vehicleLinkManager();
+        const QStringList names = links->linkNames();
+        const QStringList lost = links->linkStatuses();     // empty for one that is heard
+        QJsonArray ways;
+        for (qsizetype i = 0; i < names.size(); ++i) {
+            if (!lost.value(i).isEmpty()) {
+                continue;
+            }
+            if (names[i] == links->primaryLinkName()) {
+                ways.prepend(names[i]);
+            } else {
+                ways.append(names[i]);
+            }
+        }
+        return ways;
+    }
+
+    /// The warnings in the list of the links
+    static QJsonArray _linkWarnings()
+    {
+#ifdef DRONEHUB_ENGINE
+        const EngineLinks *const links = qobject_cast<CustomPlugin *>(QGCCorePlugin::instance())->engineLinks();
+        return links ? QJsonArray::fromStringList(links->state()->warnings()) : QJsonArray();
+#else
+        return {};
+#endif
+    }
+
+    /// The thread of the screen stands still, as with a fault in its code. Nothing is answered until it goes on
+    void _hang(int seconds)
+    {
+        if (seconds <= 0 || seconds > 60) {
+            _refuse(QStringLiteral("seconds: 1 to 60"));
+            return;
+        }
+        _answer({{QStringLiteral("ok"), true}});
+        QThread::sleep(static_cast<unsigned long>(seconds));
     }
 
     /// The way of the vehicle list in the toolbar. Answers when the app shows this vehicle
@@ -886,6 +953,8 @@ private:
                  {QStringLiteral("lat"), position.latitude()},
                  {QStringLiteral("lon"), position.longitude()},
                  {QStringLiteral("link_lost"), vehicle->vehicleLinkManager()->communicationLost()},
+                 {QStringLiteral("ways"), _ways(vehicle)},
+                 {QStringLiteral("link_warnings"), _linkWarnings()},
                  {QStringLiteral("status"), status},
                  {QStringLiteral("engine"), _engineState()},
                  {QStringLiteral("plans_through_engine"), plansThroughEngine},

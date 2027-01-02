@@ -1,5 +1,5 @@
 # Tests that need a whole QGC with a simulated vehicle. Included at the end of the root CMakeLists.txt
-# when -DQGC_BUILD_TESTING=ON. Run: DroneHubGCS --unittest:StagedParametersTest (or LostVehiclesTest, GeoFenceUploadTest, VehicleAnswerTest, PlanUploadTest, MapTileReplyTest, PageWidthUITest, HudUnitsUITest, FlyActionsUITest, EarlyParametersTest, ParametersStallTest, VideoStopTest, Px4TakeoffTest, ArmingAnswerTest, ConfigSwitchesUITest)
+# when -DQGC_BUILD_TESTING=ON. Run: DroneHubGCS --unittest:StagedParametersTest (or LostVehiclesTest, GeoFenceUploadTest, VehicleAnswerTest, PlanUploadTest, MapTileReplyTest, PageWidthUITest, HudUnitsUITest, FlyActionsUITest, EarlyParametersTest, ParametersStallTest, VideoStopTest, Px4TakeoffTest, ArmingAnswerTest, ConfigSwitchesUITest, MotorStopUITest)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/StagedParametersTest.cc
     ${CMAKE_CURRENT_LIST_DIR}/StagedParametersTest.h
@@ -31,6 +31,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/ArmingAnswerTest.h
     ${CMAKE_CURRENT_LIST_DIR}/ConfigSwitchesUITest.cc
     ${CMAKE_CURRENT_LIST_DIR}/ConfigSwitchesUITest.h
+    ${CMAKE_CURRENT_LIST_DIR}/MotorStopUITest.cc
+    ${CMAKE_CURRENT_LIST_DIR}/MotorStopUITest.h
 )
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 add_qgc_test(StagedParametersTest LABELS Integration Vehicle SERIAL)
@@ -48,6 +50,7 @@ add_qgc_test(VideoStopTest LABELS Unit)
 add_qgc_test(Px4TakeoffTest LABELS Integration Vehicle SERIAL)
 add_qgc_test(ArmingAnswerTest LABELS Integration Vehicle SERIAL)
 add_qgc_test(ConfigSwitchesUITest LABELS Integration SERIAL)
+add_qgc_test(MotorStopUITest LABELS Integration SERIAL)
 
 # The tests of the engine in the app: every <name>Test.cc in engine/, without a line here
 if(DRONEHUB_ENGINE)
