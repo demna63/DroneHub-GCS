@@ -11,6 +11,9 @@ QtObject {
     /// While a switch goes off: {parameter: raw value} of what it changes, as the user has chosen it and not as Claude suggests
     property var _taken: null
 
+    /// What the getters of view() read now. A plain object: nothing may be bound to it
+    readonly property var _reads: ({ vehicle: false })
+
     /// The parameter, or null when this vehicle does not have it
     function fact(name) {
         return panel.parameterExists(-1, name) ? panel.getParameterFact(-1, name, false) : null
@@ -24,10 +27,22 @@ QtObject {
         }
         const stage = _stage
         return {
-            get value()     { void(stage.revision); void(source.value); return Number(stage.value(source)) },
+            get value()     { void(stage.revision); void(source.value); return Number(_reads.vehicle ? stage.vehicleValue(source) : stage.value(source)) },
             set value(v)    { _take(name, source); stage.set(source, v) },
-            get rawValue()  { void(stage.revision); void(source.value); return Number(stage.rawValue(source)) },
+            get rawValue()  { void(stage.revision); void(source.value); return Number(_reads.vehicle ? stage.vehicleRawValue(source) : stage.rawValue(source)) },
             set rawValue(v) { _take(name, source); stage.setRaw(source, v) }
+        }
+    }
+
+    /// Whether an expression of the page about its views is another one with the values of the vehicle: then what a switch shows is
+    /// not written yet. Another action for a failsafe that stays on does not change its switch
+    function differs(expression) {
+        const wanted = expression()
+        _reads.vehicle = true
+        try {
+            return expression() !== wanted
+        } finally {
+            _reads.vehicle = false
         }
     }
 
