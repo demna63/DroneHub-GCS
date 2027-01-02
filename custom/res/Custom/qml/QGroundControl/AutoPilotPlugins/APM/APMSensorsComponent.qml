@@ -451,7 +451,7 @@ StagedSetupPage {
                         readonly property bool _used:       { void(page._stage.revision); return !_use || (void(_use.value), Number(page._stage.value(_use)) !== 0) }
                         /// Place in the order of use: staged, and what the vehicle has. -1: none
                         readonly property int _priority:    { void(page._stage.revision); return _slot(fact => page._stage.rawValue(fact)) }
-                        readonly property int _priorityNow: _slot(fact => fact.rawValue)
+                        readonly property int _priorityNow: { void(page._stage.revision); return _slot(fact => page._stage.vehicleValue(fact)) }
                         function _slot(read) {
                             const id = Number(sensorParams.rgCompassId[index].rawValue)
                             return sensorParams.compassPrioFactsAvailable ? sensorParams.rgCompassPrio.findIndex(fact => (void(fact.rawValue), Number(read(fact)) === id)) : -1
