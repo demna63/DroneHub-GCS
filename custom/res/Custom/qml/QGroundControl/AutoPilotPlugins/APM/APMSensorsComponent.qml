@@ -456,6 +456,19 @@ StagedSetupPage {
                             const id = Number(sensorParams.rgCompassId[index].rawValue)
                             return sensorParams.compassPrioFactsAvailable ? sensorParams.rgCompassPrio.findIndex(fact => (void(fact.rawValue), Number(read(fact)) === id)) : -1
                         }
+                        /// The compass that stands at \a slot goes where this one was, or to a free place: none drops out of the order
+                        function _take(slot) {
+                            const places = sensorParams.rgCompassPrio.slice(0, page._compassCount)
+                            const before = _priority >= 0 ? _priority : places.findIndex((fact, i) => i !== slot && Number(page._stage.rawValue(fact)) === 0)
+                            const other = page._stage.rawValue(places[slot])
+                            if (before === slot) {
+                                return
+                            }
+                            page._stage.setRaw(places[slot], sensorParams.rgCompassId[index].rawValue)
+                            if (before >= 0) {
+                                page._stage.setRaw(sensorParams.rgCompassPrio[before], other)
+                            }
+                        }
 
                         Layout.fillWidth:   true
                         visible:            !page._panelShown && sensorParams.rgCompassAvailable[index]
@@ -489,7 +502,7 @@ StagedSetupPage {
                                 enabled:    !page._stage.writing
                                 options:    Array.from({ length: page._compassCount }, (_, i) => String(i + 1))
                                 current:    compass._priority
-                                onChosen:   (slot) => page._stage.setRaw(sensorParams.rgCompassPrio[slot], sensorParams.rgCompassId[compass.index].rawValue)
+                                onChosen:   (slot) => compass._take(slot)
                                 StagedEdge {
                                     radius:     parent.radius
                                     visible:    compass._priority !== compass._priorityNow
