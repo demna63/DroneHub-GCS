@@ -150,7 +150,8 @@ private:
         } else if (_busy) {
             _refuse(QStringLiteral("busy"));
         } else if (name == QStringLiteral("connect")) {
-            _connect(command.value(QStringLiteral("udp_port")).toInt(), command.value(QStringLiteral("units")).toString());
+            _connect(command.value(QStringLiteral("udp_port")).toInt(), command.value(QStringLiteral("units")).toString(),
+                     command.value(QStringLiteral("elrs_rate")).toString());
         } else if (name == QStringLiteral("connect_another")) {
             _connectAnother(command.value(QStringLiteral("udp_port")).toInt());
         } else if (name == QStringLiteral("second_way")) {
@@ -213,7 +214,7 @@ private:
     }
 
     /// Answers when the app has read the vehicle: all parameters, then its plan
-    void _connect(int port, const QString &units)
+    void _connect(int port, const QString &units, const QString &elrsRate)
     {
         if (port <= 0 || port > 65535) {
             _refuse(QStringLiteral("no udp_port"));
@@ -229,6 +230,7 @@ private:
         }
         auto *const configuration = new UDPConfiguration(QStringLiteral("test"));
         configuration->setLocalPort(static_cast<quint16>(port));
+        configuration->setElrsRate(elrsRate);
         SharedLinkConfigurationPtr shared(configuration);
         MultiVehicleManager *const vehicles = MultiVehicleManager::instance();
         _busy = true;

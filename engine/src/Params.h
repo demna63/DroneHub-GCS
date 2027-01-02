@@ -10,6 +10,7 @@
 
 #include "Engine.h"
 #include "ParamValue.h"
+#include "RoundTrip.h"
 
 namespace dh {
 
@@ -158,6 +159,10 @@ public:
     Params(const Params &) = delete;
     Params &operator=(const Params &) = delete;
 
+    /// How long an answer takes is measured while something is read, and nothing is asked for again before that is over.
+    /// Without it Config::readAgainAfter holds, however slow the link is. It has to live longer than this one
+    void measureWith(RoundTrip &roundTrip);
+
     /// Reads all of them again. What was known before stays in list() until this has ended. When the vehicle gets lost it is
     /// Incomplete, and goes on by itself when it is back: with the missing ones, or from the beginning when it has rebooted or
     /// may be another one
@@ -270,6 +275,8 @@ private:
     ParamEncoding _encoding(uint8_t systemId) const;
     void _received(const mavlink_message_t &message);
     void _receivedVersion(const mavlink_message_t &message);
+    void _measure(uint8_t systemId, const Table &table);
+    Config _for(uint8_t systemId) const;
     void _tickIdentity(uint8_t systemId, Table &table);
     void _tickLoad(uint8_t systemId, Table &table);
     /// The steps before the check that a list from the store needs. False: the whole one has to be read
@@ -287,6 +294,8 @@ private:
 
     Engine &_engine;
     const Config _config;
+    RoundTrip *_roundTrip = nullptr;
+    std::set<uint8_t> _measured;                ///< vehicles of which it is told that something is going on
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::function<void(const Changed &)> _onChanged;

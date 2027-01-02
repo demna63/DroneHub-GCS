@@ -55,6 +55,8 @@ private slots:
     void _qgcCallsALinkLostWhenTheEngineSaysNothing();
     void _whatASilentEngineSaidLastIsNotShown();
     void _anAppThatStandsStillDoesNotBlameTheEngine();
+    void _elrsGetsNoMoreThanItCarries();
+    void _elrsRateIsKept();
 
 private:
     void _engineOn();

@@ -3,8 +3,10 @@
 # In place of ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink (vehicles.py puts this folder first in PATH).
 # PX4 sends to 14550 by itself: a ground station that runs on this computer would find the simulated vehicle.
 
-# The app, through proxy.py: as the link to a ground station in PX4
-mavlink start -x -u "$SITL_APP_LOCAL" -o "$SITL_APP" -r 4000000 -f
+# The app, through proxy.py: as the link to a ground station in PX4. Over a radio its port has to be set to what that carries
+# (MAV_x_RATE): PX4 goes down to a hundredth of its rate when the radio is full, and not further. And to the messages that are made for
+# one (MAV_x_MODE 13, Low Bandwidth): of the normal ones each then comes so rarely that the height on the screen is 5 s old
+mavlink start -x -u "$SITL_APP_LOCAL" -o "$SITL_APP" -r "${SITL_APP_RATE:-4000000}" ${SITL_APP_MODE:+-m "$SITL_APP_MODE"} -f
 # A second way to the same app, for a scenario with two_ways
 if [ -n "$SITL_APP_2" ]
 then

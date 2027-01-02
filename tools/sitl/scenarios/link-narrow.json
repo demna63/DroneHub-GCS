@@ -1,0 +1,130 @@
+{
+  "about": "Over ExpressLRS at 250Hz, set so in the app: all parameters come, the radio drops nothing of the app, and \"come back\" is with the vehicle within 2 s.",
+  "with_engine": true,
+  "elrs_rate": "250Hz",
+  "narrow": {
+    "to_app": {
+      "bytes_per_second": 590,
+      "buffer": 1024,
+      "tells": true
+    },
+    "to_vehicle": {
+      "bytes_per_second": 300,
+      "buffer": 512
+    }
+  },
+  "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+)$",
+  "may_become": {
+    "MIS_TOTAL": [
+      0,
+      1
+    ]
+  },
+  "on": {
+    "arducopter": {
+      "why": "MOT_THST_HOVER: it learns in flight which throttle holds the height (MOT_HOVER_LEARN)",
+      "may_change": "^(COMPASS_DEC|INS_(GYR|ACC)\\d?_ID|INS_GYR(\\d?OFFS_[XYZ]|\\d_CALTEMP)|BARO\\d_GND_PRESS|MAV\\d_(RAW_SENS|EXT_STAT|RC_CHAN|RAW_CTRL|POSITION|EXTRA[123]|PARAMS|ADSB)|STAT_[A-Z]+|MOT_THST_HOVER)$"
+    },
+    "px4": {
+      "why": "CAL_BARO0_OFF: PX4 calibrates the barometer with GPS after the start. After a flight it keeps what it has learned about the accelerometer and the gyroscope (CAL_ACC0, CAL_GYRO0), counts the flight and its time (COM_FLIGHT_UUID, LND_FLIGHT_T), and EKF2 writes which sensors it really uses (EKF2_SENS_EN)",
+      "may_change": "^(CAL_BARO0_OFF|CAL_(ACC|GYRO)0_[A-Z]+|COM_FLIGHT_UUID|LND_FLIGHT_T_(HI|LO)|EKF2_SENS_EN)$",
+      "may_become": {}
+    }
+  },
+  "steps": [
+    {
+      "do": "connect",
+      "within": 900
+    },
+    {
+      "do": "set_params",
+      "values": {
+        "RTL_ALT_M": 12
+      },
+      "on": {
+        "px4": {
+          "why": "its name in PX4",
+          "values": {
+            "RTL_RETURN_ALT": 12
+          }
+        }
+      }
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "navigates": true
+      },
+      "within": 90,
+      "steady": 3,
+      "status": "readyToFly",
+      "app_within": 30
+    },
+    {
+      "do": "act",
+      "action": "arm",
+      "vehicle": {
+        "armed": true,
+        "landed": true
+      },
+      "within": 20
+    },
+    {
+      "do": "act",
+      "action": "takeoff",
+      "altitude": 10,
+      "vehicle": {
+        "armed": true,
+        "landed": false,
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "steady": 3,
+      "highest": 11.5
+    },
+    {
+      "do": "act",
+      "action": "goto",
+      "lat": 42.6604,
+      "lon": 44.64,
+      "vehicle": {
+        "mode": "goto",
+        "near": [
+          42.6604,
+          44.64,
+          2
+        ],
+        "altitude": [
+          10,
+          1
+        ]
+      },
+      "within": 40,
+      "steady": 2
+    },
+    {
+      "do": "act",
+      "action": "rtl",
+      "vehicle": {
+        "armed": true,
+        "mode": "rtl"
+      },
+      "within": 2
+    },
+    {
+      "do": "wait",
+      "vehicle": {
+        "armed": false,
+        "landed": true,
+        "home": 3
+      },
+      "within": 120,
+      "highest": 13.5
+    }
+  ]
+}

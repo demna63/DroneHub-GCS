@@ -601,6 +601,33 @@ Params::~Params()
     }
 }
 
+void Params::measureWith(RoundTrip &roundTrip) { _roundTrip = &roundTrip; }
+
+void Params::_measure(uint8_t systemId, const Table &table)
+{
+    if (!_roundTrip) {
+        return;
+    }
+    const bool busy = table.status.state == State::Loading || !table.writes.empty() || !table.reads.empty() || !table.checks.empty();
+    if (busy && _measured.insert(systemId).second) {
+        _roundTrip->begin(systemId);
+    } else if (!busy && _measured.erase(systemId) > 0) {
+        _roundTrip->end(systemId);
+    }
+}
+
+/// As it is for this vehicle: over a narrow link the answer may stand behind two seconds of telemetry. Asked again before it is there,
+/// the same comes twice, and takes the room of what is still missing
+/// Not for writing: who has given the order waits only so long for the end of it, and the same written twice does no harm
+Params::Config Params::_for(uint8_t systemId) const
+{
+    Config config = _config;
+    if (_roundTrip && _roundTrip->measured(systemId)) {
+        config.readAgainAfter = std::max(config.readAgainAfter, _roundTrip->wait(systemId));
+    }
+    return config;
+}
+
 bool Params::_send(Request &request, const mavlink_message_t &message) { return request.send(_engine, _now(), message); }
 
 Params::Table &Params::_table(uint8_t systemId)
@@ -949,6 +976,7 @@ void Params::_receivedVersion(const mavlink_message_t &message)
 /// Asks the vehicle for its number when a list is read, and again when it comes back
 void Params::_tickIdentity(uint8_t systemId, Table &table)
 {
+    const Config config = _for(systemId);
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle || table.status.state == State::None) {
         return;
@@ -1013,7 +1041,7 @@ void Params::_tickIdentity(uint8_t systemId, Table &table)
         table.status.state = State::Outdated;
         table.status.why = Why(Reason::NotIdentified, "the vehicle was lost, and it is not known whether this is the same one");
     }
-    table.identity.ask(_engine, _now(), systemId, _config.mostReads, _config.readAgainAfter);
+    table.identity.ask(_engine, _now(), systemId, config.mostReads, config.readAgainAfter);
 }
 
 ParamEncoding Params::_encoding(uint8_t systemId) const
@@ -1045,6 +1073,7 @@ void Params::tick()
     };
     for (const auto &[systemId, table] : _tables) {
         saysState(systemId, *table);            // of a message or of load(): it may be another one at the end of this tick()
+        _measure(systemId, *table);
         _tickIdentity(systemId, *table);
         _tickWrites(systemId, *table);
         _tickSettled(systemId, *table);
@@ -1294,6 +1323,7 @@ void Params::_tickWrites(uint8_t systemId, Table &table)
 
 void Params::_tickSettled(uint8_t systemId, Table &table)
 {
+    const Config config = _for(systemId);
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle || vehicle->lost || vehicle->twoAddresses || table.identity.doubt) {
@@ -1312,10 +1342,10 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
         if (!request) {
             return now >= one.second.until;
         }
-        if (request->waits(now, _config.readAgainAfter)) {
+        if (request->waits(now, config.readAgainAfter)) {
             return false;
         }
-        if (request->over(_config.mostReads)) {
+        if (request->over(config.mostReads)) {
             if (table.unsure.contains(one.first) && table.status.state == State::Complete) {
                 table.status.state = State::Outdated;
                 table.status.why = table.again = Why(Reason::WriteUnknown, "it is not known whether " + one.first
@@ -1327,7 +1357,7 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
             }
             return true;
         }
-        if (request->tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+        if (request->tries == 0 && table.outstanding(config, now) >= config.mostOutstanding) {
             return false;
         }
         (void) _send(*request, requestRead(systemId, -1, one.first));
@@ -1337,6 +1367,7 @@ void Params::_tickSettled(uint8_t systemId, Table &table)
 
 void Params::_tickReads(uint8_t systemId, Table &table)
 {
+    const Config config = _for(systemId);
     const Time now = _now();
     const auto vehicle = _engine.vehicle(systemId);
     for (Table::Read &read : table.reads) {
@@ -1347,14 +1378,14 @@ void Params::_tickReads(uint8_t systemId, Table &table)
             read.result = ReadResult{{}, vehicle ? Why(Reason::Lost, "the vehicle is lost") : Why(Reason::NoVehicle, "there is no such vehicle")};
             continue;
         }
-        if (read.request && read.request->waits(now, _config.readAgainAfter)) {
+        if (read.request && read.request->waits(now, config.readAgainAfter)) {
             continue;
         }
-        if (read.request && read.request->over(_config.mostReads)) {
+        if (read.request && read.request->over(config.mostReads)) {
             read.result = ReadResult{{}, vehicle->twoAddresses ? Why(Reason::TwoAddresses, "the vehicle is heard at two addresses") : saysWhy(*read.request)};
             continue;
         }
-        if (!read.request && table.outstanding(_config, now) >= _config.mostOutstanding) {
+        if (!read.request && table.outstanding(config, now) >= config.mostOutstanding) {
             continue;
         }
         if (!read.request) {
@@ -1577,6 +1608,7 @@ void Params::_tickCheck(uint8_t systemId, Table &table)
 
 void Params::_tickLoad(uint8_t systemId, Table &table)
 {
+    const Config config = _for(systemId);
     using Phase = Table::Phase;
     const auto vehicle = _engine.vehicle(systemId);
     if (table.phase == Phase::Idle) {
@@ -1633,7 +1665,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (!table.pausedSince) {
             table.pausedSince = now;
         }
-        if (now - *table.pausedSince >= _config.pausedAtMost) {
+        if (now - *table.pausedSince >= config.pausedAtMost) {
             return table.ends(State::Incomplete, Why(Reason::TwoAddresses, "the vehicle is heard at two addresses"));
         }
         table.status.why = Why(Reason::TwoAddresses, "the vehicle is heard at two addresses: waiting until there is one");
@@ -1645,10 +1677,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         table.phase = Phase::Paused;            // from the beginning: that is little
     }
     if (table.phase == Phase::Cut) {            // is it still the same start of the vehicle?
-        if (!table.booted && table.time.tries < _config.mostReads && !table.time.waits(now, _config.readAgainAfter)) {
+        if (!table.booted && table.time.tries < config.mostReads && !table.time.waits(now, config.readAgainAfter)) {
             (void) _send(table.time, requestMessage(systemId, MAVLINK_MSG_ID_SYSTEM_TIME));
         }
-        const auto open = [&](const Request &one) { return one.tries < _config.mostReads || one.waits(now, _config.readAgainAfter); };
+        const auto open = [&](const Request &one) { return one.tries < config.mostReads || one.waits(now, config.readAgainAfter); };
         if ((table.identity.doubt && !table.identity.answered && open(table.identity.request)) || (!table.identity.doubt && !table.booted && open(table.time))) {
             return;
         }
@@ -1688,7 +1720,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (!table.writes.empty()) {
             return;                             // they were asked for first
         }
-        if (table.bootsSince && now - *table.bootsSince < _config.bootAtMost) {
+        if (table.bootsSince && now - *table.bootsSince < config.bootAtMost) {
             table.status.why = kStarting;
             return;
         }
@@ -1698,7 +1730,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return table.ends(State::Incomplete, kUnknownEncoding);
         }
         table.pausedSince.reset();
-        if (table.round >= _config.mostRounds) {
+        if (table.round >= config.mostRounds) {
             return table.ends(State::Incomplete, Why(Reason::Interrupted, "the list was interrupted too often"));
         }
         if (table.identity.doubt && !table.whole) {
@@ -1706,7 +1738,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         table.ours = table.ours && !table.identity.doubt;
         table.forgets();
-        if (table.px4 && (table.own || (_store.read && table.from != From::Vehicle)) && table.storeTries < _config.mostRounds) {
+        if (table.px4 && (table.own || (_store.read && table.from != From::Vehicle)) && table.storeTries < config.mostRounds) {
             table.beginStored(now);
             return;                             // the vehicle is asked for its number first
         }
@@ -1731,10 +1763,10 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
     if (table.phase == Phase::List) {
         if (table.have.empty()) {
-            if (table.request.waits(now, _config.listAgainAfter)) {
+            if (table.request.waits(now, config.listAgainAfter)) {
                 return;
             }
-            if (table.request.over(_config.mostListsUnanswered)) {
+            if (table.request.over(config.mostListsUnanswered)) {
                 return table.ends(State::Incomplete, saysWhy(table.request).then(": the request for the list"));
             }
             table.status.lists += _send(table.request, requestList(systemId));
@@ -1742,9 +1774,9 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         }
         // PX4 sends a value that has changed with its index too. A few of many are no list: asking for the whole one again is
         // far less than asking for each of the others
-        const bool few = table.have.size() <= _config.mostOutstanding && table.have.size() < table.status.count;
-        if (few && !table.request.over(_config.mostListsUnanswered)) {
-            if (now - std::max(table.lastNew, table.request.sent) >= _config.listAgainAfter) {
+        const bool few = table.have.size() <= config.mostOutstanding && table.have.size() < table.status.count;
+        if (few && !table.request.over(config.mostListsUnanswered)) {
+            if (now - std::max(table.lastNew, table.request.sent) >= config.listAgainAfter) {
                 table.have.clear();             // else the new list seems to have reached the place of these
                 table.fresh.clear();
                 table.resumed = false;
@@ -1753,14 +1785,14 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             return;
         }
         if (table.listsMore == 0) {
-            if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < _config.quietAfter) {
+            if (!table.have.contains(uint16_t(table.status.count - 1)) && now - table.lastNew < config.quietAfter) {
                 return;
             }
         } else if (table.heard <= table.request.sent) {
-            if (now - table.request.sent < _config.readAgainAfter) {
+            if (now - table.request.sent < config.readAgainAfter) {
                 return;
             }
-        } else if (!table.endCame && now - table.heard < _config.quietAfter) {
+        } else if (!table.endCame && now - table.heard < config.quietAfter) {
             return;
         }
         // A PX4 sends its list much faster than it can be asked for each one, and most of what is missing comes with it. It sends
@@ -1774,7 +1806,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
             table.listsCame += came;
             table.listsSilent = came ? 0 : table.listsSilent + 1;
         }
-        if (table.px4 && !table.resumed && many && table.listsCame < _config.mostListsMore && table.listsSilent < _config.mostListsMore) {
+        if (table.px4 && !table.resumed && many && table.listsCame < config.mostListsMore && table.listsSilent < config.mostListsMore) {
             ++table.listsMore;
             table.endCame = false;
             table.status.lists += _send(table.request, requestList(systemId));
@@ -1786,19 +1818,19 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     if (table.phase == Phase::Gaps) {
         const std::vector<uint16_t> missing = table.missing();
         std::erase_if(table.gaps, [&](const auto &gap) { return gap.first >= table.status.count; });
-        const size_t waiting = table.outstanding(_config, now);
+        const size_t waiting = table.outstanding(config, now);
         // Not every one of hundreds has to fail five times when the vehicle has fallen silent
-        const bool silent = now - table.lastNew >= _config.readAgainAfter * _config.mostReads;
-        size_t room = _config.mostOutstanding - std::min(waiting, _config.mostOutstanding);
+        const bool silent = now - table.lastNew >= config.readAgainAfter * config.mostReads;
+        size_t room = config.mostOutstanding - std::min(waiting, config.mostOutstanding);
         bool open = false;
         for (const uint16_t index : missing) {
             const auto gap = table.gaps.find(index);
-            if (silent || (gap != table.gaps.end() && table.gaveUp(_config, gap->second, now))) {
+            if (silent || (gap != table.gaps.end() && table.gaveUp(config, gap->second, now))) {
                 continue;
             }
             open = true;
             const bool isNew = gap == table.gaps.end();
-            if (!isNew && (gap->second.over(_config.mostReads) || now - gap->second.sent < table.lostAfter(_config, gap->second))) {
+            if (!isNew && (gap->second.over(config.mostReads) || now - gap->second.sent < table.lostAfter(config, gap->second))) {
                 continue;
             }
             const bool takesRoom = isNew || table.px4;      // else it has kept its place
@@ -1820,8 +1852,8 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
     }
 
     // ArduPilot repeats in the whole list how many there were when it began. Only a question after it tells how many there are
-    if (!table.checked && (!table.asked || now - table.request.sent >= _config.readAgainAfter)) {
-        if (!table.request.over(_config.mostReads)) {
+    if (!table.checked && (!table.asked || now - table.request.sent >= config.readAgainAfter)) {
+        if (!table.request.over(config.mostReads)) {
             // Another one each time: the way of this one may be the trouble
             table.checkName = table.px4 || table.fresh.empty()
                 ? kHash : std::next(table.fresh.begin(), long(size_t(table.request.tries) % table.fresh.size()))->first;
@@ -1868,7 +1900,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
         if (table.from == From::CacheOnly) {
             return table.endsWithoutStore();
         }
-        if (table.round >= _config.mostRounds) {
+        if (table.round >= config.mostRounds) {
             return table.ends(State::Incomplete, Why(Reason::KeepsChanging, "the parameters kept changing while they were read"));
         }
         const auto last = table.hash;
@@ -1886,6 +1918,7 @@ void Params::_tickLoad(uint8_t systemId, Table &table)
 
 bool Params::_tickStored(uint8_t systemId, Table &table)
 {
+    const Config config = _for(systemId);
     using Phase = Table::Phase;
     const Time now = _now();
     if (table.storedWrong) {
@@ -1893,7 +1926,7 @@ bool Params::_tickStored(uint8_t systemId, Table &table)
     }
     if (table.phase == Phase::Stored) {
         if (!table.identity.answered) {
-            return !table.identity.request.over(_config.mostReads) || table.identity.request.waits(now, _config.readAgainAfter);
+            return !table.identity.request.over(config.mostReads) || table.identity.request.waits(now, config.readAgainAfter);
         }
         if (!table.cache) {
             if (table.own) {
@@ -1910,10 +1943,10 @@ bool Params::_tickStored(uint8_t systemId, Table &table)
             table.request = {};
         }
         if (!table.checked) {
-            if (table.request.waits(now, _config.readAgainAfter)) {
+            if (table.request.waits(now, config.readAgainAfter)) {
                 return true;
             }
-            if (table.request.over(_config.mostReads)) {
+            if (table.request.over(config.mostReads)) {
                 return false;
             }
             table.asked = true;
@@ -1934,13 +1967,13 @@ bool Params::_tickStored(uint8_t systemId, Table &table)
     }
     if (table.phase == Phase::Uncovered) {
         for (auto &[name, request] : table.uncovered) {
-            if (request.waits(now, _config.readAgainAfter)) {
+            if (request.waits(now, config.readAgainAfter)) {
                 continue;
             }
-            if (request.over(_config.mostReads)) {
+            if (request.over(config.mostReads)) {
                 return false;
             }
-            if (request.tries == 0 && table.outstanding(_config, now) >= _config.mostOutstanding) {
+            if (request.tries == 0 && table.outstanding(config, now) >= config.mostOutstanding) {
                 continue;
             }
             table.status.reads += _send(request, requestRead(systemId, -1, name));

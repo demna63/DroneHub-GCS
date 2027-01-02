@@ -26,8 +26,12 @@
  #include "QGCLoggingCategory.h"
  #include "Vehicle.h"
  #include "VehicleLinkManager.h"
-@@ -253,7 +254,10 @@
+@@ -253,10 +254,17 @@
  
++    // DroneHub: over ExpressLRS the vehicle shows it later. Its engine repeats the order meanwhile
++    const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
++    const int rounds = (link && link->isElrs()) ? 40 : 13;
++
      // We try 3 times
      for (int retries = 0; retries < 3; retries++) {
 -        vehicle->setFlightMode(flightMode);
@@ -37,7 +41,11 @@
 +        }
  
          // Wait for vehicle to return flight mode
-         for (int i = 0; i < 13; i++) {
+-        for (int i = 0; i < 13; i++) {
++        for (int i = 0; i < rounds; i++) {
+             if (vehicle->flightMode() == flightMode) {
+                 flightModeChanged = true;
+                 break;
 --- a/src/Vehicle/MavCommandQueue.cc
 +++ b/src/Vehicle/MavCommandQueue.cc
 @@ -7,6 +7,7 @@

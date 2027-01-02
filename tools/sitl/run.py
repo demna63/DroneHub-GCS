@@ -463,6 +463,11 @@ def narrow_of(scenario, step):
     return {names[name]: Narrow(**values) for name, values in {**scenario, **step}.get('narrow', {}).items()}
 
 
+def check_paced(link):
+    """The app knows how much the radio carries (elrs_rate): then the radio has nothing to drop, and the vehicle never thinks the app is gone"""
+    return [f'the radio has dropped {dict(link.lost)} of the app'] if link.lost else []
+
+
 def check_disorder(rules, proofs, log):
     """A scenario whose messages came as always would pass and prove nothing. log: {direction: [line of link.log]}"""
     problems = []
@@ -520,7 +525,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
     units = scenario.get('units', 'metric')
     try:
         two_ways = scenario.get('two_ways', False)
-        simulator = vehicle(files, work, ports, two_ways=two_ways)
+        rate = scenario.get('narrow', {}).get('to_app', {}).get('bytes_per_second')
+        simulator = vehicle(files, work, ports, two_ways=two_ways, rate=rate)
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
         second = Proxy(ports.vehicle_2, ports.app_2) if two_ways else None
@@ -545,7 +551,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             traced = proxy.traced()
             traced_2 = second.traced() if second else None
             if step['do'] == 'connect':
-                answer = app.ask('connect', udp_port=ports.app, units=units)
+                radio = {'elrs_rate': scenario['elrs_rate']} if 'elrs_rate' in scenario else {}
+                answer = app.ask('connect', timeout=step.get('within', 120), udp_port=ports.app, units=units, **radio)
                 app.ask('close_messages')       # that the units hold from now on
                 if second:
                     answer = second_way(app, ports.app_2)
@@ -630,6 +637,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 print(f'    {direction}, narrow: {link.summary()}')
                 lost[f'{name}, {direction}, narrow'] = {'messages': dict(link.messages), 'lost': dict(link.lost), 'bytes': link.bytes,
                                                         'longest': round(link.longest, 3), 'most waiting': link.most}
+            if 'elrs_rate' in scenario:
+                problems += [f'{name}: {p}' for p in check_paced(narrow[TO_VEHICLE])]
             for direction, rule in rules.items():
                 print(f'    {direction}: {rule.summary()}')
                 lost[f'{name}, {direction}'] = {what: dict(getattr(rule, what)) for what in ('messages', 'twice', 'delayed', 'overtaken')}

@@ -57,6 +57,7 @@ PlanDraftCard 1.0 PlanDraftCard.qml
 LostVehicleCard 1.0 LostVehicleCard.qml
 EngineArmCard 1.0 EngineArmCard.qml
 EngineLinkList 1.0 EngineLinkList.qml
+ElrsRate 1.0 ElrsRate.qml
 EngineLinkWarning 1.0 EngineLinkWarning.qml
 LostVehicleMapItem 1.0 LostVehicleMapItem.qml
 SearchButton 1.0 SearchButton.qml

@@ -5,6 +5,7 @@
 #include "EngineTransport.h"
 
 #include "Decoder.h"
+#include "Paced.h"
 
 #include "EngineHost.h"
 #include "EngineLink.h"
@@ -20,6 +21,7 @@
 #include <QtNetwork/QHostInfo>
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <optional>
 #include <set>
@@ -262,9 +264,14 @@ void EngineLink::_open()
             links->_tell(ticket, [data](EngineLink &link) { emit link.bytesSent(&link, data); });
         },
     };
-    const bool posted = _post([on = _onEngine, make = EngineTransport::maker(*_config, _addresses),
+    const bool posted = _post([on = _onEngine, make = EngineTransport::maker(*_config, _addresses), width = EngineTransport::bytesPerSecond(*_config),
                                            told = std::move(told), links, ticket](EngineParts &parts) {
-        on->id = parts.engine.addLink(std::make_unique<EngineTap>(make(parts.loop), told));
+        // Told of what really goes out, so the tap is nearer to the vehicle than the queue
+        std::unique_ptr<dh::Transport> transport = std::make_unique<EngineTap>(make(parts.loop), told);
+        if (width > 0) {
+            transport = std::make_unique<dh::Paced>(std::move(transport), width, []() { return std::chrono::steady_clock::now(); });
+        }
+        on->id = parts.engine.addLink(std::move(transport));
         links->_tell(ticket, [id = *on->id](EngineLink &link) { link._engineId = id; });
     });
     if (!posted) {

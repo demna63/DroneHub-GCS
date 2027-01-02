@@ -4,6 +4,7 @@
 #include "Tcp.h"
 #include "Udp.h"
 
+#include "ElrsRates.h"
 #include "LinkConfiguration.h"
 #ifndef QGC_NO_SERIAL_LINK
 #include "SerialLink.h"
@@ -88,6 +89,11 @@ QStringList EngineTransport::namesToLookUp(const LinkConfiguration &config)
         }
     }
     return names;
+}
+
+uint32_t EngineTransport::bytesPerSecond(const LinkConfiguration &config)
+{
+    return ElrsRates::bytesPerSecond(config.elrsRate());
 }
 
 EngineTransport::Maker EngineTransport::maker(const LinkConfiguration &config, const QHash<QString, QString> &addresses)
