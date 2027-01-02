@@ -1246,7 +1246,7 @@ struct BrokenOffWorld : ArmWorld
         }
         commands.newer(1, "the user has chosen something else");
     }
-    bool seenArmed() const { return std::ranges::any_of(changes, [this](const Event &event) { return event.kind == Event::Kind::ArmedChanged && event.armed; }); }
+    bool seenArmed() const { return std::ranges::any_of(changes, [](const Event &event) { return event.kind == Event::Kind::ArmedChanged && event.armed; }); }
 };
 } // namespace
 
