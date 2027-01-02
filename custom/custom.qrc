@@ -105,6 +105,7 @@
         <file alias="PoseCard.qml">res/Custom/PoseCard.qml</file>
         <file alias="CalibrationPanel.qml">res/Custom/CalibrationPanel.qml</file>
         <file alias="VehicleTopView.qml">res/Custom/VehicleTopView.qml</file>
+        <file alias="FollowSketch.qml">res/Custom/FollowSketch.qml</file>
         <file alias="FrameSketch.qml">res/Custom/FrameSketch.qml</file>
         <file alias="MotorLayout.js">res/Custom/MotorLayout.js</file>
         <file alias="EngineerPanel.qml">res/Custom/EngineerPanel.qml</file>
@@ -149,6 +150,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/PX4/SensorsComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/SensorsComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMPowerComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/ActuatorFact.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/ActuatorFact.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMFollowComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFollowComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightModes.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightModes.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalInstance.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalInstance.qml</file>
