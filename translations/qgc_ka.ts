@@ -4939,7 +4939,7 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location line="+1"/>
       <source>Clicking 'Apply' will save the changes you have made to your airframe configuration.&lt;br&gt;&lt;br&gt;                                                                        All vehicle parameters other than Radio Calibration will be reset.&lt;br&gt;&lt;br&gt;                                                                        Your vehicle will also be restarted in order to complete the process.</source>
-      <translation>'Apply'-ზე დაწკაპუნებით შეინახავს თქვენს მიერ განხორციელებულ ცვლილებებს თქვენი საჰაერო ჩარჩოს კონფიგურაციაში.&lt;br&gt;&lt;br&gt; აპარატის ყველა პარამეტრი, გარდა რადიოს კალიბრაციისა, აღდგება.&lt;br&gt;&lt;br&gt; თქვენი აპარატი ასევე გადაიტვირთება პროცესის დასასრულებლად.</translation>
+      <translation>„გამოყენება“ ახალ კონსტრუქციას აპარატში ჩაწერს.&lt;br&gt;&lt;br&gt;ყველა პარამეტრი, რადიოს კალიბრაციის გარდა, საწყის მნიშვნელობას დაუბრუნდება.&lt;br&gt;&lt;br&gt;ამის შემდეგ აპარატი გადაიტვირთება.</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/AirframeComponent.cc" line="+7"/>
@@ -4980,6 +4980,11 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
       <source>Applying resets all parameters except the radio calibration and restarts the vehicle.</source>
       <translation>ყველა პარამეტრი, რადიოს კალიბრაციის გარდა, საწყის მნიშვნელობას დაუბრუნდება და აპარატი გადაიტვირთება.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Resets the parameters.</source>
+      <translation>პარამეტრები საწყისზე დაბრუნდება.</translation>
     </message>
   </context>
   <context>

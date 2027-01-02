@@ -30,7 +30,8 @@ SetupPage {
     readonly property bool _differs:            controller.autostartId !== _currentId
 
     readonly property string _warning:          qsTr("Applying resets all parameters except the radio calibration and restarts the vehicle.")
-    /// On a very narrow page the warning stands over the list: in the bar it would cover the page
+    /// On a very narrow page the whole warning stands over the list and the bar, which is always seen, has a short one:
+    /// the whole one would cover the page
     readonly property bool _tight:              width < 320 * _k
 
     Component.onCompleted: _currentId = controller.autostartId
@@ -285,8 +286,7 @@ SetupPage {
                 }
                 BarText {
                     objectName:     "airframeSetup_warning"
-                    visible:        !airframePage._tight
-                    text:           airframePage._warning
+                    text:           airframePage._tight ? qsTr("Resets the parameters.") : airframePage._warning
                     color:          Theme.warning
                     font.pixelSize: Math.round(13.5 * airframePage._k)
                     font.weight:    Font.Normal
@@ -307,6 +307,7 @@ SetupPage {
                 property bool primary: airframePage._picked
 
                 onClicked: QGroundControl.showMessageDialog(airframePage, qsTr("Apply and Restart"),
+                                                            (airframePage._picked ? qsTr("Chosen: %1").arg(airframePage._model) + "<br><br>" : "") +
                                                             qsTr("Clicking 'Apply' will save the changes you have made to your airframe configuration.<br><br>\
                                                                         All vehicle parameters other than Radio Calibration will be reset.<br><br>\
                                                                         Your vehicle will also be restarted in order to complete the process."),
