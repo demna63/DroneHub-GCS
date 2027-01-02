@@ -63,6 +63,7 @@ MotorSpinSection 1.0 MotorSpinSection.qml
 PidScope 1.0 PidScope.qml
 PowerPage 1.0 PowerPage.qml
 ResponseSketch 1.0 ResponseSketch.qml
+ReturnSketch 1.0 ReturnSketch.qml
 StepList 1.0 StepList.qml
 StickPad 1.0 StickPad.qml
 FrameSketch 1.0 FrameSketch.qml
