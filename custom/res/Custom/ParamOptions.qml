@@ -27,6 +27,8 @@ ParamRow {
         Layout.maximumWidth:    Layout.preferredWidth
         Layout.minimumWidth:    Math.round(120 * root._k)
         leftPadding:            Math.round(14 * root._k)
+        // The longest name keeps off the arrow
+        rightPadding:           padding + indicator.width + Math.round(8 * root._k)
         enabled:                !root.stage.writing
         model:                  root.options.map(option => option.text)
         currentIndex:           root._index()
