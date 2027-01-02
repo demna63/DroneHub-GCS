@@ -23,7 +23,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 import flight
 import plan
-from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Progress, Proxy
+from proxy import TO_APP, TO_VEHICLE, Disorder, Loss, Narrow, Progress, Proxy
 from vehicles import ENGINES, VEHICLES, Failed, Ports, scenario_for, scenario_switched, scenario_with, stop
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -457,6 +457,12 @@ def disorder_of(scenario, step):
     return rules, proofs
 
 
+def narrow_of(scenario, step):
+    """{direction: Narrow} of `narrow`, of the step or of the whole scenario"""
+    names = {'to_app': TO_APP, 'to_vehicle': TO_VEHICLE}
+    return {names[name]: Narrow(**values) for name, values in {**scenario, **step}.get('narrow', {}).items()}
+
+
 def check_disorder(rules, proofs, log):
     """A scenario whose messages came as always would pass and prove nothing. log: {direction: [line of link.log]}"""
     problems = []
@@ -532,6 +538,8 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             proxy.use(losing)
             rules, proofs = disorder_of(scenario, step)
             proxy.disorder(rules)
+            narrow = narrow_of(scenario, step)
+            proxy.narrow(narrow)
             progress = Progress(**step['progress']) if 'progress' in step else None
             proxy.in_progress(progress)
             traced = proxy.traced()
@@ -618,6 +626,10 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             name = f'{number} {step["do"]}'
             lost[name] = sorted(loss.lost)
             print(f'  {name}: {json.dumps(answer, ensure_ascii=False)[:160]}; lost {sum(loss.lost.values())}')
+            for direction, link in narrow.items():
+                print(f'    {direction}, narrow: {link.summary()}')
+                lost[f'{name}, {direction}, narrow'] = {'messages': dict(link.messages), 'lost': dict(link.lost), 'bytes': link.bytes,
+                                                        'longest': round(link.longest, 3), 'most waiting': link.most}
             for direction, rule in rules.items():
                 print(f'    {direction}: {rule.summary()}')
                 lost[f'{name}, {direction}'] = {what: dict(getattr(rule, what)) for what in ('messages', 'twice', 'delayed', 'overtaken')}
