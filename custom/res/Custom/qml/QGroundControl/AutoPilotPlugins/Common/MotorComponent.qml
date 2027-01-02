@@ -29,6 +29,13 @@ SetupPage {
         id: controller
     }
 
+    // Another page takes this one's place while a button is held
+    Component.onDestruction: {
+        if (controller.vehicle) {
+            _stop(controller.vehicle.motorCount === -1 ? 8 : controller.vehicle.motorCount)
+        }
+    }
+
     Component {
         id: pageComponent
 

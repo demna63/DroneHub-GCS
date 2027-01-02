@@ -6,7 +6,7 @@ import QGroundControl
 import QGroundControl.Controls
 
 /// Turns a motor while it is held. The ring around the disc is the time that is left.
-/// Every way to lose the press (release, another window, a disabled page) is a stop.
+/// Every way to lose the press (release, another window, a disabled or hidden page) is a stop.
 AbstractButton {
     id: root
 
@@ -18,6 +18,8 @@ AbstractButton {
 
     readonly property real _k:      ScreenTools.defaultFontPixelHeight / 16
     property real          _left:   0
+    /// Not `pressed`: a button that is hidden while Space is down stays pressed until the key comes up
+    property bool          _held:   false
 
     implicitWidth:  Math.round(112 * _k)
     implicitHeight: Math.round(104 * _k)
@@ -26,11 +28,17 @@ AbstractButton {
     opacity:        enabled ? 1 : 0.45
     Accessible.name: text + (caption !== "" ? ", " + caption : "")
 
-    onPressedChanged: {
-        if (pressed) {
-            time.restart()
-            held()
-        } else {
+    onPressedChanged: pressed ? _hold() : _release()
+    onVisibleChanged: if (!visible) { _release() }
+
+    function _hold() {
+        _held = true
+        time.restart()
+        held()
+    }
+    function _release() {
+        if (_held) {
+            _held = false
             time.stop()
             _left = 0
             letGo()
@@ -47,15 +55,15 @@ AbstractButton {
             width:          Math.round(60 * root._k)
             height:         width
             radius:         width / 2
-            color:          root.pressed ? Theme.textPrimary : root.hovered ? Theme.fieldHover : Theme.fieldFill
+            color:          root._held ? Theme.textPrimary : root.hovered ? Theme.fieldHover : Theme.fieldFill
             border.width:   1
-            border.color:   root.pressed ? Theme.textPrimary : Theme.switchOffEdge
+            border.color:   root._held ? Theme.textPrimary : Theme.switchOffEdge
             FocusRing { shown: root.visualFocus }
 
             Text {
                 anchors.centerIn:   parent
                 text:               root.text
-                color:              root.pressed ? Theme.bgBase : Theme.textPrimary
+                color:              root._held ? Theme.bgBase : Theme.textPrimary
                 font.family:        Theme.fontFamilyUi
                 font.pixelSize:     Math.round(21 * root._k)
                 font.weight:        Font.DemiBold
