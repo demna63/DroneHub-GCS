@@ -3978,7 +3978,7 @@
     <message>
       <location line="+9"/>
       <source>Forwarding traffic: Mavlink traffic will keep being forwarded until application restarts</source>
-      <translation>გადამისამართების ტრაფიკი: Mavlink ტრაფიკი გაგრძელდება გადამისამართება აპლიკაციის გადატვირთვამდე</translation>
+      <translation>ტელემეტრია იგზავნება: MAVLink მონაცემები გადაიგზავნება, სანამ აპს თავიდან არ გაუშვებთ</translation>
     </message>
     <message>
       <location line="-28"/>
@@ -3990,6 +3990,16 @@
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMRemoteSupportComponent.h" line="-8"/>
       <source>Configure forwarding of MAVLink telemetry to a support engineer.</source>
       <translation>MAVLink ტელემეტრიის მხარდაჭერის ინჟინერთან გადაგზავნის კონფიგურაცია.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMRemoteSupportComponent.qml"/>
+      <source>Sends the telemetry of the vehicle over the internet to a support engineer. Ask the engineer for the address and the port</source>
+      <translation>აპარატის ტელემეტრიას ინტერნეტით მხარდაჭერის ინჟინერს უგზავნის. მისამართი და პორტი ინჟინერს ჰკითხეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMRemoteSupportComponent.qml"/>
+      <source>Put the port that the engineer gave you after the colon</source>
+      <translation>ორწერტილის შემდეგ ჩაწერეთ პორტი, რომელიც ინჟინერმა მოგცათ</translation>
     </message>
   </context>
   <context>

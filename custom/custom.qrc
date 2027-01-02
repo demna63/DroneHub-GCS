@@ -165,6 +165,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMRemoteSupportComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMRemoteSupportComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMFailsafesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFailsafesComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMSensorsComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMSensorsComponent.qml</file>
