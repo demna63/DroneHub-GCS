@@ -1965,6 +1965,10 @@
       <source>ESC</source>
       <translation>ESC</translation>
     </message>
+    <message>
+      <source>At 0 the propellers stand still on an armed vehicle, and it looks safe</source>
+      <translation>0-ზე შეიარაღებული დრონის პროპელერები დგას და ის უსაფრთხო ჩანს</translation>
+    </message>
   </context>
   <context>
     <name>APMESCComponentSummary</name>
