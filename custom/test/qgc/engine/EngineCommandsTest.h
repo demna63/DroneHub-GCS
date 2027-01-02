@@ -34,6 +34,7 @@ private slots:
     void _byForceNothing();
     void _emergencyStopGoesTheOldWay();
     void _takeoff();
+    void _refusedTakeoffLeavesItArmed();
     void _mission();
     void _missionIsNotStartedInAnotherMode();
     void _aPartThatIsGoneIsAskedAbout();
@@ -43,6 +44,7 @@ private slots:
     void _aPartThatIsGoneIsNotAskedAboutWhenMoreIsWrong();
     void _unknownModesNothingIsArmed();
     void _afterAnErrorNothingIsSent();
+    void _everyReasonHasAGeorgianText();
 
 private:
     void _engineOn();

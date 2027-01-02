@@ -1,6 +1,7 @@
 #include "EnginePlansWorld.h"
 
 #include "EnginePlansTest.h"
+#include "Georgian.h"
 
 EnginePlansFixture::EnginePlansFixture(QObject *parent) : VehicleTestManualConnect(parent) {}
 EnginePlansFixture::~EnginePlansFixture() = default;
@@ -461,23 +462,7 @@ void EnginePlansTest::_aCountEndsAsFailedWhenTheEngineStops()
 /// The pilot reads them. A reason that the engine gets later has to get its text too
 void EnginePlansTest::_everyReasonHasAGeorgianText()
 {
-    QFile file(QStringLiteral(":/custom/i18n/qgc_ka.ts"));
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QMap<QString, QString> georgian;
-    QXmlStreamReader xml(&file);
-    QString context, source;
-    while (!xml.atEnd()) {
-        if (xml.readNext() != QXmlStreamReader::StartElement) {
-            continue;
-        }
-        if (xml.name() == QStringLiteral("name")) {
-            context = xml.readElementText();
-        } else if (xml.name() == QStringLiteral("source")) {
-            source = xml.readElementText();
-        } else if (xml.name() == QStringLiteral("translation") && context == QStringLiteral("EnginePlans")) {
-            georgian[source] = xml.readElementText();
-        }
-    }
+    const QMap<QString, QString> georgian = georgianOf(QStringLiteral("EnginePlans"));
     const QRegularExpression letter(QStringLiteral("[\u10D0-\u10FF]"));
     using Reason = dh::Missions::Cause::Reason;
     QVERIFY(EnginePlans::causeText(int(Reason::None)).isEmpty());

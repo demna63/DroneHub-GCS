@@ -153,6 +153,7 @@ TEST_CASE("accepted, but the vehicle does not show it: never done")
         CHECK(world.count(kMode) == 3);
     }
     CHECK(world.results[0].result == uint8_t(MAV_RESULT_ACCEPTED));
+    CHECK(world.results[0].why.reason == dh::CommandSender::Reason::NotDone);
 }
 
 TEST_CASE("to arm, to take off and to start the mission are sent once, whatever was ordered and whatever is lost")
@@ -180,6 +181,7 @@ TEST_CASE("to arm, to take off and to start the mission are sent once, whatever 
         CHECK(one.count(number) == 1);
         REQUIRE(one.results.size() == 1);
         CHECK(one.results[0].how == How::Unknown);
+        CHECK(one.results[0].why.reason == dh::CommandSender::Reason::NoAnswerMayArrive);
         CHECK(one.results[0].sent == 1);
         CHECK(!one.results[0].result);
     }

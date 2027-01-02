@@ -111,7 +111,7 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   (`PlanTransfer`, `custom/patches/PlanManager-transfer-through-the-engine.patch`). It has to exist before the first vehicle: a `PlanManager` decides when it is created.
   `CustomPlugin::init()` creates it with the engine, so only with the switch on. What was begun and not finished is written into `plan-marks` (`dh::MarkFiles`,
   `AppLocalDataLocation`): after a crash the Fly view warns until the next upload. `Vehicle::setPlanNote` is that warning.
-  Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`.
+  Changes come from `dh::Missions::onChange`, never by asking again and again. A new `Cause::Reason` needs a text in `EnginePlans::causeText` and in `qgc_ka.ts`, a new `dh::Commands::Reason` in `EngineCommands::causeText`.
 - `tools/sitl/run.py --engine`: the scenarios with the switch on; what may differ then stands in `engine_on` of the step, with its reason.
 
 ## Generated setup pages

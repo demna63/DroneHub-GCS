@@ -6,6 +6,7 @@
 
 #include "EngineCommandsTest.h"
 #include "FreePort.h"
+#include "Georgian.h"
 
 #include "CustomPlugin.h"
 #include "EngineCommands.h"
@@ -94,6 +95,7 @@ public:
     int lists = 0;                          ///< so many were asked for
     std::map<uint16_t, int> loses;          ///< so many of these do not arrive
     bool refusesToArm = false;
+    bool refusesToTakeOff = false;
     int setModes = 0;                       ///< SET_MODE, the old message
     std::map<std::string, float> params{{"FS_THR_ENABLE", 1}, {"FENCE_ENABLE", 0}, {"RTL_ALT", 1500}, {"BATT_LOW_VOLT", 10.5f}, {"SOMETHING", 7}};
     std::vector<mavlink_command_long_t> heard;
@@ -248,6 +250,10 @@ private:
             mode = uint32_t(command.param2);
             break;
         case MAV_CMD_NAV_TAKEOFF:
+            if (refusesToTakeOff) {
+                result = MAV_RESULT_FAILED;
+                break;
+            }
             _flies = true;
             break;
         case MAV_CMD_MISSION_START:
@@ -686,7 +692,7 @@ void EngineCommandsTest::_aPartThatIsGoneIsNotAskedAboutWhenMoreIsWrong()
         corner.mission_type = MAV_MISSION_TYPE_FENCE;
         one.plan[MAV_MISSION_TYPE_FENCE] = {corner};            // of somebody else
     });
-    expectAppMessage(QRegularExpression(QStringLiteral("not armed")));
+    expectAppMessage(QRegularExpression(QStringLiteral("not armed.*geofence: The plan in the vehicle was not uploaded from here")));
     vehicleOf()->setArmedShowError(true);
     EVENTUALLY(_commands->vehicleId() == 0);
     verifyExpectedLogMessage();
@@ -745,7 +751,7 @@ void EngineCommandsTest::_modeIsRepeatedOnlyByTheEngine()
     _engineOn();
     CONNECT(copter);
     copter.set([](Copter &one) { one.loses[MAV_CMD_DO_SET_MODE] = 100; });
-    expectAppMessage(QRegularExpression(QStringLiteral("has not changed to the flight mode RTL")));
+    expectAppMessage(QRegularExpression(QStringLiteral("has not changed to the flight mode RTL. The vehicle does not answer\"$")));
     vehicleOf()->guidedModeRTL(false);          // waits, and would send it 3 times itself
     QTest::qWait(kWaitMsecs);
     verifyExpectedLogMessage();
@@ -831,6 +837,21 @@ void EngineCommandsTest::_takeoff()
     QCOMPARE(copter.count(MAV_CMD_NAV_TAKEOFF), 1);
 }
 
+/// The motors run. The user has to read that, too
+void EngineCommandsTest::_refusedTakeoffLeavesItArmed()
+{
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.refusesToTakeOff = true; });
+    expectAppMessage(QRegularExpression(QStringLiteral("takeoff has not succeeded. The vehicle stays armed\"$")));
+    vehicleOf()->guidedModeTakeoff(12);
+    EVENTUALLY(copter.count(MAV_CMD_NAV_TAKEOFF) == 1);
+    EVENTUALLY(_commands->vehicleId() == 0);
+    verifyExpectedLogMessage();
+    QVERIFY(copter.get(&Copter::armed));
+    QCOMPARE(copter.count(MAV_CMD_NAV_TAKEOFF), 1);
+}
+
 void EngineCommandsTest::_mission()
 {
     _engineOn();
@@ -889,6 +910,24 @@ void EngineCommandsTest::_afterAnErrorNothingIsSent()
     QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
     QCOMPARE(copter.count(MAV_CMD_DO_SET_MODE), 0);
     QCOMPARE(copter.get(&Copter::setModes), 0);
+}
+
+/// The pilot reads them. A reason that the engine gets later has to get its text too
+void EngineCommandsTest::_everyReasonHasAGeorgianText()
+{
+    const QMap<QString, QString> georgian = georgianOf(QStringLiteral("EngineCommands"));
+    const QRegularExpression letter(QStringLiteral("[\u10D0-\u10FF]"));
+    using Reason = dh::Commands::Reason;
+    QVERIFY(EngineCommands::causeText(int(Reason::None)).isEmpty());
+    QStringList seen;
+    for (int reason = 1; reason <= int(Reason::NotSeenRising); ++reason) {
+        const QString text = EngineCommands::causeText(reason);
+        QVERIFY2(!text.isEmpty(), qPrintable(QStringLiteral("reason %1 has no text").arg(reason)));
+        QVERIFY2(!seen.contains(text), qPrintable(text));
+        seen << text;
+        QVERIFY2(georgian.value(text).contains(letter), qPrintable(text));
+    }
+    QVERIFY(EngineCommands::causeText(int(Reason::NotSeenRising) + 1).isEmpty());
 }
 
 UT_REGISTER_TEST(EngineCommandsTest, TestLabel::Unit)
