@@ -49,6 +49,11 @@ ParamSection {
         text:       spin._arm && spin._low && spin._arm.value >= spin._low.value
                     ? qsTranslate("PowerPage", "\"%1\" must be lower than \"%2\"").arg(spin._armText).arg(spin._lowText) : ""
     }
+    ParamNote {
+        warning:    true
+        visible:    !!spin._arm && spin._arm.value <= 0
+        text:       qsTranslate("APMESCComponent", "At 0 the propellers stand still on an armed vehicle, and it looks safe")
+    }
     ParamNumber { id: spinArm; Layout.fillWidth: true; label: spin._armText; fact: spin.facts.fact(spin.prefix + "SPIN_ARM") }
     ParamNumber { id: spinMin; Layout.fillWidth: true; divider: true; label: spin._lowText; fact: spin.facts.fact(spin.prefix + "SPIN_MIN") }
     ParamNumber {
