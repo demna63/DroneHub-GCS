@@ -220,8 +220,23 @@ class NarrowTest(unittest.TestCase):
         self.assertAlmostEqual(took, len(self.packed['A']) / 300, delta=0.002)
         self.assertEqual((overtaken, what), (False, 'PARAM_SET:A'))
 
+    def test_a_buffer_of_bytes(self):
+        line = Line()
+        line.through(Narrow(300, buffer=300))
+        for name in NAMES[:20]:
+            line.add(self.message(name), 0)
+        there = self.run_line(line, 0)
+        size = len(self.packed[NAMES[0]])
+        fits = 300 // size
+        self.assertEqual((there, sum(line.narrow.lost.values())), ([], 20 - fits))
+        self.assertEqual(line.narrow.free(0), int((300 - fits * size) * 100 / 300))
+        self.assertEqual(line.narrow.free(fits * size / 300 / 2), int((300 - fits * size / 2) * 100 / 300))       # half of it is sent
+        self.assertEqual(len(self.run_line(line, 2)), fits)
+        self.assertEqual(line.narrow.free(2), 100)
+
     def test_a_link_without_room(self):
-        for wrong in ({'bytes_per_second': 0}, {'bytes_per_second': 300, 'queue': 0}):
+        for wrong in ({'bytes_per_second': 0}, {'bytes_per_second': 300, 'queue': 0}, {'bytes_per_second': 300, 'buffer': 100},
+                      {'bytes_per_second': 300, 'tells': True}):
             self.assertRaises(ValueError, Narrow, **wrong)
 
 
@@ -320,6 +335,25 @@ class ProxyTest(unittest.TestCase):
         self.app.sendto(sent, proxy_address)
         self.assertEqual(self.vehicle.recv(1000), sent)
         self.assertLess(time.monotonic() - start, len(sent) / 200)
+
+    def test_the_radio_tells_the_vehicle_how_full_it_is(self):
+        self.proxy.narrow({TO_APP: Narrow(100, buffer=300, tells=True)})
+        mav, parser = mavlink.MAVLink(None, srcSystem=1, srcComponent=1), mavlink.MAVLink(None)
+        for name in 'ABC':
+            self.vehicle.sendto(param_set(name).pack(mav), ('127.0.0.1', self.port))
+        said = [parser.parse_buffer(self.vehicle.recv(1000))[0] for _ in range(30)]
+        self.assertEqual({(m.get_type(), m.get_srcComponent()) for m in said}, {('RADIO_STATUS', mavlink.MAV_COMP_ID_TELEMETRY_RADIO)})
+        self.assertLess(min(m.txbuf for m in said), 80)
+        self.assertLess(said[-1].txbuf - min(m.txbuf for m in said), 40)
+        self.proxy.narrow({})                   # the app never sees it, and without a narrow link nobody says it
+        self.app.settimeout(0.3)
+        got = []
+        try:
+            while True:
+                got += parser.parse_buffer(self.app.recv(1000))
+        except TimeoutError:
+            pass
+        self.assertEqual({m.get_type() for m in got}, {'PARAM_SET'})
 
     def test_each_direction_has_its_own_rule(self):
         self.proxy.disorder({TO_APP: Disorder(dup=1.0), TO_VEHICLE: Disorder(delay=200)})
