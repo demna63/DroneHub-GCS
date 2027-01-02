@@ -273,7 +273,8 @@ ColumnLayout {
                     radius:         Math.round(12 * page._k)
                     color:          tab.current ? Theme.selectedFill : tab.hovered ? Theme.fieldHover : Theme.fieldFill
                     border.width:   1
-                    border.color:   tab.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
+                    border.color:   Theme.fieldEdge
+                    FocusRing { shown: tab.visualFocus }
                 }
                 contentItem: Text {
                     id:                     tabText
