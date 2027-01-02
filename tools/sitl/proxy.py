@@ -158,6 +158,7 @@ class Waiting:
         self.trace = trace
         self.data, self.name, self.rule, self.number, self.came = data, name, rule, number, came
         self.overtakers, self.until = overtakers, 0.0
+        self.overtaken = False
 
 
 # What the two sides agree on: the only messages that are worth a line in link.log
@@ -173,13 +174,58 @@ def trace_of(message):
     return key_of(message).removesuffix(':to app') + command + (f' result {result}' if result is not None else '')
 
 
+class Narrow:
+    """A link with room for so many bytes a second, as the radio of a transmitter: one message after the other, whole, each there when its
+    last byte is. `queue`: so many wait for their turn, and what comes when it is full is lost."""
+
+    def __init__(self, bytes_per_second, queue=16):
+        if bytes_per_second <= 0 or queue < 1:
+            raise ValueError(f'a link for {bytes_per_second} bytes a second with a queue of {queue}')
+        self.rate, self.room = bytes_per_second, queue
+        self.waiting = deque()          # [(when it is there, what)]; only the first one is being sent
+        self.bytes = 0                  # that got through
+        self.messages, self.lost = Counter(), Counter()     # by name
+        self.longest = 0.0              # seconds from its coming until it was there
+        self.most = 0                   # messages that waited at a time
+
+    def take(self, waiting, now):
+        """False: lost. To be called after due(now), so that what has left takes no room"""
+        on_air = 1 if self.waiting else 0
+        if len(self.waiting) - on_air >= self.room:
+            self.lost[waiting.name] += 1
+            return False
+        free = self.waiting[-1][0] if self.waiting else now
+        self.waiting.append((max(free, now) + len(waiting.data) / self.rate, now, waiting))
+        self.most = max(self.most, len(self.waiting) - 1)
+        return True
+
+    def next_due(self):
+        return self.waiting[0][0] if self.waiting else None
+
+    def due(self, now):
+        there = []
+        while self.waiting and self.waiting[0][0] <= now:
+            when, came, waiting = self.waiting.popleft()
+            self.bytes += len(waiting.data)
+            self.messages[waiting.name] += 1
+            self.longest = max(self.longest, when - came)
+            there.append(waiting)
+        return there
+
+    def summary(self):
+        return f'{sum(self.messages.values())} messages, {self.bytes} bytes, {sum(self.lost.values())} lost in the full queue, ' \
+               f'up to {self.most} waiting, up to {self.longest * 1000:.0f} ms'
+
+
 class Line:
-    """One direction: first the delay, which keeps the order, then the place where messages overtake each other"""
+    """One direction: first the delay, which keeps the order, then the place where messages overtake each other, and last the narrow link"""
     HOLD_LATE = 5       # seconds, for a copy of `late`
     HOLD = 0.1          # seconds: nobody may come who could overtake it, and to the vehicle there is little traffic
 
     def __init__(self):
         self.rule = None
+        self.narrow = None
+        self.left = []                  # what the narrow link still had when it ended
         self.delayed = deque()          # [(when, [Waiting])]
         self.held = []
         self.count = self.last_sent = 0
@@ -196,13 +242,27 @@ class Line:
         if behind:
             self.delayed[-1][1].append(Waiting(data, message.get_type(), self.rule, self.count, now, behind, trace_of(message), True))
 
+    def through(self, narrow):
+        """A Narrow from now on, or None. What waited in the one before goes first"""
+        if self.narrow:
+            self.left += [waiting for *_, waiting in self.narrow.waiting]
+            self.narrow.waiting.clear()
+        self.narrow = narrow
+
     def next_due(self):
         times = [self.delayed[0][0]] if self.delayed else []
+        if self.left:
+            times.append(0.0)
+        if self.narrow and self.narrow.waiting:
+            times.append(self.narrow.next_due())
         return min(times + [w.until for w in self.held], default=None)
 
     def due(self, now):
         """The data to send now, in this order"""
         result = []
+        for waiting in self.left + (self.narrow.due(now) if self.narrow else []):
+            self._is_there(waiting, now, result)
+        self.left = []
         while self.delayed and self.delayed[0][0] <= now:
             when, copies = self.delayed.popleft()
             for copy in copies:
@@ -217,10 +277,17 @@ class Line:
                 self._send(waiting, now, result)
         return result
 
-    def _send(self, waiting, now, result):
+    def _is_there(self, waiting, now, result):
         result.append(waiting.data)
         if waiting.trace:
-            self.log.append((now, now - waiting.came, waiting.number < self.last_sent, waiting.trace))
+            self.log.append((now, now - waiting.came, waiting.overtaken, waiting.trace))
+
+    def _send(self, waiting, now, result):
+        waiting.overtaken = waiting.number < self.last_sent
+        if self.narrow:
+            self.narrow.take(waiting, now)
+        else:
+            self._is_there(waiting, now, result)
         rule = waiting.rule
         if rule:
             if waiting.number < self.last_sent:
@@ -283,6 +350,12 @@ class Proxy:
         with self.lock:
             for direction, line in self.lines.items():
                 line.rule = rules.get(direction)
+
+    def narrow(self, links):
+        """{direction: Narrow} from now on, as wide as it is for a direction that is not named"""
+        with self.lock:
+            for direction, line in self.lines.items():
+                line.through(links.get(direction))
 
     def traced(self):
         """{direction: how many lines the log has}"""

@@ -101,6 +101,10 @@ Loss comes first. The choice depends on the seed, the content and how often the 
 repeated, delayed and overtaken is in the output for each direction and by name in `lost.json`. `link.log` has the
 messages of the plan, of written parameters and of commands in the order in which they went on.
 
+`narrow` holds for one step, or for the whole scenario: `{"to_app": {"bytes_per_second": 590, "queue": 16}, "to_vehicle": …}`, as the radio link
+of a transmitter. Messages go one after the other, whole, each there when its last byte is. What comes when `queue` messages wait is lost. It comes
+after `loss` and `link`; `link.log` has the time at which a message was there. Bytes, losses and the longest way are in the output and in `lost.json`.
+
 | Step | |
 |---|---|
 | `compare_params` | The app has every parameter of the vehicle once, with the same value |
