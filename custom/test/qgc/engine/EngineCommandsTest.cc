@@ -96,6 +96,7 @@ public:
     std::map<uint16_t, int> loses;          ///< so many of these do not arrive
     bool refusesToArm = false;
     bool refusesToTakeOff = false;
+    bool saysWhy = false;
     int setModes = 0;                       ///< SET_MODE, the old message
     std::map<std::string, float> params{{"FS_THR_ENABLE", 1}, {"FENCE_ENABLE", 0}, {"RTL_ALT", 1500}, {"BATT_LOW_VOLT", 10.5f}, {"SOMETHING", 7}};
     std::vector<mavlink_command_long_t> heard;
@@ -238,9 +239,7 @@ private:
         case MAV_CMD_COMPONENT_ARM_DISARM:
             if (command.param1 == 1 && refusesToArm) {
                 result = MAV_RESULT_FAILED;
-                const char text[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = "Arm: Compass not calibrated";     // all of it is read
-                (void) mavlink_msg_statustext_pack_status(_id, MAV_COMP_ID_AUTOPILOT1, &_status, &said, MAV_SEVERITY_CRITICAL, text, 0, 0);
-                _send(said);
+                _say("Arm: Compass not calibrated");
             } else {
                 armed = command.param1 == 1;
                 _flies = _flies && armed;
@@ -252,6 +251,9 @@ private:
         case MAV_CMD_NAV_TAKEOFF:
             if (refusesToTakeOff) {
                 result = MAV_RESULT_FAILED;
+                if (saysWhy) {
+                    _say("Takeoff: waiting for home");
+                }
                 break;
             }
             _flies = true;
@@ -291,6 +293,15 @@ private:
         (void) mavlink_msg_param_value_pack_status(_id, MAV_COMP_ID_AUTOPILOT1, &_status, &message, name, one.second, MAV_PARAM_TYPE_REAL32,
                                                    uint16_t(params.size()), index);
         _send(message);
+    }
+
+    void _say(const char *what)
+    {
+        char text[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = {};      // all of it is read
+        (void) qstrncpy(text, what, sizeof(text));
+        mavlink_message_t said;
+        (void) mavlink_msg_statustext_pack_status(_id, MAV_COMP_ID_AUTOPILOT1, &_status, &said, MAV_SEVERITY_CRITICAL, text, 0, 0);
+        _send(said);
     }
 
     void _send(const mavlink_message_t &message)
@@ -838,12 +849,22 @@ void EngineCommandsTest::_takeoff()
 }
 
 /// The motors run. The user has to read that, too
+void EngineCommandsTest::_refusedTakeoffLeavesItArmed_data()
+{
+    QTest::addColumn<bool>("saysWhy");
+    QTest::addColumn<QString>("message");
+    QTest::newRow("without a reason") << false << QStringLiteral("takeoff has not succeeded. The vehicle stays armed\"$");
+    QTest::newRow("with its reason") << true << QStringLiteral("takeoff has not succeeded. .*waiting for home.*. The vehicle stays armed\"$");
+}
+
 void EngineCommandsTest::_refusedTakeoffLeavesItArmed()
 {
+    QFETCH(bool, saysWhy);
+    QFETCH(QString, message);
     _engineOn();
     CONNECT(copter);
-    copter.set([](Copter &one) { one.refusesToTakeOff = true; });
-    expectAppMessage(QRegularExpression(QStringLiteral("takeoff has not succeeded. The vehicle stays armed\"$")));
+    copter.set([saysWhy](Copter &one) { one.refusesToTakeOff = true; one.saysWhy = saysWhy; });
+    expectAppMessage(QRegularExpression(message));
     vehicleOf()->guidedModeTakeoff(12);
     EVENTUALLY(copter.count(MAV_CMD_NAV_TAKEOFF) == 1);
     EVENTUALLY(_commands->vehicleId() == 0);
