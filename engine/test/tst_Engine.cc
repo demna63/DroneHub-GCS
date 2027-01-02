@@ -90,20 +90,22 @@ TEST_CASE("another ground station with the same id is reported once")
     CHECK(world.engine.vehicles().empty());
 }
 
-TEST_CASE("the link is lost after 3.5 s without a heartbeat, and back with the next one")
+TEST_CASE("the link is lost after 3.5 s without any message of the autopilot, and back with the next heartbeat")
 {
     World world;
     const auto [wire, id] = world.link();
     Vehicle vehicle;
     world.pass(5s, [&]() { wire->handler->received(vehicle.heartbeat()); });
     CHECK(world.count(Kind::VehicleLost) == 0);
-    // Other messages do not count: only the heartbeat says that the autopilot runs
-    for (int i = 0; i < 34; ++i) {
+    // Three heartbeats in a row get lost on a bad link, while the others come
+    for (int i = 0; i < 60; ++i) {
         wire->handler->received(vehicle.text("still here"));
         world.pass(100ms);
     }
     CHECK_FALSE(world.engine.vehicle(1)->lost);
-    world.pass(200ms);
+    world.pass(3200ms);
+    CHECK_FALSE(world.engine.vehicle(1)->lost);
+    world.pass(300ms);
     CHECK(world.engine.vehicle(1)->lost);
     world.pass(10s);
     CHECK(world.count(Kind::VehicleLost) == 1);
@@ -112,6 +114,35 @@ TEST_CASE("the link is lost after 3.5 s without a heartbeat, and back with the n
     CHECK_FALSE(world.engine.vehicle(1)->lost);
     CHECK(world.count(Kind::VehicleBack) == 1);
     CHECK(world.count(Kind::VehicleFound) == 1);        // the same one
+}
+
+TEST_CASE("without a heartbeat for 10 s the vehicle is lost, whatever else comes; a camera does not count at all")
+{
+    for (const bool camera : {false, true}) {
+        CAPTURE(camera);
+        World world;
+        const auto [wire, id] = world.link();
+        Vehicle vehicle;
+        world.pass(5s, [&]() { wire->handler->received(vehicle.heartbeat()); });
+        Vehicle speaks = vehicle;
+        if (camera) {
+            speaks.componentId = MAV_COMP_ID_CAMERA;
+        }
+        std::optional<int> lostAt;
+        for (int i = 0; i < 120; ++i) {
+            wire->handler->received(speaks.text("still here"));
+            world.pass(100ms);
+            if (world.engine.vehicle(1)->lost && !lostAt) {
+                lostAt = i;
+            }
+        }
+        REQUIRE(lostAt);
+        CHECK(*lostAt >= (camera ? 24 : 89));           // the last heartbeat is up to a second old
+        CHECK(*lostAt <= (camera ? 36 : 101));
+        CHECK(world.count(Kind::VehicleLost) == 1);
+        wire->handler->received(vehicle.heartbeat());
+        CHECK(world.count(Kind::VehicleBack) == 1);
+    }
 }
 
 TEST_CASE("the share of lost messages, over the last seconds")

@@ -690,9 +690,9 @@ struct MissionWorld : World
     /// It is off for so long
     void off(std::chrono::milliseconds time)
     {
-        beats = vehicle.answers = false;
+        beats = firstSpeaks = vehicle.answers = false;
         run(time);
-        beats = vehicle.answers = true;
+        beats = firstSpeaks = vehicle.answers = true;
     }
 
     /// Exactly what the vehicle has, as the user counts

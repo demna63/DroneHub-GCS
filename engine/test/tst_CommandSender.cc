@@ -674,7 +674,7 @@ TEST_CASE("the vehicle is lost while a command is open: unknown, and nothing is 
 {
     CommandWorld world;
     world.vehicle.loses = [](const auto &) { return true; };
-    world.vehicle.beats = false;
+    world.vehicle.beats = world.vehicle.saysTime = false;
     Order order = mode(6, 100);
     world.order(order);
     world.run(6s);
