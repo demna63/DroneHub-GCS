@@ -74,11 +74,11 @@ struct EngineCommands::Result
 {
     How how = How::NotSent;
     int answer = -1;                ///< MAV_RESULT, or below 0
-    QStringList said;               ///< why not, in the words of the vehicle
-    dh::Commands::Why why;          ///< the same, of the engine. The user reads it when the vehicle has said nothing
+    QStringList said{};             ///< why not, in the words of the vehicle
+    dh::Commands::Why why{};        ///< the same, of the engine. The user reads it when the vehicle has said nothing
     bool leftArmed = false;         ///< the takeoff has failed, and the vehicle is armed
-    std::vector<std::string> toConfirm;
-    std::vector<int> gone;          ///< MAV_MISSION_TYPE: that these parts are not there any more is all that is wrong
+    std::vector<std::string> toConfirm{};
+    std::vector<int> gone{};        ///< MAV_MISSION_TYPE: that these parts are not there any more is all that is wrong
     bool checked = true;            ///< the check before arming has not failed
     bool startsMission = false;
     bool otherModeNow = false;      ///< armed, but the mission cannot be started any more
@@ -86,9 +86,9 @@ struct EngineCommands::Result
     struct Found
     {
         dh::Params::Reason parameters = dh::Params::Reason::None;
-        std::vector<std::pair<dh::MissionPart, dh::Missions::Cause>> plan;
+        std::vector<std::pair<dh::MissionPart, dh::Missions::Cause>> plan{};
     };
-    Found found;
+    Found found{};
 
     static Result of(const dh::Commands::Result &from)
     {
