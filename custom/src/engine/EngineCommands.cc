@@ -116,7 +116,7 @@ struct EngineCommands::Result
         if (text.isEmpty()) {
             text = causeText(int(why.reason));
         }
-        if (text.isEmpty()) {
+        if (text.isEmpty() && !leftArmed) {             // then the engine says only that
             text = QString::fromStdString(why);
         }
         return !leftArmed ? text : text.isEmpty() ? tr("The vehicle stays armed") : tr("%1. The vehicle stays armed").arg(text);

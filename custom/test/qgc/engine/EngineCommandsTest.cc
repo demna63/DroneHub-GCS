@@ -751,7 +751,7 @@ void EngineCommandsTest::_modeIsRepeatedOnlyByTheEngine()
     _engineOn();
     CONNECT(copter);
     copter.set([](Copter &one) { one.loses[MAV_CMD_DO_SET_MODE] = 100; });
-    expectAppMessage(QRegularExpression(QStringLiteral("has not changed to the flight mode RTL. The vehicle does not answer$")));
+    expectAppMessage(QRegularExpression(QStringLiteral("has not changed to the flight mode RTL. The vehicle does not answer\"$")));
     vehicleOf()->guidedModeRTL(false);          // waits, and would send it 3 times itself
     QTest::qWait(kWaitMsecs);
     verifyExpectedLogMessage();
@@ -843,7 +843,7 @@ void EngineCommandsTest::_refusedTakeoffLeavesItArmed()
     _engineOn();
     CONNECT(copter);
     copter.set([](Copter &one) { one.refusesToTakeOff = true; });
-    expectAppMessage(QRegularExpression(QStringLiteral("takeoff has not succeeded.*The vehicle stays armed$")));
+    expectAppMessage(QRegularExpression(QStringLiteral("takeoff has not succeeded. The vehicle stays armed\"$")));
     vehicleOf()->guidedModeTakeoff(12);
     EVENTUALLY(copter.count(MAV_CMD_NAV_TAKEOFF) == 1);
     EVENTUALLY(_commands->vehicleId() == 0);
