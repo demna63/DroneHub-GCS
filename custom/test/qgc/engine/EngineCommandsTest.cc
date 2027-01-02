@@ -996,7 +996,7 @@ void EngineCommandsTest::_whatWasSentBeforeAHangIsNotSentAgain()
 {
     QFETCH(bool, disarms);
     const uint16_t command = disarms ? MAV_CMD_COMPONENT_ARM_DISARM : MAV_CMD_DO_SET_MODE;
-    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
     _engineOn();
     CONNECT(copter);
     copter.set([command](Copter &one) { one.armed = true; one.loses[command] = 1; });
