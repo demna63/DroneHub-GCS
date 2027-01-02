@@ -24212,7 +24212,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+1"/>
       <source>Throttle</source>
-      <translation>ბიძგი</translation>
+      <translation>დროსელი</translation>
     </message>
     <message>
       <location line="+25"/>
@@ -24277,7 +24277,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+10"/>
       <source>Centered Throttle</source>
-      <translation>ცენტრირებული ბიძგი</translation>
+      <translation>დროსელი ცენტრში</translation>
     </message>
     <message>
       <location line="+70"/>
@@ -24338,6 +24338,14 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location line="+1"/>
       <source>Please ensure all motor power is disconnected AND all props are removed from the vehicle.</source>
       <translation>დარწმუნდით, რომ ძრავების კვება გათიშულია და ყველა პროპელერი მოხსნილია.</translation>
+    </message>
+    <message>
+      <source>Move the sticks and see which channel moves.</source>
+      <translation>გაამოძრავეთ სტიკები და ნახეთ, რომელი არხი მოძრაობს.</translation>
+    </message>
+    <message>
+      <source>Transmitter mode</source>
+      <translation>პულტის რეჟიმი</translation>
     </message>
   </context>
   <context>
