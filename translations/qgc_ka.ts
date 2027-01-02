@@ -27394,12 +27394,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+0"/>
       <source>Acres</source>
-      <translation>ჰექტარი</translation>
+      <translation>აკრი</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>SquareMiles</source>
-      <translation>SquareMiles</translation>
+      <translation>კვადრატული მილი</translation>
     </message>
     <message>
       <location line="+10"/>

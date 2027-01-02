@@ -1,0 +1,29 @@
+diff --git a/src/FirstRunPromptDialogs/InitialSetupPrompt.qml b/src/FirstRunPromptDialogs/InitialSetupPrompt.qml
+--- a/src/FirstRunPromptDialogs/InitialSetupPrompt.qml
++++ b/src/FirstRunPromptDialogs/InitialSetupPrompt.qml
+@@ -15,7 +15,8 @@
+     property bool _multipleVehicleTypes: !QGroundControl.singleVehicleSupport
+     property var _rgFacts: [ _unitsSettings.horizontalDistanceUnits, _unitsSettings.verticalDistanceUnits, _unitsSettings.areaUnits, _unitsSettings.speedUnits, _unitsSettings.temperatureUnits ]
+     property var _rgLabels: [ qsTr("Horizontal Distance"), qsTr("Vertical Distance"), qsTr("Area"), qsTr("Speed"), qsTr("Temperature") ]
+-    property real _descriptionWidth: ScreenTools.defaultFontPixelWidth * 40
++    // DroneHub: 40 characters are not enough for the rows in Georgian, the lists ran out of the dialog
++    property real _descriptionWidth: Math.max(ScreenTools.defaultFontPixelWidth * 40, vehicleGroup.rowsImplicitWidth, unitsGroup.rowsImplicitWidth)
+ 
+     function changeSystemOfUnits(metric) {
+         unitComboBoxRepeater.model = 0
+@@ -51,6 +52,7 @@
+         spacing: ScreenTools.defaultFontPixelHeight
+ 
+         SettingsGroupLayout {
++            id: vehicleGroup
+             Layout.fillWidth: true
+             Layout.maximumWidth: _descriptionWidth
+             visible: QGroundControl.corePlugin.showInitialSetupVehiclePreferences
+@@ -75,6 +77,7 @@
+         }
+ 
+         SettingsGroupLayout {
++            id: unitsGroup
+             Layout.fillWidth: true
+             Layout.maximumWidth: _descriptionWidth
+             visible: QGroundControl.corePlugin.showInitialSetupMeasurementUnits
