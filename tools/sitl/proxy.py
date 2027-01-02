@@ -250,6 +250,7 @@ class Proxy:
         self.postponed = []         # [(when, message to the app)] of Progress
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
+        self.deaf = False           # the vehicle is heard, and nothing of the app gets to it
         self.heartbeats = []        # when the app has sent one, lost or not
         self.heartbeats_from = []   # of each: (the address it came from, 'system/component', its number)
         self.app_from = None        # the address that the last bytes of the app came from
@@ -337,12 +338,15 @@ class Proxy:
                     self.heartbeats_from.append((self.app_from, f'{message.get_srcSystem()}/{message.get_srcComponent()}', message.get_seq()))
                     self.heartbeats.append(time.monotonic())        # last: who waits for so many finds the other one, too
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
-                if not lost and not self.cut:
+                if not lost and not self._closed(direction):
                     now = time.monotonic()
                     first = self.progress.first(message) if self.progress and direction == TO_APP else None
                     if first:
                         self.postponed.append((now + self.progress.seconds, message))
                     self.lines[direction].add(first or message, now)
+
+    def _closed(self, direction):
+        return self.cut or (self.deaf and direction == TO_VEHICLE)
 
     def _take_postponed(self):
         now = time.monotonic()
@@ -355,7 +359,7 @@ class Proxy:
     def _send(self, direction, side, address):
         with self.lock:
             messages = self.lines[direction].due(time.monotonic())
-        for data in messages if not self.cut else []:       # what is on its way is lost with the link
+        for data in messages if not self._closed(direction) else []:       # what is on its way is lost with the link
             try:
                 side.sendto(data, address)
             except ConnectionError:

@@ -12,7 +12,7 @@ from proxy import TO_APP, TO_VEHICLE, Loss
 from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_one_sender, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
-from run import check_written_in_flight
+from run import check_written_in_flight, close, second_way
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -168,6 +168,31 @@ class CheckTest(unittest.TestCase):
                 'has not read': [(False, old)]}.items():
             with self.subTest(wrong), self.assertRaisesRegex(Failed, wrong):
                 run_it(*answers)
+
+    def test_which_way_is_cut(self):
+        def closed(*steps, ways=2):
+            links = [types.SimpleNamespace(cut=False, deaf=False) for _ in range(ways)]
+            for step in steps:
+                close(step, links[0], links[1] if ways == 2 else None)
+            return [(link.cut, link.deaf) for link in links]
+        cut, open_ = {'do': 'cut_link'}, (False, False)
+        self.assertEqual(closed(cut), [(True, False), (True, False)])
+        self.assertEqual(closed(cut, ways=1), [(True, False)])
+        self.assertEqual(closed({**cut, 'way': 2}), [open_, (True, False)])
+        self.assertEqual(closed({**cut, 'way': 1, 'only': 'to_vehicle'}), [(False, True), open_])
+        self.assertEqual(closed(cut, {'do': 'restore_link', 'way': 1}), [open_, (True, False)])
+        self.assertEqual(closed({**cut, 'only': 'to_vehicle'}, {'do': 'restore_link'}), [open_, open_])
+        for wrong in ({**cut, 'only': 'to_app'}, {**cut, 'way': 3}):
+            self.assertRaises(Failed, closed, wrong)
+        self.assertRaises(Failed, closed, {**cut, 'way': 2}, ways=1)
+
+    def test_a_second_way_on_which_nothing_comes(self):
+        now = [0.]
+        def opened(ways):
+            app = types.SimpleNamespace(ask=lambda command, **_: {'ok': True, 'ways': ways})
+            return second_way(app, 1, clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        self.assertTrue(opened(['a', 'b'])['ok'])
+        self.assertIn('does not hear', opened(['a'])['error'])
 
     def test_a_link_that_did_nothing(self):
         both = {'to_app': {'dup': 1.0, 'proves': {'twice': ['PARAM_VALUE'], 'answers': [r'MISSION_ACK:\w+ result 1']}}, 'to_vehicle': {'delay': 300}}

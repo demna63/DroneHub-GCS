@@ -32,6 +32,8 @@ class Ports:
         self.reader = 5760 + 10 * instance                                      # TCP, of ArduPilot
         self.px4_app = 14562 + 10 * instance                                    # UDP, PX4 has a port for each link
         self.px4_reader, self.reader_udp = 14563 + 10 * instance, 14564 + 10 * instance
+        # The second way of a scenario with `two_ways`
+        self.app_2, self.vehicle_2, self.px4_app_2 = (port + 10 * instance for port in (14565, 14566, 14567))
 
 
 def stop(process):
@@ -128,12 +130,13 @@ class ArduCopter(Simulator):
                 path.write_bytes(data)
             path.chmod(0o755)
 
-    def __init__(self, files, work, ports, system=1):
+    def __init__(self, files, work, ports, system=1, two_ways=False):
         self.ports = ports
         self.address = f'tcp:127.0.0.1:{ports.reader}'
         self._start([files / 'arducopter', f'-I{ports.instance}', '--sysid', str(system), '--model', '+', '--speedup', '1',
                      '--defaults', files / 'copter.parm', '--home', ','.join(map(str, HOME)) + ',0',
-                     '--serial1', f'udpclient:127.0.0.1:{ports.vehicle}'],
+                     '--serial1', f'udpclient:127.0.0.1:{ports.vehicle}',
+                     *(['--serial2', f'udpclient:127.0.0.1:{ports.vehicle_2}'] if two_ways else [])],
                     work, f'SERIAL0 on TCP port {ports.reader}')
 
     def connect(self):
@@ -193,7 +196,7 @@ class PX4(Simulator):
             if tree_digest(target) != cls.trees[platform.machine()]:
                 raise Failed(f'{cls.image}: wrong checksum of its files')
 
-    def __init__(self, files, work, ports):
+    def __init__(self, files, work, ports, two_ways=False):
         self.ports = ports
         self.address = f'udpin:127.0.0.1:{ports.reader_udp}'
         root = files / f'px4-{self.version}'
@@ -207,7 +210,8 @@ class PX4(Simulator):
             PX4_PARAM_MAV_SYS_ID='1',                           # not the number of the instance
             PX4_PARAM_SDLOG_MODE='-1',                          # no flight log of some 100 MB
             SITL_APP_LOCAL=str(ports.px4_app), SITL_APP=str(ports.vehicle),
-            SITL_READER_LOCAL=str(ports.px4_reader), SITL_READER=str(ports.reader_udp))
+            SITL_READER_LOCAL=str(ports.px4_reader), SITL_READER=str(ports.reader_udp),
+            **({'SITL_APP_2_LOCAL': str(ports.px4_app_2), 'SITL_APP_2': str(ports.vehicle_2)} if two_ways else {}))
         self._start([root / 'bin' / 'px4', '-d', '-i', str(ports.instance), '-w', rootfs, root / 'etc'],
                     work, 'Startup script returned successfully', env=environment)
 

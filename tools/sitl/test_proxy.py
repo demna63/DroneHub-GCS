@@ -199,6 +199,21 @@ class ProxyTest(unittest.TestCase):
         self.vehicle.sendto(b''.join(packed.values()), ('127.0.0.1', self.port))
         self.assertEqual([self.app.recv(1000), self.app.recv(1000)], [packed['A'], packed['C']])
 
+    def test_a_deaf_vehicle_is_still_heard(self):
+        mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+        sent = param_set('A').pack(mav)
+        self.vehicle.sendto(sent, ('127.0.0.1', self.port))
+        _, proxy_address = self.app.recvfrom(1000)
+        self.proxy.deaf = True
+        self.app.sendto(sent, proxy_address)
+        self.vehicle.settimeout(0.3)
+        self.assertRaises(TimeoutError, self.vehicle.recv, 1000)
+        self.vehicle.sendto(sent, ('127.0.0.1', self.port))
+        self.assertEqual(self.app.recv(1000), sent)
+        self.proxy.deaf = False
+        self.app.sendto(sent, proxy_address)
+        self.assertEqual(self.vehicle.recv(1000), sent)
+
     def test_each_direction_has_its_own_rule(self):
         self.proxy.disorder({TO_APP: Disorder(dup=1.0), TO_VEHICLE: Disorder(delay=200)})
         mav = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
