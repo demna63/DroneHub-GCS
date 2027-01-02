@@ -19,8 +19,8 @@ public:
     using Peer = uint32_t;
     static constexpr Peer kOnly = 0;
 
-    /// What a message is to a queue: send(), sendFirst(), sendVital()
-    enum class Kind { Other, First, Vital };
+    /// What a message is to a queue: send(), sendFirst(), sendVital(), sendLatest(), sendLast()
+    enum class Kind { Other, First, Vital, Latest, Last };
 
     class Handler
     {
@@ -46,6 +46,12 @@ public:
     /// all that is neither vital nor another order, and a full queue makes room for it: what was to go out last of the others is
     /// dropped. It grows old like any other message: an old command must not arrive later (#306)
     virtual bool sendFirst(std::span<const uint8_t> data, Peer to) { return send(data, to); }
+    /// Only the newest of `what` is worth anything: where the sticks are, a question for the time
+    virtual bool sendLatest(std::span<const uint8_t> data, Peer to, uint32_t /*what*/) { return send(data, to); }
+    /// Much, and the vehicle asks again for what it does not get: terrain
+    virtual bool sendLast(std::span<const uint8_t> data, Peer to) { return send(data, to); }
+    /// Some times a second, for what waits for its time
+    virtual void tick() {}
     /// The engine will not send to it any more. When it speaks again, it is a new one.
     virtual void forget(Peer) {}
     /// No call to the handler comes after this.

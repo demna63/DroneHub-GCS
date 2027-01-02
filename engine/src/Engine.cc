@@ -550,6 +550,7 @@ void Engine::tick()
             link->reopenAt.reset();
             link->transport->open(*link);
         }
+        link->transport->tick();
     }
     if (now >= _nextHeartbeat) {
         _nextHeartbeat += _config.heartbeatEvery;
@@ -709,8 +710,23 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     }
     uint8_t data[MAVLINK_MAX_PACKET_LEN];
     const uint16_t length = mavlink_msg_to_send_buffer(data, &message);
-    return message.msgid == MAVLINK_MSG_ID_HEARTBEAT ? link.transport->sendVital({data, length}, peer)
-        : order ? link.transport->sendFirst({data, length}, peer) : link.transport->send({data, length}, peer);
+    if (order) {
+        return link.transport->sendFirst({data, length}, peer);
+    }
+    switch (message.msgid) {
+    case MAVLINK_MSG_ID_HEARTBEAT:
+        return link.transport->sendVital({data, length}, peer);
+    case MAVLINK_MSG_ID_MANUAL_CONTROL:
+    case MAVLINK_MSG_ID_RC_CHANNELS_OVERRIDE:
+    case MAVLINK_MSG_ID_TIMESYNC:
+        return link.transport->sendLatest({data, length}, peer, message.msgid);
+    case MAVLINK_MSG_ID_TERRAIN_DATA:
+    case MAVLINK_MSG_ID_REQUEST_DATA_STREAM:            // QGC asks for the same streams all the time
+    case MAVLINK_MSG_ID_GPS_RTCM_DATA:
+        return link.transport->sendLast({data, length}, peer);
+    default:
+        return link.transport->send({data, length}, peer);
+    }
 }
 
 bool Engine::_isOwnHeartbeat(const Link &link, const mavlink_message_t &message, Transport::Peer from) const
