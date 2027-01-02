@@ -113,7 +113,13 @@
         }
       },
       "told": "Mode change to Auto failed",
-      "message": ".+ \\(MAV_CMD_DO_SET_MODE\\) (ბრძანება ვერ მოხერხდა|command failed)"
+      "message": ".+ \\(MAV_CMD_DO_SET_MODE\\) (ბრძანება ვერ მოხერხდა|command failed)",
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine says it in its own words, with the reason of the vehicle",
+          "message": "(დრონი რეჟიმზე „Auto“ არ გადავიდა|The vehicle has not changed to the flight mode Auto)\\. Mode change to Auto failed.*"
+        }
+      }
     },
     {
       "do": "act",

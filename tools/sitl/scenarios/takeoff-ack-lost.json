@@ -84,6 +84,12 @@
             ]
           }
         }
+      },
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is in the air, so there is nothing to tell",
+          "message": null
+        }
       }
     },
     {

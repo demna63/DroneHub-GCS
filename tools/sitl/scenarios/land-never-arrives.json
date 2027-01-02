@@ -120,7 +120,19 @@
           "message": "(აპარატი არ გადავიდა ფრენის რეჟიმში: (დაშვება|Land)\\.|The vehicle has not changed to the flight mode Land\\.)"
         }
       },
-      "message": "((აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): .+|ბრძანების გაგზავნა შეუძლებელია: ველოდები წინა პასუხს იმავე ბრძანებაზე\\.+|Unable to send command: Waiting on previous response to same command\\.+)"
+      "message": "((აპარატმა არ უპასუხა ბრძანებას|Vehicle did not respond to command): .+|ბრძანების გაგზავნა შეუძლებელია: ველოდები წინა პასუხს იმავე ბრძანებაზე\\.+|Unable to send command: Waiting on previous response to same command\\.+)",
+      "engine_on": {
+        "arducopter": {
+          "why": "the owner has decided on 2027-01-02: the engine sends what brings the vehicle down 5 times, and says it in its own words",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              5,
+              5
+            ]
+          },
+          "message": "(დრონი რეჟიმზე „(დაშვება|Land)“ არ გადავიდა\\. დრონი არ პასუხობს|The vehicle has not changed to the flight mode Land\\. The vehicle does not answer)"
+        }
+      }
     },
     {
       "do": "act",
