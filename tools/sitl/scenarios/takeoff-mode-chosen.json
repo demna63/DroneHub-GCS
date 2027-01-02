@@ -106,6 +106,29 @@
         "arducopter": {
           "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is in the air, so there is nothing to tell",
           "message": null
+        },
+        "px4": {
+          "why": "the engine does not need the answer: it arms PX4 as soon as a heartbeat shows the mode Takeoff. So the vehicle is in the air when the user chooses the mode",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
+              1,
+              1
+            ],
+            "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+              1,
+              1
+            ]
+          },
+          "vehicle": {
+            "armed": true,
+            "landed": false,
+            "altitude": [
+              10,
+              1
+            ]
+          },
+          "within": 40,
+          "steady": 3
         }
       }
     },
@@ -177,7 +200,7 @@
           "message": null
         },
         "px4": {
-          "why": "the owner has decided on 2027-01-02: a mode that the user has chosen and that got lost is sent again. It ends the takeoff, so PX4 is not armed, and there is nothing to tell",
+          "why": "the owner has decided on 2027-01-02: a mode that the user has chosen in flight and that got lost is sent again. So the vehicle returns, and there is nothing to tell",
           "loss": {
             "once": [
               "COMMAND_LONG:MAV_CMD_DO_SET_MODE"
@@ -190,8 +213,8 @@
             ]
           },
           "vehicle": {
-            "armed": false,
-            "landed": true,
+            "armed": true,
+            "landed": false,
             "mode": "rtl"
           },
           "message": null
@@ -228,7 +251,7 @@
       },
       "engine_on": {
         "px4": {
-          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE. Without the engine it is SET_MODE",
           "sent": {
             "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
               1,
