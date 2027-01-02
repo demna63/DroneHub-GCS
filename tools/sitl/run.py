@@ -235,6 +235,11 @@ def check_one_sender(beside_engine):
     return [] if beside_engine == [] else [f'QGC has sent this beside the engine: {beside_engine!r}']
 
 
+def sent_beside(log):
+    """The same from what the app has written down (EngineLink.cc): an app that was killed cannot be asked any more"""
+    return sorted(set(re.findall(r'QGC itself has sent (\w+) beside the engine', log)))
+
+
 # seconds: what the engine had in hand when it broke is on its way through two sockets
 LAST_WORD = 1
 
@@ -661,7 +666,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             state = app.ask('state')
             problems += check_engine(engine, state.get('engine'), proxy.heartbeats, broke is not None, proxy.heartbeats_from)
             problems += check_plans(engine, state.get('plans_through_engine'))
-            problems += check_one_sender(state.get('beside_engine'))
+            problems += check_one_sender(state.get('beside_engine')) or check_one_sender(sent_beside(app.log.read_text(errors='replace')))
         if broke is not None:
             problems += check_silence(broke, proxy.app_wrote)
         if watcher:

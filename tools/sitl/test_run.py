@@ -12,7 +12,7 @@ from proxy import TO_APP, TO_VEHICLE, Loss
 from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_one_sender, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
-from run import check_written_in_flight, close, second_way
+from run import check_written_in_flight, close, second_way, sent_beside
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -80,6 +80,10 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(check_one_sender([]), [])
         self.assertWrong("beside the engine: ['PARAM_SET']", check_one_sender(['PARAM_SET']))
         self.assertWrong('None', check_one_sender(None))               # an app that does not say it
+        source = (pathlib.Path(__file__).parents[2] / 'custom/src/engine/EngineLink.cc').read_text()
+        self.assertIn('"QGC itself has sent" << what << "beside the engine"', source)
+        self.assertEqual(sent_beside('x\ntest QGC itself has sent PARAM_SET beside the engine\n' * 2), ['PARAM_SET'])
+        self.assertEqual(sent_beside('nothing'), [])
 
     def test_written_in_flight(self):
         self.assertEqual(check_written_in_flight({'A': 0.2}, {'A': 0.20000000298023224, 'B': 1.0}) + check_written_in_flight({}, {'B': 1.0}), [])
