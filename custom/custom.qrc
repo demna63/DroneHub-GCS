@@ -100,6 +100,7 @@
         <file alias="MotorSpinSection.qml">res/Custom/MotorSpinSection.qml</file>
         <file alias="PidMetrics.js">res/Custom/PidMetrics.js</file>
         <file alias="PidScope.qml">res/Custom/PidScope.qml</file>
+        <file alias="Px4PidPage.qml">res/Custom/Px4PidPage.qml</file>
         <file alias="PowerPage.qml">res/Custom/PowerPage.qml</file>
         <file alias="ResponseSketch.qml">res/Custom/ResponseSketch.qml</file>
         <file alias="StepList.qml">res/Custom/StepList.qml</file>
@@ -162,6 +163,8 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentPlane.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentPlane.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentVTOL.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentVTOL.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAdvancedTuningCopterComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml</file>

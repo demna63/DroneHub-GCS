@@ -65,6 +65,7 @@ LinkedSlider 1.0 LinkedSlider.qml
 MotorButton 1.0 MotorButton.qml
 MotorSpinSection 1.0 MotorSpinSection.qml
 PidScope 1.0 PidScope.qml
+Px4PidPage 1.0 Px4PidPage.qml
 PowerPage 1.0 PowerPage.qml
 ResponseSketch 1.0 ResponseSketch.qml
 StepList 1.0 StepList.qml

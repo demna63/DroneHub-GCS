@@ -18,6 +18,8 @@ Item {
     /// Angle instead of rate, and the axis that turns through north
     property bool   angle:      false
     property bool   yaw:        false
+    /// The longest delay that is looked for, s
+    property real   mostLag:    0.4
     property bool   running:    true
     /// Seconds on the screen; the wheel changes them
     property real   seconds:    5
@@ -93,7 +95,7 @@ Item {
             judgeAnew()
             return
         }
-        _result = PidMetrics.evaluate(asked, got, _interval, PidMetrics.limits(angle, yaw))
+        _result = PidMetrics.evaluate(asked, got, _interval, PidMetrics.limits(angle, yaw, mostLag))
     }
     function _draw() {
         const shown = Math.round(seconds / _interval), end = _got.length - _back, from = Math.max(0, end - shown)
