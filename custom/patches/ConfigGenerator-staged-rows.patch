@@ -1,8 +1,16 @@
 diff --git a/tools/generators/config_qml/emit.py b/tools/generators/config_qml/emit.py
-index cd37bf0..1055f1f 100644
+index cd37bf0..1951439 100644
 --- a/tools/generators/config_qml/emit.py
 +++ b/tools/generators/config_qml/emit.py
-@@ -42,9 +42,112 @@ import QtQuick.Layouts
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ import json
++import re
+ from pathlib import Path
+ 
+ from .._jinja import make_env
+@@ -42,9 +43,113 @@ import QtQuick.Layouts
  import QGroundControl
  import QGroundControl.FactControls
  import QGroundControl.Controls
@@ -99,6 +107,7 @@ index cd37bf0..1055f1f 100644
 +                props += [
 +                    f"checked: {exists}!!({toggle.checked})",
 +                    "custom: true",
++                    f"changed: {exists}stagedFacts.differs(() => !!({toggle.checked}))",
 +                    f"onToggled: (checked) => stagedFacts.toggle({json.dumps(toggle.onUnchecked)}, checked, () => !!({toggle.checked}),"
 +                    f" () => {{ {toggle.onChecked} }}, () => {{ {toggle.onUnchecked} }})",
 +                ]
@@ -115,7 +124,7 @@ index cd37bf0..1055f1f 100644
  def _detect_control_type(ctrl: ControlDef) -> str:
      """Detect the best control type for a parameter when not explicitly set."""
      if ctrl.control:
-@@ -82,6 +185,8 @@ def _qml_control(
+@@ -82,6 +187,8 @@ def _qml_control(
      """Generate QML for a single control inside a ConfigSection ColumnLayout."""
      fact_ref = _fact_ref(ctrl, indexed=indexed)
      control_type = _detect_control_type(ctrl)
@@ -124,7 +133,7 @@ index cd37bf0..1055f1f 100644
  
      def _apply_indent(qml: str) -> str:
          """Wrap output with Layout.leftMargin when ctrl.indent is set."""
-@@ -447,7 +552,7 @@ def _qml_repeat_section(sec: SectionDef, sec_idx: int, tr_context: str = "") ->
+@@ -447,7 +554,7 @@ def _qml_repeat_section(sec: SectionDef, sec_idx: int, tr_context: str = "") ->
      if rep.enableParam:
          dv = rep.disabledParamValue
          enable_expr = (
@@ -133,7 +142,7 @@ index cd37bf0..1055f1f 100644
          )
          visible = f"{show_vis} && {enable_expr}"
      else:
-@@ -564,9 +669,7 @@ def _qml_disabled_companion_section(sec: SectionDef, tr_context: str = "") -> st
+@@ -564,9 +671,7 @@ def _qml_disabled_companion_section(sec: SectionDef, tr_context: str = "") -> st
  def _param_line(name: str, p) -> str:
      if p.existsOnly:
          return f'property var {name}: controller.parameterExists(-1, "{p.name}")'
@@ -144,6 +153,30 @@ index cd37bf0..1055f1f 100644
  
  
  def _terms_entries(terms_map: dict) -> list[dict]:
+@@ -581,9 +686,23 @@ def _terms_entries(terms_map: dict) -> list[dict]:
+     ]
+ 
+ 
++def _inline_bindings(expression: str, bindings: dict[str, str]) -> str:
++    """DroneHub: a binding of the page keeps the staged value; stagedFacts.differs() has to read it with that of the vehicle, too."""
++    if not bindings:
++        return expression
++    names = re.compile(rf"(?<![\w.])({'|'.join(map(re.escape, bindings))})(?!\w)")
++    for _ in bindings:
++        expression = names.sub(lambda found: f"({bindings[found[1]]})", expression)
++    if names.search(expression):
++        raise ValueError(f"bindings that need each other: {expression}")
++    return expression
++
++
+ def generate_config_page_qml(page: PageDef) -> str:
+     """Generate a complete QML file for a vehicle config page."""
+     _propagate_optional(page)
++    for toggle in (ctrl.toggleCheckbox for sec in page.sections for ctrl in sec.controls if ctrl.toggleCheckbox):
++        toggle.checked = _inline_bindings(toggle.checked, page.bindings)
+     tr_ctx = page.json_filename
+ 
+     repeat_count_props = [_qml_repeat_count_property(sec) for sec in page.sections if sec.repeat]
 diff --git a/tools/generators/config_qml/templates/disabled_companion.qml.j2 b/tools/generators/config_qml/templates/disabled_companion.qml.j2
 index 348b5ba..bf7062c 100644
 --- a/tools/generators/config_qml/templates/disabled_companion.qml.j2

@@ -37,7 +37,8 @@ AbstractButton {
         radius:         Math.round(Theme.radiusControl * root._k)
         color:          root.pressed ? Theme.brandPrimary : root.hovered ? Theme.fieldHover : Theme.fieldFill
         border.width:   1
-        border.color:   root.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
+        border.color:   Theme.fieldEdge
+        FocusRing { shown: root.visualFocus }
         Rectangle {
             width:      parent.width * root._progress
             height:     parent.height

@@ -45,7 +45,8 @@ TextField {
         radius:         Math.round(Theme.radiusControl * root._k)
         color:          root.hovered || root.activeFocus ? Theme.fieldHover : Theme.fieldFill
         border.width:   1
-        border.color:   root.invalid ? Theme.warning : root.activeFocus || root.changed ? Theme.telemetryAccent : Theme.fieldEdge
+        border.color:   root.invalid ? Theme.warning : root.changed ? Theme.telemetryAccent : Theme.fieldEdge
+        FocusRing { shown: root.activeFocus }
     }
     Text {
         id:                     unitText

@@ -83,6 +83,7 @@ public:
     /// What the vehicle has, as far as it has confirmed. Not the same as Fact::value while a change is staged: a write
     /// puts the new value into the Fact before the vehicle answers, and it can stay there when no answer comes
     Q_INVOKABLE QVariant vehicleValue(Fact *fact) const;
+    Q_INVOKABLE QVariant vehicleRawValue(Fact *fact) const;
     /// The same two in the units of the vehicle, for conditions and values that a page definition writes in them
     Q_INVOKABLE QVariant rawValue(Fact *fact) const;
     Q_INVOKABLE QString setRaw(Fact *fact, const QVariant &rawValue);

@@ -44,8 +44,7 @@ Rectangle {
                 background: Rectangle {
                     radius:         Math.round(Theme.radiusSegment * root._k)
                     color:          segment.current ? Theme.selectedFill : segment.hovered ? Theme.segmentHover : "transparent"
-                    border.width:   segment.visualFocus ? 1 : 0
-                    border.color:   Theme.telemetryAccent
+                    FocusRing { shown: segment.visualFocus; gap: -1 }
                 }
                 contentItem: Text {
                     id:                     caption

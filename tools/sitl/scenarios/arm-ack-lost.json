@@ -54,7 +54,17 @@
         "armed": true,
         "landed": true
       },
-      "within": 8
+      "within": 8,
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is armed, so there is nothing to tell",
+          "message": null
+        },
+        "px4": {
+          "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is armed, so there is nothing to tell",
+          "message": null
+        }
+      }
     },
     {
       "do": "act",

@@ -105,6 +105,8 @@ Item {
     readonly property color selectedFill:           "#38FFFFFF"
     readonly property color segmentHover:           "#14FFFFFF"
     readonly property color navSelectedFill:        "#29FFFFFF"
+    /// Switch: on is a filled track, off an empty one
+    readonly property color switchOnFill:           "#66FFFFFF"
     /// Edge of a switch or a flag that is off: it has to be seen as a button in the sun
     readonly property color switchOffEdge:          "#66FFFFFF"
     /// "now ..." chip of a change that waits, and the same while hovered
@@ -112,11 +114,15 @@ Item {
     readonly property color accentWashStrong:       "#3858D8CE"
     /// What runs across a button while it is held
     readonly property color holdFill:               "#66FFFFFF"
-    // Filled part of a scale or a slider that stands where the vehicle has it
+    // The safe end of a threshold scale, from quiet to strong
     readonly property color scaleFill:              "#99FFFFFF"
+    readonly property color scaleFillStrong:        "#B8FFFFFF"
+    readonly property color scaleTick:              "#80FFFFFF"
     /// Bar of the changes that wait: opaque, the page scrolls under it
     readonly property color stagedBarFill:          "#162022"
     readonly property color knobFill:               "#0B1719"
+    /// Card that opens a page
+    readonly property color cardFill:               "#12FFFFFF"
     /// Settings pages: show only the values that differ from their defaults
     property bool settingsOnlyChanged:              false
     /// Visible StagedBars; without one, MainWindow shows a reminder of unwritten changes
@@ -160,9 +166,12 @@ Item {
     readonly property real  radiusSegment:  10
     readonly property real  radiusControl:  13
     readonly property real  radiusPrimary:  15
+    readonly property real  radiusCard:     16
     readonly property real  radiusStagedBar: 24
     readonly property real  controlHeight:  40
     readonly property real  writeHeight:    44
+    /// What lights up under the pointer, ms
+    readonly property int   motionHover:    150
     readonly property real  spacingUnit:    8
 
     /// Open/collapse duration shared by every Fly View panel (ms).

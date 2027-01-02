@@ -50,8 +50,7 @@ SettingRow {
                     background: Rectangle {
                         radius:         Math.round(Theme.radiusSegment * root._k)
                         color:          segment.current ? Theme.selectedFill : segment.hovered ? Theme.segmentHover : "transparent"
-                        border.width:   segment.visualFocus ? 1 : 0
-                        border.color:   Theme.telemetryAccent
+                        FocusRing { shown: segment.visualFocus; gap: -1 }
                     }
                     contentItem: Text {
                         id:                     segmentText
@@ -86,7 +85,8 @@ SettingRow {
             radius:         Math.round(Theme.radiusControl * root._k)
             color:          combo.hovered || combo.pressed ? Theme.fieldHover : Theme.fieldFill
             border.width:   1
-            border.color:   combo.visualFocus ? Theme.telemetryAccent : Theme.fieldEdge
+            border.color:   Theme.fieldEdge
+            FocusRing { shown: combo.visualFocus }
         }
         indicator: QGCColoredImage {
             anchors.right:          parent.right

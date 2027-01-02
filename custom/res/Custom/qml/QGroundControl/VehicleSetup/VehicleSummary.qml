@@ -27,11 +27,11 @@ Item {
         { match: /Sensor/,              part: "sensors",  rank: 0 },
         { match: /Airspeed/,            part: "sensors",  rank: 1 },
         { match: /Actuator|Motor/,      part: "motors",   rank: 2 },
-        { match: /ESC/,                 part: "motors",   rank: 3 },
+        { match: /ESC/,                 part: "esc",      rank: 3 },
         { match: /Servo/,               part: "",         rank: 4 },
         { match: /Power/,               part: "power",    rank: 5 },
         { match: /Safety|Failsafe/,     part: "",         rank: 6 },
-        { match: /Gimbal/,              part: "",         rank: 7 },
+        { match: /Gimbal/,              part: "gimbal",    rank: 7 },
         { match: /Tuning/,              part: "",         rank: 10 },
         { match: /FlightBehavior/,      part: "",         rank: 11 },
         { match: /Joystick/,            part: "",         rank: 12 },
@@ -119,7 +119,7 @@ Item {
 
         Column {
             id:     headerText
-            width:  header.narrow ? parent.width : parent.width - viewSwitch.width - Math.round(16 * _k)
+            width:  header.narrow ? parent.width : (nextStep.visible && nextStep.inHeader ? nextStep.x : viewSwitch.x) - Math.round(16 * _k)
             y:      header.narrow ? 0 : (parent.height - height) / 2
 
             Text {
@@ -170,15 +170,26 @@ Item {
                 _summaryRoot._hovered = -1
             }
         }
+        // The keyboard lights the same things as the pointer
+        onVisualFocusChanged: {
+            if (visualFocus) {
+                _summaryRoot._hovered = partIndex
+            } else if (_summaryRoot._hovered === partIndex) {
+                _summaryRoot._hovered = -1
+            }
+        }
         onClicked:          _summaryRoot._open(entry.comp)
         Accessible.role:    Accessible.Button
         Accessible.name:    entry ? entry.comp.name + (pending ? ", " + qsTr("needs setup") : "") : ""
 
         background: Rectangle {
-            radius:         Math.round(16 * _k)
-            color:          card.pressed ? "#33FFFFFF" : card.lit ? "#26FFFFFF" : "#12FFFFFF"
+            radius:         Math.round(Theme.radiusCard * _k)
+            color:          card.pressed ? Theme.selectedFill : card.lit ? Theme.navSelectedFill : Theme.cardFill
             border.width:   1
-            border.color:   card.lit || card.visualFocus ? Theme.telemetryAccent : card.pending ? Qt.alpha(Theme.warning, 0.6) : Theme.fieldEdge
+            border.color:   card.lit ? Theme.telemetryAccent : card.pending ? Theme.warning : Theme.fieldEdge
+            Behavior on color           { ColorAnimation { duration: Theme.motionHover } }
+            Behavior on border.color    { ColorAnimation { duration: Theme.motionHover } }
+            FocusRing { shown: card.visualFocus }
         }
         contentItem: Item {
             QGCColoredImage {
@@ -199,18 +210,24 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
 
                 Text {
+                    /// A long name takes a second line when the card has room for it
+                    readonly property bool twoLines: card.height >= Math.round((liveText.visible ? 60 : 46) * _k)
                     width:          parent.width
                     text:           card.entry ? card.entry.comp.name : ""
+                    wrapMode:       twoLines ? Text.WordWrap : Text.NoWrap
+                    maximumLineCount: twoLines ? 2 : 1
+                    lineHeight:     0.95
                     color:          Theme.textPrimary
                     elide:          Text.ElideRight
                     font.family:    Theme.fontFamilyUi
                     font.pixelSize: Math.round(15 * _k)
-                    // A long name gets smaller before it is cut
-                    fontSizeMode:   Text.HorizontalFit
+                    // Without that room it gets smaller before it is cut
+                    fontSizeMode:   twoLines ? Text.FixedSize : Text.HorizontalFit
                     minimumPixelSize: Math.round(12 * _k)
                     font.weight:    Font.DemiBold
                 }
                 Text {
+                    id:             liveText
                     width:          parent.width
                     visible:        text !== ""
                     text:           card.pending ? qsTr("Needs setup") : card.live
@@ -241,8 +258,8 @@ Item {
         anchors.topMargin:  Math.round(12 * _k)
         anchors.left:       parent.left
         anchors.right:      parent.right
-        anchors.bottom:     nextStep.visible ? nextStep.top : parent.bottom
-        anchors.bottomMargin: nextStep.visible ? Math.round(12 * _k) : 0
+        anchors.bottom:     parent.bottom
+        anchors.bottomMargin: nextStep.visible && !nextStep.inHeader ? nextStep.height + Math.round(18 * _k) : 0
         visible:            !_summaryRoot._showDetails && _summaryRoot._roomForMap
 
         readonly property int  rows:        Math.max(1, _summaryRoot._rightCount)
@@ -278,6 +295,46 @@ Item {
             color:              "#660A0F10"
         }
 
+        // The ring itself: pointing at an arc is the same as pointing at its card
+        MouseArea {
+            id:                 ringArea
+            width:              (mapView.radius + _reach) * 2
+            height:             width
+            anchors.centerIn:   parent
+            hoverEnabled:       !ScreenTools.isMobile
+            cursorShape:        _index >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+            readonly property real _reach:  14 * _k
+            property int           _index:  -1
+
+            function _arcAt(x, y) {
+                const dx = x - width / 2, dy = y - height / 2
+                const count = _summaryRoot._parts.length
+                if (count === 0 || Math.abs(Math.hypot(dx, dy) - mapView.radius) > _reach) {
+                    return -1
+                }
+                const degrees = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360
+                return Math.min(count - 1, Math.floor(degrees * count / 360))
+            }
+            function _point(index) {
+                if (index === _index) {
+                    return
+                }
+                if (index >= 0 || _summaryRoot._hovered === _index) {
+                    _summaryRoot._hovered = index
+                }
+                _index = index
+            }
+            onPositionChanged:  (mouse) => _point(_arcAt(mouse.x, mouse.y))
+            onExited:           _point(-1)
+            onClicked:          (mouse) => {
+                const index = _arcAt(mouse.x, mouse.y)
+                if (index >= 0) {
+                    _summaryRoot._open(_summaryRoot._parts[index].comp)
+                }
+            }
+        }
+
         Repeater {
             model: mapView.visible ? _summaryRoot._parts.length : 0
 
@@ -287,17 +344,21 @@ Item {
                 readonly property var   entry:      _summaryRoot._parts[index]
                 readonly property bool  pending:    !!entry && _summaryRoot._isPending(entry.comp)
                 readonly property bool  lit:        _summaryRoot._hovered === index || (!!entry && entry.part !== "" && _summaryRoot._hoveredPart === entry.part)
-                readonly property color tint:       lit ? Theme.telemetryAccent : pending ? Theme.warning : Theme.textPrimary
+                property color          tint:       lit ? Theme.telemetryAccent : pending ? Theme.warning : Theme.textPrimary
                 readonly property real  mid:        mapView.angle(index)
                 readonly property real  half:       180 / _summaryRoot._parts.length - 2.2
                 readonly property bool  isRight:    index < _summaryRoot._rightCount
 
+                property real           thickness:  lit ? 8 : 5
+
                 anchors.fill:           parent
                 preferredRendererType:  Shape.CurveRenderer
+                Behavior on tint        { ColorAnimation { duration: Theme.motionHover } }
+                Behavior on thickness   { NumberAnimation { duration: Theme.motionHover } }
 
                 ShapePath {
                     strokeColor:    Qt.alpha(arc.tint, arc.lit || arc.pending ? 1 : 0.82)
-                    strokeWidth:    (arc.lit ? 7 : 5) * _k
+                    strokeWidth:    arc.thickness * _k
                     fillColor:      "transparent"
                     capStyle:       ShapePath.RoundCap
                     PathSvg {
@@ -332,6 +393,7 @@ Item {
             vehicle:            _summaryRoot._vehicle
             highlighted:        _summaryRoot._litPart
             pending:            _summaryRoot._pendingParts
+            details:            _summaryRoot._parts.map(entry => entry.part)
             onPartHovered:      (part) => _summaryRoot._hoveredPart = part
             onPartClicked:      (part) => _summaryRoot._openPart(part)
         }
@@ -377,11 +439,11 @@ Item {
     // ---- next step
     AbstractButton {
         id:                         nextStep
-        anchors.horizontalCenter:   parent.horizontalCenter
-        anchors.bottom:             parent.bottom
-        anchors.bottomMargin:       Math.round(6 * _k)
-        width:                      nextText.implicitWidth + Math.round(56 * _k)
-        height:                     Math.round(46 * _k)
+        readonly property bool inHeader: !header.narrow && parent.width - viewSwitch.width - width - Math.round(32 * _k) >= 260 * _k
+        x:                          inHeader ? viewSwitch.x - width - Math.round(16 * _k) : (parent.width - width) / 2
+        y:                          inHeader ? (header.height - height) / 2 : parent.height - height - Math.round(6 * _k)
+        width:                      Math.min(nextText.implicitWidth + Math.round(44 * _k), Math.round(340 * _k))
+        height:                     Math.round(Theme.writeHeight * _k)
         visible:                    !_summaryRoot._showDetails && _summaryRoot._pending.length > 0
         hoverEnabled:               !ScreenTools.isMobile
         focusPolicy:                Qt.TabFocus
@@ -389,19 +451,19 @@ Item {
         Accessible.name:            nextText.text
 
         background: Rectangle {
-            radius:         Math.round(16 * _k)
+            radius:         Math.round(Theme.radiusPrimary * _k)
             color:          nextStep.pressed ? Qt.darker(Theme.brandPrimary, 1.2) : nextStep.hovered ? Qt.lighter(Theme.brandPrimary, 1.08) : Theme.brandPrimary
-            border.width:   nextStep.visualFocus ? 2 : 0
-            border.color:   Theme.telemetryAccent
+            FocusRing { shown: nextStep.visualFocus }
         }
         contentItem: Text {
             id:                     nextText
             text:                   _summaryRoot._pending.length > 0 ? qsTr("Next: %1").arg(_summaryRoot._nextComponent().name) : ""
             color:                  Theme.textPrimary
+            elide:                  Text.ElideRight
             horizontalAlignment:    Text.AlignHCenter
             verticalAlignment:      Text.AlignVCenter
             font.family:            Theme.fontFamilyUi
-            font.pixelSize:         Math.round(15.5 * _k)
+            font.pixelSize:         Math.round(15 * _k)
             font.weight:            Font.DemiBold
         }
     }
@@ -450,10 +512,11 @@ Item {
                     implicitWidth:          detailsView.minCardWidth
                     implicitHeight:         detailsColumn.implicitHeight + Math.round(24 * _k)
                     visible:                modelData.summaryQmlSource.toString() !== ""
-                    radius:                 Math.round(16 * _k)
-                    color:                  "#12FFFFFF"
+                    radius:                 Math.round(Theme.radiusCard * _k)
+                    color:                  detailsTitle.hovered ? Theme.navSelectedFill : Theme.cardFill
                     border.width:           1
-                    border.color:           _summaryRoot._isPending(modelData) ? Qt.alpha(Theme.warning, 0.6) : Theme.fieldEdge
+                    border.color:           _summaryRoot._isPending(modelData) ? Theme.warning : Theme.fieldEdge
+                    Behavior on color       { ColorAnimation { duration: Theme.motionHover } }
 
                     ColumnLayout {
                         id:         detailsColumn
@@ -467,10 +530,12 @@ Item {
                             Layout.fillWidth:   true
                             Layout.preferredHeight: Math.round(32 * _k)
                             enabled:            details.modelData.setupSource.toString() !== ""
+                            hoverEnabled:       !ScreenTools.isMobile
                             focusPolicy:        Qt.TabFocus
                             onClicked:          _summaryRoot._open(details.modelData)
                             Accessible.name:    details.modelData.name
 
+                            background: FocusRing { shown: detailsTitle.visualFocus; controlRadius: Math.round(Theme.radiusChip * _k) }
                             contentItem: Item {
                                 Text {
                                     anchors.left:           parent.left
