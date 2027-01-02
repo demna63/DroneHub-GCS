@@ -58,6 +58,7 @@ StagedSetupPage {
                         ParamChoice {
                             required property int index
                             Layout.fillWidth:   true
+                            divider:            true
                             label:              qsTr("Flight Mode %1").arg(index + 1)
                             badge:              controller.activeFlightMode === index + 1 ? qsTr("Switch position") : ""
                             fact:               stagedFacts.fact("COM_FLTMODE" + (index + 1))
@@ -73,6 +74,7 @@ StagedSetupPage {
                     Repeater {
                         model: _switches
                         ParamChoice {
+                            required property int index
                             required property var modelData
                             readonly property var  threshold:   modelData[1] !== "" ? stagedFacts.fact(modelData[1]) : null
                             /// The vehicle's own channel: a staged one does nothing yet
@@ -83,6 +85,7 @@ StagedSetupPage {
                                 return pwm === undefined ? false : limit >= 0 ? pwm > 1000 + 1000 * limit : pwm <= 1000 + 1000 * limit
                             }
                             Layout.fillWidth:   true
+                            divider:            index > 0
                             label:              fact ? fact.shortDescription : ""
                             badge:              active ? qsTr("Switch is on") : ""
                             fact:               stagedFacts.fact(modelData[0])

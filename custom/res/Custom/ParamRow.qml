@@ -11,7 +11,7 @@ GridLayout {
     id:             root
     columns:        width < 430 * _k && _controlWidth > 80 * _k ? 1 : 2
     columnSpacing:  Math.round(16 * _k)
-    rowSpacing:     Math.round(8 * _k)
+    rowSpacing:     columns === 1 ? Math.round(8 * _k) : 0
     visible:        fact !== null
 
     default property alias controls:    controlSlot.data
@@ -21,8 +21,10 @@ GridLayout {
     property var    fact:               null
     /// Second row of the same parameter: no parameter id and no chip
     property bool   secondary:          false
-    /// Short state next to the name, such as the switch position in use now
+    /// What the vehicle reports now, next to the name: the switch position in use, a switch that is on
     property string badge
+    /// Hairline above the row, for a list of rows of the same kind
+    property bool   divider:            false
     /// Why the last typed value was refused
     property string error
     readonly property var  stage:       QGroundControl.corePlugin.stagedParameters
@@ -34,6 +36,14 @@ GridLayout {
 
     readonly property real _k:          ScreenTools.defaultFontPixelHeight / 16
     readonly property real _controlWidth: controlSlot.implicitWidth
+
+    Rectangle {
+        Layout.fillWidth:       true
+        Layout.columnSpan:      root.columns
+        Layout.preferredHeight: 1
+        visible:                root.divider
+        color:                  Theme.rowDivider
+    }
 
     ColumnLayout {
         Layout.fillWidth:       true
@@ -53,7 +63,7 @@ GridLayout {
                 color:          Theme.textPrimary
                 font.family:    Theme.fontFamilyUi
                 font.pixelSize: Math.round(15 * root._k)
-                font.weight:    Font.Medium
+                font.weight:    root.badge !== "" ? Font.DemiBold : Font.Medium
             }
             Text {
                 height:             nameText.height
@@ -64,20 +74,32 @@ GridLayout {
                 font.family:        Theme.fontFamilyUi
                 font.pixelSize:     Math.round(12.5 * root._k)
             }
-            Rectangle {
+            Row {
+                id:             nowMark
                 height:         nameText.height
-                width:          badgeText.implicitWidth + Math.round(16 * root._k)
                 visible:        root.badge !== ""
-                radius:         Math.round(Theme.radiusChip * root._k)
-                color:          Theme.brandPrimary
+                spacing:        Math.round(7 * root._k)
+                Dart {
+                    anchors.verticalCenter: parent.verticalCenter
+                    height:                 Math.round(12 * root._k)
+                    // It flies in, so the eye finds the line when the switch is flipped
+                    transform: Translate { id: flight }
+                    NumberAnimation {
+                        target:     flight
+                        property:   "x"
+                        running:    nowMark.visible
+                        from:       -Math.round(10 * root._k)
+                        to:         0
+                        duration:   Theme.motionHover
+                        easing.type: Easing.OutCubic
+                    }
+                }
                 Text {
-                    id:                 badgeText
-                    anchors.centerIn:   parent
-                    text:               root.badge
-                    color:              Theme.textPrimary
-                    font.family:        Theme.fontFamilyUi
-                    font.pixelSize:     Math.round(12.5 * root._k)
-                    font.weight:        Font.Medium
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   root.badge
+                    color:                  Theme.textPrimary
+                    font.family:            Theme.fontFamilyUi
+                    font.pixelSize:         Math.round(13 * root._k)
                 }
             }
             ParamNowChip {

@@ -44,6 +44,7 @@ StagedSetupPage {
                         ParamChoice {
                             required property int index
                             Layout.fillWidth:   true
+                            divider:            index > 0 || channelRow.visible
                             label:              qsTr("Flight Mode ") + (index + 1)
                             description:        "PWM " + _pwmRanges[index]
                             badge:              controller.activeFlightMode === index + 1 ? qsTr("Switch position") : ""
@@ -81,6 +82,7 @@ StagedSetupPage {
                             required property int index
                             readonly property int channel: index + 6
                             Layout.fillWidth:   true
+                            divider:            index > 0
                             label:              qsTr("Channel option %1 :").arg(channel).replace(/ ?:$/, "")
                             badge:              controller.channelOptionEnabled[index] ? qsTr("Switch is on") : ""
                             fact:               stagedFacts.fact("RC" + channel + "_OPTION")
