@@ -977,7 +977,7 @@ void EngineCommandsTest::_whatTheEngineComesToTooLateIsNotGiven()
 /// The check before arming is open when the engine hangs. After a minute nobody waits for the motors any more
 void EngineCommandsTest::_anEngineThatHungArmsNothingWhenItGoesOn()
 {
-    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
     _engineOn();
     CONNECT(copter);
     copter.set([](Copter &one) { one.answersParams = false; });

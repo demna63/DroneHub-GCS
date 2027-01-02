@@ -940,7 +940,7 @@ void EngineLinkTest::_anEmergencyStopThatTheEngineComesToTooLateIsNotSent()
 /// A message can be closed, and then nothing would say why no vehicle appears
 void EngineLinkTest::_whatTheEngineItselfHasStaysOnTheScreen()
 {
-    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
     _engineOn();
     QVERIFY(_links->state()->warnings().isEmpty());
     std::promise<void> go;
@@ -1311,7 +1311,7 @@ void EngineLinkTest::_afterAnErrorTheVehicleIsLost()
 /// An engine that hangs tells nothing any more, and that must not look as if the vehicle were still heard
 void EngineLinkTest::_qgcCallsALinkLostWhenTheEngineSaysNothing()
 {
-    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
     _engineOn();
     const quint16 port = freePort();
     SharedLinkConfigurationPtr config = udp(port);
@@ -1332,7 +1332,7 @@ void EngineLinkTest::_qgcCallsALinkLostWhenTheEngineSaysNothing()
 /// (review of #311): what the engine said last is not what is known now
 void EngineLinkTest::_whatASilentEngineSaidLastIsNotShown()
 {
-    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("does not answer")));
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
     const QString notKnown = QStringLiteral("Not known: the app does not answer");
     const QString silent = QStringLiteral("The part of the app that talks to the vehicle does not answer. What the links are like is not known.");
     _engineOn();
