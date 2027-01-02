@@ -54,6 +54,8 @@ StagedSetupPage {
             readonly property var _batteryActions:  ({ 0: qsTr("Only a warning"), 1: qsTr("Return"), 2: qsTr("Land"), 3: qsTr("Return at critical, land at emergency"),
                                                        5: qsTr("The same, without watching the flight time left") })
             readonly property var _linkActions:     ({ 0: qsTr("Does nothing"), 1: qsTr("Hold"), 2: qsTr("Return"), 3: qsTr("Land"), 5: qsTr("Terminate"), 6: qsTr("Disarm") })
+            /// 7, "Hold mode (no failsafe)", is a mode change of PX4 (Commander::manualControlLossModeSwitch) and only for the radio
+            readonly property var _radioActions:    Object.assign({ 7: qsTr("Hold, only when flown by hand") }, _linkActions)
             readonly property var _fenceActions:    ({ 0: qsTr("Does nothing"), 1: qsTr("Only a warning"), 2: qsTr("Hold"), 3: qsTr("Return"), 4: qsTr("Terminate"), 5: qsTr("Land") })
             readonly property var _exceptionNames:  [qsTr("Mission"), qsTr("the other automatic modes"), qsTr("Offboard"), qsTr("external modes"), qsTr("Altitude Cruise")]
 
@@ -125,8 +127,9 @@ StagedSetupPage {
                 if (_radio) {
                     const act = _radio.rawValue
                     rows.push({ id: "RC/Joystick Loss Failsafe", event: qsTr("Radio or joystick lost"), when: _noSticks ? "" : qsTr("No sticks for %1").arg(_amount("COM_RC_LOSS_T")),
-                                action: _noSticks ? qsTr("Never noticed: sticks are switched off") : _linkActions[act] ?? String(act),
-                                warning: _noSticks || act === 0 || _falls(_radio, [5, 6]), except: _noSticks || act === 0 ? "" : except(_exceptions("COM_RCL_EXCEPT")),
+                                action: _noSticks ? qsTr("Never noticed: sticks are switched off") : _radioActions[act] ?? String(act),
+                                warning: _noSticks || [0, 7].includes(act) || _falls(_radio, [5, 6]),
+                                except: _noSticks || act === 0 ? "" : act === 7 ? qsTr("In the automatic modes it flies on") : except(_exceptions("COM_RCL_EXCEPT")),
                                 staged: _staged("NAV_RCL_ACT") || _staged("COM_RC_LOSS_T") || _staged("COM_RC_IN_MODE") || _staged("COM_RCL_EXCEPT") })
                 }
                 if (_station) {
@@ -271,8 +274,9 @@ StagedSetupPage {
                     Choice {
                         label:          page._t("Failsafe action")
                         fact:           stagedFacts.fact("NAV_RCL_ACT")
-                        names:          page._linkActions
-                        description:    page._consequence(page._radio, [5, 6], 0)
+                        names:          page._radioActions
+                        description:    !!page._radio && page._radio.rawValue === 7 ? qsTr("No failsafe: in a mission and in the other automatic modes the vehicle flies on")
+                                                                                    : page._consequence(page._radio, [5, 6], 0)
                         caution:        description !== ""
                     }
                     Amount {
@@ -325,9 +329,11 @@ StagedSetupPage {
                     returnText:             qsTr("Returns at %1").arg(page._amount("RTL_RETURN_ALT"))
                     returnStaged:           page._staged("RTL_RETURN_ALT")
                     lands:                  !page._delay || page._delay.rawValue >= 0
-                    homeStaged:             page._staged("RTL_LAND_DELAY") || page._staged("RTL_DESCEND_ALT") || page._staged("MPC_LAND_SPEED")
+                    homeStaged:             page._staged("RTL_LAND_DELAY") || page._staged("MPC_LAND_SPEED") || page._staged(_homeHeight)
+                    /// It never climbs for the waiting: the lower of the two (rtl_direct.cpp)
+                    readonly property string _homeHeight: page._rawOf("RTL_DESCEND_ALT") > page._rawOf("RTL_RETURN_ALT") ? "RTL_RETURN_ALT" : "RTL_DESCEND_ALT"
                     homeText: {
-                        const wait = page._delay ? page._delay.rawValue : 0, height = page._amount("RTL_DESCEND_ALT")
+                        const wait = page._delay ? page._delay.rawValue : 0, height = page._amount(_homeHeight)
                         if (wait < 0) {
                             return qsTr("Comes down to %1 and stays there").arg(height)
                         }

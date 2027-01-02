@@ -25013,6 +25013,18 @@ Click 'Ok' to upload the Plan anyway.</source>
       <translation>აპარატი ფრენას აგრძელებს</translation>
     </message>
     <message>
+      <source>Hold, only when flown by hand</source>
+      <translation>Hold, მხოლოდ ხელით მართვისას</translation>
+    </message>
+    <message>
+      <source>In the automatic modes it flies on</source>
+      <translation>ავტომატურ რეჟიმებში ფრენას აგრძელებს</translation>
+    </message>
+    <message>
+      <source>No failsafe: in a mission and in the other automatic modes the vehicle flies on</source>
+      <translation>Failsafe არ ირთვება: მისიასა და სხვა ავტომატურ რეჟიმებში აპარატი ფრენას აგრძელებს</translation>
+    </message>
+    <message>
       <source>Except: %1</source>
       <translation>გარდა: %1</translation>
     </message>
