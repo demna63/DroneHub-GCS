@@ -4310,17 +4310,6 @@ Click Ok to start calibration.</source>
     </message>
   </context>
   <context>
-    <name>CalibrationPanel</name>
-    <message>
-      <source>Next</source>
-      <translation>შემდეგი</translation>
-    </message>
-    <message>
-      <source>Cancel</source>
-      <translation>გაუქმება</translation>
-    </message>
-  </context>
-  <context>
     <name>APMSensorsComponentController</name>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMSensorsComponentController.cc" line="+147"/>
