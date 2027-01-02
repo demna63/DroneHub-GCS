@@ -3371,14 +3371,68 @@
   <context>
     <name>APMLoggingComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMLoggingComponent.h" line="+15"/>
-      <source>Configure ArduPilot logging parameters.</source>
-      <translation>ArduPilot-ის ლოგირების პარამეტრების კონფიგურაცია.</translation>
+      <source>Noise and the notch filter</source>
+      <translation>ხმაური და notch ფილტრი</translation>
     </message>
     <message>
-      <location line="+11"/>
-      <source>Logging</source>
-      <translation>ლოგირება</translation>
+      <source>PID tuning</source>
+      <translation>PID-ის დაყენება</translation>
+    </message>
+    <message>
+      <source>Vibrations</source>
+      <translation>ვიბრაცია</translation>
+    </message>
+    <message>
+      <source>Motors and battery</source>
+      <translation>ძრავები და ბატარეა</translation>
+    </message>
+    <message>
+      <source>GPS and compass</source>
+      <translation>GPS და კომპასი</translation>
+    </message>
+    <message>
+      <source>The log goes only over the link: nothing stays on the vehicle, and without a link there is no log</source>
+      <translation>ლოგი მხოლოდ კავშირით იგზავნება: აპარატზე არაფერი რჩება, კავშირის გარეშე კი ლოგი არ იქნება</translation>
+    </message>
+    <message>
+      <source>No storage is chosen: after the flight there is nothing to look at</source>
+      <translation>შესანახი ადგილი არჩეული არ არის: ფრენის შემდეგ ვერაფერს ნახავთ</translation>
+    </message>
+    <message>
+      <source>What the log will show</source>
+      <translation>რას აჩვენებს ლოგი</translation>
+    </message>
+    <message>
+      <source>Raw IMU makes the files much larger</source>
+      <translation>Raw IMU ფაილებს ბევრად ზრდის</translation>
+    </message>
+    <message>
+      <source>Then the numbers start again. Works after a reboot</source>
+      <translation>მერე ნუმერაცია თავიდან იწყება. მოქმედებს გადატვირთვის შემდეგ</translation>
+    </message>
+    <message>
+      <source>More than your largest log</source>
+      <translation>თქვენს ყველაზე დიდ ლოგზე მეტი</translation>
+    </message>
+    <message>
+      <source>0: no limit. For PID and noise leave it at 0, a limit leaves out samples</source>
+      <translation>0: ზღვარი არ არის. PID-ისა და ხმაურისთვის 0 დატოვეთ, ზღვარი მონაცემების ნაწილს აკლებს</translation>
+    </message>
+    <message>
+      <source>Shows what happens on the ground too. The files get large</source>
+      <translation>ჩანს ისიც, რაც მიწაზე ხდება. ფაილები იზრდება</translation>
+    </message>
+    <message>
+      <source>The replay also needs the data before arming: turn on logging while disarmed</source>
+      <translation>replay-ს შეიარაღებამდელი მონაცემებიც სჭირდება: ჩართეთ ჩაწერა განიარაღებისასაც</translation>
+    </message>
+    <message>
+      <source>Not used: this storage is off</source>
+      <translation>არ გამოიყენება: ეს შესანახი ადგილი გამორთულია</translation>
+    </message>
+    <message>
+      <source>Configure ArduPilot logging parameters.</source>
+      <translation>ArduPilot-ის ლოგირების პარამეტრების კონფიგურაცია.</translation>
     </message>
   </context>
   <context>
@@ -3743,22 +3797,22 @@
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMSensorsComponent.qml" line="+24"/>
       <source>If mounted in the direction of flight, select None.</source>
-      <translation>თუ დამონტაჟებულია ფრენის მიმართულებით, აირჩიეთ არცერთი.</translation>
+      <translation>თუ ფრენის მიმართულებით დგას, აირჩიეთ None.</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Before calibrating make sure rotation settings are correct. </source>
-      <translation>დაკალიბრებამდე დარწმუნდით, რომ ბრუნვის პარამეტრები სწორია.</translation>
+      <translation>კალიბრაციამდე შეამოწმეთ, რომ შემობრუნება სწორად არის მითითებული. </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>If the compass or GPS module is mounted in flight direction, leave the default value (None)</source>
-      <translation>თუ კომპასი ან GPS მოდული დამონტაჟებულია ფრენის მიმართულებით, დატოვეთ ნაგულისხმევი მნიშვნელობა (არცერთი)</translation>
+      <translation>თუ კომპასი ან GPS მოდული ფრენის მიმართულებით დგას, დატოვეთ None</translation>
     </message>
     <message>
       <location line="+2"/>
       <source>For Compass calibration you will need to rotate your vehicle through a number of positions.</source>
-      <translation>კომპასის კალიბრაციისთვის მოგიწევთ თქვენი აპარატის როტაცია რამდენიმე პოზიციით.</translation>
+      <translation>კომპასის კალიბრაციისას აპარატი რამდენიმე მდგომარეობაში უნდა აბრუნოთ.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -3768,7 +3822,7 @@
     <message>
       <location line="+1"/>
       <source>For Accelerometer calibration you will need to place your vehicle on all six sides on a perfectly level surface and hold it still in each orientation for a few seconds.</source>
-      <translation>აქსელერომეტრის დაკალიბრებისთვის, თქვენ უნდა მოათავსოთ თქვენი აპარატი ექვსივე მხრიდან იდეალურად გასწორებულ ზედაპირზე და გააჩეროთ იგი თითოეულ ორიენტაციაზე რამდენიმე წამის განმავლობაში.</translation>
+      <translation>აქსელერომეტრის კალიბრაციისას აპარატი სწორ ზედაპირზე ექვსივე მხარეს უნდა დადოთ და თითოეულ მდგომარეობაში რამდენიმე წამი უძრავად გააჩეროთ.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -3799,7 +3853,7 @@
     <message>
       <location line="-630"/>
       <source>Calibrate Accelerometer</source>
-      <translation>დააკალიბრეთ აქსელერომეტრი</translation>
+      <translation>აქსელერომეტრის დაკალიბრება</translation>
     </message>
     <message>
       <location line="+6"/>
@@ -3894,7 +3948,7 @@
       <location line="-32"/>
       <location line="+36"/>
       <source>Reboot Vehicle</source>
-      <translation>გადატვირთეთ აპარატი</translation>
+      <translation>გადატვირთვა</translation>
     </message>
     <message>
       <location line="+35"/>
@@ -3934,7 +3988,7 @@
     <message>
       <location line="+17"/>
       <source>Simple accelerometer calibration is less precise but allows calibrating without rotating the vehicle. Check this if you have a large/heavy vehicle.</source>
-      <translation>მარტივი ამაჩქარებლის კალიბრაცია ნაკლებად ზუსტია, მაგრამ საშუალებას იძლევა კალიბრაცია აპარატის ბრუნვის გარეშე. შეამოწმეთ ეს თუ გაქვთ დიდი/მძიმე აპარატი.</translation>
+      <translation>აქსელერომეტრის მარტივი კალიბრაცია ნაკლებად ზუსტია, მაგრამ აპარატის შებრუნება არ სჭირდება. აირჩიეთ, თუ აპარატი დიდი ან მძიმეა.</translation>
     </message>
     <message>
       <location line="+18"/>
@@ -3944,32 +3998,32 @@
     <message>
       <location line="+12"/>
       <source>Manual Magnetic Declination</source>
-      <translation>მექანიკური მაგნიტური დახრილობა</translation>
+      <translation>მაგნიტური დახრილობა ხელით</translation>
     </message>
     <message>
       <location line="+22"/>
       <source>Fast compass calibration given vehicle position and yaw. This </source>
-      <translation>სწრაფი კომპასის დაკალიბრება აპარატის პოზიციისა და გადახრის გათვალისწინებით. ეს</translation>
+      <translation>კომპასის სწრაფი კალიბრაცია აპარატის მდებარეობითა და მიმართულებით. </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>results in zero diagonal and off-diagonal elements, so is only </source>
-      <translation>შედეგად მიიღება ნულოვანი დიაგონალური და დიაგონალური ელემენტები, ასე რომ მხოლოდ</translation>
+      <translation>დიაგონალურ და არადიაგონალურ ელემენტებს ის ნულად ტოვებს, ამიტომ მხოლოდ იმ </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>suitable for vehicles where the field is close to spherical. It is </source>
-      <translation>შესაფერისია აპარატებისთვის, სადაც ველი ახლოსაა სფერულთან. ეს არის</translation>
+      <translation>აპარატებს უხდება, სადაც ველი თითქმის სფერულია. </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>useful for large vehicles where moving the vehicle to calibrate it </source>
-      <translation>გამოსადეგია დიდი აპარატებისთვის, სადაც მოძრაობს აპარატი მისი დაკალიბრებისთვის</translation>
+      <translation>სასარგებლოა დიდი აპარატებისთვის, რომელთა დატრიალება </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>is difficult. Point the vehicle North before using it.</source>
-      <translation>რთულია. გამოყენებამდე მიმართეთ აპარატს ჩრდილოეთით.</translation>
+      <translation>ძნელია. დაწყებამდე აპარატი ცხვირით ჩრდილოეთისკენ დააყენეთ.</translation>
     </message>
     <message>
       <location line="+13"/>
@@ -3979,17 +4033,17 @@
     <message>
       <location line="+8"/>
       <source>Vehicle has no Valid positon, please provide it</source>
-      <translation>აპარატს არ აქვს მოქმედი პოზიცია, გთხოვთ მიაწოდოთ იგი</translation>
+      <translation>აპარატმა თავისი მდებარეობა არ იცის, მიუთითეთ თქვენ</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Use GCS position instead</source>
-      <translation>ამის ნაცვლად გამოიყენეთ GCS პოზიცია</translation>
+      <translation>GCS-ის მდებარეობით</translation>
     </message>
     <message>
       <location line="+6"/>
       <source>Use current map position instead</source>
-      <translation>ამის ნაცვლად გამოიყენეთ მიმდინარე რუკის პოზიცია</translation>
+      <translation>რუკის ამჟამინდელი მდებარეობით</translation>
     </message>
     <message>
       <location line="+7"/>
@@ -3999,47 +4053,47 @@
     <message>
       <location line="+33"/>
       <source>Compass Motor Interference Calibration</source>
-      <translation>კომპასის ძრავის ჩარევის კალიბრაცია</translation>
+      <translation>ძრავების გავლენა კომპასზე</translation>
     </message>
     <message>
       <location line="+13"/>
       <source>This is recommended for vehicles that have only an internal compass and on vehicles where there is significant interference on the compass from the motors, power wires, etc. </source>
-      <translation>ეს რეკომენდირებულია აპარატებისთვის, რომლებსაც აქვთ მხოლოდ შიდა კომპასი და იმ აპარატებზე, სადაც კომპასზე მნიშვნელოვანი ჩარევაა ძრავებიდან, დენის მავთულებიდან და ა.შ.</translation>
+      <translation>საჭიროა, თუ აპარატს მხოლოდ შიდა კომპასი აქვს, ან თუ ძრავები და ძალოვანი სადენები კომპასს ძლიერ უშლის. </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>CompassMot only works well if you have a battery current monitor because the magnetic interference is linear with current drawn. </source>
-      <translation>CompassMot კარგად მუშაობს მხოლოდ იმ შემთხვევაში, თუ თქვენ გაქვთ ბატარეის დენის მონიტორი, რადგან მაგნიტური ჩარევა ხაზოვანია დენთან მიმართებაში.</translation>
+      <translation>CompassMot კარგად მხოლოდ დენის სენსორით მუშაობს, რადგან დაბრკოლება დენის პროპორციულია. </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>It is technically possible to set-up CompassMot using throttle but this is not recommended.</source>
-      <translation>ტექნიკურად შესაძლებელია CompassMot-ის დაყენება დროსელის გამოყენებით, მაგრამ ეს არ არის რეკომენდებული.</translation>
+      <translation>დროსელის მიხედვითაც შეიძლება, მაგრამ არ არის რეკომენდებული.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Disconnect your props, flip them over and rotate them one position around the frame. </source>
-      <translation>გათიშეთ თქვენი პროპელერები, გადააბრუნეთ ისინი და გადაატრიალეთ ერთი პოზიცია ჩარჩოს გარშემო.</translation>
+      <translation>მოხსენით პროპელერები, ამოაბრუნეთ და თითო პოზიციით გადაანაცვლეთ ჩარჩოზე. </translation>
     </message>
     <message>
       <location line="+1"/>
       <source>In this configuration they should push the copter down into the ground when the throttle is raised.</source>
-      <translation>ამ კონფიგურაციაში მათ უნდა დააწესონ ბორბალი მიწაში, როდესაც დროსელს აწევენ.</translation>
+      <translation>ასე დაყენებული პროპელერები დროსელის აწევისას კოპტერს მიწისკენ უნდა აწვებოდეს.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Secure the copter (perhaps with tape) so that it does not move.</source>
-      <translation>დაამაგრეთ კოპტერი (შესაძლოა ლენტით) ისე, რომ არ მოძრაობდეს.</translation>
+      <translation>დაამაგრეთ კოპტერი (მაგალითად, ლენტით), რომ არ გაინძრეს.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Turn on your transmitter and keep throttle at zero.</source>
-      <translation>ჩართეთ თქვენი გადამცემი და შეინახეთ დროსელი ნულზე.</translation>
+      <translation>ჩართეთ გადამცემი და დროსელი ნულზე გეჭიროთ.</translation>
     </message>
     <message>
       <location line="+7"/>
       <source>Click Ok to start CompassMot calibration.</source>
-      <translation>დააწკაპუნეთ OK CompassMot კალიბრაციის დასაწყებად.</translation>
+      <translation>CompassMot-ის დასაწყებად დააჭირეთ Ok-ს.</translation>
     </message>
     <message>
       <location line="+24"/>
@@ -4054,46 +4108,46 @@
     <message>
       <location line="+5"/>
       <source>Accelerometer must be calibrated prior to Compass.</source>
-      <translation>აქსელერომეტრი კომპასის დაწყებამდე უნდა იყოს დაკალიბრებული.</translation>
+      <translation>კომპასამდე აქსელერომეტრი უნდა იყოს დაკალიბრებული.</translation>
     </message>
     <message>
       <location line="+11"/>
       <source>Level Horizon</source>
-      <translation>დონის ჰორიზონტი</translation>
+      <translation>ჰორიზონტის გასწორება</translation>
     </message>
     <message>
       <location line="+4"/>
       <source>Accelerometer must be calibrated prior to Level Horizon.</source>
-      <translation>აქსელერომეტრი უნდა იყოს დაკალიბრებული Level Horizon-მდე.</translation>
+      <translation>ჰორიზონტის გასწორებამდე აქსელერომეტრი უნდა იყოს დაკალიბრებული.</translation>
     </message>
     <message>
       <location line="+3"/>
       <source>To level the horizon you need to place the vehicle in its level flight position and press Ok.</source>
-      <translation>ჰორიზონტის გასათანაბრებლად, თქვენ უნდა მოათავსოთ აპარატი მისი დონის ფრენის პოზიციაზე და დააჭირეთ Ok.</translation>
+      <translation>ჰორიზონტის გასასწორებლად დადგით აპარატი ისე, როგორც სწორად ფრენისას დგას, და დააჭირეთ Ok-ს.</translation>
     </message>
     <message>
       <location line="+9"/>
       <source>Gyro</source>
-      <translation>გირო</translation>
+      <translation>გიროსკოპი</translation>
     </message>
     <message>
       <location line="+2"/>
       <source>Calibrate Gyro</source>
-      <translation>გიროს დაკალიბრება</translation>
+      <translation>გიროსკოპის დაკალიბრება</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>For Gyroscope calibration you will need to place your vehicle on a surface and leave it still.
 
 Click Ok to start calibration.</source>
-      <translation>გიროსკოპის კალიბრაციისთვის მოგიწევთ თქვენი აპარატი დააყენოთ ზედაპირზე და დატოვოთ იგი.
+      <translation>გიროსკოპის კალიბრაციისთვის დადგით აპარატი ზედაპირზე და არ გაანძრიოთ.
 
-დააწკაპუნეთ OK კალიბრაციის დასაწყებად.</translation>
+დასაწყებად დააჭირეთ Ok-ს.</translation>
     </message>
     <message>
       <location line="+9"/>
       <source>Pressure calibration will set the %1 to zero at the current pressure reading. %2</source>
-      <translation>წნევის დაკალიბრება დააყენებს %1-ს ნულზე მიმდინარე წნევის მაჩვენებელზე. %2</translation>
+      <translation>წნევის კალიბრაცია მიმდინარე წნევაზე ნულად მიიღებს: %1. %2</translation>
     </message>
     <message>
       <location line="+4"/>
@@ -4103,7 +4157,7 @@ Click Ok to start calibration.</source>
     <message>
       <location line="+0"/>
       <source>altitude</source>
-      <translation>სიმაღლეზე</translation>
+      <translation>სიმაღლე</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -4143,7 +4197,7 @@ Click Ok to start calibration.</source>
       <location line="+9"/>
       <location line="+9"/>
       <source>Rotate</source>
-      <translation>როტაცია</translation>
+      <translation>აბრუნეთ</translation>
     </message>
     <message>
       <location line="-45"/>
@@ -4153,7 +4207,7 @@ Click Ok to start calibration.</source>
       <location line="+9"/>
       <location line="+9"/>
       <source>Hold Still</source>
-      <translation>გამართავს Still</translation>
+      <translation>არ გაანძრიოთ</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMSensorsComponent.h" line="+18"/>
@@ -4172,6 +4226,141 @@ Click Ok to start calibration.</source>
     <message>
       <source>Compass: calibrated</source>
       <translation>კომპასი: დაკალიბრებულია</translation>
+    </message>
+    <message>
+      <source>The mounting was changed, but not written to the vehicle. Write or drop the changes first.</source>
+      <translation>დაყენება შეცვლილია, მაგრამ დრონში ჩაწერილი არ არის. ჯერ ჩაწერეთ ან გააუქმეთ ცვლილებები.</translation>
+    </message>
+    <message>
+      <source>primary</source>
+      <translation>პირველადი</translation>
+    </message>
+    <message>
+      <source>secondary</source>
+      <translation>მეორადი</translation>
+    </message>
+    <message>
+      <source>Calibrate</source>
+      <translation>დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>Level</source>
+      <translation>სწორად</translation>
+    </message>
+    <message>
+      <source>On its left side</source>
+      <translation>მარცხენა გვერდზე</translation>
+    </message>
+    <message>
+      <source>On its right side</source>
+      <translation>მარჯვენა გვერდზე</translation>
+    </message>
+    <message>
+      <source>Nose down</source>
+      <translation>ცხვირით ქვემოთ</translation>
+    </message>
+    <message>
+      <source>Nose up</source>
+      <translation>ცხვირით ზემოთ</translation>
+    </message>
+    <message>
+      <source>Upside down</source>
+      <translation>ამობრუნებული</translation>
+    </message>
+    <message>
+      <source>Six positions, each one held still for a few seconds</source>
+      <translation>ექვსი მდგომარეობა, თითოეულში რამდენიმე წამი უძრავად</translation>
+    </message>
+    <message>
+      <source>has to be calibrated</source>
+      <translation>დასაკალიბრებელია</translation>
+    </message>
+    <message>
+      <source>calibrated</source>
+      <translation>დაკალიბრებულია</translation>
+    </message>
+    <message>
+      <source>The vehicle is turned around every axis, away from metal and wires</source>
+      <translation>აპარატს ყველა ღერძის გარშემო აბრუნებთ, ლითონისა და სადენებისგან მოშორებით</translation>
+    </message>
+    <message>
+      <source>The vehicle stands as it flies level</source>
+      <translation>აპარატი დგას ისე, როგორც სწორად ფრენისას</translation>
+    </message>
+    <message>
+      <source>The vehicle stands still</source>
+      <translation>აპარატი უძრავად დგას</translation>
+    </message>
+    <message>
+      <source>The %1 becomes zero here</source>
+      <translation>%1 აქ ნულდება</translation>
+    </message>
+    <message>
+      <source>How much the motors disturb the compass. The propellers will spin!</source>
+      <translation>რამდენად უშლიან ძრავები კომპასს. პროპელერები დატრიალდება!</translation>
+    </message>
+    <message>
+      <source>Mounting</source>
+      <translation>დაყენება</translation>
+    </message>
+    <message>
+      <source>Autopilot rotation</source>
+      <translation>ავტოპილოტის შემობრუნება</translation>
+    </message>
+    <message>
+      <source>Priority</source>
+      <translation>პრიორიტეტი</translation>
+    </message>
+    <message>
+      <source>Not set: the vehicle does not count with this compass</source>
+      <translation>არ არის დაყენებული: აპარატი ამ კომპასს არ ითვალისწინებს</translation>
+    </message>
+    <message>
+      <source>Orientation</source>
+      <translation>ორიენტაცია</translation>
+    </message>
+    <message>
+      <source>The vehicle stands level and still.</source>
+      <translation>აპარატი სწორად და უძრავად დგას.</translation>
+    </message>
+    <message>
+      <source>Simple calibration</source>
+      <translation>მარტივი კალიბრაცია</translation>
+    </message>
+    <message>
+      <source>Latitude</source>
+      <translation>განედი</translation>
+    </message>
+    <message>
+      <source>Longitude</source>
+      <translation>გრძედი</translation>
+    </message>
+    <message>
+      <source>Good</source>
+      <translation>კარგია</translation>
+    </message>
+    <message>
+      <source>Questionable. Check the compass position within your vehicle and re-do the calibration.</source>
+      <translation>საეჭვოა. შეამოწმეთ, სად დგას კომპასი აპარატში, და კალიბრაცია გაიმეორეთ.</translation>
+    </message>
+    <message>
+      <source>This compass should not be used.</source>
+      <translation>ეს კომპასი არ უნდა გამოიყენოთ.</translation>
+    </message>
+    <message>
+      <source>Compass %1</source>
+      <translation>კომპასი %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>CalibrationPanel</name>
+    <message>
+      <source>Next</source>
+      <translation>შემდეგი</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>გაუქმება</translation>
     </message>
   </context>
   <context>
@@ -29998,6 +30187,32 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>These have their own values now, and a change here replaces them: %1</source>
       <translation>ამათ ახლა საკუთარი მნიშვნელობები აქვთ და აქ შეცვლა მათ გადაწერს: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>LogQuestions</name>
+    <message>
+      <source>Add: %1</source>
+      <translation>დამატება: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>LogStrip</name>
+    <message>
+      <source>Flight %1</source>
+      <translation>ფრენა %1</translation>
+    </message>
+    <message>
+      <source>File %1</source>
+      <translation>ფაილი %1</translation>
+    </message>
+    <message>
+      <source>One file</source>
+      <translation>ერთი ფაილი</translation>
+    </message>
+    <message>
+      <source>Nothing is written</source>
+      <translation>არაფერი იწერება</translation>
     </message>
   </context>
 </TS>

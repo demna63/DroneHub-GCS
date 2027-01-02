@@ -28,6 +28,10 @@ ParamRow {
         id:                     combo
         // Room for the whole name of the choice
         Layout.preferredWidth:  Math.round(Math.max(240 * root._k, Math.min(440 * root._k, implicitWidth)))
+        // Under its name on a narrow page it gives way, so that the page does not get wider than the window
+        Layout.fillWidth:       root.columns === 1
+        Layout.maximumWidth:    Layout.preferredWidth
+        Layout.minimumWidth:    root.columns === 1 ? Math.round(120 * root._k) : -1
         leftPadding:            Math.round(14 * root._k)
         enabled:                !root.stage.writing
         model:                  root.fact ? root.fact.enumStrings : []

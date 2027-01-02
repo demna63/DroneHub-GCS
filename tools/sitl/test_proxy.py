@@ -148,7 +148,7 @@ class NarrowTest(unittest.TestCase):
 
     def test_never_more_than_its_width(self):
         line, rate = Line(), 300
-        line.through(Narrow(rate, queue=50))
+        line.through(Narrow(rate, queue=50), 0)
         names = NAMES[:40]
         for name in names:
             line.add(self.message(name), 0)
@@ -163,9 +163,37 @@ class NarrowTest(unittest.TestCase):
         self.assertAlmostEqual(there[-1][0], sum(map(len, self.packed.values())) / rate, delta=0.002)
         self.assertEqual(line.narrow.lost, {})
 
+    def test_a_new_one_of_the_same_width_changes_nothing(self):
+        """A step of a scenario has one of its own. What waited must not get through at once, or an order finds an empty queue"""
+        def run(changes, rate=300):
+            line = Line()
+            links = [Narrow(300, buffer=1000)]
+            line.through(links[0], 0)
+            for name in NAMES[:30]:
+                line.add(self.message(name), 0)
+            there = []
+            for i in range(8001):
+                if i / 1000 in changes:
+                    links.append(Narrow(rate, buffer=1000))
+                    line.through(links[-1], i / 1000)
+                there += [(i, data) for data in line.due(i / 1000)]
+            return there, links
+        alone, (one,) = run([])
+        changed, links = run([0.25, 0.5, 2])
+        self.assertEqual([data for _, data in changed], [data for _, data in alone])
+        for (when, _), (then, _) in zip(alone, changed):
+            self.assertAlmostEqual(when, then, delta=2)
+        # Each counts what it has carried, and together that is all
+        self.assertEqual(sum(link.bytes for link in links), one.bytes)
+        self.assertTrue(all(link.bytes for link in links))
+        self.assertEqual(links[0].lost, one.lost)
+        # Half as wide from 0.5 s on: the rest takes twice as long
+        slower, _ = run([0.5], 150)
+        self.assertAlmostEqual(slower[-1][0], 500 + 2 * (alone[-1][0] - 500), delta=3)
+
     def test_a_pause_is_not_saved_up(self):
         line = Line()
-        line.through(Narrow(300))
+        line.through(Narrow(300), 0)
         self.assertEqual(self.run_line(line, 5), [])
         for name in ('A', 'B'):
             line.add(self.message(name), 5)
@@ -174,7 +202,7 @@ class NarrowTest(unittest.TestCase):
 
     def test_what_does_not_fit_into_the_queue_is_lost(self):
         line = Line()
-        line.through(Narrow(300, queue=3))
+        line.through(Narrow(300, queue=3), 0)
         for name in 'ABCDEF':
             line.add(self.message(name), 0)
         there = self.run_line(line, 2)
@@ -188,7 +216,7 @@ class NarrowTest(unittest.TestCase):
         for result, count in ((alone, 1), (both, 2)):
             lines = [Line() for _ in range(count)]
             for line in lines:
-                line.through(Narrow(300))
+                line.through(Narrow(300), 0)
                 for name in 'ABC':
                     line.add(self.message(name), 0)
             for i in range(1000):
@@ -202,18 +230,18 @@ class NarrowTest(unittest.TestCase):
         for name in 'ABC':
             line.add(self.message(name), 0)
         self.assertEqual(line.due(0), list(self.packed.values()))
-        line.through(Narrow(300))
+        line.through(Narrow(300), 0)
         for name in 'DE':
             line.add(self.message(name), 1)
         self.assertEqual(line.due(1), [])
-        line.through(None)                          # the link is wide again: what waited goes first
+        line.through(None, 1)                       # the link is wide again: what waited goes first
         line.add(self.message('F'), 1.01)
         self.assertEqual(line.due(1.01), [self.packed[name] for name in 'DEF'])
         self.assertIsNone(line.next_due())
 
     def test_the_log_says_when_it_was_there(self):
         line = Line()
-        line.through(Narrow(300))
+        line.through(Narrow(300), 0)
         line.add(self.message('A'), 0)
         self.run_line(line, 1)
         (when, took, overtaken, what), = line.log
@@ -222,7 +250,7 @@ class NarrowTest(unittest.TestCase):
 
     def test_a_buffer_of_bytes(self):
         line = Line()
-        line.through(Narrow(300, buffer=300))
+        line.through(Narrow(300, buffer=300), 0)
         for name in NAMES[:20]:
             line.add(self.message(name), 0)
         there = self.run_line(line, 0)
