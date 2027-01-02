@@ -21,8 +21,11 @@ Item {
     property bool   running:    true
     /// Seconds on the screen; the wheel changes them
     property real   seconds:    5
+    property real   mostSeconds: 30
     /// Smallest half of the vertical range: less would only enlarge the noise
-    readonly property real minHalfRange: angle ? 5 : 10
+    property real   minHalfRange: angle ? 5 : 10
+    /// The middle of the range goes with the values, which can be far from zero: a heading, a place
+    property bool   follows:    angle && yaw
 
     /// As in PidMetrics.evaluate()
     readonly property string verdict:   _result.verdict
@@ -99,7 +102,7 @@ Item {
                 high = Math.max(high, value)
             }
         }
-        const around = angle && yaw && high >= low ? Math.round((low + high) / 20) * 10 : 0
+        const around = follows && high >= low ? Math.round((low + high) / 4 / minHalfRange) * 2 * minHalfRange : 0
         const need = high >= low ? Math.max(high - around, around - low) * 1.05 : 0
         const half = Math.max(minHalfRange, need)
         _step = PidMetrics.niceStep(half)
@@ -220,7 +223,7 @@ Item {
             }
             onWheel:            (wheel) => {
                 root._back = 0
-                root.seconds = Math.max(2, Math.min(30, root.seconds * (wheel.angleDelta.y > 0 ? 1 / 1.2 : 1.2)))
+                root.seconds = Math.max(2, Math.min(root.mostSeconds, root.seconds * (wheel.angleDelta.y > 0 ? 1 / 1.2 : 1.2)))
             }
         }
     }

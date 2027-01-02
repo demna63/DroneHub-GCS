@@ -21462,6 +21462,164 @@ Is this really what you want?</source>
     </message>
   </context>
   <context>
+    <name>PX4TuningComponentCopter</name>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Overall strength</source>
+      <translation>საერთო ძალა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Brake</source>
+      <translation>მუხრუჭი</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Holds against wind</source>
+      <translation>იჭერს ქარში</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Strength</source>
+      <translation>ძალა</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Rate</source>
+      <translation>კუთხური სიჩქარე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Roll</source>
+      <translation>Roll</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Pitch</source>
+      <translation>Pitch</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Yaw</source>
+      <translation>Yaw</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Angle</source>
+      <translation>კუთხე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>How fast it takes the angle</source>
+      <translation>კუთხის აღება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Velocity</source>
+      <translation>სიჩქარე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Horizontal</source>
+      <translation>გვერდით</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Vertical</source>
+      <translation>სიმაღლე</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Position</source>
+      <translation>პოზიცია</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>How fast it returns to the place</source>
+      <translation>ადგილზე დაბრუნება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>The chart shows the movement to the east and west.</source>
+      <translation>გრაფიკი მოძრაობას აღმოსავლეთ-დასავლეთის მიმართულებით აჩვენებს.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>There is something to follow only while the stick is centred.</source>
+      <translation>დავალებული მნიშვნელობა მხოლოდ მაშინ არის, როცა სტიკი ცენტრშია.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Overshoot</source>
+      <translation>გადაჭარბება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Delay</source>
+      <translation>დაგვიანება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>What it looks like</source>
+      <translation>რას ჰგავს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Too little movement: tilt with the stick a few times</source>
+      <translation>მოძრაობა ცოტაა: სტიკით რამდენჯერმე გადახარეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Does not follow clearly, nothing to advise</source>
+      <translation>მკაფიოდ არ მიჰყვება, რჩევა არ არის</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Overshoots: lower %1 a little</source>
+      <translation>გადააჭარბებს: %1 ცოტა შეამცირეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Sluggish: raise %1 a little</source>
+      <translation>ზანტია: %1 ცოტა გაზარდეთ</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Follows well</source>
+      <translation>კარგად მიჰყვება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Measuring</source>
+      <translation>იზომება</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>The vehicle moves by itself during auto-tuning. It starts only in the air; move the sticks to abort it.</source>
+      <translation>ავტომატური გამართვისას აპარატი თვითონ მოძრაობს. ის მხოლოდ ჰაერში იწყება; შესაწყვეტად სტიკები გადახარეთ.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Tune the rate and the angle first. Change a little at a time and try it in the air.</source>
+      <translation>ჯერ კუთხური სიჩქარე და კუთხე გამართეთ. ცოტ-ცოტა შეცვალეთ და ჰაერში სცადეთ.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>While tuning</source>
+      <translation>გამართვის დროს</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>Automatic</source>
+      <translation>ავტომატური</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4TuningComponentCopter.qml"/>
+      <source>By hand</source>
+      <translation>ხელით</translation>
+    </message>
+  </context>
+  <context>
     <name>PX4TuningComponentCopterAll</name>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/PX4TuningComponentCopterAll.qml" line="+11"/>
