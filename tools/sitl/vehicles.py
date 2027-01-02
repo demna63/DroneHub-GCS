@@ -211,7 +211,8 @@ class PX4(Simulator):
             PX4_PARAM_SDLOG_MODE='-1',                          # no flight log of some 100 MB
             SITL_APP_LOCAL=str(ports.px4_app), SITL_APP=str(ports.vehicle),
             SITL_READER_LOCAL=str(ports.px4_reader), SITL_READER=str(ports.reader_udp),
-            **({'SITL_APP_RATE': str(rate)} if rate else {}),       # bytes a second to the app, as a pilot sets MAV_x_RATE
+            # Bytes a second to the app, over a radio: as a pilot sets MAV_x_RATE and MAV_x_MODE
+            **({'SITL_APP_RATE': str(rate), 'SITL_APP_MODE': 'low_bandwidth'} if rate else {}),
             **({'SITL_APP_2_LOCAL': str(ports.px4_app_2), 'SITL_APP_2': str(ports.vehicle_2)} if two_ways else {}))
         self._start([root / 'bin' / 'px4', '-d', '-i', str(ports.instance), '-w', rootfs, root / 'etc'],
                     work, 'Startup script returned successfully', env=environment)
