@@ -4,6 +4,10 @@
   <context>
     <name>EngineCommands</name>
     <message>
+      <source>The engine did not answer for some seconds, and the command is not repeated. Look at the vehicle</source>
+      <translation>ძრავა რამდენიმე წამი არ პასუხობდა და ბრძანება აღარ მეორდება. შეხედეთ დრონს</translation>
+    </message>
+    <message>
       <source>Vehicle %1 is armed again, just after it was disarmed. Disarm it, if you did not want that.</source>
       <translation>დრონი %1 გათიშვისთანავე ისევ დაიქოქა. თუ ეს არ გინდოდათ, გათიშეთ.</translation>
     </message>
@@ -231,6 +235,18 @@
       <source>%1. The vehicle stays armed</source>
       <translation>%1. დრონი დაქოქილი რჩება</translation>
     </message>
+    <message>
+      <source>The engine has come to it too late. Give the order again</source>
+      <translation>ძრავამ დააგვიანა და ბრძანება აღარ გასცა. გაიმეორეთ</translation>
+    </message>
+    <message>
+      <source>The engine does not answer</source>
+      <translation>ძრავა არ პასუხობს</translation>
+    </message>
+    <message>
+      <source>The order was not sent: the engine does not answer.</source>
+      <translation>ბრძანება არ გაიგზავნა: ძრავა არ პასუხობს.</translation>
+    </message>
   </context>
   <context>
     <name>EngineArmCard</name>
@@ -336,6 +352,14 @@
     <message>
       <source>Vehicle %1: %2</source>
       <translation>აპარატი %1: %2</translation>
+    </message>
+    <message>
+      <source>The engine has stopped because of an error. Nothing is sent to the vehicle. Restart the app when the vehicle is safe.</source>
+      <translation>ძრავა შეცდომის გამო გაჩერდა. აპარატს არაფერი ეგზავნება. გადატვირთეთ აპი, როცა აპარატი უსაფრთხოდ იქნება.</translation>
+    </message>
+    <message>
+      <source>The part of the app that talks to the vehicle does not answer. Nothing is sent.</source>
+      <translation>აპის ის ნაწილი, რომელიც აპარატს ელაპარაკება, არ პასუხობს. არაფერი იგზავნება.</translation>
     </message>
   </context>
   <context>
@@ -30106,6 +30130,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
   <context>
     <name>EngineParams</name>
     <message>
+      <source>The engine did not answer for some seconds, and nothing more is written</source>
+      <translation>ძრავა რამდენიმე წამი არ პასუხობდა და მეტი აღარაფერი იწერება</translation>
+    </message>
+    <message>
       <source>The engine of DroneHub is not running. Start the app again</source>
       <translation>DroneHub-ის ძრავა არ მუშაობს. აპი თავიდან გაუშვით</translation>
     </message>
@@ -30293,6 +30321,14 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>The parameter has another type</source>
       <translation>პარამეტრს სხვა ტიპი აქვს</translation>
     </message>
+    <message>
+      <source>The engine has come to it too late. Nothing was sent</source>
+      <translation>ძრავამ დააგვიანა. არაფერი გაგზავნილა</translation>
+    </message>
+    <message>
+      <source>The engine of DroneHub does not answer</source>
+      <translation>DroneHub-ის ძრავა არ პასუხობს</translation>
+    </message>
   </context>
   <context>
     <name>EngineLink</name>
@@ -30385,6 +30421,10 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>NOT SENT to vehicle %1: %2. %3</source>
       <translation>აპარატ %1-ს არ გაეგზავნა: %2. %3</translation>
+    </message>
+    <message>
+      <source>The engine does not answer.</source>
+      <translation>ძრავა არ პასუხობს.</translation>
     </message>
 </context>
   <context>

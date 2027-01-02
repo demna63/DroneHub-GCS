@@ -103,7 +103,9 @@ private:
     void _disarm(Vehicle *vehicle);
     void _newer(int vehicleId, const char *why);
     void _drop(int vehicleId);
-    bool _post(std::function<void(EngineParts &)> work);        ///< False: the engine does not run, and the user has been told
+    /// `late`: here, when the engine has come to it too late and has done nothing. False: it does not run or does not answer, and the user has been told
+    bool _post(std::function<void(EngineParts &)> work, std::function<void(const Result &)> late);
+    void _answersChanged();
     void _said(Vehicle *vehicle, int command, const Result &result);
     const Request *_shown() const;
     void _changes();                            ///< _requests has changed

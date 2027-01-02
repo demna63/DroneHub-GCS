@@ -27,7 +27,7 @@ class EngineState : public QObject
     /// By the id of the vehicle: `warning` (empty: none), and `ways`, all links on which something of it was heard, each with
     /// `name`, `main` (messages go there), `heard`, `loss` (% of what it sends there, -1: not known) and `text`
     Q_PROPERTY(QVariantMap  vehicles    READ vehicles   NOTIFY changed)
-    /// Of all vehicles, with the number of the vehicle when there are several
+    /// Of the engine itself first, then of all vehicles, with the number of the vehicle when there are several
     Q_PROPERTY(QStringList  warnings    READ warnings   NOTIFY changed)
 
 public:
@@ -64,9 +64,11 @@ private:
     void _hostChanged();
     void _ask();
     void _told(const QList<Told> &all);
+    void _answersChanged();
     void _engineIsSilent();
     void _switched(int vehicleId, int link);
     void _wanted(int vehicleId, LinkInterface *link);           ///< The user has chosen it
+    QString _trouble() const;           ///< of the engine itself, when it is about no vehicle alone
     QString _warning(const Told &told) const;
     QVariantList _ways(const Told &told, Vehicle &vehicle) const;
     QString _named(int vehicleId, const QString &text) const;
@@ -74,7 +76,6 @@ private:
     EngineHost &_host;
     EngineLinks &_links;
     QTimer _timer;
-    int _unanswered = 0;                ///< questions since the engine has last told anything
     QVariantMap _vehicles;
     QStringList _warnings;
     QHash<int, QString> _said;          ///< the warning of a vehicle that was read out

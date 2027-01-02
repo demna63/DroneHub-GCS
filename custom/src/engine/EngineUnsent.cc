@@ -40,6 +40,8 @@ QString reason(EngineUnsent::Why why)
         return tr("The link did not take it.");
     case EngineUnsent::Why::NotRunning:
         return tr("The engine has stopped. Restart the app when the vehicle is safe.");
+    case EngineUnsent::Why::NotAnswering:
+        return tr("The engine does not answer.");
     }
     return {};
 }
@@ -75,7 +77,8 @@ void EngineUnsentTexts::say(const EngineUnsent &unsent)
 {
     if (!unsent.asked && unsent.why != EngineUnsent::Why::UnknownMessage) {
         // To nobody: there is no vehicle yet. And that a link is closed or the engine has stopped is on the screen already
-        if (unsent.vehicle == 0 || unsent.why == EngineUnsent::Why::LinkClosed || unsent.why == EngineUnsent::Why::NotRunning) {
+        if (unsent.vehicle == 0 || unsent.why == EngineUnsent::Why::LinkClosed || unsent.why == EngineUnsent::Why::NotRunning
+                || unsent.why == EngineUnsent::Why::NotAnswering) {
             return;
         }
     }

@@ -153,6 +153,8 @@ private:
     void _next(uint8_t systemId, int flow, const Result &result);
     void _endFlow(uint8_t systemId, Result result);
     void _stopFlow(uint8_t systemId, const Why &why);
+    bool _isFromBefore(const Known &known) const;           ///< a standstill of the program
+    void _endsOld(uint8_t systemId);
     void _tickFlow(uint8_t systemId);
     void _height(const mavlink_message_t &message);
     void _param(const mavlink_message_t &message);
@@ -179,6 +181,7 @@ private:
     int _flows = 0;
     int _orders = 0;                    ///< of modes
     std::vector<Event> _happened;       ///< nobody knows it yet
+    std::optional<Time> _ticked;
 };
 
 } // namespace dh

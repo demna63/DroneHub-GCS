@@ -22,11 +22,6 @@ namespace {
 
 /// Well within the time after which VehicleLinkManager calls a link lost of which it hears nothing
 constexpr int kAskMsecs = 500;
-/// After so many questions without an answer of the engine (4 s), what was told last is not shown as if it still held. Longer than QGC
-/// waits for a heartbeat before it calls the vehicle lost: the two then do not say opposite things for a moment.
-/// Questions are counted, not time: when the app itself stands still, the answers wait in its queue, and the clock would blame the
-/// engine for it. A standstill is one question, however long it was
-constexpr int kSilentAsks = 8;
 /// As long as a vehicle without a heartbeat is not lost
 constexpr std::chrono::milliseconds kAnswersFor{3500};
 
@@ -68,6 +63,7 @@ EngineState::EngineState(EngineHost &host, EngineLinks &links)
     _timer.setInterval(kAskMsecs);
     (void) connect(&_timer, &QTimer::timeout, this, &EngineState::_ask);
     (void) connect(&_host, &EngineHost::stateChanged, this, &EngineState::_hostChanged);
+    (void) connect(&_host, &EngineHost::answersChanged, this, &EngineState::_answersChanged);
     _hostChanged();
 }
 
@@ -82,7 +78,6 @@ void EngineState::_hostChanged()
                 const bool switched = event.kind == dh::Engine::Event::Kind::LinkChanged;
                 (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(engine), switched, vehicle = int(event.systemId),
                                                         link = event.link]() {
-                    _unanswered = 0;
                     _told(all);
                     if (switched) {
                         _switched(vehicle, link);
@@ -90,7 +85,6 @@ void EngineState::_hostChanged()
                 }, Qt::QueuedConnection);
             });
         });
-        _unanswered = 0;
         _timer.start();
         return;
     }
@@ -107,17 +101,26 @@ void EngineState::_hostChanged()
 
 void EngineState::_ask()
 {
-    if (_unanswered >= kSilentAsks) {
-        _engineIsSilent();
-    } else {
-        ++_unanswered;
+    if (!_host.answers()) {
+        return;
     }
     (void) _host.post([this](EngineParts &parts) {
         (void) QMetaObject::invokeMethod(this, [this, all = OnEngine::all(parts.engine)]() {
-            _unanswered = 0;
             _told(all);
         }, Qt::QueuedConnection);
     });
+}
+
+void EngineState::_answersChanged()
+{
+    if (_host.state() != EngineHost::State::Running) {
+        return;                         // _hostChanged()
+    }
+    if (_host.answers()) {
+        _ask();
+    } else {
+        _engineIsSilent();
+    }
 }
 
 /// It runs, and does not answer: it hangs, or the computer is too slow for it. QGC calls the vehicle lost by itself then, because no
@@ -138,6 +141,17 @@ void EngineState::_told(const QList<Told> &all)
     }
     QVariantMap vehicles;
     QStringList warnings;
+    // What the engine itself has is no warning that ends with the vehicle: a message that was closed is forgotten in a minute
+    const QString trouble = _trouble();
+    if (!trouble.isEmpty()) {
+        warnings.append(trouble);
+    }
+    if (_said.value(0) != trouble) {
+        _said.insert(0, trouble);
+        if (!trouble.isEmpty()) {
+            AudioOutput::instance()->say(trouble);
+        }
+    }
     for (const Told &told : all) {
         Vehicle *const vehicle = MultiVehicleManager::instance()->getVehicleById(told.id);
         if (!vehicle) {
@@ -179,6 +193,17 @@ void EngineState::_told(const QList<Told> &all)
         _warnings = warnings;
         emit changed();
     }
+}
+
+QString EngineState::_trouble() const
+{
+    if (_host.state() == EngineHost::State::Failed) {
+        return tr("The engine has stopped because of an error. Nothing is sent to the vehicle. Restart the app when the vehicle is safe.");
+    }
+    if (!_host.answers() && _vehicles.isEmpty()) {
+        return tr("The part of the app that talks to the vehicle does not answer. Nothing is sent.");
+    }
+    return {};
 }
 
 QString EngineState::_warning(const Told &told) const

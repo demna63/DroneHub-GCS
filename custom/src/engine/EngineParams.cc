@@ -292,13 +292,15 @@ void EngineParams::write(int vehicleId, const QString &name, const Value &value,
         return;
     }
     const auto condition = when == When::OnlyDisarmed ? dh::Params::When::OnlyDisarmed : dh::Params::When::Always;
-    const bool posted = _d->host && _d->host->post([mailbox = _d->mailbox, id, systemId = uint8_t(vehicleId), change, condition](EngineParts &parts) {
+    const bool posted = _d->host && _d->host->postOrder([mailbox = _d->mailbox, id, systemId = uint8_t(vehicleId), change, condition](EngineParts &parts) {
         parts.params.write(systemId, {change}, [mailbox, id, systemId, &parts](const dh::Params::WriteResult &result) {
             const dh::Params::Written &written = result.front();        // there was one change
             const auto param = parts.params.param(systemId, written.name);
             const std::optional<Value> now = param ? paramForApp(param->type, param->value) : std::nullopt;
             mailbox->post([id, now, why = textOf(written)](EngineParams &params) { params._endWrite(id, now, why); });
         }, condition);
+    }, [mailbox = _d->mailbox, id]() {
+        mailbox->post([id](EngineParams &params) { params._endWrite(id, std::nullopt, tr("The engine has come to it too late. Nothing was sent")); });
     });
     if (!posted) {
         (void) QMetaObject::invokeMethod(this, [this, id]() { _endWrite(id, std::nullopt, tr("%1. Nothing was sent").arg(_whyNotRunning())); }, Qt::QueuedConnection);
@@ -441,6 +443,9 @@ void EngineParams::_askProgress()
 
 QString EngineParams::_whyNotRunning() const
 {
+    if (_d->host && _d->host->state() == EngineHost::State::Running) {
+        return tr("The engine of DroneHub does not answer");
+    }
     const QString why = _d->host ? _d->host->error() : QString();
     return why.isEmpty() ? tr("The engine of DroneHub is not running. Start the app again")
                          : tr("The engine of DroneHub has failed: %1. Start the app again").arg(why);
@@ -507,6 +512,8 @@ QString EngineParams::causeText(int reason)
         return tr("The vehicle does not answer");
     case Reason::LinkRefuses:
         return tr("Nothing could be sent over the link");
+    case Reason::StoodStill:
+        return tr("The engine did not answer for some seconds, and nothing more is written");
     case Reason::CutOften:
         return tr("The connection breaks too often to read all parameters");
     case Reason::WasLost:

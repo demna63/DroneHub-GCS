@@ -44,6 +44,7 @@ public:
         int mostWriteReads = 5;                             ///< before a write (Change::shown, or one that is not in the list), and again after one that got no answer
         std::chrono::milliseconds lateAnswers{5000};        ///< after a write an old value may still be on its way
         std::chrono::milliseconds heartbeatAtMost{3000};    ///< an older one does not say whether it is armed now
+        std::chrono::milliseconds standstill{3000};         ///< so long without tick(): nothing that was to be written before is sent any more
     };
 
     /// The same as the text of a Why, for a program that says it in another language
@@ -54,6 +55,7 @@ public:
         NotIdentified,          ///< it was lost, and it is not known whether this is the same one
         // It does not get through
         NoAnswer, LinkRefuses,
+        StoodStill,             ///< the program, for some seconds: a write from before is not sent any more
         CutOften,               ///< the link, and so the list is not finished
         // The list may be old
         WasLost, Started,
@@ -287,6 +289,7 @@ private:
 
     Engine &_engine;
     const Config _config;
+    std::optional<Time> _ticked;
     const std::function<Time()> _now;
     std::vector<int> _listeners;
     std::function<void(const Changed &)> _onChanged;

@@ -275,6 +275,7 @@ EngineCommands::EngineCommands(EngineHost &host, QObject *parent)
     , _host(host)
 {
     (void) connect(&_host, &EngineHost::stateChanged, this, &EngineCommands::_hostChanged);
+    (void) connect(&_host, &EngineHost::answersChanged, this, &EngineCommands::_answersChanged);
 }
 
 EngineCommands::~EngineCommands() = default;
@@ -346,15 +347,45 @@ void EngineCommands::_watch(Vehicle *vehicle)
     reads(vehicle->parameterManager()->parametersReady());
 }
 
-bool EngineCommands::_post(std::function<void(EngineParts &)> work)
+bool EngineCommands::_post(std::function<void(EngineParts &)> work, std::function<void(const Result &)> late)
 {
-    if (_host.post(std::move(work))) {
+    if (_host.postOrder(std::move(work), [this, late = std::move(late)]() {
+            (void) QMetaObject::invokeMethod(this, [late]() {
+                Result result;
+                result.how = How::NotSent;
+                result.said = {tr("The engine has come to it too late. Give the order again")};
+                late(result);
+            }, Qt::QueuedConnection);
+        })) {
         return true;
+    }
+    if (_host.state() == EngineHost::State::Running) {
+        QGC::showAppMessage(tr("The order was not sent: the engine does not answer."));
+        return false;
     }
     const QString error = _host.error();
     QGC::showAppMessage(tr("The order was not sent: the engine has stopped. %1").arg(error));
     qCWarning(EngineCommandsLog) << "an order was not sent, the engine does not run:" << error;
     return false;
+}
+
+/// A check that is open would go on when the engine does, and arm. What was already sent is not known
+void EngineCommands::_answersChanged()
+{
+    if (_host.answers() || _host.state() != EngineHost::State::Running) {
+        return;
+    }
+    const QList<Request> all = _requests.values();
+    for (const Request &one : all) {
+        if (!one.checking) {
+            continue;                   // the user reads a question. His answer begins anew
+        }
+        (void) _host.post([id = uint8_t(one.vehicleId)](EngineParts &parts) { parts.commands.newer(id, "the engine did not answer"); });
+        Result result;
+        result.how = How::Unknown;
+        result.said = {tr("The engine does not answer")};
+        _armEnded(one.vehicleId, one.number, std::move(result));
+    }
 }
 
 bool EngineCommands::orderCommand(Vehicle *vehicle, int command, float param1, float param2, float param3)
@@ -404,22 +435,23 @@ bool EngineCommands::orderMode(Vehicle *vehicle, uint32_t customMode)
         (void) _host.post([id = uint8_t(vehicle->id())](EngineParts &parts) { parts.commands.newer(id, "a newer command: another mode"); });
     }
     const QString label = vehicle->firmwarePlugin()->flightMode(MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, customMode);
-    (void) _post([this, to = QPointer(vehicle), id = uint8_t(vehicle->id()), customMode, label](EngineParts &parts) {
-        const auto done = [this, to, label](const dh::Commands::Result &ended) {
-            (void) QMetaObject::invokeMethod(this, [this, to, label, result = Result::of(ended)]() {
-                if (result.how == How::Replaced || !to) {
-                    return;
-                }
-                if (result.how != How::Done) {
-                    QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1. %2").arg(label, result.text()).trimmed());
-                }
-                _said(to, MAV_CMD_DO_SET_MODE, result);
-            }, Qt::QueuedConnection);
+    const auto ends = [this, to = QPointer(vehicle), label](const Result &result) {
+        if (result.how == How::Replaced || !to) {
+            return;
+        }
+        if (result.how != How::Done) {
+            QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1. %2").arg(label, result.text()).trimmed());
+        }
+        _said(to, MAV_CMD_DO_SET_MODE, result);
+    };
+    (void) _post([this, ends, id = uint8_t(vehicle->id()), customMode](EngineParts &parts) {
+        const auto done = [this, ends](const dh::Commands::Result &ended) {
+            (void) QMetaObject::invokeMethod(this, [ends, result = Result::of(ended)]() { ends(result); }, Qt::QueuedConnection);
         };
         const auto vehicleNow = parts.engine.vehicle(id);
         const auto mode = vehicleNow ? dh::modeOf(vehicleNow->autopilot, vehicleNow->type, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, customMode) : std::nullopt;
         parts.commands.setMode(id, mode ? mode->name : "", done);
-    });
+    }, ends);
     return true;
 }
 
@@ -527,13 +559,14 @@ void EngineCommands::_begin(Vehicle *vehicle, What what, double height, std::vec
                 // The user may have changed his mind meanwhile, and only the other thread knows it
                 (void) QMetaObject::invokeMethod(this, [this, id, number, done, agreed]() {
                     if (const auto open = _requests.constFind(id); open != _requests.cend() && open->number == number) {
-                        (void) _post([id, done, agreed](EngineParts &there) { there.commands.arm(id, done, agreed); });
+                        (void) _post([id, done, agreed](EngineParts &there) { there.commands.arm(id, done, agreed); },
+                                     [this, id, number](const Result &result) { _armEnded(id, number, result); });
                     }
                 }, Qt::QueuedConnection);
             });
         }
         }
-    });
+    }, [this, vehicleId, number](const Result &result) { _armEnded(vehicleId, number, result); });
     if (posted) {
         _requests[vehicleId] = {vehicleId, vehicle, what, height, number, true, 0, 0, {}, {}};
         _changes();
@@ -591,19 +624,20 @@ void EngineCommands::_armEnded(int vehicleId, int number, Result result)
 void EngineCommands::_disarm(Vehicle *vehicle)
 {
     _drop(vehicle->id());
-    (void) _post([this, to = QPointer(vehicle), id = uint8_t(vehicle->id())](EngineParts &parts) {
-        parts.commands.disarm(id, [this, to](const dh::Commands::Result &ended) {
-            (void) QMetaObject::invokeMethod(this, [this, to, result = Result::of(ended)]() {
-                if (!to || result.how == How::Replaced) {
-                    return;
-                }
-                if (result.how != How::Done) {
-                    QGC::showAppMessage(tr("The vehicle was not disarmed. %1").arg(result.text()).trimmed());
-                }
-                _said(to, MAV_CMD_COMPONENT_ARM_DISARM, result);
-            }, Qt::QueuedConnection);
+    const auto ends = [this, to = QPointer(vehicle)](const Result &result) {
+        if (!to || result.how == How::Replaced) {
+            return;
+        }
+        if (result.how != How::Done) {
+            QGC::showAppMessage(tr("The vehicle was not disarmed. %1").arg(result.text()).trimmed());
+        }
+        _said(to, MAV_CMD_COMPONENT_ARM_DISARM, result);
+    };
+    (void) _post([this, ends, id = uint8_t(vehicle->id())](EngineParts &parts) {
+        parts.commands.disarm(id, [this, ends](const dh::Commands::Result &ended) {
+            (void) QMetaObject::invokeMethod(this, [ends, result = Result::of(ended)]() { ends(result); }, Qt::QueuedConnection);
         });
-    });
+    }, ends);
 }
 
 /// Who in the app waits for the end of such a command hears it as from the queue of QGC
@@ -702,6 +736,8 @@ QString EngineCommands::causeText(int reason)
         return tr("The engine never sends this command");
     case Reason::Newer:
         return tr("A newer command has replaced it");
+    case Reason::StoodStill:
+        return tr("The engine did not answer for some seconds, and the command is not repeated. Look at the vehicle");
     case Reason::NoAnswer:
         return tr("The vehicle does not answer");
     case Reason::NoAnswerMayArrive:
@@ -813,7 +849,7 @@ void EngineCommands::confirmGone(int number)
         return;
     }
     const Request agreed = *one;
-    const bool posted = _post([id = uint8_t(agreed.vehicleId), missing = agreed.gone](EngineParts &there) {
+    (void) _host.post([id = uint8_t(agreed.vehicleId), missing = agreed.gone](EngineParts &there) {
         for (const int part : missing) {
             // When it is there again, or cannot be written down, the next check says so
             if (const std::string why = there.missions.confirmGone(id, dh::MissionPart(part)); !why.empty()) {
@@ -821,9 +857,7 @@ void EngineCommands::confirmGone(int number)
             }
         }
     });
-    if (posted) {
-        _begin(agreed.vehicle, agreed.what, agreed.height, {});
-    }
+    _begin(agreed.vehicle, agreed.what, agreed.height, {});     // it says so when the engine does not run
 }
 
 QStringList EngineCommands::gone() const

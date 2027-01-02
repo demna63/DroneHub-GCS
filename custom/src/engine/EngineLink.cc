@@ -353,7 +353,15 @@ void EngineLink::_writeBytes(const QByteArray &bytes)
     if (!_connected) {
         return;
     }
-    const bool posted = _post([on = _onEngine, links = _links.data(), ticket = _ticket, bytes, name = _config->name()](EngineParts &parts) {
+    if (!_links) {
+        return;
+    }
+    const auto unsaid = [links = _links.data()](const QByteArray &what, EngineUnsent::Why why) {
+        dh::Decoder decoder;            // the other one belongs to the thread of the engine
+        decoder.feed(spanOf(what), [links, why](const mavlink_message_t &message) { links->_unsent.say(unsentOf(message, why)); });
+    };
+    EngineHost &host = _links->_host;
+    const bool posted = host.postOrder([on = _onEngine, links = _links.data(), ticket = _ticket, bytes, name = _config->name()](EngineParts &parts) {
         const auto tell = [links, ticket](const EngineUnsent &unsent) {
             links->_tell(ticket, [links, unsent](EngineLink &) { links->_unsent.say(unsent); });
         };
@@ -395,11 +403,10 @@ void EngineLink::_writeBytes(const QByteArray &bytes)
             qCWarning(EngineLinkLog) << name << "message" << unsent.message << "was not sent: it is not known";
             tell(unsent);
         }
+    }, [links = _links.data(), ticket = _ticket, bytes, unsaid]() {
+        links->_tell(ticket, [bytes, unsaid](EngineLink &) { unsaid(bytes, EngineUnsent::Why::NotAnswering); });
     });
-    if (!posted && _links) {
-        dh::Decoder decoder;            // the other one belongs to the thread of the engine
-        decoder.feed(spanOf(bytes), [this](const mavlink_message_t &message) {
-            _links->_unsent.say(unsentOf(message, EngineUnsent::Why::NotRunning));
-        });
+    if (!posted) {
+        unsaid(bytes, host.state() == EngineHost::State::Running ? EngineUnsent::Why::NotAnswering : EngineUnsent::Why::NotRunning);
     }
 }

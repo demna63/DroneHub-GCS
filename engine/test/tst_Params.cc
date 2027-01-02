@@ -855,6 +855,34 @@ TEST_CASE("the write is lost, or its answer: written all the same, and not sent 
     }
 }
 
+TEST_CASE("after a standstill nothing more is written: what may have arrived is read back")
+{
+    for (const bool arrived : {false, true}) {
+        CAPTURE(arrived);
+        WriteWorld world(kArduPilot);
+        world.toVehicle = [&](const auto &message) { return isSet(message) && !arrived ? 0 : 1; };
+        world.toApp = [](const auto &message) { return isValue(message) ? 0 : 1; };
+        world.write({{"P0000", 8.f}, {"P0001", 9.f}});
+        world.write({{"P0002", 10.f}});
+        world.run(300ms);
+        REQUIRE(world.results.empty());
+        world.now += 10s;
+        world.wire->handler->received(world.vehicle.heartbeat());       // it has waited to be read
+        int sets = 0;
+        world.toVehicle = [&](const auto &message) { sets += isSet(message); return 1; };
+        world.toApp = [](const auto &) { return 1; };
+        world.run(30s);
+        CHECK(sets == 0);
+        REQUIRE(world.results.size() == 2);
+        CHECK(world.results[1][0].how == (arrived ? How::Written : How::OldValue));
+        CHECK(world.results[1][1].how == How::NotSent);
+        CHECK(world.results[0][0].how == How::NotSent);          // the second one: it was not begun, so that is known at once
+        CHECK(world.results[0][0].why.reason == dh::Params::Reason::StoodStill);
+        CHECK(world.right());
+        CHECK(world.written({{"P0002", 10.f}})[0].how == How::Written);
+    }
+}
+
 TEST_CASE("the write never arrives: the vehicle is asked and has the old value, and those after it are not sent")
 {
     for (const uint8_t autopilot : {kArduPilot, kPx4}) {
