@@ -25,6 +25,10 @@ Item {
     readonly property int motorCount: _multirotor ? _motors.length : 0
     /// Letters of ArduPilot's motor test beside the numbers: A is the first motor clockwise from the nose
     property bool   testLetters:    false
+    /// Motors of a running test, as the letters or the numbers on the drawing: their discs are filled
+    property var    turning:        []
+    /// [{ n, x, y, ccw, letter }], see _motors
+    readonly property alias motors: view._motors
     signal partClicked(string part)
     signal partHovered(string part)
 
@@ -95,23 +99,6 @@ Item {
         return d === "" ? "M0 0" : d
     }
 
-    /// Two arcs with arrow heads on the propeller disc, showing the direction of rotation
-    function _spinPath(cx, cy, r, ccw) {
-        let d = ""
-        const h = Math.max(3, r * 0.1)
-        for (const start of [20, 200]) {
-            const a0 = start * Math.PI / 180, a1 = (start + 62) * Math.PI / 180
-            const from = ccw ? a1 : a0, to = ccw ? a0 : a1
-            const x1 = cx + r * Math.sin(to), y1 = cy - r * Math.cos(to)
-            d += `M${cx + r * Math.sin(from)} ${cy - r * Math.cos(from)}A${r} ${r} 0 0 ${ccw ? 0 : 1} ${x1} ${y1}`
-            // Tangent at the end of the arc
-            const t = ccw ? to + Math.PI : to
-            const tx = Math.cos(t), ty = Math.sin(t)
-            d += `M${x1 - tx * h - ty * h} ${y1 - ty * h + tx * h}L${x1} ${y1}L${x1 - tx * h + ty * h} ${y1 - ty * h - tx * h}`
-        }
-        return d
-    }
-
     /// Short pieces in the middle of the arms
     function _escPath() {
         let d = ""
@@ -167,6 +154,7 @@ Item {
             id:     motor
             required property var modelData
             readonly property color _tint: view._color("motors")
+            readonly property bool  _turns: view.turning.includes(view.testLetters ? modelData.letter : String(modelData.n))
 
             width:  view._disc * 2 * view._u
             height: width
@@ -176,7 +164,7 @@ Item {
             Rectangle {
                 anchors.fill:   parent
                 radius:         width / 2
-                color:          "#0DFFFFFF"
+                color:          motor._turns ? Theme.scaleFill : "#0DFFFFFF"
                 border.width:   1
                 border.color:   Qt.alpha(motor._tint, 0.30)
             }
@@ -189,7 +177,7 @@ Item {
                     strokeWidth:    Math.max(1, 1.5 * view._u)
                     fillColor:      "transparent"
                     joinStyle:      ShapePath.MiterJoin
-                    PathSvg { path: view._spinPath(motor.width / 2, motor.height / 2, motor.width * 0.42, motor.modelData.ccw === true) }
+                    PathSvg { path: MotorLayout.spinPath(motor.width / 2, motor.height / 2, motor.width * 0.42, motor.modelData.ccw === true) }
                 }
             }
             Rectangle {
@@ -197,7 +185,7 @@ Item {
                 width:              Math.max(ScreenTools.defaultFontPixelHeight * 1.5, 38 * view._u)
                 height:             width
                 radius:             width / 2
-                color:              "#D9121A1C"
+                color:              motor._turns ? Theme.textPrimary : "#D9121A1C"
                 border.width:       Math.max(1, 1.7 * view._u)
                 border.color:       motor._tint
 
@@ -207,7 +195,7 @@ Item {
                     text:               view.testLetters ? motor.modelData.letter + "\nM" + motor.modelData.n : "M" + motor.modelData.n
                     horizontalAlignment: Text.AlignHCenter
                     lineHeight:         0.9
-                    color:              Theme.textPrimary
+                    color:              motor._turns ? Theme.bgBase : Theme.textPrimary
                     font.family:        Theme.fontFamilyUi
                     font.pixelSize:     Math.round(parent.width * 0.36)
                     font.weight:        Font.DemiBold

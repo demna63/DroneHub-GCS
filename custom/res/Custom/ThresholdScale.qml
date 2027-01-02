@@ -28,7 +28,8 @@ Item {
     readonly property real _left:   Math.round(24 * _k)
     readonly property real _span:   Math.max(1, width - _left * 2)
     readonly property real _barY:   Math.round((_levels * 46 + 26) * _k)
-    readonly property real _labelWidth: 116 * _k
+    /// Room that a label needs: translated names can be long
+    readonly property real _labelWidth: Math.max(116 * _k, ...handles.map(handle => labelMetrics.advanceWidth(handle.label) + 14 * _k))
 
     /// Scale values in handle order; NaN = off
     readonly property var _values: {
@@ -57,6 +58,12 @@ Item {
     // Room for a second level is always there, so the page does not jump during a drag
     readonly property int _levels: Math.max(handles.length > 1 ? 2 : 1, ..._rows.map(row => row + 1))
 
+    FontMetrics {
+        id:             labelMetrics
+        font.family:    Theme.fontFamilyUi
+        font.pixelSize: Math.round(13 * root._k)
+    }
+
     implicitHeight: _barY + Math.round((isNaN(current) ? 46 : 86) * _k)
 
     function _x(v) {
@@ -82,6 +89,10 @@ Item {
         let low = Math.max(from, handle.fact.min * handle.factor)
         let high = Math.min(to, handle.fact.max * handle.factor)
         const gap = handle.step * handle.factor
+        // Zero switches a parameter off and takes its handle away: that is typed, never dragged
+        if (low <= 0) {
+            low = gap
+        }
         // Thresholds must not cross
         for (let i = 0; i < handles.length; i++) {
             if (i < index && !isNaN(_values[i])) {
@@ -266,7 +277,8 @@ Item {
                     font.pixelSize: Math.round(13 * root._k)
                 }
                 Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    // Above its line, also when the name had to go aside
+                    x:              Math.max(0, Math.min(label.width - width, -label.x - width / 2))
                     text:           isNaN(handleItem.v) ? "" : handleItem.v.toFixed(root.decimals) + " " + root.unit
                     color:          handleItem.tone
                     font.family:    Theme.fontFamilyUi
@@ -316,16 +328,34 @@ Item {
                 preventStealing:    true
                 hoverEnabled:       !ScreenTools.isMobile
                 cursorShape:        Qt.SizeHorCursor
-                property real grab: 0
+                property real grab:     0
+                property real pressX:   0
+                property bool moving:   false
                 onPressed:          (mouse) => {
-                    grab = mapToItem(root, mouse.x, 0).x - handleItem.x
+                    pressX = mapToItem(root, mouse.x, 0).x
+                    // Close handles overlap: the press belongs to the nearest one
+                    const own = Math.abs(pressX - handleItem.x)
+                    if (root._values.some(v => !isNaN(v) && Math.abs(pressX - root._x(v)) < own)) {
+                        mouse.accepted = false
+                        return
+                    }
+                    moving = false
                     handleItem.byPointer = true
                     handleItem.forceActiveFocus()
                 }
                 onPositionChanged:  (mouse) => {
-                    if (pressed) {
-                        const px = mapToItem(root, mouse.x, 0).x - grab
-                        root._move(handleItem.index, root.from + (px - root._left) / root._span * (root.to - root.from))
+                    if (!pressed) {
+                        return
+                    }
+                    const at = mapToItem(root, mouse.x, 0).x
+                    // A press that shakes, or goes up and down, is no move: it would round the value to a step
+                    if (!moving && Math.abs(at - pressX) > 4 * root._k) {
+                        moving = true
+                        // Starts from the edge of that slack, so the handle does not jump
+                        grab = pressX + Math.sign(at - pressX) * 4 * root._k - handleItem.x
+                    }
+                    if (moving) {
+                        root._move(handleItem.index, root.from + (at - grab - root._left) / root._span * (root.to - root.from))
                     }
                 }
             }
