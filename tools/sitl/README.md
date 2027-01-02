@@ -101,6 +101,12 @@ Loss comes first. The choice depends on the seed, the content and how often the 
 repeated, delayed and overtaken is in the output for each direction and by name in `lost.json`. `link.log` has the
 messages of the plan, of written parameters and of commands in the order in which they went on.
 
+`narrow` holds for one step, or for the whole scenario: `{"to_app": {"bytes_per_second": 590, "queue": 16}, "to_vehicle": …}`, as the radio link
+of a transmitter. Messages go one after the other, whole, each there when its last byte is. What comes when `queue` messages wait is lost; or `buffer`:
+so many bytes. With `"tells": true` the radio says to the vehicle every 10 ms how much of the buffer is free (`RADIO_STATUS`), as the receiver of
+ExpressLRS does; without it ArduPilot sends on as if the link had no end, and nothing else gets through. It comes
+after `loss` and `link`; `link.log` has the time at which a message was there. Bytes, losses and the longest way are in the output and in `lost.json`.
+
 | Step | |
 |---|---|
 | `compare_params` | The app has every parameter of the vehicle once, with the same value |
@@ -149,7 +155,8 @@ A flight is the end of a scenario: the parameters are compared after it.
 | `act` | The user presses a button of the Fly view and slides to confirm. `action`: `arm`, `takeoff` (`altitude`: the number on the slider, in the units of the user), `goto` (`lat`, `lon`), `start_mission`, `rtl`, `land`, `disarm`, `pause`, `set_mode` (`mode`: `hold`, `mission`, `rtl` or `land`, chosen in the menu of the toolbar). `offered: false`: the app must not offer it. `reason`: the vehicle must refuse, stay disarmed for `steady` seconds, and the user must read this |
 | `wait` | Only waits for `vehicle` |
 | `break_engine` | An error in the engine of the app (`with_engine`), as a fault in its code would be: from then on the app must write nothing to the vehicle, and say so |
-| `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
+| `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself. `only: "to_vehicle"`: the vehicle is still heard, but hears nothing. `way`: 1 or 2, of a scenario with `two_ways`; without it all ways |
+| `hang_app` | The thread of the screen stands still for `seconds`. What the vehicle must do has to happen before the app goes on, or the step proves nothing |
 | `set_params_in_flight` | the user writes `values` from a tuning page while the vehicle flies. The app must report them as written; what the vehicle has is compared after the flight, since the watcher has the only link |
 
 `vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
@@ -168,8 +175,12 @@ before it arms, because these parameters have changed. When it shows exactly the
 order they begin. No other command that makes the vehicle fly or stop may come. `told`: the user must be able to read this, in a
 message that comes up by itself or in the menu of the main status.
 
+`two_ways` of a scenario: the vehicle has two links to the app, each with a proxy of its own, and the app opens both (`connect`). Loss and disorder are only on
+the first one. `link-2.log` has the messages of the second one.
+
 After each step the app has 5 s (`app_within`) to show the same as the vehicle: armed, mode, status, position, and the altitude
-of the head-up display with the right unit. `status` asks for one status. While the link is cut it must show that. A message that
+of the head-up display with the right unit. `status` asks for one status. `warning`: exactly this (a regular expression) stands in the list of the
+links, `""` for nothing. `ways`: the links on which the app hears the vehicle, the one that it uses first. While the link is cut it must show that. A message that
 opens in front of the user is a fault, unless the step has it as `message`.
 
 `units` of a scenario: `metric` (default) or `imperial`. The driver always sets them, because the first choice of the app follows
@@ -223,7 +234,9 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"act","action":"takeoff","altitude":10}` | `{"ok":true,"offered":true,"message":…,"altitude":10}`: confirmed and sent, not yet done. `offered: false`: the app does not let the user do it, `message` says what it tells them; nothing is sent |
 | `{"cmd":"act","action":"set_mode","mode":"rtl"}` | the same: the mode is set as the menu of the toolbar does it. The menu is not opened |
 | `{"cmd":"agree","lines":["RTL_ALT: 30 -> 10"],"within":30}` | `{"ok":true,"lines":[…]}`: the button of the card with the changes was pressed. An error when it shows others, or does not come up in `within` seconds |
-| `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"status":…,"engine":…,"plans_through_engine":[…],"beside_engine":[…],"messages":[…]}`. `beside_engine`: what QGC has sent by itself although only the engine may (parameters, plans, to arm, to disarm, the mode); every scenario ends with the check that it is empty. On the link it cannot be seen, for the engine numbers what it passes on, too. `plans_through_engine`: the parts of the plan (`mission`, `fence`, `rally`) that the engine transfers for this vehicle; all three with the engine on, none without it. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
+| `{"cmd":"state"}` | `{"ok":true,"armed":…,"flying":…,"mode":[…],"altitude":"10.0 m","lat":…,"lon":…,"link_lost":…,"ways":[…],"link_warnings":[…],"status":…,"engine":…,"plans_through_engine":[…],"beside_engine":[…],"messages":[…]}`. `beside_engine`: what QGC has sent by itself although only the engine may (parameters, plans, to arm, to disarm, the mode); every scenario ends with the check that it is empty. On the link it cannot be seen, for the engine numbers what it passes on, too. `plans_through_engine`: the parts of the plan (`mission`, `fence`, `rally`) that the engine transfers for this vehicle; all three with the engine on, none without it. `mode`: what it is used for (`takeoff`, `goto`, `hold`, `mission`, `rtl`, `land`). `altitude`, `status` and `messages` as the user reads them |
+| `{"cmd":"second_way","udp_port":14565}` | `{"ok":true}` at once: another link to the same vehicle, named `second`; the first one is `test` |
+| `{"cmd":"hang","seconds":14}` | `{"ok":true}`, then the thread of the screen stands still, and nothing is answered |
 | `{"cmd":"break_engine"}` | `{"ok":true}`: the engine of the app has got an error to stumble over. Refused when it does not run |
 | `{"cmd":"status_menu"}` | `{"ok":true,"shown":[…]}`: all texts after the user has opened the main status |
 | `{"cmd":"close_messages"}` | `{"ok":true}`: the user has read the messages |

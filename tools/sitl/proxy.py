@@ -158,6 +158,7 @@ class Waiting:
         self.trace = trace
         self.data, self.name, self.rule, self.number, self.came = data, name, rule, number, came
         self.overtakers, self.until = overtakers, 0.0
+        self.overtaken = False
 
 
 # What the two sides agree on: the only messages that are worth a line in link.log
@@ -173,13 +174,77 @@ def trace_of(message):
     return key_of(message).removesuffix(':to app') + command + (f' result {result}' if result is not None else '')
 
 
+class Narrow:
+    """A link with room for so many bytes a second, as the radio of a transmitter: one message after the other, whole, each there when its
+    last byte is. `queue`: so many wait for their turn, and what comes when it is full is lost. `buffer`: the same in bytes, with what is not
+    sent yet of the message on its way. `tells`: the radio says to the sender how much of the buffer is free (RADIO_STATUS), as the receiver of
+    ExpressLRS does to the autopilot (src/src/rx-serial/SerialMavlink.cpp at 4d7e86c: 1024 bytes, every 10 ms). Without that an autopilot
+    sends its telemetry as if the link had no end."""
+    TELLS_EVERY = 0.01
+
+    def __init__(self, bytes_per_second, queue=None, buffer=None, tells=False):
+        queue = 16 if queue is None and buffer is None else queue
+        if bytes_per_second <= 0 or (queue is not None and queue < 1) or (buffer is not None and buffer < 300) or (tells and not buffer):
+            raise ValueError(f'a link for {bytes_per_second} bytes a second with a queue of {queue}, a buffer of {buffer}, tells: {tells}')
+        self.rate, self.room, self.buffer, self.tells = bytes_per_second, queue, buffer, tells
+        self.told = float('-inf')
+        self.least_free = 100           # % of the buffer
+        self.waiting = deque()          # [(when it is there, what)]; only the first one is being sent
+        self.bytes = 0                  # that got through
+        self.messages, self.lost = Counter(), Counter()     # by name
+        self.longest = 0.0              # seconds from its coming until it was there
+        self.most = 0                   # messages that waited at a time
+
+    def take(self, waiting, now):
+        """False: lost. To be called after due(now), so that what has left takes no room"""
+        on_air = 1 if self.waiting else 0
+        if (self.room is not None and len(self.waiting) - on_air >= self.room) or \
+                (self.buffer is not None and self.unsent(now) + len(waiting.data) > self.buffer):
+            self.lost[waiting.name] += 1
+            return False
+        free = self.waiting[-1][0] if self.waiting else now
+        self.waiting.append((max(free, now) + len(waiting.data) / self.rate, now, waiting))
+        self.most = max(self.most, len(self.waiting) - 1)
+        if self.buffer is not None:
+            self.least_free = min(self.least_free, self.free(now))
+        return True
+
+    def unsent(self, now):
+        """Bytes that wait, with the rest of the message on its way"""
+        return max(0.0, self.waiting[-1][0] - now) * self.rate if self.waiting else 0.0
+
+    def free(self, now):
+        """% of the buffer, as the radio counts it"""
+        return max(0, int((self.buffer - self.unsent(now)) * 100 / self.buffer))
+
+    def next_due(self):
+        return self.waiting[0][0] if self.waiting else None
+
+    def due(self, now):
+        there = []
+        while self.waiting and self.waiting[0][0] <= now:
+            when, came, waiting = self.waiting.popleft()
+            self.bytes += len(waiting.data)
+            self.messages[waiting.name] += 1
+            self.longest = max(self.longest, when - came)
+            there.append(waiting)
+        return there
+
+    def summary(self):
+        return f'{sum(self.messages.values())} messages, {self.bytes} bytes, {sum(self.lost.values())} lost in the full queue, ' \
+               f'up to {self.most} waiting, up to {self.longest * 1000:.0f} ms' + \
+               ('' if self.buffer is None else f', at least {self.least_free} % free')
+
+
 class Line:
-    """One direction: first the delay, which keeps the order, then the place where messages overtake each other"""
+    """One direction: first the delay, which keeps the order, then the place where messages overtake each other, and last the narrow link"""
     HOLD_LATE = 5       # seconds, for a copy of `late`
     HOLD = 0.1          # seconds: nobody may come who could overtake it, and to the vehicle there is little traffic
 
     def __init__(self):
         self.rule = None
+        self.narrow = None
+        self.left = []                  # what the narrow link still had when it ended
         self.delayed = deque()          # [(when, [Waiting])]
         self.held = []
         self.count = self.last_sent = 0
@@ -196,13 +261,27 @@ class Line:
         if behind:
             self.delayed[-1][1].append(Waiting(data, message.get_type(), self.rule, self.count, now, behind, trace_of(message), True))
 
+    def through(self, narrow):
+        """A Narrow from now on, or None. What waited in the one before goes first"""
+        if self.narrow:
+            self.left += [waiting for *_, waiting in self.narrow.waiting]
+            self.narrow.waiting.clear()
+        self.narrow = narrow
+
     def next_due(self):
         times = [self.delayed[0][0]] if self.delayed else []
+        if self.left:
+            times.append(0.0)
+        if self.narrow and self.narrow.waiting:
+            times.append(self.narrow.next_due())
         return min(times + [w.until for w in self.held], default=None)
 
     def due(self, now):
         """The data to send now, in this order"""
         result = []
+        for waiting in self.left + (self.narrow.due(now) if self.narrow else []):
+            self._is_there(waiting, now, result)
+        self.left = []
         while self.delayed and self.delayed[0][0] <= now:
             when, copies = self.delayed.popleft()
             for copy in copies:
@@ -217,10 +296,17 @@ class Line:
                 self._send(waiting, now, result)
         return result
 
-    def _send(self, waiting, now, result):
+    def _is_there(self, waiting, now, result):
         result.append(waiting.data)
         if waiting.trace:
-            self.log.append((now, now - waiting.came, waiting.number < self.last_sent, waiting.trace))
+            self.log.append((now, now - waiting.came, waiting.overtaken, waiting.trace))
+
+    def _send(self, waiting, now, result):
+        waiting.overtaken = waiting.number < self.last_sent
+        if self.narrow:
+            self.narrow.take(waiting, now)
+        else:
+            self._is_there(waiting, now, result)
         rule = waiting.rule
         if rule:
             if waiting.number < self.last_sent:
@@ -244,12 +330,14 @@ class Proxy:
         self.vehicle_side.bind(('127.0.0.1', vehicle_port))
         self.app_side = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.app_side.bind(('127.0.0.1', 0))
+        self.radio = mavlink.MAVLink(None, srcSystem=255, srcComponent=mavlink.MAV_COMP_ID_TELEMETRY_RADIO)     # as ExpressLRS
         self.parsers = {TO_APP: self._parser(), TO_VEHICLE: self._parser()}
         self.loss = Loss()
         self.progress = None
         self.postponed = []         # [(when, message to the app)] of Progress
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
+        self.unheard = False           # the vehicle is heard, and nothing of the app gets to it
         self.heartbeats = []        # when the app has sent one, lost or not
         self.heartbeats_from = []   # of each: (the address it came from, 'system/component', its number)
         self.app_from = None        # the address that the last bytes of the app came from
@@ -283,6 +371,12 @@ class Proxy:
             for direction, line in self.lines.items():
                 line.rule = rules.get(direction)
 
+    def narrow(self, links):
+        """{direction: Narrow} from now on, as wide as it is for a direction that is not named"""
+        with self.lock:
+            for direction, line in self.lines.items():
+                line.through(links.get(direction))
+
     def traced(self):
         """{direction: how many lines the log has}"""
         with self.lock:
@@ -310,7 +404,8 @@ class Proxy:
             while not self.stopping:
                 self._take_postponed()
                 due = [when for line in self.lines.values() if (when := line.next_due()) is not None] + [when for when, _ in self.postponed]
-                wait = min([0.2] + [max(0.0, when - time.monotonic()) for when in due])
+                self._tell_how_full()
+                wait = min([Narrow.TELLS_EVERY if self._tells() else 0.2] + [max(0.0, when - time.monotonic()) for when in due])
                 for ready in select.select([self.vehicle_side, self.app_side], [], [], wait)[0]:
                     try:
                         data, sender = ready.recvfrom(65535)
@@ -337,12 +432,33 @@ class Proxy:
                     self.heartbeats_from.append((self.app_from, f'{message.get_srcSystem()}/{message.get_srcComponent()}', message.get_seq()))
                     self.heartbeats.append(time.monotonic())        # last: who waits for so many finds the other one, too
                 lost = message.get_type() != 'BAD_DATA' and self.loss.loses(message)
-                if not lost and not self.cut:
+                if not lost and not self._closed(direction):
                     now = time.monotonic()
                     first = self.progress.first(message) if self.progress and direction == TO_APP else None
                     if first:
                         self.postponed.append((now + self.progress.seconds, message))
                     self.lines[direction].add(first or message, now)
+
+    def _tells(self):
+        narrow = self.lines[TO_APP].narrow
+        return narrow if narrow and narrow.tells else None
+
+    def _tell_how_full(self):
+        """From the radio to the vehicle beside it: this does not go over the narrow link, and is there when that is cut"""
+        now = time.monotonic()
+        with self.lock:
+            narrow = self._tells()
+            if not narrow or not self.vehicle or now - narrow.told < narrow.TELLS_EVERY:
+                return
+            narrow.told = now
+            data = self.radio.radio_status_encode(255, 200, narrow.free(now), 0, 0, 0, 0).pack(self.radio)
+        try:
+            self.vehicle_side.sendto(data, self.vehicle)
+        except ConnectionError:
+            pass
+
+    def _closed(self, direction):
+        return self.cut or (self.unheard and direction == TO_VEHICLE)
 
     def _take_postponed(self):
         now = time.monotonic()
@@ -355,7 +471,7 @@ class Proxy:
     def _send(self, direction, side, address):
         with self.lock:
             messages = self.lines[direction].due(time.monotonic())
-        for data in messages if not self.cut else []:       # what is on its way is lost with the link
+        for data in messages if not self._closed(direction) else []:       # what is on its way is lost with the link
             try:
                 side.sendto(data, address)
             except ConnectionError:

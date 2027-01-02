@@ -12,7 +12,7 @@ from proxy import TO_APP, TO_VEHICLE, Loss
 from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_one_sender, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
-from run import check_written_in_flight
+from run import check_written_in_flight, close, narrow_of, second_way, sent_beside
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -80,6 +80,10 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(check_one_sender([]), [])
         self.assertWrong("beside the engine: ['PARAM_SET']", check_one_sender(['PARAM_SET']))
         self.assertWrong('None', check_one_sender(None))               # an app that does not say it
+        source = (pathlib.Path(__file__).parents[2] / 'custom/src/engine/EngineLink.cc').read_text()
+        self.assertIn('"QGC itself has sent" << what << "beside the engine"', source)
+        self.assertEqual(sent_beside('x\ntest QGC itself has sent PARAM_SET beside the engine\n' * 2), ['PARAM_SET'])
+        self.assertEqual(sent_beside('nothing'), [])
 
     def test_written_in_flight(self):
         self.assertEqual(check_written_in_flight({'A': 0.2}, {'A': 0.20000000298023224, 'B': 1.0}) + check_written_in_flight({}, {'B': 1.0}), [])
@@ -168,6 +172,40 @@ class CheckTest(unittest.TestCase):
                 'has not read': [(False, old)]}.items():
             with self.subTest(wrong), self.assertRaisesRegex(Failed, wrong):
                 run_it(*answers)
+
+    def test_which_way_is_cut(self):
+        def closed(*steps, ways=2):
+            links = [types.SimpleNamespace(cut=False, unheard=False) for _ in range(ways)]
+            for step in steps:
+                close(step, links[0], links[1] if ways == 2 else None)
+            return [(link.cut, link.unheard) for link in links]
+        cut, open_ = {'do': 'cut_link'}, (False, False)
+        self.assertEqual(closed(cut), [(True, False), (True, False)])
+        self.assertEqual(closed(cut, ways=1), [(True, False)])
+        self.assertEqual(closed({**cut, 'way': 2}), [open_, (True, False)])
+        self.assertEqual(closed({**cut, 'way': 1, 'only': 'to_vehicle'}), [(False, True), open_])
+        self.assertEqual(closed(cut, {'do': 'restore_link', 'way': 1}), [open_, (True, False)])
+        self.assertEqual(closed({**cut, 'only': 'to_vehicle'}, {'do': 'restore_link'}), [open_, open_])
+        for wrong in ({**cut, 'only': 'to_app'}, {**cut, 'way': 3}):
+            self.assertRaises(Failed, closed, wrong)
+        self.assertRaises(Failed, closed, {**cut, 'way': 2}, ways=1)
+
+    def test_a_second_way_on_which_nothing_comes(self):
+        now = [0.]
+        def opened(ways):
+            app = types.SimpleNamespace(ask=lambda command, **_: {'ok': True, 'ways': ways})
+            return second_way(app, 1, clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        self.assertTrue(opened(['a', 'b'])['ok'])
+        self.assertIn('does not hear', opened(['a'])['error'])
+
+    def test_a_narrow_link_of_the_scenario_or_of_the_step(self):
+        scenario = {'narrow': {'to_app': {'bytes_per_second': 590}}}
+        link = narrow_of(scenario, {})[TO_APP]
+        self.assertEqual((link.rate, link.room), (590, 16))
+        self.assertEqual(narrow_of(scenario, {'narrow': {'to_vehicle': {'bytes_per_second': 300, 'queue': 2}}}).keys(), {TO_VEHICLE})
+        self.assertEqual(narrow_of(scenario, {'narrow': {}}), {})
+        self.assertEqual(narrow_of({}, {}), {})
+        self.assertRaises(KeyError, narrow_of, {'narrow': {'both': {'bytes_per_second': 1}}}, {})
 
     def test_a_link_that_did_nothing(self):
         both = {'to_app': {'dup': 1.0, 'proves': {'twice': ['PARAM_VALUE'], 'answers': [r'MISSION_ACK:\w+ result 1']}}, 'to_vehicle': {'delay': 300}}
