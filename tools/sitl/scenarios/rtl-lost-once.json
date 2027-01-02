@@ -134,6 +134,21 @@
         "arducopter": {
           "why": "the engine looks at what the vehicle does, not only for the answer: it sends the mode again until a heartbeat shows it, and there is nothing to tell",
           "message": null
+        },
+        "px4": {
+          "why": "the engine looks at what the vehicle does, not only for the answer: it sends the mode again until a heartbeat shows it, and there is nothing to tell",
+          "loss": {
+            "once": [
+              "COMMAND_LONG:MAV_CMD_DO_SET_MODE"
+            ]
+          },
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              2,
+              2
+            ]
+          },
+          "message": null
         }
       }
     },

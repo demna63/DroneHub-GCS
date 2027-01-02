@@ -90,6 +90,24 @@
         "arducopter": {
           "why": "the engine says it in its own words, and that the command may still arrive",
           "message": "(უცნობია, დაიქოქა თუ არა დრონი: შეამოწმეთ\\. დრონი არ პასუხობს\\. ბრძანებამ შეიძლება ჯერ კიდევ მიაღწიოს|It is not known whether the vehicle is armed: look at it\\. The vehicle does not answer\\. The command may still reach it)"
+        },
+        "px4": {
+          "why": "the engine says it in its own words, and that the command may still arrive. It brings PX4 back to Hold, too, with MAV_CMD_DO_SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_NAV_TAKEOFF": [
+              1,
+              1
+            ],
+            "COMMAND_LONG:MAV_CMD_COMPONENT_ARM_DISARM": [
+              1,
+              1
+            ],
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "message": "(უცნობია, დაიქოქა თუ არა დრონი: შეამოწმეთ\\. დრონი არ პასუხობს\\. ბრძანებამ შეიძლება ჯერ კიდევ მიაღწიოს|It is not known whether the vehicle is armed: look at it\\. The vehicle does not answer\\. The command may still reach it)"
         }
       }
     },

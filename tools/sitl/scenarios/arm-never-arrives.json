@@ -59,6 +59,10 @@
         "arducopter": {
           "why": "the engine says it in its own words, and that the command may still arrive",
           "message": "(უცნობია, დაიქოქა თუ არა დრონი: შეამოწმეთ\\. დრონი არ პასუხობს\\. ბრძანებამ შეიძლება ჯერ კიდევ მიაღწიოს|It is not known whether the vehicle is armed: look at it\\. The vehicle does not answer\\. The command may still reach it)"
+        },
+        "px4": {
+          "why": "the engine says it in its own words, and that the command may still arrive",
+          "message": "(უცნობია, დაიქოქა თუ არა დრონი: შეამოწმეთ\\. დრონი არ პასუხობს\\. ბრძანებამ შეიძლება ჯერ კიდევ მიაღწიოს|It is not known whether the vehicle is armed: look at it\\. The vehicle does not answer\\. The command may still reach it)"
         }
       }
     },
