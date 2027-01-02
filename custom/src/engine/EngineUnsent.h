@@ -8,7 +8,7 @@
 /// that the motors stand
 struct EngineUnsent
 {
-    enum class Why { TwoAddresses, SameId, NoVehicle, LinkClosed, UnknownMessage, Refused, NotRunning };
+    enum class Why { TwoAddresses, SameId, NoVehicle, LinkClosed, UnknownMessage, Refused, NotRunning, NotAnswering };
 
     Why why = Why::NotRunning;
     int vehicle = 0;                    ///< 0: to all

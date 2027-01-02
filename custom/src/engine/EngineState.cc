@@ -141,6 +141,17 @@ void EngineState::_told(const QList<Told> &all)
     }
     QVariantMap vehicles;
     QStringList warnings;
+    // What the engine itself has is no warning that ends with the vehicle: a message that was closed is forgotten in a minute
+    const QString trouble = _trouble();
+    if (!trouble.isEmpty()) {
+        warnings.append(trouble);
+    }
+    if (_said.value(0) != trouble) {
+        _said.insert(0, trouble);
+        if (!trouble.isEmpty()) {
+            AudioOutput::instance()->say(trouble);
+        }
+    }
     for (const Told &told : all) {
         Vehicle *const vehicle = MultiVehicleManager::instance()->getVehicleById(told.id);
         if (!vehicle) {
@@ -182,6 +193,17 @@ void EngineState::_told(const QList<Told> &all)
         _warnings = warnings;
         emit changed();
     }
+}
+
+QString EngineState::_trouble() const
+{
+    if (_host.state() == EngineHost::State::Failed) {
+        return tr("The engine has stopped because of an error. Nothing is sent to the vehicle. Restart the app when the vehicle is safe.");
+    }
+    if (!_host.answers() && _vehicles.isEmpty()) {
+        return tr("The part of the app that talks to the vehicle does not answer. Nothing is sent.");
+    }
+    return {};
 }
 
 QString EngineState::_warning(const Told &told) const

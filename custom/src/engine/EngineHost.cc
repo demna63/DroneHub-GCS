@@ -124,6 +124,21 @@ bool EngineHost::post(std::function<void(EngineParts &)> work)
     return true;
 }
 
+bool EngineHost::postOrder(std::function<void(EngineParts &)> work, std::function<void()> late)
+{
+    if (!_answers) {
+        return false;
+    }
+    return post([work = std::move(work), late = std::move(late), given = std::chrono::steady_clock::now()](EngineParts &parts) {
+        if (std::chrono::steady_clock::now() - given > kOrderGoodFor) {
+            qCWarning(EngineHostLog) << "an order came too late and was not given";
+            late();
+        } else {
+            work(parts);
+        }
+    });
+}
+
 void EngineHost::_ask()
 {
     if (_state != State::Running) {

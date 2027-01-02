@@ -101,6 +101,8 @@ list = base default. **DHGM ინტეგრაცია:** `CotForwarder` —
   should run also goes into the list in `sitl.yml`.
 - Only the `.cc` files there may include headers of the engine (`EngineParts.h`), before those of Qt; order: `MAVLinkLib.h`, engine, Qt.
   A header with `Q_OBJECT` names nothing of the engine but `struct EngineParts;`.
+- What the vehicle does at once (an order, a parameter, a message of QGC) goes through `EngineHost::postOrder()`, never `post()`: an engine
+  that hung would otherwise arm when it goes on. `answers()` is false after 4 s of silence; only `EngineHost` counts it.
 - Work for the engine goes through `EngineHost::post()`; what comes back to the UI goes through a queued call.
 - `EngineParams` (E2): while it exists, the engine reads the parameters, and `ParameterManager` sends no `PARAM_*` message and takes none, also not after an error
   (`ParameterTransfer`, `custom/patches/ParameterManager-other-transfer.patch`). It has to exist before the first vehicle: a `ParameterManager` decides when it is created.

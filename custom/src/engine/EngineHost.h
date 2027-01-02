@@ -5,6 +5,7 @@
 #include <QtCore/QTimer>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 
@@ -46,6 +47,13 @@ public:
     /// Does it on the thread of the engine, in this order, and never waits. False: it is not running. An exception from it is
     /// an error of the engine
     bool post(std::function<void(EngineParts &)> work);
+
+    /// For what the vehicle does at once: an order that the engine comes to only later than kOrderGoodFor is not given any more, and
+    /// `late` is called in its place, on the thread of the engine. An engine that hangs and goes on after a minute would arm a vehicle
+    /// that somebody is standing at by now. False: it does not run, or does not answer
+    bool postOrder(std::function<void(EngineParts &)> work, std::function<void()> late);
+    /// As long as the vehicle hears the heartbeat of a pilot who is silent
+    static constexpr std::chrono::milliseconds kOrderGoodFor{3000};
 
     /// False: it runs, and has said nothing for 4 s. It hangs, or the computer is too slow for it. Its heartbeat has ended by then, too
     bool answers() const { return _answers; }
