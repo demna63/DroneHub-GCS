@@ -49,6 +49,24 @@ class FlightTest(unittest.TestCase):
         self.assertWrong('not told', flight.untold(App(), step, STATE))
         self.assertEqual(flight.untold(App(), {}, STATE), [])
 
+    def test_what_is_said_of_the_links(self):
+        state = {**STATE, 'link_warnings': ['deaf'], 'ways': ['a', 'b']}
+        self.assertEqual(flight.links_shown(state), [])
+        self.assertEqual(flight.links_shown(state, warning='de.f', ways=['a', 'b']), [])
+        self.assertEqual(flight.links_shown({**state, 'link_warnings': []}, warning=''), [])
+        self.assertWrong("is 'deaf', not ''", flight.links_shown(state, warning=''))
+        self.assertWrong('does not say', flight.links_shown(STATE, warning=''))
+        self.assertWrong('the ways', flight.links_shown(state, ways=['b', 'a']))
+        self.assertWrong('the warning about the link', flight.app_agrees(App(link_warnings=[]), watcher(), warning='deaf')[1])
+
+    def test_an_app_that_did_not_hang_long_enough(self):
+        class Hangs(App):
+            def ask(self, command, **_):
+                return {'ok': True} if command == 'hang' else super().ask(command)
+        step = {'do': 'hang_app', 'seconds': 9, 'vehicle': {'mode': 'rtl'}, 'within': 1}
+        self.assertEqual(flight.fly(Hangs(), step, watcher(), ArduCopter, [], False)[1], [])
+        self.assertWrong('proves nothing', flight.fly(Hangs(), {**step, 'seconds': 0}, watcher(), ArduCopter, [], False)[1])
+
     def test_the_vehicle(self):
         def missing(wanted, numbering=0, **more):
             return flight.unfulfilled(wanted, watcher(**more), HOME[:2], numbering)

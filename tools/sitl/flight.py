@@ -11,7 +11,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 from vehicles import HOME
 
 READER = 240
-STEPS = {'act', 'wait', 'cut_link', 'restore_link', 'break_engine', 'set_params_in_flight'}
+STEPS = {'act', 'wait', 'cut_link', 'restore_link', 'break_engine', 'hang_app', 'set_params_in_flight'}
 STREAMS = (mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, mavlink.MAVLINK_MSG_ID_EXTENDED_SYS_STATE,
            mavlink.MAVLINK_MSG_ID_EKF_STATUS_REPORT, mavlink.MAVLINK_MSG_ID_ESTIMATOR_STATUS)      # ArduPilot, PX4
 
@@ -180,9 +180,22 @@ def disagreement(state, now, link_lost=False, units='metric'):
     return problems
 
 
-def app_agrees(app, watcher, link_lost=False, within=APP_AGREES, status=None, units='metric', message=None):
+def links_shown(state, warning=None, ways=None):
+    """`warning`: what stands in the window of the links, for as long as it is so; '' for nothing. `ways`: the ways to the vehicle that the
+    app hears it on, the one that it uses first"""
+    problems = []
+    if warning is not None:
+        shown = '\n'.join(state.get('link_warnings', ['the app does not say']))
+        if not re.fullmatch(warning, shown):
+            problems.append(f'the warning about the link is {shown!r}, not {warning!r}')
+    if ways is not None and state.get('ways') != ways:
+        problems.append(f'the ways to the vehicle are {state.get("ways")}, not {ways}')
+    return problems
+
+
+def app_agrees(app, watcher, link_lost=False, within=APP_AGREES, status=None, units='metric', message=None, **links):
     """(the last state of the app, problems). It has some seconds, since the messages come one after the other.
-    status, message: what must be shown besides"""
+    status, message: what must be shown besides; links: for links_shown()"""
     end = time.monotonic() + within
     while True:
         state = app.ask('state')
@@ -192,6 +205,7 @@ def app_agrees(app, watcher, link_lost=False, within=APP_AGREES, status=None, un
             problems.append(f'shown is the status {state.get("status")!r}, not {status!r}')
         if message and not state.get('messages'):
             problems.append(f'the user does not read {message!r}')
+        problems += links_shown(state, **links)
         if not problems or time.monotonic() > end:
             return state, [f'the app after {within} s: {p}' for p in problems]
         time.sleep(0.2)
@@ -285,14 +299,22 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
         answer = app.ask('set_params', values=step['values'], in_flight=True)
         if not answer['ok']:
             return answer, [f'not written in flight: {answer}']
+    if step['do'] == 'hang_app':
+        answer = app.ask('hang', seconds=step['seconds'])
+        if 'error' in answer:
+            return answer, [f'refused: {answer["error"]}']
     problems += wait(step, watcher, HOME[:2], numbering)
+    if step['do'] == 'hang_app' and time.monotonic() - start >= step['seconds']:
+        problems.append(f'the app was there again after {step["seconds"]} s, so the step proves nothing')
+    if step['do'] == 'hang_app':
+        app.ask('state')        # when it goes on. From then on it has its time to show what has happened
     if problems:
         problems += [f'the vehicle says {watcher.texts[-5:]}, the app {app.ask("state")}']
     if watcher.highest > step.get('highest', math.inf):
         problems.append(f'it was {watcher.highest:.1f} m high, not more than {step["highest"]}')
     problems += places(step, watcher, mission, numbering) + too_early(step, watcher, start) + not_changed(step, watcher, start)
     state, wrong = app_agrees(app, watcher, link_lost, step.get('app_within', APP_AGREES), step.get('status'), units,
-                              step.get('message'))
+                              step.get('message'), **{key: step[key] for key in ('warning', 'ways') if key in step})
     problems += wrong
     problems += untold(app, step, state)
     # A message that the step does not name is a fault

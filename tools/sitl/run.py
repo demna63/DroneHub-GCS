@@ -235,6 +235,11 @@ def check_one_sender(beside_engine):
     return [] if beside_engine == [] else [f'QGC has sent this beside the engine: {beside_engine!r}']
 
 
+def sent_beside(log):
+    """The same from what the app has written down (EngineLink.cc): an app that was killed cannot be asked any more"""
+    return sorted(set(re.findall(r'QGC itself has sent (\w+) beside the engine', log)))
+
+
 # seconds: what the engine had in hand when it broke is on its way through two sockets
 LAST_WORD = 1
 
@@ -362,6 +367,31 @@ def changed_while_away(app, step, proxy, change, before, clock=time.monotonic, s
     return wait(right, step['right_within'], 'the link is back, and the app has not read the new values')
 
 
+def second_way(app, port, timeout=30, clock=time.monotonic, sleep=time.sleep):
+    """The app opens another link to the same vehicle. The answer when it hears the vehicle there, too"""
+    answer = app.ask('second_way', udp_port=port)
+    end = clock() + timeout
+    while answer['ok'] and len(app.ask('state').get('ways', [])) != 2:
+        if clock() > end:
+            return {'ok': False, 'error': f'the app does not hear the vehicle on the second way after {timeout} s'}
+        sleep(0.2)
+    return answer
+
+
+def close(step, proxy, second):
+    """cut_link and restore_link. `way`: 1 or 2, else all. `only`: "to_vehicle", and then the vehicle is still heard"""
+    if step.get('only', 'to_vehicle') != 'to_vehicle' or step.get('way', 1) not in (1, 2) or (step.get('way') == 2 and not second):
+        raise Failed(f'{step["do"]}: unknown {step.get("only")}, {step.get("way")}')
+    cut = step['do'] == 'cut_link'
+    for one in {1: [proxy], 2: [second]}.get(step.get('way'), [proxy] + ([second] if second else [])):
+        if not cut:
+            one.cut = one.unheard = False
+        elif 'only' in step:
+            one.unheard = True
+        else:
+            one.cut = True
+
+
 FENCE_STEPS = {'other_station_clears_fence', 'fence_warning', 'arm_dialog'}
 
 
@@ -478,14 +508,16 @@ def check_others(scenario, asked, before, after):
 
 
 def run(scenario, app_path, vehicle, files, work, ports, engine=False):
-    simulator = proxy = app = watcher = broke = None
+    simulator = proxy = second = app = watcher = broke = None
     engine = engine or scenario.get('with_engine', False)
     problems, lost, mission, uploaded, in_flight = [], {}, [], None, {}
     units = scenario.get('units', 'metric')
     try:
-        simulator = vehicle(files, work, ports)
+        two_ways = scenario.get('two_ways', False)
+        simulator = vehicle(files, work, ports, two_ways=two_ways)
         before = read_vehicle(work, simulator)
         proxy = Proxy(ports.vehicle, ports.app)
+        second = Proxy(ports.vehicle_2, ports.app_2) if two_ways else None
         app = App(app_path, work, engine=engine)
         scenario = scenario_with(scenario_switched(scenario, vehicle.name, engine), app.engine)
         asked = set()
@@ -503,9 +535,12 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             progress = Progress(**step['progress']) if 'progress' in step else None
             proxy.in_progress(progress)
             traced = proxy.traced()
+            traced_2 = second.traced() if second else None
             if step['do'] == 'connect':
                 answer = app.ask('connect', udp_port=ports.app, units=units)
                 app.ask('close_messages')       # that the units hold from now on
+                if second:
+                    answer = second_way(app, ports.app_2)
             elif step['do'] == 'connect_params':
                 answer = app.ask('connect_params', udp_port=ports.app)
             elif step['do'] == 'set_params':
@@ -558,20 +593,28 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                         raise Failed(f'the scenario changes nothing with {already}')
                     asked |= set(step['values'])
                     in_flight.update(step['values'])
-                proxy.cut = {'cut_link': True, 'restore_link': False}.get(step['do'], proxy.cut)
+                if step['do'] in ('cut_link', 'restore_link'):
+                    close(step, proxy, second)
                 if step['do'] == 'break_engine':
                     broke = time.monotonic()
                     answer = app.ask('break_engine')
                     if not answer['ok']:
                         raise Failed(f'break_engine: {answer}')
                 # A broken engine reads nothing either: for the app the link is lost
-                answer, wrong = flight.fly(app, step, watcher, vehicle, mission, proxy.cut or broke is not None, units)
+                answer, wrong = flight.fly(app, step, watcher, vehicle, mission,
+                                           proxy.cut and (not second or second.cut) or broke is not None, units)
                 problems += [f'{number} {step["do"]}: {p}' for p in wrong]
             else:
                 raise Failed(f'unknown step {step["do"]}')
             loss = proxy.use(Loss())
-            if proxy.error:
-                raise Failed(f'proxy: {proxy.error!r}')
+            sent_to_vehicle = proxy.since(traced)[TO_VEHICLE]
+            if second:
+                other = second.use(Loss())
+                loss.seen += other.seen
+                sent_to_vehicle += second.since(traced_2)[TO_VEHICLE]
+            for one in filter(None, (proxy, second)):
+                if one.error:
+                    raise Failed(f'proxy: {one.error!r}')
             name = f'{number} {step["do"]}'
             lost[name] = sorted(loss.lost)
             print(f'  {name}: {json.dumps(answer, ensure_ascii=False)[:160]}; lost {sum(loss.lost.values())}')
@@ -580,7 +623,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
                 lost[f'{name}, {direction}'] = {what: dict(getattr(rule, what)) for what in ('messages', 'twice', 'delayed', 'overtaken')}
             problems += [f'{name}: {p}' for p in check_disorder(rules, proofs, proxy.since(traced))]
             problems += [f'{name}: {p}' for p in check_sent(step, loss, vehicle.most_item_sends)]
-            problems += [f'{name}: {p}' for p in check_commands(step, loss, proxy.since(traced)[TO_VEHICLE]) + check_lost(step, loss)]
+            problems += [f'{name}: {p}' for p in check_commands(step, loss, sent_to_vehicle) + check_lost(step, loss)]
             if progress and not progress.answered:
                 problems.append(f'{name}: no answer was held back, so the step proves nothing about it')
             for kind in step.get('loss', {}).get('messages', []):
@@ -623,7 +666,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             state = app.ask('state')
             problems += check_engine(engine, state.get('engine'), proxy.heartbeats, broke is not None, proxy.heartbeats_from)
             problems += check_plans(engine, state.get('plans_through_engine'))
-            problems += check_one_sender(state.get('beside_engine'))
+            problems += check_one_sender(state.get('beside_engine')) or check_one_sender(sent_beside(app.log.read_text(errors='replace')))
         if broke is not None:
             problems += check_silence(broke, proxy.app_wrote)
         if watcher:
@@ -641,6 +684,9 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
         if proxy:
             proxy.close()
             (work / 'link.log').write_text(proxy.log())
+        if second:
+            second.close()
+            (work / 'link-2.log').write_text(second.log())
         if simulator:
             simulator.close()
     (work / 'lost.json').write_text(json.dumps(lost, indent=1))
