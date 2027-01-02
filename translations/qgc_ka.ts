@@ -2690,6 +2690,14 @@
       <translation>ავტოპილოტის აფრენის შემდეგ თვითონ ჩაირთვება. ხელით აფრენის შემდეგ გამორთული რჩება</translation>
     </message>
     <message>
+      <source>Comes on by itself only after a Guided takeoff. In a mission and after a manual takeoff it stays off</source>
+      <translation>თვითონ მხოლოდ Guided აფრენის შემდეგ ჩაირთვება. მისიასა და ხელით აფრენის შემდეგ გამორთული რჩება</translation>
+    </message>
+    <message>
+      <source>The fence is not drawn: without a Guided takeoff it is off. After one, the vehicle may return lower than here</source>
+      <translation>ზღუდე ნახატზე არ არის: Guided აფრენის გარეშე ის გამორთულია. Guided აფრენის შემდეგ აპარატი შეიძლება აქ ნაჩვენებზე დაბლა დაბრუნდეს</translation>
+    </message>
+    <message>
       <source>Then lands like a copter</source>
       <translation>მერე კოპტერივით ჯდება</translation>
     </message>

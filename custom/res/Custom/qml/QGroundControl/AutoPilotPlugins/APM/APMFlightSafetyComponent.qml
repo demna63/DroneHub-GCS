@@ -54,11 +54,13 @@ StagedSetupPage {
             /// 1 and 2: a takeoff of the autopilot switches the fence on, 3: arming does
             readonly property bool   _fenceComes:   !!_autoEnable && _autoEnable.rawValue !== 0
             readonly property bool   _fenceOn:      !!_fence && _fence.rawValue !== 0
-            /// It is on, or comes on by itself: then its limits count, too
+            /// ArduCopter does 1 and 2 only at the end of a Guided takeoff (mode_guided.cpp), not in a mission: nothing may count on it
+            readonly property bool   _guidedOnly:   _copter && !_fenceOn && !!_autoEnable && [1, 2].includes(_autoEnable.rawValue)
+            /// It is on, or comes on by itself: then its limits can be set, too
             readonly property bool   _fenceUsed:    _fenceOn || _fenceComes
             readonly property bool   _fenceReturns: _plane && !!_fenceAction && [1, 8].includes(_fenceAction.rawValue)
             /// The return may go up to here (ArduCopter: get_safe_alt_max), in metres
-            readonly property real   _safeCeiling:  _limit(1) && _fromHome("FENCE_ALT_MAX") ? _metres("FENCE_ALT_MAX") - (_copter ? _metres("FENCE_MARGIN") : 0) : NaN
+            readonly property real   _safeCeiling:  _holds(1) && _fromHome("FENCE_ALT_MAX") ? _metres("FENCE_ALT_MAX") - (_copter ? _metres("FENCE_MARGIN") : 0) : NaN
             readonly property string _safeText: {
                 // In the unit of the other heights on the page
                 const fact = stagedFacts.fact("FENCE_ALT_MAX"), view = stagedFacts.view("FENCE_ALT_MAX")
@@ -107,8 +109,10 @@ StagedSetupPage {
                 default:    return `${name}_TP: ${_frame(name)}`
                 }
             }
-            /// This limit of the fence is on, or comes on with it
+            /// This limit of the fence is chosen: it is on, or can come on with it
             function _limit(bit) { return _fenceUsed && !!_fenceType && (_fenceType.rawValue & bit) !== 0 }
+            /// And nothing but the fence itself is needed for it
+            function _holds(bit) { return !_guidedOnly && _limit(bit) }
             function _limitStaged(bit, name) {
                 return _staged(name) || _staged("FENCE_ENABLE") || _staged("FENCE_AUTOENABLE") || stagedFacts.differs(() => !!_fenceType && (_fenceType.rawValue & bit) !== 0)
             }
@@ -147,13 +151,13 @@ StagedSetupPage {
                         return wait + (page._finalHeight && page._finalHeight.rawValue > 0 ? qsTr("Stays at %1").arg(page._amount("RTL_ALT_FINAL_M"))
                                                                                             : qsTr("Lands at %1").arg(page._amount("LAND_SPD_MS")))
                     }
-                    ceiling:                page._limit(1) && page._fromHome("FENCE_ALT_MAX") ? page._metres("FENCE_ALT_MAX") : NaN
+                    ceiling:                page._holds(1) && page._fromHome("FENCE_ALT_MAX") ? page._metres("FENCE_ALT_MAX") : NaN
                     ceilingText:            qsTr("Fence %1").arg(page._amount("FENCE_ALT_MAX"))
                     ceilingStaged:          page._limitStaged(1, "FENCE_ALT_MAX")
-                    floorHeight:            page._limit(8) && page._fromHome("FENCE_ALT_MIN") ? page._metres("FENCE_ALT_MIN") : NaN
+                    floorHeight:            page._holds(8) && page._fromHome("FENCE_ALT_MIN") ? page._metres("FENCE_ALT_MIN") : NaN
                     floorText:              qsTr("Not below %1").arg(page._amount("FENCE_ALT_MIN"))
                     floorStaged:            page._limitStaged(8, "FENCE_ALT_MIN")
-                    radiusText:             page._limit(2) ? qsTr("Radius %1").arg(page._amount("FENCE_RADIUS")) : ""
+                    radiusText:             page._holds(2) ? qsTr("Radius %1").arg(page._amount("FENCE_RADIUS")) : ""
                     radiusStaged:           page._limitStaged(2, "FENCE_RADIUS")
                 }
                 ParamNote {
@@ -164,8 +168,14 @@ StagedSetupPage {
                 }
 
                 ParamNote {
+                    objectName: "flightSafetySetup_guidedOnly"
+                    visible:    page._guidedOnly && (page._shown("Return to Launch") || page._shown("GeoFence"))
+                    warning:    true
+                    text:       qsTr("The fence is not drawn: without a Guided takeoff it is off. After one, the vehicle may return lower than here")
+                }
+                ParamNote {
                     objectName: "flightSafetySetup_otherCeiling"
-                    visible:    page._limit(1) && !page._fromHome("FENCE_ALT_MAX") && (page._shown("Return to Launch") || page._shown("GeoFence"))
+                    visible:    page._holds(1) && !page._fromHome("FENCE_ALT_MAX") && (page._shown("Return to Launch") || page._shown("GeoFence"))
                     text:       (page._copter ? qsTr("The fence has a ceiling that is not counted from home, so it is not drawn. If it is lower than the return altitude, the vehicle returns lower")
                                               : qsTr("The fence has a ceiling that is not counted from home, so it is not drawn. On the way home the vehicle may break it"))
                 }
@@ -266,6 +276,7 @@ StagedSetupPage {
                         description:        _empty ? qsTr("No boundary is chosen, so the fence holds nothing")
                                                    : checked ? ""
                                                    : _armed ? qsTr("Comes on by itself when the vehicle arms")
+                                                   : page._guidedOnly ? qsTr("Comes on by itself only after a Guided takeoff. In a mission and after a manual takeoff it stays off")
                                                    : page._fenceComes ? qsTr("Comes on by itself after a takeoff of the autopilot. After a manual takeoff it stays off")
                                                                       : qsTr("Off: nothing stops the vehicle from flying too high or too far")
                     }
