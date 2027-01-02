@@ -16,6 +16,9 @@ namespace dh {
 ///
 /// What is dropped here was for a transfer that asks again, or has something newer behind it. Nothing of it is an error: send() is
 /// false only when there is no such peer, as everywhere.
+///
+/// The engine has numbered the messages before, so the vehicle sees gaps in the numbers where something was dropped or overtaken, as it
+/// did when the radio lost it. Autopilots only count that.
 class Paced final : public Transport, private Transport::Handler
 {
 public:

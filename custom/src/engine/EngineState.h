@@ -29,6 +29,8 @@ class EngineState : public QObject
     Q_PROPERTY(QVariantMap  vehicles    READ vehicles   NOTIFY changed)
     /// Of all vehicles, with the number of the vehicle when there are several
     Q_PROPERTY(QStringList  warnings    READ warnings   NOTIFY changed)
+    /// The packet rates of ExpressLRS that a link can be set to (ElrsRates). Empty while the engine is switched off: only it obeys them
+    Q_PROPERTY(QStringList  elrsRates   READ elrsRates  CONSTANT)
 
 public:
     EngineState(EngineHost &host, EngineLinks &links);
@@ -36,6 +38,7 @@ public:
 
     QVariantMap vehicles() const { return _vehicles; }
     QStringList warnings() const { return _warnings; }
+    static QStringList elrsRates();
 
 signals:
     void changed();

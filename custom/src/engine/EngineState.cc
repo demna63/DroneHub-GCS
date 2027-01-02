@@ -4,6 +4,7 @@
 
 #include "AppMessages.h"
 #include "AudioOutput.h"
+#include "ElrsRates.h"
 #include "EngineHost.h"
 #include "EngineLink.h"
 #include "EngineLinks.h"
@@ -72,6 +73,11 @@ EngineState::EngineState(EngineHost &host, EngineLinks &links)
 }
 
 EngineState::~EngineState() = default;
+
+QStringList EngineState::elrsRates()
+{
+    return EngineHost::switchedOn() ? ElrsRates::names() : QStringList();
+}
 
 void EngineState::_hostChanged()
 {

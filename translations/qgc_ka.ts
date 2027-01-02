@@ -339,6 +339,21 @@
     </message>
   </context>
   <context>
+    <name>ElrsRate</name>
+    <message>
+      <source>ELRS packet rate</source>
+      <translation>ELRS-ის packet rate</translation>
+    </message>
+    <message>
+      <source>Not ELRS</source>
+      <translation>ELRS არ არის</translation>
+    </message>
+    <message>
+      <source>As set in the transmitter. The link gets only what ELRS can carry: commands go first, terrain and parameters take longer.</source>
+      <translation>ისე, როგორც პულტშია დაყენებული. კავშირზე მიდის მხოლოდ ის, რასაც ELRS ატარებს: ბრძანებები პირველია, რელიეფსა და პარამეტრებს მეტი დრო სჭირდება.</translation>
+    </message>
+  </context>
+  <context>
     <name>EngineLinkList</name>
     <message>
       <source>Links to the vehicle</source>

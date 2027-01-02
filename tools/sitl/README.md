@@ -222,7 +222,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 
 | Command | Answer when it is done |
 |---|---|
-| `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`) |
+| `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`). With `"elrs_rate":"250Hz"` the link is set to that packet rate (works only with the engine) |
 | `{"cmd":"set_params","values":{"WP_ACC":2.75}}`, with `"in_flight":true` the gains of a flying vehicle | `{"ok":…,"written":[…],"not_written":[…],"not_sent":[…],"message":…}`; values as the vehicle holds them. `not_written`: sent, but not confirmed. `not_sent`: the app has stopped before it |
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…,"warning":"…"}`; as in the scenarios, with numbers for `command` and `frame`. `warning`: what the Fly view shows about an incomplete plan |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`: all that the app has; `ok` is false when it knows that some are missing |

@@ -87,6 +87,7 @@
         <file alias="LostVehicleCard.qml">res/Custom/LostVehicleCard.qml</file>
         <file alias="EngineArmCard.qml">res/Custom/EngineArmCard.qml</file>
         <file alias="EngineLinkList.qml">res/Custom/EngineLinkList.qml</file>
+        <file alias="ElrsRate.qml">res/Custom/ElrsRate.qml</file>
         <file alias="EngineLinkWarning.qml">res/Custom/EngineLinkWarning.qml</file>
         <file alias="LostVehicleMapItem.qml">res/Custom/LostVehicleMapItem.qml</file>
         <file alias="SearchButton.qml">res/Custom/SearchButton.qml</file>

@@ -1,0 +1,92 @@
+--- a/src/AppSettings/LinkConfigurationManager.qml
++++ b/src/AppSettings/LinkConfigurationManager.qml
+@@ -5,6 +5,7 @@
+ import QGroundControl
+ import QGroundControl.Controls
+ import QGroundControl.FactControls
++import Custom
+ 
+ SettingsGroupLayout {
+     id: _root
+@@ -158,6 +159,8 @@
+                     onCheckedChanged:   editingConfig.highLatency = checked
+                 }
+ 
++                ElrsRate { config: editingConfig }      // DroneHub
++
+                 LabelledComboBox {
+                     label:                  qsTr("Type")
+                     enabled:                originalConfig == null
+--- a/src/Comms/LinkConfiguration.cc
++++ b/src/Comms/LinkConfiguration.cc
+@@ -27,6 +27,7 @@
+     , _dynamic(copy->isDynamic())
+     , _autoConnect(copy->isAutoConnect())
+     , _highLatency(copy->isHighLatency())
++    , _elrsRate(copy->elrsRate())       // DroneHub
+ {
+     qCDebug(LinkConfigurationLog) << this;
+ 
+@@ -47,6 +48,7 @@
+     setDynamic(source->isDynamic());
+     setAutoConnect(source->isAutoConnect());
+     setHighLatency(source->isHighLatency());
++    setElrsRate(source->elrsRate());    // DroneHub
+ }
+ 
+ LinkConfiguration *LinkConfiguration::createSettings(int type, const QString &name)
+--- a/src/Comms/LinkConfiguration.h
++++ b/src/Comms/LinkConfiguration.h
+@@ -26,6 +26,8 @@
+     Q_PROPERTY(QString          settingsURL     READ settingsURL                            CONSTANT)
+     Q_PROPERTY(QString          settingsTitle   READ settingsTitle                          CONSTANT)
+     Q_PROPERTY(bool             highLatency     READ isHighLatency  WRITE setHighLatency    NOTIFY highLatencyChanged)
++    /// DroneHub: the packet rate of ExpressLRS, when the link goes over one. Empty: it does not. Only its engine reads it
++    Q_PROPERTY(QString          elrsRate        READ elrsRate       WRITE setElrsRate       NOTIFY elrsRateChanged)
+ 
+ public:
+     LinkConfiguration(const QString &name, QObject *parent = nullptr);
+@@ -94,6 +96,9 @@
+     /// Set if this is this an High Latency configuration.
+     void setHighLatency(bool hl = false);
+ 
++    QString elrsRate() const { return _elrsRate; }          ///< DroneHub
++    void setElrsRate(const QString &rate) { if (rate != _elrsRate) { _elrsRate = rate; emit elrsRateChanged(); } }
++
+     /// Copy instance data, When manipulating data, you create a copy of the configuration using the copy constructor,
+     /// edit it and then transfer its content to the original using this method.
+     ///     @param[in] source The source instance (the edited copy)
+@@ -155,6 +160,7 @@
+     void dynamicChanged();
+     void autoConnectChanged();
+     void highLatencyChanged();
++    void elrsRateChanged();     // DroneHub
+ 
+ protected:
+     std::weak_ptr<LinkInterface> _link; ///< Link currently using this configuration (if any)
+@@ -165,6 +171,7 @@
+     bool _forwarding = false;  ///< Automatically added Mavlink forwarding connection
+     bool _autoConnect = false; ///< This connection is started automatically at boot
+     bool _highLatency = false;
++    QString _elrsRate;         ///< DroneHub
+     bool _suppressAutoReconnect = false; ///< User disconnected; skip auto-reconnect until manually reconnected (runtime only)
+     bool _autoConnectStarted = false;    ///< Link was started at boot or manually connected; gates timer reconnect (runtime only)
+     int _reconnectAttempts = 0;          ///< Consecutive failed auto-reconnect attempts (runtime only)
+--- a/src/Comms/LinkManager.cc
++++ b/src/Comms/LinkManager.cc
+@@ -386,6 +386,7 @@
+         settings.setValue(root + "/type", linkConfig->type());
+         settings.setValue(root + "/auto", linkConfig->isAutoConnect());
+         settings.setValue(root + "/high_latency", linkConfig->isHighLatency());
++        settings.setValue(root + "/elrs_rate", linkConfig->elrsRate());      // DroneHub
+         linkConfig->saveSettings(settings, root);
+     }
+ 
+@@ -458,6 +459,7 @@
+                 link->setAutoConnect(autoConnect);
+                 const bool highLatency = settings.value(root + "/high_latency").toBool();
+                 link->setHighLatency(highLatency);
++                link->setElrsRate(settings.value(root + "/elrs_rate").toString());   // DroneHub
+                 link->loadSettings(settings, root);
+                 addConfiguration(link);
+             }

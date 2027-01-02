@@ -10,6 +10,7 @@
 #include "AutoConnectSettings.h"
 #include "BluetoothLink.h"
 #include "CustomPlugin.h"
+#include "ElrsRates.h"
 #include "EngineHost.h"
 #include "EngineLink.h"
 #include "EngineLinks.h"
@@ -76,6 +77,7 @@ public:
         uint8_t number;
         uint16_t command;
         uint8_t from;
+        uint16_t bytes;
     };
 
     /// ways: from how many addresses it speaks to that port
@@ -178,7 +180,8 @@ private:
         const uint16_t command = message.msgid == MAVLINK_MSG_ID_COMMAND_LONG ? mavlink_msg_command_long_get_command(&message) : 0;
         {
             const std::lock_guard lock(_mutex);
-            _heard.push_back({Clock::now(), way, message.msgid, message.seq, command, message.sysid});
+            _heard.push_back({Clock::now(), way, message.msgid, message.seq, command, message.sysid,
+                              mavlink_msg_get_send_buffer_length(&message)});
         }
         mavlink_message_t answer;
         if (message.msgid == MAVLINK_MSG_ID_TIMESYNC && mavlink_msg_timesync_get_tc1(&message) == 0) {
@@ -1376,3 +1379,99 @@ void EngineLinkTest::_anAppThatStandsStillDoesNotBlameTheEngine()
 }
 
 UT_REGISTER_TEST(EngineLinkTest, TestLabel::Unit)
+
+/// A flood of terrain on the slowest 2.4 GHz rate: the vehicle gets every heartbeat, an order at once, and never more than the width
+void EngineLinkTest::_elrsGetsNoMoreThanItCarries()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    config->setElrsRate(QStringLiteral("100Hz"));
+    const uint32_t width = ElrsRates::bytesPerSecond(config->elrsRate());
+    QCOMPARE(width, 96u);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+
+    const Clock::time_point from = Clock::now();
+    Clock::time_point order{};
+    for (int i = 0; i < 200; ++i) {
+        mavlink_message_t message;
+        mavlink_terrain_data_t terrain{};
+        terrain.data[15] = 1;
+        (void) mavlink_msg_terrain_data_encode(255, MAV_COMP_ID_MISSIONPLANNER, &message, &terrain);
+        const SharedLinkInterfacePtr link = vehicleOf()->vehicleLinkManager()->primaryLink().lock();
+        QVERIFY(link);
+        QVERIFY(vehicleOf()->sendMessageOnLinkThreadSafe(link.get(), message));
+        if (i == 100) {
+            order = Clock::now();
+            vehicleOf()->sendMavCommand(MAV_COMP_ID_AUTOPILOT1, MAV_CMD_USER_1, false);
+        }
+        QTest::qWait(50);
+    }
+    const double seconds = std::chrono::duration<double>(Clock::now() - from).count();
+    double bytes = 0;
+    std::optional<Clock::time_point> came;
+    for (const Drone::Heard &one : drone.heard()) {
+        if (one.when < from) {
+            continue;
+        }
+        bytes += one.bytes;
+        if (one.command == MAV_CMD_USER_1 && !came) {
+            came = one.when;
+        }
+    }
+    // One message may have been on its way at the start, and one more than is over by now has been handed to the link
+    QVERIFY2(bytes <= width * seconds + 2 * MAVLINK_MAX_PACKET_LEN, qPrintable(QStringLiteral("%1 in %2 s").arg(bytes).arg(seconds)));
+    QVERIFY2(bytes >= width * seconds / 2, qPrintable(QStringLiteral("%1 in %2 s").arg(bytes).arg(seconds)));
+    const int beats = countSince(drone.heard(MAVLINK_MSG_ID_HEARTBEAT), from);
+    QVERIFY2(beats >= int(seconds) - 1, qPrintable(QStringLiteral("%1 in %2 s").arg(beats).arg(seconds)));
+    QVERIFY(came);
+    QVERIFY2(*came - order < 2s, qPrintable(QString::number(std::chrono::duration<double>(*came - order).count())));
+}
+
+/// Edited in the dialog, which works on a copy, and there again after the next start
+void EngineLinkTest::_elrsRateIsKept()
+{
+    const QStringList rates = ElrsRates::names();
+    QCOMPARE(rates.size(), 19);
+    for (qsizetype i = 0; i < rates.size(); ++i) {
+        QVERIFY(ElrsRates::bytesPerSecond(rates[i]) >= (i > 0 ? ElrsRates::bytesPerSecond(rates[i - 1]) : 1));
+    }
+    QCOMPARE(ElrsRates::bytesPerSecond(QString()), 0u);
+    QCOMPARE(ElrsRates::bytesPerSecond(QStringLiteral("250 Hz")), 0u);
+
+    const UDPConfiguration made(QStringLiteral("udp of the test"));
+    QVERIFY(made.elrsRate().isEmpty());
+    const std::unique_ptr<LinkConfiguration> edited(LinkConfiguration::duplicateSettings(&made));
+    const QSignalSpy changed(edited.get(), &LinkConfiguration::elrsRateChanged);
+    edited->setElrsRate(QStringLiteral("250Hz"));
+    QCOMPARE(changed.count(), 1);
+    UDPConfiguration saved(QStringLiteral("udp of the test"));
+    saved.copyFrom(edited.get());
+    QCOMPARE(saved.elrsRate(), QStringLiteral("250Hz"));
+    const std::unique_ptr<LinkConfiguration> again(LinkConfiguration::duplicateSettings(&saved));
+    QCOMPARE(again->elrsRate(), QStringLiteral("250Hz"));
+
+    LinkManager *const links = LinkManager::instance();
+    const QString name = QStringLiteral("elrs of the test");
+    UDPConfiguration *const second = new UDPConfiguration(name);
+    second->setElrsRate(QStringLiteral("50Hz"));
+    const SharedLinkConfigurationPtr secondInList = links->addConfiguration(second);
+    links->saveLinkConfigurationList();
+    links->loadLinkConfigurationList();             // adds what it reads to what is there
+    QList<LinkConfiguration *> read;
+    auto *const all = links->property("linkConfigurations").value<QmlObjectListModel *>();        // as QML sees them
+    QVERIFY(all);
+    for (int i = 0; i < all->count(); ++i) {
+        auto *const one = qobject_cast<LinkConfiguration *>((*all)[i]);
+        if (one->name() == name) {
+            read.append(one);
+        }
+    }
+    QCOMPARE(read.size(), 2);
+    QCOMPARE(read[1]->elrsRate(), QStringLiteral("50Hz"));
+    for (LinkConfiguration *const one : std::as_const(read)) {
+        links->removeConfiguration(one);
+    }
+}

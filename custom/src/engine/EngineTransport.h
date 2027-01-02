@@ -26,6 +26,8 @@ QStringList namesToLookUp(const LinkConfiguration &config);
 
 /// Made on the thread of the engine, and with nothing of the configuration, which belongs to the screen
 using Maker = std::function<std::unique_ptr<dh::Transport>(asio::io_context &loop)>;
+/// Room on the way to the vehicle, in bytes a second. 0: no limit
+uint32_t bytesPerSecond(const LinkConfiguration &config);
 /// addresses: of namesToLookUp(), as far as they were found
 Maker maker(const LinkConfiguration &config, const QHash<QString, QString> &addresses);
 
