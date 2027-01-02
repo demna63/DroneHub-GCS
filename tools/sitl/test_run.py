@@ -171,10 +171,10 @@ class CheckTest(unittest.TestCase):
 
     def test_which_way_is_cut(self):
         def closed(*steps, ways=2):
-            links = [types.SimpleNamespace(cut=False, deaf=False) for _ in range(ways)]
+            links = [types.SimpleNamespace(cut=False, unheard=False) for _ in range(ways)]
             for step in steps:
                 close(step, links[0], links[1] if ways == 2 else None)
-            return [(link.cut, link.deaf) for link in links]
+            return [(link.cut, link.unheard) for link in links]
         cut, open_ = {'do': 'cut_link'}, (False, False)
         self.assertEqual(closed(cut), [(True, False), (True, False)])
         self.assertEqual(closed(cut, ways=1), [(True, False)])

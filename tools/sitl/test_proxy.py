@@ -204,13 +204,13 @@ class ProxyTest(unittest.TestCase):
         sent = param_set('A').pack(mav)
         self.vehicle.sendto(sent, ('127.0.0.1', self.port))
         _, proxy_address = self.app.recvfrom(1000)
-        self.proxy.deaf = True
+        self.proxy.unheard = True
         self.app.sendto(sent, proxy_address)
         self.vehicle.settimeout(0.3)
         self.assertRaises(TimeoutError, self.vehicle.recv, 1000)
         self.vehicle.sendto(sent, ('127.0.0.1', self.port))
         self.assertEqual(self.app.recv(1000), sent)
-        self.proxy.deaf = False
+        self.proxy.unheard = False
         self.app.sendto(sent, proxy_address)
         self.assertEqual(self.vehicle.recv(1000), sent)
 

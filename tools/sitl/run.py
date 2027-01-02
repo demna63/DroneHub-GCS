@@ -380,9 +380,9 @@ def close(step, proxy, second):
     cut = step['do'] == 'cut_link'
     for one in {1: [proxy], 2: [second]}.get(step.get('way'), [proxy] + ([second] if second else [])):
         if not cut:
-            one.cut = one.deaf = False
+            one.cut = one.unheard = False
         elif 'only' in step:
-            one.deaf = True
+            one.unheard = True
         else:
             one.cut = True
 

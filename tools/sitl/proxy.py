@@ -250,7 +250,7 @@ class Proxy:
         self.postponed = []         # [(when, message to the app)] of Progress
         self.lines = {TO_APP: Line(), TO_VEHICLE: Line()}
         self.cut = False            # nothing gets through, in both directions
-        self.deaf = False           # the vehicle is heard, and nothing of the app gets to it
+        self.unheard = False           # the vehicle is heard, and nothing of the app gets to it
         self.heartbeats = []        # when the app has sent one, lost or not
         self.heartbeats_from = []   # of each: (the address it came from, 'system/component', its number)
         self.app_from = None        # the address that the last bytes of the app came from
@@ -346,7 +346,7 @@ class Proxy:
                     self.lines[direction].add(first or message, now)
 
     def _closed(self, direction):
-        return self.cut or (self.deaf and direction == TO_VEHICLE)
+        return self.cut or (self.unheard and direction == TO_VEHICLE)
 
     def _take_postponed(self):
         now = time.monotonic()
