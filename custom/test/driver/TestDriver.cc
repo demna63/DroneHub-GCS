@@ -41,6 +41,7 @@
 #ifdef DRONEHUB_ENGINE
 #include "EngineCommands.h"
 #include "EngineHost.h"
+#include "EngineLinks.h"
 #endif
 #include "Fact.h"
 #include "FenceCheck.h"
@@ -761,6 +762,17 @@ private:
         _answer(answer);
     }
 
+    /// What QGC has sent beside the engine, which alone may send it (EngineLinks)
+    static QJsonArray _besideEngine()
+    {
+#ifdef DRONEHUB_ENGINE
+        const EngineLinks *const links = qobject_cast<CustomPlugin *>(QGCCorePlugin::instance())->engineLinks();
+        return links ? QJsonArray::fromStringList(links->besideEngine()) : QJsonArray();
+#else
+        return {};
+#endif
+    }
+
     /// What the app holds for the state of the vehicle, and what it shows
     /// Off, Running, Stopped or Failed (EngineHost); empty in a build without the engine
     static QString _engineState()
@@ -877,6 +889,7 @@ private:
                  {QStringLiteral("status"), status},
                  {QStringLiteral("engine"), _engineState()},
                  {QStringLiteral("plans_through_engine"), plansThroughEngine},
+                 {QStringLiteral("beside_engine"), _besideEngine()},
                  {QStringLiteral("messages"), messages}});
     }
 

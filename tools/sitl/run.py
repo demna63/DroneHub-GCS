@@ -228,6 +228,13 @@ def check_plans(on, through_engine):
     return [] if through_engine == expected else [f'the plans go through the engine for {through_engine!r}, not for {expected!r}']
 
 
+def check_one_sender(beside_engine):
+    """Parameters, plans, to arm and the mode come from the engine alone when it is on, but for the emergency stop. On the link both look
+    the same: the engine numbers what it passes on for QGC, too. So the app says it. beside_engine: of its `state`; without the
+    engine nothing passes there"""
+    return [] if beside_engine == [] else [f'QGC has sent this beside the engine: {beside_engine!r}']
+
+
 # seconds: what the engine had in hand when it broke is on its way through two sockets
 LAST_WORD = 1
 
@@ -616,6 +623,7 @@ def run(scenario, app_path, vehicle, files, work, ports, engine=False):
             state = app.ask('state')
             problems += check_engine(engine, state.get('engine'), proxy.heartbeats, broke is not None, proxy.heartbeats_from)
             problems += check_plans(engine, state.get('plans_through_engine'))
+            problems += check_one_sender(state.get('beside_engine'))
         if broke is not None:
             problems += check_silence(broke, proxy.app_wrote)
         if watcher:

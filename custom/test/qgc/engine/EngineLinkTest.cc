@@ -340,6 +340,8 @@ void EngineLinkTest::init()
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression(QStringLiteral("showAppMessage")));
     ignoreLogMessage("DroneHub.EngineHost", QtInfoMsg, QRegularExpression(QStringLiteral("the engine")));
     ignoreLogMessage("default", QtInfoMsg, QRegularExpression(QStringLiteral(".")));
+    // Here only the links are those of the engine: QGC asks for the parameters and the plan by itself
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("QGC itself has sent")));
     _ofApp = plugin()->engineLinks();
 }
 
@@ -947,6 +949,50 @@ void EngineLinkTest::_unknownMessageIsSaid()
     write(config, message);
     write(config, message);
     QTRY_COMPARE_WITH_TIMEOUT(timesRead(QStringLiteral("message 16777200 was not sent. The engine does not know it")), 1, 1000);
+}
+
+/// Two that write one parameter or arm one vehicle: on the link nobody sees it, for the engine numbers both
+void EngineLinkTest::_whatOnlyTheEngineMaySendIsNoticed()
+{
+    _engineOn();
+    const quint16 port = freePort();
+    SharedLinkConfigurationPtr config = udp(port);
+    QVERIFY(LinkManager::instance()->createConnectedLink(config));
+    const Drone drone(port);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleOf(), kWaitMsecs);
+    const auto noticed = [this](const char *what) { return _links->besideEngine().contains(QLatin1String(what)); };
+    const auto order = [&config](uint16_t command, float param1, float param2) {
+        mavlink_message_t message {};
+        (void) mavlink_msg_command_long_pack(255, MAV_COMP_ID_MISSIONPLANNER, &message, kVehicle, MAV_COMP_ID_AUTOPILOT1, command, 0, param1, param2, 0, 0, 0, 0, 0);
+        write(config, message);
+    };
+    const auto fly = [&config](uint8_t current) {
+        mavlink_message_t message {};
+        (void) mavlink_msg_mission_item_int_pack(255, MAV_COMP_ID_MISSIONPLANNER, &message, kVehicle, MAV_COMP_ID_AUTOPILOT1, 0, MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                                                 MAV_CMD_NAV_WAYPOINT, current, 1, 0, 0, 0, 0, 0, 0, 10, MAV_MISSION_TYPE_MISSION);
+        write(config, message);
+    };
+
+    order(MAV_CMD_COMPONENT_ARM_DISARM, 0, 21196);      // the emergency stop goes past the engine on purpose
+    fly(2);                                             // to fly there now is no part of a plan
+    order(MAV_CMD_USER_1, 0, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(drone.commands(MAV_CMD_USER_1) > 0, kWaitMsecs);
+    QTest::qWait(100);
+    QVERIFY(!noticed("MAV_CMD_COMPONENT_ARM_DISARM"));
+    QVERIFY(!noticed("MISSION_ITEM_INT"));
+    QVERIFY(!noticed("PARAM_SET"));
+
+    order(MAV_CMD_COMPONENT_ARM_DISARM, 1, 0);
+    order(MAV_CMD_DO_SET_MODE, 1, 4);
+    fly(0);
+    mavlink_message_t message {};
+    (void) mavlink_msg_param_set_pack(255, MAV_COMP_ID_MISSIONPLANNER, &message, kVehicle, MAV_COMP_ID_AUTOPILOT1, "A", 1, MAV_PARAM_TYPE_REAL32);
+    write(config, message);
+    write(config, message);
+    for (const char *const what : {"MAV_CMD_COMPONENT_ARM_DISARM", "MAV_CMD_DO_SET_MODE", "MISSION_ITEM_INT", "PARAM_SET"}) {
+        QTRY_VERIFY2_WITH_TIMEOUT(noticed(what), what, kWaitMsecs);
+        QCOMPARE(_links->besideEngine().count(QLatin1String(what)), 1);
+    }
 }
 
 /// It is on, only not yet there: a link of QGC would go past it for as long as the app runs

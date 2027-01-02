@@ -22,6 +22,8 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <set>
+#include <string_view>
 
 QGC_LOGGING_CATEGORY(EngineLinkLog, "DroneHub.EngineLink")
 
@@ -31,6 +33,7 @@ struct EngineLink::OnEngine
     std::optional<dh::Engine::LinkId> id;
     dh::Decoder decoder;                    ///< of what QGC sends. Its messages are laid out in memory another way than ours
     std::map<int, dh::Engine::Sent::Why> refused;       ///< by vehicle, 0: to all; why the last one to it was not sent
+    std::set<std::string_view> beside;      ///< EngineLinks::besideEngine(), said already
 };
 
 namespace {
@@ -98,6 +101,59 @@ EngineUnsent unsentOf(const mavlink_message_t &message, EngineUnsent::Why why)
         break;
     }
     return unsent;
+}
+
+/// Its name when only the engine may send it: parameters, plans, to arm, to take off and the mode. Else null
+const char *onlyOfTheEngine(const mavlink_message_t &message)
+{
+    const auto commandOf = [](int command, bool emergencyStop) -> const char * {
+        switch (command) {
+        case MAV_CMD_COMPONENT_ARM_DISARM:
+            return emergencyStop ? nullptr : "MAV_CMD_COMPONENT_ARM_DISARM";
+        case MAV_CMD_DO_SET_MODE:
+            return "MAV_CMD_DO_SET_MODE";
+        case MAV_CMD_NAV_TAKEOFF:
+            return "MAV_CMD_NAV_TAKEOFF";
+        case MAV_CMD_MISSION_START:
+            return "MAV_CMD_MISSION_START";
+        default:
+            return nullptr;
+        }
+    };
+    switch (message.msgid) {
+    case MAVLINK_MSG_ID_PARAM_REQUEST_READ:
+        return "PARAM_REQUEST_READ";
+    case MAVLINK_MSG_ID_PARAM_REQUEST_LIST:
+        return "PARAM_REQUEST_LIST";
+    case MAVLINK_MSG_ID_PARAM_SET:
+        return "PARAM_SET";
+    case MAVLINK_MSG_ID_MISSION_REQUEST_LIST:
+        return "MISSION_REQUEST_LIST";
+    case MAVLINK_MSG_ID_MISSION_REQUEST:
+    case MAVLINK_MSG_ID_MISSION_REQUEST_INT:
+        return "MISSION_REQUEST";
+    case MAVLINK_MSG_ID_MISSION_COUNT:
+        return "MISSION_COUNT";
+    case MAVLINK_MSG_ID_MISSION_CLEAR_ALL:
+        return "MISSION_CLEAR_ALL";
+    case MAVLINK_MSG_ID_MISSION_WRITE_PARTIAL_LIST:
+        return "MISSION_WRITE_PARTIAL_LIST";
+    case MAVLINK_MSG_ID_MISSION_ACK:
+        return "MISSION_ACK";
+    // 2 and 3 are no part of a plan: unsentOf()
+    case MAVLINK_MSG_ID_MISSION_ITEM:
+        return mavlink_msg_mission_item_get_current(&message) > 1 ? nullptr : "MISSION_ITEM";
+    case MAVLINK_MSG_ID_MISSION_ITEM_INT:
+        return mavlink_msg_mission_item_int_get_current(&message) > 1 ? nullptr : "MISSION_ITEM_INT";
+    case MAVLINK_MSG_ID_SET_MODE:
+        return "SET_MODE";
+    case MAVLINK_MSG_ID_COMMAND_LONG:
+        return commandOf(mavlink_msg_command_long_get_command(&message), unsentOf(message, {}).emergencyStop);
+    case MAVLINK_MSG_ID_COMMAND_INT:
+        return commandOf(mavlink_msg_command_int_get_command(&message), false);
+    default:
+        return nullptr;
+    }
 }
 
 EngineUnsent::Why whyOf(dh::Engine::Sent::Why why)
@@ -305,9 +361,17 @@ void EngineLink::_writeBytes(const QByteArray &bytes)
             links->_tell(ticket, [links, unsent](EngineLink &) { links->_unsent.say(unsent); });
         };
         const uint64_t skipped = on->decoder.skippedBytes();
-        on->decoder.feed(spanOf(bytes), [&on, &parts, &name, &tell](const mavlink_message_t &message) {
+        on->decoder.feed(spanOf(bytes), [&on, &parts, &name, &tell, links, ticket](const mavlink_message_t &message) {
             if (!on->id) {
                 return;
+            }
+            if (const char *const what = onlyOfTheEngine(message); what && on->beside.insert(what).second) {
+                qCWarning(EngineLinkLog) << name << "QGC itself has sent" << what << "beside the engine";
+                links->_tell(ticket, [links, what](EngineLink &) {
+                    if (!links->_besideEngine.contains(QLatin1String(what))) {
+                        links->_besideEngine.append(QLatin1String(what));
+                    }
+                });
             }
             const dh::Engine::Sent sent = parts.engine.sendOn(*on->id, message);
             const int target = targetOf(message);
