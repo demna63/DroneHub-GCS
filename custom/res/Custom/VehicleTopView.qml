@@ -25,6 +25,10 @@ Item {
     readonly property int motorCount: _multirotor ? _motors.length : 0
     /// Letters of ArduPilot's motor test beside the numbers: A is the first motor clockwise from the nose
     property bool   testLetters:    false
+    /// Motors of a running test, as the letters or the numbers on the drawing: their discs are filled
+    property var    turning:        []
+    /// [{ n, x, y, ccw, letter }], see _motors
+    readonly property alias motors: view._motors
     signal partClicked(string part)
     signal partHovered(string part)
 
@@ -150,6 +154,7 @@ Item {
             id:     motor
             required property var modelData
             readonly property color _tint: view._color("motors")
+            readonly property bool  _turns: view.turning.includes(view.testLetters ? modelData.letter : String(modelData.n))
 
             width:  view._disc * 2 * view._u
             height: width
@@ -159,7 +164,7 @@ Item {
             Rectangle {
                 anchors.fill:   parent
                 radius:         width / 2
-                color:          "#0DFFFFFF"
+                color:          motor._turns ? Theme.scaleFill : "#0DFFFFFF"
                 border.width:   1
                 border.color:   Qt.alpha(motor._tint, 0.30)
             }
@@ -180,7 +185,7 @@ Item {
                 width:              Math.max(ScreenTools.defaultFontPixelHeight * 1.5, 38 * view._u)
                 height:             width
                 radius:             width / 2
-                color:              "#D9121A1C"
+                color:              motor._turns ? Theme.textPrimary : "#D9121A1C"
                 border.width:       Math.max(1, 1.7 * view._u)
                 border.color:       motor._tint
 
@@ -190,7 +195,7 @@ Item {
                     text:               view.testLetters ? motor.modelData.letter + "\nM" + motor.modelData.n : "M" + motor.modelData.n
                     horizontalAlignment: Text.AlignHCenter
                     lineHeight:         0.9
-                    color:              Theme.textPrimary
+                    color:              motor._turns ? Theme.bgBase : Theme.textPrimary
                     font.family:        Theme.fontFamilyUi
                     font.pixelSize:     Math.round(parent.width * 0.36)
                     font.weight:        Font.DemiBold

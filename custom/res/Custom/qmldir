@@ -58,6 +58,7 @@ LostVehicleMapItem 1.0 LostVehicleMapItem.qml
 SearchButton 1.0 SearchButton.qml
 StagedBar 1.0 StagedBar.qml
 LinkedSlider 1.0 LinkedSlider.qml
+MotorButton 1.0 MotorButton.qml
 MotorSpinSection 1.0 MotorSpinSection.qml
 PidScope 1.0 PidScope.qml
 PowerPage 1.0 PowerPage.qml

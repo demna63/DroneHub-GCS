@@ -19378,6 +19378,46 @@ Do you wish to proceed?</source>
       <source>The throttle is at 0 %: the motors will not turn</source>
       <translation>დროსელი 0 %-ზეა: ძრავები არ დატრიალდება</translation>
     </message>
+    <message>
+      <source>Front</source>
+      <translation>წინ</translation>
+    </message>
+    <message>
+      <source>Rear</source>
+      <translation>უკან</translation>
+    </message>
+    <message>
+      <source>Left</source>
+      <translation>მარცხნივ</translation>
+    </message>
+    <message>
+      <source>Right</source>
+      <translation>მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>Front left</source>
+      <translation>წინ მარცხნივ</translation>
+    </message>
+    <message>
+      <source>Front right</source>
+      <translation>წინ მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>Rear left</source>
+      <translation>უკან მარცხნივ</translation>
+    </message>
+    <message>
+      <source>Rear right</source>
+      <translation>უკან მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>One by one</source>
+      <translation>რიგრიგობით</translation>
+    </message>
+    <message>
+      <source>The motor turns while you hold its button, %1 s at most. Letting go stops it.</source>
+      <translation>ძრავა ბრუნავს, სანამ ღილაკი გიჭირავთ, მაქსიმუმ %1 წამი. აშვება აჩერებს.</translation>
+    </message>
   </context>
   <context>
     <name>MultiRotorChecklist</name>

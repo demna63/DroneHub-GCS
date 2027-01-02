@@ -92,6 +92,7 @@
         <file alias="SearchButton.qml">res/Custom/SearchButton.qml</file>
         <file alias="StagedBar.qml">res/Custom/StagedBar.qml</file>
         <file alias="LinkedSlider.qml">res/Custom/LinkedSlider.qml</file>
+        <file alias="MotorButton.qml">res/Custom/MotorButton.qml</file>
         <file alias="MotorSpinSection.qml">res/Custom/MotorSpinSection.qml</file>
         <file alias="PidMetrics.js">res/Custom/PidMetrics.js</file>
         <file alias="PidScope.qml">res/Custom/PidScope.qml</file>
@@ -152,6 +153,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAirframeComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMESCComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMTuningCopterComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMTuningCopterComponent.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/Common/MotorComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/MotorComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMFlightModesComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/Common/ScriptingComponent.qml</file>
         <file alias="QGroundControl/VehicleSetup/VehicleSummary.qml">res/Custom/qml/QGroundControl/VehicleSetup/VehicleSummary.qml</file>
