@@ -45,6 +45,13 @@ cd PX4-Autopilot && make px4_sitl_sih && cd ..      # python 3.12 with Tools/set
 tools/sitl/run.py <app> --vehicle px4 --px4 PX4-Autopilot/build/px4_sitl_sih --work /tmp/sitl-work
 ```
 
+On a Mac the clock of this simulator can run slower than the one on the wall: 19 % on an M-series MacBook Air, 2027-01-02. What the vehicle says
+of its start then moves forward, and the app takes a vehicle that was away for a while for one that has started again. A scenario
+that writes in flight after a cut (`params-in-flight`) fails there with PX4 and says so. Run it on Linux; ArduCopter keeps the time.
+
+With AddressSanitizer on a Mac: `ASAN_OPTIONS=detect_container_overflow=0`. Qt is not built with it, and the first list that
+crosses over ends the app.
+
 PX4 keeps its lock and its socket in `/tmp/px4_lock-<instance>` and `/tmp/px4-sock-<instance>`: a sandbox has to allow that.
 
 A scenario asks for a result, not for the packets of QGroundControl: other timeouts and another number of retries are fine.
