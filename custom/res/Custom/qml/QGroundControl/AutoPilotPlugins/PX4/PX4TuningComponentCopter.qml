@@ -39,7 +39,7 @@ StagedSetupPage {
             readonly property var _speedHelp:   ({ P: qsTr("Strength"), I: qsTr("Holds against wind"), D: qsTr("Brake") })
             /// The controllers from the inside out, each with its axes: id is for tests, read() gives [asked, got]
             readonly property var loops: [
-                { id: "RateController",     name: qsTr("Rate"),     unit: "deg/s", mode: Vehicle.ModeRateAndAttitude, seconds: 5, judged: true, gain: "K",
+                { id: "RateController",     name: qsTr("Rate"),     unit: "deg/s", mode: Vehicle.ModeRateAndAttitude, seconds: 3, judged: true, gain: "K",
                   axes: [
                     { id: "Roll",  name: qsTr("Roll"),  read: v => [v.setpoint.rollRate.value, v.rollRate.value],
                       gains: [["K", "MC_ROLLRATE_K", 0.3, 3], ["D", "MC_ROLLRATE_D", 0.0004, 0.01], ["I", "MC_ROLLRATE_I", 0.1, 0.5]] },
@@ -48,7 +48,7 @@ StagedSetupPage {
                     { id: "Yaw",   name: qsTr("Yaw"),   read: v => [v.setpoint.yawRate.value, v.yawRate.value],
                       gains: [["K", "MC_YAWRATE_K", 0.3, 3], ["I", "MC_YAWRATE_I", 0.04, 0.4]] }
                   ], help: _rateHelp },
-                { id: "AttitudeController", name: qsTr("Angle"),    unit: "deg",   mode: Vehicle.ModeRateAndAttitude, seconds: 5, judged: true, gain: "P",
+                { id: "AttitudeController", name: qsTr("Angle"),    unit: "deg",   mode: Vehicle.ModeRateAndAttitude, seconds: 8, judged: true, gain: "P",
                   axes: [
                     { id: "Roll",  name: qsTr("Roll"),  read: v => [v.setpoint.roll.value, v.roll.value],       gains: [["P", "MC_ROLL_P", 1, 14]] },
                     { id: "Pitch", name: qsTr("Pitch"), read: v => [v.setpoint.pitch.value, v.pitch.value],     gains: [["P", "MC_PITCH_P", 1, 14]] },
@@ -200,6 +200,7 @@ StagedSetupPage {
                     yaw:                page.axis.id === "Yaw"
                     follows:            angle && yaw || page.loop.id === "PositionController"
                     minHalfRange:       !page._attitude ? 1 : angle ? 5 : 10
+                    seconds:            page.loops[0].seconds
                     mostSeconds:        60
                     unit:               page.loop.unit
                     target:             () => page.vehicle ? page.axis.read(page.vehicle)[0] : NaN
