@@ -25,6 +25,8 @@ GridLayout {
     property string badge
     /// The choice leaves the vehicle without protection: the description is a warning
     property bool   caution:            false
+    /// The row begins a group: its name is the heading of the rows below
+    property bool   heading:            false
     /// Hairline above the row, for a list of rows of the same kind
     property bool   divider:            false
     /// Why the last typed value was refused
@@ -64,8 +66,8 @@ GridLayout {
                 text:           root.label
                 color:          Theme.textPrimary
                 font.family:    Theme.fontFamilyUi
-                font.pixelSize: Math.round(15 * root._k)
-                font.weight:    root.badge !== "" ? Font.DemiBold : Font.Medium
+                font.pixelSize: Math.round((root.heading ? 17 : 15) * root._k)
+                font.weight:    root.heading || root.badge !== "" ? Font.DemiBold : Font.Medium
             }
             Text {
                 height:             nameText.height

@@ -15,6 +15,10 @@ ColumnLayout {
     property alias  fact:               header.fact
     /// The first flag means all of them; the others have no effect while it is on
     property bool   firstEntryIsAll:    false
+    /// Only these flags, with the names of the page: [{ text, bit }]. The parameter has others, so its own chip stays away
+    property var    entries:            []
+    readonly property var  _entries:    entries.length > 0 || !fact ? entries
+                                            : Array.from(fact.bitmaskStrings, (text, index) => ({ text: text, bit: Number(fact.bitmaskValues[index]) }))
     readonly property int  _flags:      header.value === undefined ? 0 : Number(header.value)
     readonly property bool _all:        firstEntryIsAll && !!fact && (_flags & fact.bitmaskValues[0]) !== 0
     readonly property real _k:          ScreenTools.defaultFontPixelHeight / 16
@@ -22,6 +26,7 @@ ColumnLayout {
     ParamRow {
         id:                 header
         Layout.fillWidth:   true
+        secondary:          root.entries.length > 0
     }
     Flow {
         Layout.fillWidth:       true
@@ -30,13 +35,13 @@ ColumnLayout {
         spacing:                Math.round(8 * root._k)
 
         Repeater {
-            model: root.fact ? root.fact.bitmaskStrings : []
+            model: root._entries
             ParamChip {
                 required property int    index
-                required property string modelData
-                readonly property int  bit: Number(root.fact.bitmaskValues[index])
+                required property var    modelData
+                readonly property int  bit: modelData.bit
 
-                text:       modelData
+                text:       modelData.text
                 on:         (root._flags & bit) !== 0
                 changed:    header.staged && ((Number(header.vehicleValue) ^ root._flags) & bit) !== 0
                 enabled:    !header.stage.writing && (!root._all || index === 0)

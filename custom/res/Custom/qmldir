@@ -33,6 +33,8 @@ ParamSwitch 1.0 ParamSwitch.qml
 ParamLimit 1.0 ParamLimit.qml
 ParamOptions 1.0 ParamOptions.qml
 ParamFlags 1.0 ParamFlags.qml
+FailsafeBoard 1.0 FailsafeBoard.qml
+FailsafeSwitch 1.0 FailsafeSwitch.qml
 ParamCell 1.0 ParamCell.qml
 LabeledCell 1.0 LabeledCell.qml
 ParamAssign 1.0 ParamAssign.qml
