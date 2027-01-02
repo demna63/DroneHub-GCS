@@ -110,3 +110,85 @@ function niceStep(value) {
     const power = Math.pow(10, Math.floor(Math.log10(value) + 1e-9)), digit = value / power + 1e-9
     return (digit >= 5 ? 5 : digit >= 2 ? 2 : 1) * power
 }
+
+/// The measured points of \a list between the samples \a from and \a end, in runs without NaN: [{ x, y }].
+/// A message stays for some samples until the next one: only its arrival is a point, so that a line can be drawn through
+/// them instead of stairs. A value held for longer is a real step and keeps its corner.
+function knots(list, from, end) {
+    const held = 8, ramp = 2, runs = []
+    let run = null, last = 0, arrived = 0
+    const close = at => {
+        if (run && run.x[run.x.length - 1] < at) {
+            run.x.push(at)
+            run.y.push(last)
+        }
+        run = null
+    }
+    for (let i = from; i < end; i++) {
+        const value = list[i]
+        if (isNaN(value)) {
+            close(i - 1)
+            continue
+        }
+        if (run && value === last) {
+            continue
+        }
+        if (!run) {
+            run = { x: [], y: [] }
+            runs.push(run)
+        } else if (i - arrived > held) {
+            run.x.push(i - ramp)
+            run.y.push(last)
+        }
+        run.x.push(i)
+        run.y.push(value)
+        last = value
+        arrived = i
+    }
+    close(end - 1)
+    return runs
+}
+
+/// The smooth line through knots() at the \a places, which grow; NaN where there is none. Monotone cubic (Fritsch and
+/// Carlson): it goes through every point and never beyond its neighbours, so that it shows no overshoot that was not measured.
+function smooth(runs, places) {
+    const result = []
+    let r = 0, k = 0, slopes = null
+    for (const place of places) {
+        while (r < runs.length && place > runs[r].x[runs[r].x.length - 1]) {
+            r++
+            k = 0
+            slopes = null
+        }
+        if (r === runs.length || place < runs[r].x[0]) {
+            result.push(NaN)
+            continue
+        }
+        const x = runs[r].x, y = runs[r].y
+        if (x.length === 1) {
+            result.push(y[0])
+            continue
+        }
+        if (!slopes) {
+            slopes = _slopes(x, y)
+        }
+        while (k < x.length - 2 && place > x[k + 1]) {
+            k++
+        }
+        const h = x[k + 1] - x[k], t = (place - x[k]) / h, u = 1 - t
+        result.push((1 + 2 * t) * u * u * y[k] + t * u * u * h * slopes[k] + t * t * (3 - 2 * t) * y[k + 1] - t * t * u * h * slopes[k + 1])
+    }
+    return result
+}
+
+function _slopes(x, y) {
+    const last = x.length - 1, slopes = [0]
+    for (let i = 1; i < last; i++) {
+        const before = x[i] - x[i - 1], after = x[i + 1] - x[i]
+        const rise = (y[i] - y[i - 1]) / before, next = (y[i + 1] - y[i]) / after
+        // Level at a peak; else the harmonic mean, which keeps the line between the points
+        slopes.push(rise * next <= 0 ? 0 : 3 * (before + after) / ((2 * after + before) / rise + (after + 2 * before) / next))
+    }
+    slopes.push(0)
+    return slopes
+}

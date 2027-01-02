@@ -48,7 +48,10 @@ Item {
     property real _middle:  0
     property real _half:    minHalfRange
     property real _step:    5
+    /// Asked and got: lists of lines, as a line breaks where nothing came; and the areas between the two
     property var  _lines:   [[], []]
+    property var  _between: []
+    property var  _heads:   [null, null]
 
     implicitHeight: _plotHeight + legend.height + Math.round(26 * _k)
 
@@ -108,17 +111,43 @@ Item {
         _step = PidMetrics.niceStep(half)
         _half = Math.ceil(half / _step - 1e-6) * _step
         _middle = around
-        const wide = width - _left
-        const points = list => {
-            const line = []
-            list.forEach((value, i) => {
-                if (!isNaN(value)) {
-                    line.push(Qt.point(_left + wide * i / shown, _y(value)))
+        // A point for every three pixels, at the same samples from one drawing to the next: else the line would shimmer
+        const wide = lines.width - Math.round(6 * _k), apart = Math.max(0.1, shown * 3 * _k / Math.max(1, wide)), places = []
+        for (let place = Math.ceil(from / apart) * apart; place < end - 1; place += apart) {
+            places.push(place)
+        }
+        if (end > from) {
+            places.push(end - 1)
+        }
+        // The line starts left of the view: its first visible part must not change as it moves out
+        const before = Math.max(0, from - 25)
+        const curves = [_asked, _got].map(list => PidMetrics.smooth(PidMetrics.knots(list, before, end), places))
+        const at = (i, curve) => Qt.point(wide * (places[i] - from) / shown, _y(curve[i]))
+        /// Runs of places where \a has is true: [[first, last]]
+        const runs = has => {
+            const found = []
+            places.forEach((place, i) => {
+                if (has(i)) {
+                    if (i > 0 && found.length && found[found.length - 1][1] === i - 1) {
+                        found[found.length - 1][1] = i
+                    } else {
+                        found.push([i, i])
+                    }
                 }
             })
-            return line
+            return found.filter(run => run[1] > run[0])
         }
-        _lines = [points(asked), points(got)]
+        const line = (curve, run) => {
+            const points = []
+            for (let i = run[0]; i <= run[1]; i++) {
+                points.push(at(i, curve))
+            }
+            return points
+        }
+        _lines = curves.map(curve => runs(i => !isNaN(curve[i])).map(run => line(curve, run)))
+        _between = runs(i => !isNaN(curves[0][i]) && !isNaN(curves[1][i])).map(run => line(curves[0], run).concat(line(curves[1], run).reverse()))
+        const newest = places.length - 1
+        _heads = curves.map(curve => newest >= 0 && !isNaN(curve[newest]) ? at(newest, curve) : null)
     }
     function _y(value) { return _plotHeight / 2 - (value - _middle) / _half * (_plotHeight / 2 - 10 * _k) }
 
@@ -138,7 +167,8 @@ Item {
             }
             root._lastTime += count * root._interval
             root._tick++
-            if (root._tick % 2 === 0) {
+            // A short view moves fast: every sample, so that it glides
+            if (root.seconds <= 10 || root._tick % 2 === 0) {
                 root._draw()
             }
             if (root._tick % 25 === 0) {
@@ -174,7 +204,7 @@ Item {
                     x:      root._left
                     width:  plot.width - x
                     height: 1
-                    color:  Theme.rowDivider
+                    color:  parent.modelData === 0 ? Theme.fieldHover : Theme.rowDivider
                 }
                 Text {
                     x:                      0
@@ -188,20 +218,54 @@ Item {
                 }
             }
         }
-        Repeater {
-            model: 2
+        Item {
+            id:             lines
+            x:              root._left
+            width:          plot.width - x
+            height:         plot.height
+            clip:           true
+            onWidthChanged: root._draw()
+
+            // How far the vehicle is from what was asked
             Shape {
-                id: line
-                required property int index
-                objectName: index === 0 ? "askedLine" : "gotLine"
+                objectName: "missArea"
                 ShapePath {
-                    strokeColor:    line.index === 0 ? Theme.telemetryAccent : Theme.textPrimary
-                    strokeWidth:    Math.max(1.5, (line.index === 0 ? 1.8 : 2.4) * root._k)
-                    strokeStyle:    line.index === 0 ? ShapePath.DashLine : ShapePath.SolidLine
-                    dashPattern:    [4, 2.5]
-                    fillColor:      "transparent"
-                    joinStyle:      ShapePath.RoundJoin
-                    PathPolyline { path: root._lines[line.index] }
+                    strokeColor:    "transparent"
+                    fillColor:      Theme.meterTrack
+                    fillRule:       ShapePath.OddEvenFill
+                    PathMultiline { paths: root._between }
+                }
+            }
+            Repeater {
+                model: 2
+                Shape {
+                    id: line
+                    required property int index
+                    objectName:             index === 0 ? "askedLine" : "gotLine"
+                    preferredRendererType:  Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor:    line.index === 0 ? Theme.telemetryAccent : Theme.textPrimary
+                        strokeWidth:    (line.index === 0 ? 1.6 : 2.8) * root._k
+                        fillColor:      "transparent"
+                        joinStyle:      ShapePath.RoundJoin
+                        capStyle:       ShapePath.RoundCap
+                        PathMultiline { paths: root._lines[line.index] }
+                    }
+                }
+            }
+            // Where the two are now
+            Repeater {
+                model: 2
+                Rectangle {
+                    required property int index
+                    readonly property var _at: root._heads[index]
+                    visible:    root.running && !!_at
+                    width:      (index === 0 ? 6 : 9) * root._k
+                    height:     width
+                    radius:     width / 2
+                    x:          (_at ? _at.x : 0) - width / 2
+                    y:          (_at ? _at.y : 0) - height / 2
+                    color:      index === 0 ? Theme.telemetryAccent : Theme.textPrimary
                 }
             }
         }
@@ -235,23 +299,18 @@ Item {
         width:      parent.width - x * 2
         spacing:    Math.round(16 * root._k)
         Repeater {
-            model: [{ text: qsTranslate("PIDTuning", "Setpoint"), tone: Theme.telemetryAccent, parts: 3 },
-                    { text: qsTranslate("PIDTuning", "Response"), tone: Theme.textPrimary, parts: 1 }]
+            model: [{ text: qsTranslate("PIDTuning", "Setpoint"), tone: Theme.telemetryAccent, thick: 1.6 },
+                    { text: qsTranslate("PIDTuning", "Response"), tone: Theme.textPrimary, thick: 2.8 }]
             Row {
                 id: entry
                 required property var modelData
                 spacing: Math.round(7 * root._k)
-                Row {
+                Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing:                Math.round(3 * root._k)
-                    Repeater {
-                        model: entry.modelData.parts
-                        Rectangle {
-                            width:  Math.round(22 * root._k / entry.modelData.parts) - Math.round(2 * root._k)
-                            height: Math.max(2, Math.round(2.4 * root._k))
-                            color:  entry.modelData.tone
-                        }
-                    }
+                    width:                  Math.round(20 * root._k)
+                    height:                 entry.modelData.thick * root._k
+                    radius:                 height / 2
+                    color:                  entry.modelData.tone
                 }
                 Text {
                     text:           entry.modelData.text
