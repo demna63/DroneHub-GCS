@@ -36,6 +36,8 @@ ParamFlags 1.0 ParamFlags.qml
 ParamCell 1.0 ParamCell.qml
 LabeledCell 1.0 LabeledCell.qml
 ParamAssign 1.0 ParamAssign.qml
+LogQuestions 1.0 LogQuestions.qml
+LogStrip 1.0 LogStrip.qml
 ParamChip 1.0 ParamChip.qml
 StagedSetupPage 1.0 StagedSetupPage.qml
 ParamSlider 1.0 ParamSlider.qml

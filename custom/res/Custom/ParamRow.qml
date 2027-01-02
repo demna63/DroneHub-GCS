@@ -61,6 +61,8 @@ GridLayout {
 
             Text {
                 id:             nameText
+                width:          Math.min(implicitWidth, parent.width)
+                wrapMode:       Text.WordWrap
                 text:           root.label
                 color:          Theme.textPrimary
                 font.family:    Theme.fontFamilyUi
@@ -68,7 +70,7 @@ GridLayout {
                 font.weight:    root.badge !== "" ? Font.DemiBold : Font.Medium
             }
             Text {
-                height:             nameText.height
+                height:             nameText.height / nameText.lineCount
                 verticalAlignment:  Text.AlignVCenter
                 visible:            text !== "" && !root.secondary
                 text:               root.fact ? root.fact.name : ""
@@ -78,7 +80,7 @@ GridLayout {
             }
             Row {
                 id:             nowMark
-                height:         nameText.height
+                height:         nameText.height / nameText.lineCount
                 visible:        root.badge !== ""
                 spacing:        Math.round(7 * root._k)
                 Dart {
@@ -105,7 +107,7 @@ GridLayout {
                 }
             }
             ParamNowChip {
-                height:         nameText.height
+                height:         nameText.height / nameText.lineCount
                 fact:           root.fact
                 visible:        root.staged && !root.secondary
                 onDropped:      root.error = ""

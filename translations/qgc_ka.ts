@@ -3371,14 +3371,68 @@
   <context>
     <name>APMLoggingComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMLoggingComponent.h" line="+15"/>
-      <source>Configure ArduPilot logging parameters.</source>
-      <translation>ArduPilot-ის ლოგირების პარამეტრების კონფიგურაცია.</translation>
+      <source>Noise and the notch filter</source>
+      <translation>ხმაური და notch ფილტრი</translation>
     </message>
     <message>
-      <location line="+11"/>
-      <source>Logging</source>
-      <translation>ლოგირება</translation>
+      <source>PID tuning</source>
+      <translation>PID-ის დაყენება</translation>
+    </message>
+    <message>
+      <source>Vibrations</source>
+      <translation>ვიბრაცია</translation>
+    </message>
+    <message>
+      <source>Motors and battery</source>
+      <translation>ძრავები და ბატარეა</translation>
+    </message>
+    <message>
+      <source>GPS and compass</source>
+      <translation>GPS და კომპასი</translation>
+    </message>
+    <message>
+      <source>The log goes only over the link: nothing stays on the vehicle, and without a link there is no log</source>
+      <translation>ლოგი მხოლოდ კავშირით იგზავნება: აპარატზე არაფერი რჩება, კავშირის გარეშე კი ლოგი არ იქნება</translation>
+    </message>
+    <message>
+      <source>No storage is chosen: after the flight there is nothing to look at</source>
+      <translation>შესანახი ადგილი არჩეული არ არის: ფრენის შემდეგ ვერაფერს ნახავთ</translation>
+    </message>
+    <message>
+      <source>What the log will show</source>
+      <translation>რას აჩვენებს ლოგი</translation>
+    </message>
+    <message>
+      <source>Raw IMU makes the files much larger</source>
+      <translation>Raw IMU ფაილებს ბევრად ზრდის</translation>
+    </message>
+    <message>
+      <source>Then the numbers start again. Works after a reboot</source>
+      <translation>მერე ნუმერაცია თავიდან იწყება. მოქმედებს გადატვირთვის შემდეგ</translation>
+    </message>
+    <message>
+      <source>More than your largest log</source>
+      <translation>თქვენს ყველაზე დიდ ლოგზე მეტი</translation>
+    </message>
+    <message>
+      <source>0: no limit. For PID and noise leave it at 0, a limit leaves out samples</source>
+      <translation>0: ზღვარი არ არის. PID-ისა და ხმაურისთვის 0 დატოვეთ, ზღვარი მონაცემების ნაწილს აკლებს</translation>
+    </message>
+    <message>
+      <source>Shows what happens on the ground too. The files get large</source>
+      <translation>ჩანს ისიც, რაც მიწაზე ხდება. ფაილები იზრდება</translation>
+    </message>
+    <message>
+      <source>The replay also needs the data before arming: turn on logging while disarmed</source>
+      <translation>replay-ს შეიარაღებამდელი მონაცემებიც სჭირდება: ჩართეთ ჩაწერა განიარაღებისასაც</translation>
+    </message>
+    <message>
+      <source>Not used: this storage is off</source>
+      <translation>არ გამოიყენება: ეს შესანახი ადგილი გამორთულია</translation>
+    </message>
+    <message>
+      <source>Configure ArduPilot logging parameters.</source>
+      <translation>ArduPilot-ის ლოგირების პარამეტრების კონფიგურაცია.</translation>
     </message>
   </context>
   <context>
@@ -30133,6 +30187,32 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <source>These have their own values now, and a change here replaces them: %1</source>
       <translation>ამათ ახლა საკუთარი მნიშვნელობები აქვთ და აქ შეცვლა მათ გადაწერს: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>LogQuestions</name>
+    <message>
+      <source>Add: %1</source>
+      <translation>დამატება: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>LogStrip</name>
+    <message>
+      <source>Flight %1</source>
+      <translation>ფრენა %1</translation>
+    </message>
+    <message>
+      <source>File %1</source>
+      <translation>ფაილი %1</translation>
+    </message>
+    <message>
+      <source>One file</source>
+      <translation>ერთი ფაილი</translation>
+    </message>
+    <message>
+      <source>Nothing is written</source>
+      <translation>არაფერი იწერება</translation>
     </message>
   </context>
 </TS>
