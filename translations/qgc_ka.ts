@@ -2658,8 +2658,40 @@
       <translation>რადიუსი %1</translation>
     </message>
     <message>
-      <source>The fence is lower than the return altitude: the vehicle returns at %1 m</source>
-      <translation>ზღუდე დაბრუნების სიმაღლეზე დაბალია: აპარატი %1 მ-ზე დაბრუნდება</translation>
+      <source>The fence is lower than the return altitude: the vehicle returns at %1</source>
+      <translation>ზღუდე დაბრუნების სიმაღლეზე დაბალია: აპარატი %1-ზე დაბრუნდება</translation>
+    </message>
+    <message>
+      <source>The fence has a ceiling that is not counted from home, so it is not drawn. If it is lower than the return altitude, the vehicle returns lower</source>
+      <translation>ზღუდის ჭერი Home-იდან არ ითვლება, ამიტომ არ არის დახატული. თუ ის დაბრუნების სიმაღლეზე დაბალია, აპარატი უფრო დაბლა დაბრუნდება</translation>
+    </message>
+    <message>
+      <source>The fence has a ceiling that is not counted from home, so it is not drawn. On the way home the vehicle may break it</source>
+      <translation>ზღუდის ჭერი Home-იდან არ ითვლება, ამიტომ არ არის დახატული. დაბრუნებისას აპარატმა შეიძლება დაარღვიოს</translation>
+    </message>
+    <message>
+      <source>Counted from sea level, not from home (%1)</source>
+      <translation>ითვლება ზღვის დონიდან და არა Home-იდან (%1)</translation>
+    </message>
+    <message>
+      <source>Counted from the origin of the vehicle, not from home (%1)</source>
+      <translation>ითვლება აპარატის ათვლის წერტილიდან (origin) და არა Home-იდან (%1)</translation>
+    </message>
+    <message>
+      <source>Counted from the terrain, not from home (%1)</source>
+      <translation>ითვლება რელიეფიდან და არა Home-იდან (%1)</translation>
+    </message>
+    <message>
+      <source>Comes on by itself when the vehicle arms</source>
+      <translation>შეიარაღებისას თვითონ ჩაირთვება</translation>
+    </message>
+    <message>
+      <source>Comes on by itself after a takeoff of the autopilot. After a manual takeoff it stays off</source>
+      <translation>ავტოპილოტის აფრენის შემდეგ თვითონ ჩაირთვება. ხელით აფრენის შემდეგ გამორთული რჩება</translation>
+    </message>
+    <message>
+      <source>Then lands like a copter</source>
+      <translation>მერე კოპტერივით ჯდება</translation>
     </message>
     <message>
       <source>The fence is lower than the return altitude: on the way home the vehicle would break it</source>
@@ -2670,8 +2702,12 @@
       <translation>Home-იდან</translation>
     </message>
     <message>
-      <source>Above home, at least. If it flies higher, it does not come down for the way</source>
-      <translation>Home-იდან, არანაკლებ. თუ უფრო მაღლა დაფრინავს, გზაზე არ დაეშვება</translation>
+      <source>Above home. If it flies higher, it does not come down for the way.</source>
+      <translation>Home-იდან. თუ უფრო მაღლა დაფრინავს, გზაზე არ დაეშვება.</translation>
+    </message>
+    <message>
+      <source>Close to home it climbs less</source>
+      <translation>Home-თან ახლოს უფრო ნაკლებს ადის</translation>
     </message>
     <message>
       <source>Time to take over before it comes down</source>
@@ -2686,8 +2722,8 @@
       <translation>%1 წმ</translation>
     </message>
     <message>
-      <source>It stays at this height and does not land</source>
-      <translation>ამ სიმაღლეზე ჩერდება და არ ჯდება</translation>
+      <source>It stays at this height and lands only if the radio is lost</source>
+      <translation>ამ სიმაღლეზე ჩერდება და მხოლოდ რადიოს დაკარგვისას ჯდება</translation>
     </message>
     <message>
       <source>0: it lands</source>

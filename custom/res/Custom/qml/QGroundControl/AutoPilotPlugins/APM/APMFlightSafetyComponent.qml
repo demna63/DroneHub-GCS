@@ -34,6 +34,12 @@ StagedSetupPage {
             readonly property string _returnName:   _plane ? "RTL_ALTITUDE" : "RTL_ALT_M"
             readonly property var    _return:       stagedFacts.view(_returnName)
             readonly property bool   _returnSet:    !!_return && (_plane ? _return.value >= 0 : _return.value > 0)
+            /// What the vehicle still has, or the usual height
+            function _earlierReturn() {
+                const fact = stagedFacts.fact(_returnName)
+                const height = fact ? Number((void(_stage.revision), void(fact.value), _stage.vehicleRawValue(fact))) : 0
+                return height > 0 ? height : _usualReturn
+            }
             /// Older firmware counts in centimetres
             readonly property bool   _inCentimetres: /^cm/.test(_units(_returnName))
             readonly property real   _usualReturn:  (_plane ? 100 : 15) * (_inCentimetres ? 100 : 1)
@@ -44,11 +50,24 @@ StagedSetupPage {
             readonly property var    _fenceType:    stagedFacts.view("FENCE_TYPE")
             readonly property var    _fenceAction:  stagedFacts.view("FENCE_ACTION")
             readonly property var    _fenceReturn:  stagedFacts.view("FENCE_RET_ALT")
+            readonly property var    _autoEnable:   stagedFacts.view("FENCE_AUTOENABLE")
+            /// 1 and 2: a takeoff of the autopilot switches the fence on, 3: arming does
+            readonly property bool   _fenceComes:   !!_autoEnable && _autoEnable.rawValue !== 0
             readonly property bool   _fenceOn:      !!_fence && _fence.rawValue !== 0
+            /// It is on, or comes on by itself: then its limits count, too
+            readonly property bool   _fenceUsed:    _fenceOn || _fenceComes
             readonly property bool   _fenceReturns: _plane && !!_fenceAction && [1, 8].includes(_fenceAction.rawValue)
             /// The return may go up to here (ArduCopter: get_safe_alt_max), in metres
-            readonly property real   _safeCeiling:  _limit(1) ? _metres("FENCE_ALT_MAX") - (_copter ? _metres("FENCE_MARGIN") : 0) : NaN
+            readonly property real   _safeCeiling:  _limit(1) && _fromHome("FENCE_ALT_MAX") ? _metres("FENCE_ALT_MAX") - (_copter ? _metres("FENCE_MARGIN") : 0) : NaN
+            readonly property string _safeText: {
+                // In the unit of the other heights on the page
+                const fact = stagedFacts.fact("FENCE_ALT_MAX"), view = stagedFacts.view("FENCE_ALT_MAX")
+                return view && view.rawValue > 0 ? `${Number((_safeCeiling * view.value / view.rawValue).toFixed(1))} ${fact.units}` : ""
+            }
             readonly property bool   _overFence:    _returnSet && _metres(_returnName) > _safeCeiling
+
+            /// QuadPlane that comes down on its motors at the end of the return
+            readonly property bool   _landsUpright: _plane && _isSet("Q_ENABLE") && _isSet("Q_RTL_MODE")
 
             readonly property var    _oldChecks:    stagedFacts.view("ARMING_CHECK")
             readonly property var    _skipped:      stagedFacts.view("ARMING_SKIPCHK")
@@ -72,10 +91,26 @@ StagedSetupPage {
                 const view = stagedFacts.view(name)
                 return view ? view.rawValue / (/^cm/.test(_units(name)) ? 100 : 1) : 0
             }
-            /// This limit of the fence is on
-            function _limit(bit) { return _fenceOn && !!_fenceType && (_fenceType.rawValue & bit) !== 0 }
+            function _isSet(name) {
+                const view = stagedFacts.view(name)
+                return !!view && view.rawValue !== 0
+            }
+            /// A height limit can be counted from elsewhere: then it cannot be compared with heights above home
+            function _frame(name) { return stagedFacts.view(name + "_TP")?.rawValue ?? 1 }
+            function _fromHome(name) { return _frame(name) === 1 }
+            function _frameText(name) {
+                switch (_frame(name)) {
+                case 0:     return qsTr("Counted from sea level, not from home (%1)").arg(name + "_TP")
+                case 1:     return ""
+                case 2:     return qsTr("Counted from the origin of the vehicle, not from home (%1)").arg(name + "_TP")
+                case 3:     return qsTr("Counted from the terrain, not from home (%1)").arg(name + "_TP")
+                default:    return `${name}_TP: ${_frame(name)}`
+                }
+            }
+            /// This limit of the fence is on, or comes on with it
+            function _limit(bit) { return _fenceUsed && !!_fenceType && (_fenceType.rawValue & bit) !== 0 }
             function _limitStaged(bit, name) {
-                return _staged(name) || _staged("FENCE_ENABLE") || stagedFacts.differs(() => !!_fenceType && (_fenceType.rawValue & bit) !== 0)
+                return _staged(name) || _staged("FENCE_ENABLE") || _staged("FENCE_AUTOENABLE") || stagedFacts.differs(() => !!_fenceType && (_fenceType.rawValue & bit) !== 0)
             }
             function _flagNames(fact, flags) {
                 return fact ? Array.from(fact.bitmaskStrings).filter((name, index) => (flags & Number(fact.bitmaskValues[index])) !== 0) : []
@@ -98,9 +133,12 @@ StagedSetupPage {
                     returnAltitude:         page._returnSet ? page._metres(page._returnName) : 0
                     returnText:             page._returnSet ? qsTr("Returns at %1").arg(page._amount(page._returnName)) : qsTr("Returns at its height")
                     returnStaged:           page._staged(page._returnName)
-                    lands:                  page._copter
-                    homeStaged:             page._staged("RTL_LOIT_TIME") || page._staged("RTL_ALT_FINAL_M") || page._staged("LAND_SPD_MS") || page._staged("RTL_AUTOLAND")
+                    lands:                  page._copter || page._landsUpright
+                    homeStaged:             page._staged("RTL_LOIT_TIME") || page._staged("RTL_ALT_FINAL_M") || page._staged("LAND_SPD_MS") || page._staged("RTL_AUTOLAND") || page._staged("Q_RTL_MODE")
                     homeText: {
+                        if (page._landsUpright) {
+                            return qsTr("Then lands like a copter")
+                        }
                         if (page._plane) {
                             const landing = stagedFacts.view("RTL_AUTOLAND")
                             return landing && [1, 2, 4].includes(landing.rawValue) ? qsTr("Then lands by the mission") : qsTr("Circles and does not land")
@@ -109,10 +147,10 @@ StagedSetupPage {
                         return wait + (page._finalHeight && page._finalHeight.rawValue > 0 ? qsTr("Stays at %1").arg(page._amount("RTL_ALT_FINAL_M"))
                                                                                             : qsTr("Lands at %1").arg(page._amount("LAND_SPD_MS")))
                     }
-                    ceiling:                page._limit(1) ? page._metres("FENCE_ALT_MAX") : NaN
+                    ceiling:                page._limit(1) && page._fromHome("FENCE_ALT_MAX") ? page._metres("FENCE_ALT_MAX") : NaN
                     ceilingText:            qsTr("Fence %1").arg(page._amount("FENCE_ALT_MAX"))
                     ceilingStaged:          page._limitStaged(1, "FENCE_ALT_MAX")
-                    floorHeight:            page._limit(8) ? page._metres("FENCE_ALT_MIN") : NaN
+                    floorHeight:            page._limit(8) && page._fromHome("FENCE_ALT_MIN") ? page._metres("FENCE_ALT_MIN") : NaN
                     floorText:              qsTr("Not below %1").arg(page._amount("FENCE_ALT_MIN"))
                     floorStaged:            page._limitStaged(8, "FENCE_ALT_MIN")
                     radiusText:             page._limit(2) ? qsTr("Radius %1").arg(page._amount("FENCE_RADIUS")) : ""
@@ -121,8 +159,15 @@ StagedSetupPage {
                 ParamNote {
                     visible:    page._overFence && (page._shown("Return to Launch") || page._shown("GeoFence"))
                     warning:    true
-                    text:       page._copter ? qsTr("The fence is lower than the return altitude: the vehicle returns at %1 m").arg(Number(page._safeCeiling.toFixed(1)))
+                    text:       page._copter ? qsTr("The fence is lower than the return altitude: the vehicle returns at %1").arg(page._safeText)
                                              : qsTr("The fence is lower than the return altitude: on the way home the vehicle would break it")
+                }
+
+                ParamNote {
+                    objectName: "flightSafetySetup_otherCeiling"
+                    visible:    page._limit(1) && !page._fromHome("FENCE_ALT_MAX") && (page._shown("Return to Launch") || page._shown("GeoFence"))
+                    text:       (page._copter ? qsTr("The fence has a ceiling that is not counted from home, so it is not drawn. If it is lower than the return altitude, the vehicle returns lower")
+                                              : qsTr("The fence has a ceiling that is not counted from home, so it is not drawn. On the way home the vehicle may break it"))
                 }
 
                 // ---- return
@@ -138,8 +183,8 @@ StagedSetupPage {
                         raw:                true
                         options: [
                             { text: page._t("Return at current altitude"), value: page._plane ? -1 : 0, on: !!page._return && !page._returnSet },
-                            // Chosen again it keeps the number that is there
-                            { text: page._t("Return at specified altitude"), value: page._returnSet ? page._return.rawValue : page._usualReturn, on: page._returnSet }
+                            // Chosen again it keeps the number that is there, or that the vehicle has
+                            { text: page._t("Return at specified altitude"), value: page._returnSet ? page._return.rawValue : page._earlierReturn(), on: page._returnSet }
                         ]
                     }
                     ParamNumber {
@@ -148,7 +193,8 @@ StagedSetupPage {
                         label:              page._t("Return altitude")
                         fact:               stagedFacts.fact(page._returnName)
                         visible:            fact !== null && page._returnSet
-                        description:        page._plane ? qsTr("Above home") : qsTr("Above home, at least. If it flies higher, it does not come down for the way")
+                        description:        page._plane ? qsTr("Above home") : qsTr("Above home. If it flies higher, it does not come down for the way.")
+                                                                                        + (page._isSet("RTL_CONE_SLOPE") ? " " + qsTr("Close to home it climbs less") : "")
                     }
 
                     // Copter
@@ -178,7 +224,7 @@ StagedSetupPage {
                         divider:            true
                         label:              page._t("Final land stage altitude")
                         fact:               page._copter ? stagedFacts.fact("RTL_ALT_FINAL_M") : null
-                        description:        Number(value) > 0 ? qsTr("It stays at this height and does not land") : qsTr("0: it lands")
+                        description:        Number(value) > 0 ? qsTr("It stays at this height and lands only if the radio is lost") : qsTr("0: it lands")
                     }
                     ParamNumber {
                         Layout.fillWidth:   true
@@ -198,7 +244,7 @@ StagedSetupPage {
                         Layout.fillWidth:   true
                         label:              page._t("Auto land after RTL")
                         fact:               page._plane ? stagedFacts.fact("RTL_AUTOLAND") : null
-                        description:        Number(value) === 0 ? qsTr("It circles above home until someone takes over") : qsTr("The mission needs DO_LAND_START")
+                        description:        page._landsUpright ? "" : Number(value) === 0 ? qsTr("It circles above home until someone takes over") : qsTr("The mission needs DO_LAND_START")
                     }
                 }
 
@@ -214,15 +260,25 @@ StagedSetupPage {
                         heading:            true
                         label:              page._t("GeoFence")
                         fact:               stagedFacts.fact("FENCE_ENABLE")
-                        readonly property bool _empty: checked && !!page._fenceType && page._fenceType.rawValue === 0
-                        caution:            !checked || _empty
-                        description:        _empty ? qsTr("No boundary is chosen, so the fence holds nothing") : checked ? "" : qsTr("Off: nothing stops the vehicle from flying too high or too far")
+                        readonly property bool _empty: page._fenceUsed && !!page._fenceType && page._fenceType.rawValue === 0
+                        readonly property bool _armed: !!page._autoEnable && page._autoEnable.rawValue === 3
+                        caution:            !checked && !_armed || _empty
+                        description:        _empty ? qsTr("No boundary is chosen, so the fence holds nothing")
+                                                   : checked ? ""
+                                                   : _armed ? qsTr("Comes on by itself when the vehicle arms")
+                                                   : page._fenceComes ? qsTr("Comes on by itself after a takeoff of the autopilot. After a manual takeoff it stays off")
+                                                                      : qsTr("Off: nothing stops the vehicle from flying too high or too far")
+                    }
+                    ParamChoice {
+                        Layout.fillWidth:   true
+                        label:              page._t("Auto-enable")
+                        fact:               stagedFacts.fact("FENCE_AUTOENABLE")
                     }
                     ParamChoice {
                         Layout.fillWidth:   true
                         label:              page._t("Breach action")
                         fact:               stagedFacts.fact("FENCE_ACTION")
-                        visible:            fact !== null && page._fenceOn
+                        visible:            fact !== null && page._fenceUsed
                         caution:            Number(value) === 0
                         description:        caution ? qsTr("The vehicle only reports and flies on") : ""
                     }
@@ -231,7 +287,7 @@ StagedSetupPage {
                         Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 2
                         label:              page._t("Custom return altitude")
                         fact:               page._plane ? stagedFacts.fact("FENCE_RET_ALT") : null
-                        visible:            fact !== null && page._fenceOn && page._fenceReturns
+                        visible:            fact !== null && page._fenceUsed && page._fenceReturns
                         custom:             true
                         checked:            _isOn()
                         changed:            stagedFacts.differs(_isOn)
@@ -246,14 +302,14 @@ StagedSetupPage {
                         secondary:          true
                         label:              page._t("Return altitude")
                         fact:               page._plane ? stagedFacts.fact("FENCE_RET_ALT") : null
-                        visible:            fact !== null && page._fenceOn && page._fenceReturns && page._fenceReturn.value > 0
+                        visible:            fact !== null && page._fenceUsed && page._fenceReturns && page._fenceReturn.value > 0
                     }
                     ParamSwitch {
                         Layout.fillWidth:   true
                         Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 2
                         label:              page._t("Return to nearest rally point")
                         fact:               page._plane ? stagedFacts.fact("FENCE_RET_RALLY") : null
-                        visible:            fact !== null && page._fenceOn && page._fenceReturns
+                        visible:            fact !== null && page._fenceUsed && page._fenceReturns
                     }
 
                     ParamSwitch {
@@ -262,13 +318,14 @@ StagedSetupPage {
                         label:              page._t("Maximum Altitude")
                         fact:               stagedFacts.fact("FENCE_TYPE")
                         bitMask:            1
-                        visible:            fact !== null && page._fenceOn
+                        visible:            fact !== null && page._fenceUsed
                     }
                     ParamNumber {
                         Layout.fillWidth:   true
                         label:              page._t("Maximum altitude")
                         fact:               stagedFacts.fact("FENCE_ALT_MAX")
                         visible:            fact !== null && page._limit(1)
+                        description:        page._frameText("FENCE_ALT_MAX")
                     }
                     ParamSwitch {
                         Layout.fillWidth:   true
@@ -276,7 +333,7 @@ StagedSetupPage {
                         label:              page._t("Circle centered on Home")
                         fact:               stagedFacts.fact("FENCE_TYPE")
                         bitMask:            2
-                        visible:            fact !== null && page._fenceOn
+                        visible:            fact !== null && page._fenceUsed
                     }
                     ParamNumber {
                         Layout.fillWidth:   true
@@ -290,13 +347,14 @@ StagedSetupPage {
                         label:              page._t("Minimum Altitude")
                         fact:               stagedFacts.fact("FENCE_TYPE")
                         bitMask:            8
-                        visible:            fact !== null && page._fenceOn
+                        visible:            fact !== null && page._fenceUsed
                     }
                     ParamNumber {
                         Layout.fillWidth:   true
                         label:              page._t("Minimum altitude")
                         fact:               stagedFacts.fact("FENCE_ALT_MIN")
                         visible:            fact !== null && page._limit(8)
+                        description:        page._frameText("FENCE_ALT_MIN")
                     }
                     ParamSwitch {
                         Layout.fillWidth:   true
@@ -304,7 +362,7 @@ StagedSetupPage {
                         label:              page._t("Inclusion/Exclusion Circles+Polygons")
                         fact:               stagedFacts.fact("FENCE_TYPE")
                         bitMask:            4
-                        visible:            fact !== null && page._fenceOn
+                        visible:            fact !== null && page._fenceUsed
                         description:        qsTr("Drawn in the plan")
                     }
                     ParamNumber {
@@ -312,14 +370,8 @@ StagedSetupPage {
                         divider:            true
                         label:              page._t("Fence margin")
                         fact:               stagedFacts.fact("FENCE_MARGIN")
-                        visible:            fact !== null && page._fenceOn
+                        visible:            fact !== null && page._fenceUsed
                         description:        qsTr("The vehicle keeps this distance from the boundary")
-                    }
-                    ParamChoice {
-                        Layout.fillWidth:   true
-                        label:              page._t("Auto-enable")
-                        fact:               stagedFacts.fact("FENCE_AUTOENABLE")
-                        visible:            fact !== null && page._fenceOn
                     }
                 }
 
