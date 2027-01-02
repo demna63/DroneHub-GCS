@@ -1,11 +1,20 @@
 --- a/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
 +++ b/src/FirmwarePlugin/PX4/PX4FirmwarePlugin.cc
-@@ -287,10 +287,15 @@ void PX4FirmwarePlugin::guidedModeRTL(Vehicle* vehicle, bool smartRTL) const
+@@ -3,6 +3,7 @@
+ #include "PX4ParameterMetaData.h"
+ #include "AppMessages.h"
+ #include "PX4AutoPilotPlugin.h"
++#include "QGCCorePlugin.h"
+ #include "QGCLoggingCategory.h"
+ #include "SettingsManager.h"
+ #include "PlanViewSettings.h"
+@@ -287,10 +288,16 @@ void PX4FirmwarePlugin::guidedModeRTL(Vehicle* vehicle, bool smartRTL) const
  {
      Q_UNUSED(smartRTL);
 -    _setFlightModeAndValidate(vehicle, rtlFlightMode());
-+    // DroneHub: nothing answers SET_MODE, so without this the user thinks that the vehicle returns or lands
-+    if (!_setFlightModeAndValidate(vehicle, rtlFlightMode())) {
++    // DroneHub: nothing answers SET_MODE, so without this the user thinks that the vehicle returns or lands.
++    // Its engine says so by itself, when it has given up
++    if (!_setFlightModeAndValidate(vehicle, rtlFlightMode()) && !QGCCorePlugin::instance()->givesOrders()) {
 +        QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1.").arg(rtlFlightMode()));
 +    }
  }
@@ -13,7 +22,7 @@
  void PX4FirmwarePlugin::guidedModeLand(Vehicle* vehicle) const
  {
 -    _setFlightModeAndValidate(vehicle, landFlightMode());
-+    if (!_setFlightModeAndValidate(vehicle, landFlightMode())) {
++    if (!_setFlightModeAndValidate(vehicle, landFlightMode()) && !QGCCorePlugin::instance()->givesOrders()) {
 +        QGC::showAppMessage(tr("The vehicle has not changed to the flight mode %1.").arg(landFlightMode()));
 +    }
  }

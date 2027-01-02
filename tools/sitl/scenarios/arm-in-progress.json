@@ -87,7 +87,15 @@
         "armed": true,
         "landed": true
       },
-      "within": 10
+      "within": 10,
+      "engine_on": {
+        "px4": {
+          "why": "With the first arming PX4 has written into EKF2_SENS_EN which sensors its estimator has on: it knows one GNSS, not two. The engine arms only when the user agrees to a change. Any other change is a fault",
+          "agrees": [
+            "EKF2_SENS_EN: 8191 -> 8189"
+          ]
+        }
+      }
     },
     {
       "do": "act",

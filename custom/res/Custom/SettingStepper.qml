@@ -25,8 +25,7 @@ SettingRow {
         background: Rectangle {
             radius:         Math.round(Theme.radiusControl * root._k)
             color:          stepButton.pressed ? Theme.brandPrimary : stepButton.hovered ? Theme.fieldEdge : "transparent"
-            border.width:   stepButton.visualFocus ? 1 : 0
-            border.color:   Theme.telemetryAccent
+            FocusRing { shown: stepButton.visualFocus; gap: -1 }
         }
         contentItem: Item {
             QGCColoredImage {
