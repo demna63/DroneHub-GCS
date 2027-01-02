@@ -1,0 +1,29 @@
+--- a/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
++++ b/src/FirmwarePlugin/APM/APMFirmwarePlugin.cc
+@@ -28,6 +28,8 @@
+ #include <QtCore/QRegularExpression>
+ #include <QtCore/QRegularExpressionMatch>
+ 
++#include <algorithm>
++
+ QGC_LOGGING_CATEGORY(APMFirmwarePluginLog, "FirmwarePlugin.APMFirmwarePlugin")
+ 
+ APMFirmwarePlugin::APMFirmwarePlugin(QObject *parent)
+@@ -411,11 +413,16 @@
+             { MAV_DATA_STREAM_EXTRA3,           streamRates->streamRateExtra3()->rawValue().toInt() },
+         };
+ 
++        // DroneHub: over ExpressLRS once a second, as its documentation asks for. More does not get through, and takes the room of
++        // the parameters and the plan
++        const SharedLinkInterfacePtr link = vehicle->vehicleLinkManager()->primaryLink().lock();
++        const bool elrs = link && link->isEngineLink() && !link->linkConfiguration()->elrsRate().isEmpty();
++
+         for (size_t i = 0; i < std::size(rgStreamInfo); i++) {
+             const StreamInfo_s &streamInfo = rgStreamInfo[i];
+ 
+             if (streamInfo.streamRate >= 0) {
+-                vehicle->requestDataStream(streamInfo.mavStream, static_cast<uint16_t>(streamInfo.streamRate));
++                vehicle->requestDataStream(streamInfo.mavStream, static_cast<uint16_t>(elrs ? std::min(streamInfo.streamRate, 1) : streamInfo.streamRate));
+             }
+         }
+     }

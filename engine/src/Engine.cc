@@ -720,8 +720,10 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     case MAVLINK_MSG_ID_RC_CHANNELS_OVERRIDE:
     case MAVLINK_MSG_ID_TIMESYNC:
         return link.transport->sendLatest({data, length}, peer, message.msgid);
+    case MAVLINK_MSG_ID_REQUEST_DATA_STREAM:            // the same again and again, until the vehicle has heard it: one place for each stream
+        return link.transport->sendLatest({data, length}, peer,
+                                          message.msgid | uint32_t(mavlink_msg_request_data_stream_get_req_stream_id(&message)) << 24);
     case MAVLINK_MSG_ID_TERRAIN_DATA:
-    case MAVLINK_MSG_ID_REQUEST_DATA_STREAM:            // QGC asks for the same streams all the time
     case MAVLINK_MSG_ID_GPS_RTCM_DATA:
         return link.transport->sendLast({data, length}, peer);
     default:

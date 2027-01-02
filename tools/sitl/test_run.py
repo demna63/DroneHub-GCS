@@ -12,7 +12,7 @@ from proxy import TO_APP, TO_VEHICLE, Loss
 from run import App, CUT_OFF, GROUPS, MOST_SENDS, SCENARIOS, changed_while_away, check_commands, check_disorder, check_engine, check_fence_warning, check_plans, check_lost, check_one_sender, check_others, \
     check_params, check_sent, check_set_params, check_silence, disorder_of, judge
 from vehicles import ENGINES, PX4, VEHICLES, Failed, scenario_for, scenario_switched, scenario_with
-from run import check_written_in_flight, close, narrow_of, second_way, sent_beside
+from run import check_paced, check_written_in_flight, close, narrow_of, second_way, sent_beside
 
 STEP = {'do': 'set_params', 'values': {'A': 2.0, 'B': 5.0}}
 BEFORE = {'A': 1.0, 'B': 4.0, 'C': 0.0}
@@ -206,6 +206,12 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(narrow_of(scenario, {'narrow': {}}), {})
         self.assertEqual(narrow_of({}, {}), {})
         self.assertRaises(KeyError, narrow_of, {'narrow': {'both': {'bytes_per_second': 1}}}, {})
+
+    def test_a_radio_that_dropped_something_of_the_app(self):
+        link = narrow_of({'narrow': {'to_vehicle': {'bytes_per_second': 240}}}, {})[TO_VEHICLE]
+        self.assertEqual(check_paced(link), [])
+        link.lost['HEARTBEAT'] += 1
+        self.assertWrong('HEARTBEAT', check_paced(link))
 
     def test_a_link_that_did_nothing(self):
         both = {'to_app': {'dup': 1.0, 'proves': {'twice': ['PARAM_VALUE'], 'answers': [r'MISSION_ACK:\w+ result 1']}}, 'to_vehicle': {'delay': 300}}

@@ -2,6 +2,7 @@
 
 #include <doctest.h>
 
+#include <map>
 #include <numeric>
 #include <random>
 #include <string>
@@ -342,4 +343,34 @@ TEST_CASE("Paced: the engine on a narrow link")
     CHECK(terrain > 200);
     REQUIRE(took);
     CHECK(*took <= 500ms);
+}
+
+TEST_CASE("Paced: each stream that the vehicle is asked for keeps a place, and only one")
+{
+    fake::World world;
+    auto wire = std::make_shared<fake::Wire>();
+    (void) world.engine.addLink(std::make_unique<dh::Paced>(std::make_unique<fake::Transport>(wire), kRate, [&world]() { return world.now; }));
+    fake::Vehicle vehicle;
+    const auto speaks = [&]() { const auto beat = vehicle.heartbeat(); wire->handler->received(beat); };
+    speaks();
+    world.pass(2s, speaks);
+    (void) wire->takeSent();
+    for (int again = 0; again < 5; ++again) {
+        for (uint8_t stream = 1; stream <= 7; ++stream) {
+            mavlink_message_t message{};
+            (void) mavlink_msg_request_data_stream_pack(255, 190, &message, 1, 1, stream, 1, 1);
+            CHECK(world.engine.send(message));
+        }
+    }
+    world.pass(2s, speaks);
+    std::map<int, int> asked;
+    for (const auto &message : wire->takeSent()) {
+        if (message.msgid == MAVLINK_MSG_ID_REQUEST_DATA_STREAM) {
+            ++asked[mavlink_msg_request_data_stream_get_req_stream_id(&message)];
+        }
+    }
+    CHECK(asked.size() == 7);
+    for (const auto &[stream, times] : asked) {
+        CHECK_MESSAGE(times <= 2, "stream ", stream);           // 2: one of the first had gone out at once
+    }
 }
