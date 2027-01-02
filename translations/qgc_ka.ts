@@ -2837,104 +2837,175 @@
   <context>
     <name>APMFollowComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFollowComponent.qml" line="+182"/>
+      <source>It follows system %1, and this ground station is %2</source>
+      <translation>მიჰყვება სისტემას %1, ეს სადგური კი არის %2</translation>
+    </message>
+    <message>
+      <source>The offsets are counted from north, not from the way of the ground station</source>
+      <translation>ადგილი ითვლება ჩრდილოეთიდან და არა სადგურის მოძრაობის მიმართულებიდან</translation>
+    </message>
+    <message>
+      <source>The height is not counted from Home</source>
+      <translation>სიმაღლე Home-იდან არ ითვლება</translation>
+    </message>
+    <message>
+      <source>The vehicle turns as the ground station does</source>
+      <translation>აპარატი სადგურის მსგავსად ბრუნავს</translation>
+    </message>
+    <message>
+      <source>Up to %1</source>
+      <translation>მაქსიმუმ %1</translation>
+    </message>
+    <message>
+      <source>Not a number</source>
+      <translation>ეს რიცხვი არ არის</translation>
+    </message>
+    <message>
+      <source>The rest shows after writing</source>
+      <translation>დანარჩენი ჩაწერის შემდეგ გამოჩნდება</translation>
+    </message>
+    <message>
+      <source>The ground station does not know its own position: the vehicle has nothing to follow</source>
+      <translation>სადგურმა საკუთარი პოზიცია არ იცის: აპარატს არ ეცოდინება, ვის მიჰყვეს</translation>
+    </message>
+    <message>
+      <source>This app does not send its position: &quot;Stream GCS Position&quot; in the settings is off</source>
+      <translation>აპი საკუთარ პოზიციას არ აგზავნის: პარამეტრებში „Stream GCS Position“ გამორთულია</translation>
+    </message>
+    <message>
+      <source>The place is further than the farthest distance: the vehicle will not follow</source>
+      <translation>ადგილი ყველაზე შორ მანძილზე შორსაა: აპარატი არ გაგყვებათ</translation>
+    </message>
+    <message>
+      <source>Place</source>
+      <translation>ადგილი</translation>
+    </message>
+    <message>
+      <source>The distance it has when it begins to follow</source>
+      <translation>ის მანძილი, რომელიც გაყოლის დაწყებისას აქვს</translation>
+    </message>
+    <message>
+      <source>As it is</source>
+      <translation>როგორც არის</translation>
+    </message>
+    <message>
+      <source>Chosen</source>
+      <translation>არჩეული</translation>
+    </message>
+    <message>
+      <source>From the way of the ground station. While it stands, it can be counted from north</source>
+      <translation>სადგურის მოძრაობის მიმართულებიდან. სანამ დგას, შეიძლება ჩრდილოეთიდან ითვლებოდეს</translation>
+    </message>
+    <message>
+      <source>Above Home, not above you: if you walk uphill, the vehicle does not climb</source>
+      <translation>Home-იდან და არა თქვენგან: თუ აღმართზე ახვალთ, აპარატი მაღლა არ აიწევს</translation>
+    </message>
+    <message>
+      <source>Not below Home</source>
+      <translation>Home-ზე დაბლა არ შეიძლება</translation>
+    </message>
+    <message>
+      <source>Farthest distance</source>
+      <translation>ყველაზე შორი მანძილი</translation>
+    </message>
+    <message>
+      <source>Further away it stops following. 0: no limit</source>
+      <translation>უფრო შორს აღარ მიჰყვება. 0: ზღვარი არ არის</translation>
+    </message>
+    <message>
+      <source>Direction</source>
+      <translation>მიმართულება</translation>
+    </message>
+    <message>
       <source>Enable Follow Me</source>
       <translation>გაყოლის რეჟიმის ჩართვა</translation>
     </message>
     <message>
-      <location line="+19"/>
       <source>Waiting for Vehicle to update</source>
       <translation>ველოდებით აპარატის განახლებას</translation>
     </message>
     <message>
-      <location line="+12"/>
       <source>The vehicle parameters required for follow me are currently set in a way which is not supported. Using follow with this setup may lead to unpredictable/hazardous results.</source>
       <translation>გაყოლის რეჟიმისთვის საჭირო აპარატის პარამეტრები ამჟამად დაყენებულია მხარდაუჭერელი სახით. ამ გამართვით გაყოლის რეჟიმის გამოყენებამ შეიძლება გამოიწვიოს არაპროგნოზირებადი ან სახიფათო შედეგები.</translation>
     </message>
     <message>
-      <location line="+5"/>
       <source>Reset To Supported Settings</source>
       <translation>მხარდაჭერილ პარამეტრებზე დაბრუნება</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Follow Me Settings</source>
       <translation>Follow Me პარამეტრები</translation>
     </message>
     <message>
-      <location line="+7"/>
       <source>Vehicle Position</source>
       <translation>აპარატის პოზიცია</translation>
     </message>
     <message>
-      <location line="+5"/>
       <source>Maintain Current Offsets</source>
       <translation>მიმდინარე ცდომილებების შენარჩუნება</translation>
     </message>
     <message>
-      <location line="+0"/>
       <source>Specify Offsets</source>
       <translation>ცდომილებების მითითება</translation>
     </message>
     <message>
-      <location line="+13"/>
       <source>Point Vehicle</source>
       <translation>აპარატის მიბრუნება</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Maintain current vehicle orientation</source>
       <translation>შეინარჩუნეთ აპარატის მიმდინარე ორიენტაცია</translation>
     </message>
     <message>
-      <location line="+0"/>
       <source>Point at ground station location</source>
       <translation>მიბრუნება სახმელეთო სადგურისკენ</translation>
     </message>
     <message>
-      <location line="+0"/>
       <source>Same direction as ground station movement</source>
       <translation>სახმელეთო სადგურის მოძრაობის იდენტური მიმართულებით</translation>
     </message>
     <message>
-      <location line="+7"/>
       <source>Vehicle Offsets</source>
       <translation>აპარატის ცდომილებები</translation>
     </message>
     <message>
-      <location line="+5"/>
       <source>Angle</source>
       <translation>კუთხე</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Distance</source>
       <translation>მანძილი</translation>
     </message>
     <message>
-      <location line="+11"/>
       <source>Height</source>
       <translation>სიმაღლე</translation>
     </message>
     <message>
-      <location line="+42"/>
       <source>Click in the graphic to change angle</source>
       <translation>დააწკაპუნეთ გრაფიკაზე კუთხის შესაცვლელად</translation>
     </message>
     <message>
-      <location line="+161"/>
       <source>L</source>
       <translation>ლ</translation>
     </message>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFollowComponent.h" line="+13"/>
       <source>Configure the vehicle to track the ground station position.</source>
       <translation>აპარატის კონფიგურაცია სახმელეთო სადგურის პოზიციის მისადევნებლად.</translation>
     </message>
+  </context>
+  <context>
+    <name>FollowSketch</name>
     <message>
-      <location line="+12"/>
-      <source>Follow Me</source>
-      <translation>გამომყევი</translation>
+      <source>Way of the ground station</source>
+      <translation>სადგურის მიმართულება</translation>
+    </message>
+    <message>
+      <source>Keeps the place where it began to follow</source>
+      <translation>ინარჩუნებს ადგილს, სადაც გაყოლა დაიწყო</translation>
+    </message>
+    <message>
+      <source>Height of Home</source>
+      <translation>Home-ის სიმაღლე</translation>
     </message>
   </context>
   <context>
@@ -25455,42 +25526,238 @@ Click 'Ok' to upload the Plan anyway.</source>
   <context>
     <name>SensorsComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/SensorsComponent.cc" line="+7"/>
-      <source>Sensors</source>
-      <translation>სენსორები</translation>
+      <source>The mounting was changed, but not written to the vehicle. Write or drop the changes first.</source>
+      <translation>დაყენება შეცვლილია, მაგრამ დრონში ჩაწერილი არ არის. ჯერ ჩაწერეთ ან გააუქმეთ ცვლილებები.</translation>
     </message>
     <message>
-      <location line="+21"/>
-      <source>Configure and calibrate gyroscope, accelerometer, magnetometer, and airspeed sensors.</source>
-      <translation>გიროსკოპის, აქსელერომეტრის, მაგნიტომეტრისა და ჰაერის სიჩქარის სენსორების კონფიგურაცია და კალიბრაცია.</translation>
+      <source>Complete or cancel the current calibration first</source>
+      <translation>ჯერ დაასრულეთ ან გააუქმეთ მიმდინარე კალიბრაცია</translation>
     </message>
     <message>
-      <location line="+93"/>
+      <source>has to be calibrated</source>
+      <translation>დასაკალიბრებელია</translation>
+    </message>
+    <message>
+      <source>calibrated</source>
+      <translation>დაკალიბრებულია</translation>
+    </message>
+    <message>
+      <source>Calibrate</source>
+      <translation>დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>Calibration complete</source>
+      <translation>დაკალიბრება დასრულდა</translation>
+    </message>
+    <message>
+      <source>Reboot the vehicle prior to flight.</source>
+      <translation>ფრენის წინ აპარატი გადატვირთეთ.</translation>
+    </message>
+    <message>
+      <source>Reboot Vehicle</source>
+      <translation>აპარატის გადატვირთვა</translation>
+    </message>
+    <message>
       <source>Compass</source>
       <translation>კომპასი</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>The vehicle is turned around every axis, away from metal and wires</source>
+      <translation>აპარატს ყველა ღერძის გარშემო აბრუნებთ, ლითონისა და სადენებისგან მოშორებით</translation>
+    </message>
+    <message>
+      <source>Calibrate Compass</source>
+      <translation>კომპასის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Compass calibration you will need to rotate your vehicle through a number of positions.</source>
+      <translation>კომპასის კალიბრაციისას აპარატი რამდენიმე მდგომარეობაში უნდა აბრუნოთ.</translation>
+    </message>
+    <message>
       <source>Gyroscope</source>
       <translation>გიროსკოპი</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>The vehicle stands still</source>
+      <translation>აპარატი უძრავად დგას</translation>
+    </message>
+    <message>
+      <source>Calibrate Gyroscope</source>
+      <translation>გიროსკოპის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Gyroscope calibration you will need to place your vehicle on a surface and leave it still.</source>
+      <translation>დადეთ აპარატი ზედაპირზე და არ გაანძრიოთ.</translation>
+    </message>
+    <message>
       <source>Accelerometer</source>
       <translation>აქსელერომეტრი</translation>
     </message>
     <message>
-      <location line="+3"/>
-      <source>Level Horizon</source>
-      <translation>დონის ჰორიზონტი</translation>
+      <source>Six positions, each one held still for a few seconds</source>
+      <translation>ექვსი მდგომარეობა, თითოეულში რამდენიმე წამი უძრავად</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>Calibrate Accelerometer</source>
+      <translation>აქსელერომეტრის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Accelerometer calibration you will need to place your vehicle on all six sides on a perfectly level surface and hold it still in each orientation for a few seconds.</source>
+      <translation>აქსელერომეტრის კალიბრაციისას აპარატი სწორ ზედაპირზე ექვსივე მხარეს უნდა დადოთ და თითოეულ მდგომარეობაში რამდენიმე წამი უძრავად გააჩეროთ.</translation>
+    </message>
+    <message>
+      <source>Level Horizon</source>
+      <translation>ჰორიზონტის გასწორება</translation>
+    </message>
+    <message>
+      <source>The vehicle stands as it flies level</source>
+      <translation>აპარატი დგას ისე, როგორც სწორად ფრენისას</translation>
+    </message>
+    <message>
+      <source>First the accelerometer and the gyroscope have to be calibrated</source>
+      <translation>ჯერ აქსელერომეტრი და გიროსკოპი უნდა დაკალიბრდეს</translation>
+    </message>
+    <message>
+      <source>Now: roll %1°, pitch %2°</source>
+      <translation>ახლა: roll %1°, pitch %2°</translation>
+    </message>
+    <message>
+      <source>To level the horizon you need to place the vehicle in its level flight position and leave still.</source>
+      <translation>დააყენეთ აპარატი ისე, როგორც სწორ ფრენაში დგას, და არ გაანძრიოთ.</translation>
+    </message>
+    <message>
       <source>Airspeed</source>
       <translation>ჰაერის სიჩქარე</translation>
     </message>
     <message>
-      <location line="+3"/>
+      <source>The sensor is sheltered from the wind, then you blow into it</source>
+      <translation>სენსორი ქარისგან დაიცავით, მერე შიგნით ჩაბერეთ</translation>
+    </message>
+    <message>
+      <source>Calibrate Airspeed</source>
+      <translation>ჰაერის სიჩქარის სენსორის დაკალიბრება</translation>
+    </message>
+    <message>
+      <source>For Airspeed calibration you will need to keep your airspeed sensor out of any wind and then blow across the sensor. Do not touch the sensor or obstruct any holes during the calibration.</source>
+      <translation>სენსორი ქარისგან დაიცავით, მერე შიგნით ჩაბერეთ. კალიბრაციისას სენსორს არ შეეხოთ და ნახვრეტები არ დაფაროთ.</translation>
+    </message>
+    <message>
+      <source>Level</source>
+      <translation>სწორად</translation>
+    </message>
+    <message>
+      <source>On its left side</source>
+      <translation>მარცხენა გვერდზე</translation>
+    </message>
+    <message>
+      <source>On its right side</source>
+      <translation>მარჯვენა გვერდზე</translation>
+    </message>
+    <message>
+      <source>Nose down</source>
+      <translation>ცხვირით ქვემოთ</translation>
+    </message>
+    <message>
+      <source>Nose up</source>
+      <translation>ცხვირით ზემოთ</translation>
+    </message>
+    <message>
+      <source>Upside down</source>
+      <translation>ამობრუნებული</translation>
+    </message>
+    <message>
+      <source>Rotate</source>
+      <translation>აბრუნეთ</translation>
+    </message>
+    <message>
+      <source>Hold Still</source>
+      <translation>არ გაანძრიოთ</translation>
+    </message>
+    <message>
+      <source>Mounting</source>
+      <translation>დაყენება</translation>
+    </message>
+    <message>
+      <source>Autopilot Orientation</source>
+      <translation>ავტოპილოტის ორიენტაცია</translation>
+    </message>
+    <message>
+      <source>If it is mounted in the direction of flight, select %1</source>
+      <translation>თუ ფრენის მიმართულებით არის დამონტაჟებული, აირჩიეთ %1</translation>
+    </message>
+    <message>
+      <source>Mag %1 Orientation</source>
+      <translation>კომპასი %1: ორიენტაცია</translation>
+    </message>
+    <message>
+      <source>An internal compass turns with the autopilot and has no orientation of its own</source>
+      <translation>შიდა კომპასი ავტოპილოტთან ერთად ბრუნავს და საკუთარი ორიენტაცია არ აქვს</translation>
+    </message>
+    <message>
+      <source>After a new orientation calibrate the sensors again</source>
+      <translation>ორიენტაციის შეცვლის შემდეგ სენსორები ხელახლა დააკალიბრეთ</translation>
+    </message>
+    <message>
+      <source>Factory Reset</source>
+      <translation>ქარხნული კალიბრაცია</translation>
+    </message>
+    <message>
+      <source>Erases the calibration of the accelerometers, the gyroscopes and the compasses</source>
+      <translation>შლის აქსელერომეტრების, გიროსკოპებისა და კომპასების კალიბრაციას</translation>
+    </message>
+    <message>
+      <source>Erase calibration</source>
+      <translation>კალიბრაციის წაშლა</translation>
+    </message>
+    <message>
+      <source>The calibration of the accelerometers, the gyroscopes and the compasses will be erased in the vehicle at once. It cannot fly until they are calibrated again.</source>
+      <translation>აქსელერომეტრების, გიროსკოპებისა და კომპასების კალიბრაცია დრონში მაშინვე წაიშლება. სანამ ხელახლა არ დაკალიბრდება, ვერ იფრენს.</translation>
+    </message>
+    <message>
+      <source>Set autopilot orientation before calibrating.</source>
+      <translation>დააყენეთ ავტოპილოტის ორიენტაცია დაკალიბრებამდე.</translation>
+    </message>
+    <message>
+      <source>Click Ok to start calibration.</source>
+      <translation>დასაწყებად დააჭირეთ OK-ს.</translation>
+    </message>
+    <message>
+      <source>Calibration Cancel</source>
+      <translation>კალიბრაციის გაუქმება</translation>
+    </message>
+    <message>
+      <source>Waiting for Vehicle to response to Cancel. This may take a few seconds.</source>
+      <translation>აპარატის პასუხს ველოდებით. რამდენიმე წამი შეიძლება დასჭირდეს.</translation>
+    </message>
+    <message>
+      <source>Compass Calibration Complete</source>
+      <translation>კომპასის კალიბრაცია დასრულებულია</translation>
+    </message>
+    <message>
+      <source>Compass %1</source>
+      <translation>კომპასი %1</translation>
+    </message>
+    <message>
+      <source>external</source>
+      <translation>გარე</translation>
+    </message>
+    <message>
+      <source>internal</source>
+      <translation>შიდა</translation>
+    </message>
+    <message>
+      <source>If an external compass points another way, correct it under Orientations</source>
+      <translation>თუ გარე კომპასი სხვა მხარეს იყურება, „ორიენტაციებში“ შეასწორეთ</translation>
+    </message>
+    <message>
+      <source>Sensors</source>
+      <translation>სენსორები</translation>
+    </message>
+    <message>
+      <source>Configure and calibrate gyroscope, accelerometer, magnetometer, and airspeed sensors.</source>
+      <translation>გიროსკოპის, აქსელერომეტრის, მაგნიტომეტრისა და ჰაერის სიჩქარის სენსორების კონფიგურაცია და კალიბრაცია.</translation>
+    </message>
+    <message>
       <source>Orientations</source>
       <translation>ორიენტაციები</translation>
     </message>
