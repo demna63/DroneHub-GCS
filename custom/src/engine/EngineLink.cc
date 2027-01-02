@@ -103,7 +103,7 @@ EngineUnsent unsentOf(const mavlink_message_t &message, EngineUnsent::Why why)
     return unsent;
 }
 
-/// Its name when only the engine may send it: parameters, plans, to arm, to take off and the mode. Else null
+/// Its name when only the engine may send it: parameters, plans, to arm, to disarm and the mode. Else null
 const char *onlyOfTheEngine(const mavlink_message_t &message)
 {
     const auto commandOf = [](int command, bool emergencyStop) -> const char * {
@@ -112,10 +112,7 @@ const char *onlyOfTheEngine(const mavlink_message_t &message)
             return emergencyStop ? nullptr : "MAV_CMD_COMPONENT_ARM_DISARM";
         case MAV_CMD_DO_SET_MODE:
             return "MAV_CMD_DO_SET_MODE";
-        case MAV_CMD_NAV_TAKEOFF:
-            return "MAV_CMD_NAV_TAKEOFF";
-        case MAV_CMD_MISSION_START:
-            return "MAV_CMD_MISSION_START";
+        // To take off with a vehicle that is armed, and to start the mission, QGC sends by itself: EngineCommands::orderCommand()
         default:
             return nullptr;
         }
