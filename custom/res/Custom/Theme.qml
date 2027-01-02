@@ -123,6 +123,9 @@ Item {
     readonly property color knobFill:               "#0B1719"
     /// Card that opens a page
     readonly property color cardFill:               "#12FFFFFF"
+    /// Drawing of a frame: arms and edges, and the area a propeller sweeps
+    readonly property color frameLine:              "#CCFFFFFF"
+    readonly property color frameDisc:              "#1AFFFFFF"
     /// Settings pages: show only the values that differ from their defaults
     property bool settingsOnlyChanged:              false
     /// Visible StagedBars; without one, MainWindow shows a reminder of unwritten changes

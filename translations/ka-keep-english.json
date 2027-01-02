@@ -4123,11 +4123,6 @@
   ],
   [
    "qgc_ka.ts",
-   "UnitsSettings",
-   "SquareMiles"
-  ],
-  [
-   "qgc_ka.ts",
    "VTOLLandingPatternMapVisual",
    "Loiter"
   ],

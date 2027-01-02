@@ -613,6 +613,82 @@
       <source>Tuning - Advanced</source>
       <translation>დაყენება - გაფართოებული</translation>
     </message>
+    <message>
+      <source>Strength</source>
+      <translation>ძალა</translation>
+    </message>
+    <message>
+      <source>Holds against wind</source>
+      <translation>იჭერს ქარში</translation>
+    </message>
+    <message>
+      <source>Brake</source>
+      <translation>მუხრუჭი</translation>
+    </message>
+    <message>
+      <source>Angle P</source>
+      <translation>კუთხის P</translation>
+    </message>
+    <message>
+      <source>How fast it takes the angle</source>
+      <translation>კუთხის აღება</translation>
+    </message>
+    <message>
+      <source>Rate</source>
+      <translation>სიჩქარე</translation>
+    </message>
+    <message>
+      <source>Angle</source>
+      <translation>კუთხე</translation>
+    </message>
+    <message>
+      <source>Overshoot</source>
+      <translation>გადაჭარბება</translation>
+    </message>
+    <message>
+      <source>Delay</source>
+      <translation>დაგვიანება</translation>
+    </message>
+    <message>
+      <source>What it looks like</source>
+      <translation>რას ჰგავს</translation>
+    </message>
+    <message>
+      <source>Too little movement: tilt with the stick a few times</source>
+      <translation>მოძრაობა ცოტაა: სტიკით რამდენჯერმე გადახარეთ</translation>
+    </message>
+    <message>
+      <source>Does not follow clearly, nothing to advise</source>
+      <translation>მკაფიოდ არ მიჰყვება, რჩევა არ არის</translation>
+    </message>
+    <message>
+      <source>Overshoots: lower Angle P a little</source>
+      <translation>გადააჭარბებს: კუთხის P ცოტა შეამცირეთ</translation>
+    </message>
+    <message>
+      <source>Overshoots: lower P a little</source>
+      <translation>გადააჭარბებს: P ცოტა შეამცირეთ</translation>
+    </message>
+    <message>
+      <source>Sluggish: raise Angle P a little</source>
+      <translation>ზანტია: კუთხის P ცოტა გაზარდეთ</translation>
+    </message>
+    <message>
+      <source>Sluggish: raise P a little</source>
+      <translation>ზანტია: P ცოტა გაზარდეთ</translation>
+    </message>
+    <message>
+      <source>Follows well</source>
+      <translation>კარგად მიჰყვება</translation>
+    </message>
+    <message>
+      <source>Measuring</source>
+      <translation>იზომება</translation>
+    </message>
+    <message>
+      <source>The advice is an estimate from telemetry. Fast vibration does not show here: if the motors sound rough or get hot, lower D. Change a little at a time and try it in the air.</source>
+      <translation>რჩევა ტელემეტრიით გაკეთებული შეფასებაა. სწრაფი ვიბრაცია აქ არ ჩანს: თუ ძრავები ხრინწიანად ჟღერს ან ცხელდება, D შეამცირეთ. ცვალეთ ცოტ-ცოტა და ყოველი ცვლილება ჰაერში შეამოწმეთ.</translation>
+    </message>
   </context>
   <context>
     <name>APMAirframeComponent</name>
@@ -661,6 +737,26 @@
       <location line="+9"/>
       <source>Frame</source>
       <translation>ჩარჩო</translation>
+    </message>
+    <message>
+      <source>Fewer frames</source>
+      <translation>ნაკლები ჩარჩო</translation>
+    </message>
+    <message>
+      <source>More frames: %1</source>
+      <translation>სხვა ჩარჩოები: %1</translation>
+    </message>
+    <message>
+      <source>This page does not know the type '%1' for this frame. It stays in the vehicle until you choose another one.</source>
+      <translation>ამ ჩარჩოსთვის ტიპი „%1“ ამ გვერდისთვის უცნობია. აპარატში ის რჩება, სანამ სხვას არ აირჩევთ.</translation>
+    </message>
+    <message>
+      <source>Compare the numbers and the directions with your vehicle, then check every motor on its page.</source>
+      <translation>შეადარეთ ნომრები და მიმართულებები თქვენს აპარატს, შემდეგ კი ყველა ძრავა მათ გვერდზე შეამოწმეთ.</translation>
+    </message>
+    <message>
+      <source>A choice is written to the vehicle at once. Restart the vehicle after it.</source>
+      <translation>არჩევანი აპარატში მაშინვე იწერება. შემდეგ გადატვირთეთ აპარატი.</translation>
     </message>
   </context>
   <context>
@@ -2116,6 +2212,10 @@
       <location line="+9"/>
       <source>ESC</source>
       <translation>ESC</translation>
+    </message>
+    <message>
+      <source>At 0 the propellers stand still on an armed vehicle, and it looks safe</source>
+      <translation>0-ზე შეიარაღებული დრონის პროპელერები დგას და ის უსაფრთხო ჩანს</translation>
     </message>
   </context>
   <context>
@@ -19450,6 +19550,46 @@ Do you wish to proceed?</source>
       <source>The throttle is at 0 %: the motors will not turn</source>
       <translation>დროსელი 0 %-ზეა: ძრავები არ დატრიალდება</translation>
     </message>
+    <message>
+      <source>Front</source>
+      <translation>წინ</translation>
+    </message>
+    <message>
+      <source>Rear</source>
+      <translation>უკან</translation>
+    </message>
+    <message>
+      <source>Left</source>
+      <translation>მარცხნივ</translation>
+    </message>
+    <message>
+      <source>Right</source>
+      <translation>მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>Front left</source>
+      <translation>წინ მარცხნივ</translation>
+    </message>
+    <message>
+      <source>Front right</source>
+      <translation>წინ მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>Rear left</source>
+      <translation>უკან მარცხნივ</translation>
+    </message>
+    <message>
+      <source>Rear right</source>
+      <translation>უკან მარჯვნივ</translation>
+    </message>
+    <message>
+      <source>One by one</source>
+      <translation>რიგრიგობით</translation>
+    </message>
+    <message>
+      <source>The motor turns while you hold its button, %1 s at most. Letting go stops it.</source>
+      <translation>ძრავა ბრუნავს, სანამ ღილაკი გიჭირავთ, მაქსიმუმ %1 წამი. აშვება აჩერებს.</translation>
+    </message>
   </context>
   <context>
     <name>MultiRotorChecklist</name>
@@ -24244,7 +24384,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+1"/>
       <source>Throttle</source>
-      <translation>ბიძგი</translation>
+      <translation>დროსელი</translation>
     </message>
     <message>
       <location line="+25"/>
@@ -24309,7 +24449,7 @@ Click 'Ok' to upload the Plan anyway.</source>
     <message>
       <location line="+10"/>
       <source>Centered Throttle</source>
-      <translation>ცენტრირებული ბიძგი</translation>
+      <translation>დროსელი ცენტრში</translation>
     </message>
     <message>
       <location line="+70"/>
@@ -24370,6 +24510,14 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location line="+1"/>
       <source>Please ensure all motor power is disconnected AND all props are removed from the vehicle.</source>
       <translation>დარწმუნდით, რომ ძრავების კვება გათიშულია და ყველა პროპელერი მოხსნილია.</translation>
+    </message>
+    <message>
+      <source>Move the sticks and see which channel moves.</source>
+      <translation>გაამოძრავეთ სტიკები და ნახეთ, რომელი არხი მოძრაობს.</translation>
+    </message>
+    <message>
+      <source>Transmitter mode</source>
+      <translation>პულტის რეჟიმი</translation>
     </message>
   </context>
   <context>
@@ -27246,12 +27394,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+0"/>
       <source>Acres</source>
-      <translation>ჰექტარი</translation>
+      <translation>აკრი</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>SquareMiles</source>
-      <translation>SquareMiles</translation>
+      <translation>კვადრატული მილი</translation>
     </message>
     <message>
       <location line="+10"/>
@@ -29783,4 +29931,73 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <translation>აპარატ %1-ს არ გაეგზავნა: %2. %3</translation>
     </message>
 </context>
+  <context>
+    <name>APMTuningCopterComponent</name>
+    <message>
+      <source>Sluggish</source>
+      <translation>ზანტი</translation>
+    </message>
+    <message>
+      <source>Twitchy</source>
+      <translation>ნერვიული</translation>
+    </message>
+    <message>
+      <source>Soft</source>
+      <translation>რბილი</translation>
+    </message>
+    <message>
+      <source>Crisp</source>
+      <translation>მკვეთრი</translation>
+    </message>
+    <message>
+      <source>Take off in calm weather and hover in Altitude Hold.</source>
+      <translation>აფრინდით უქარო ამინდში და დაკიდეთ აპარატი Altitude Hold-ში.</translation>
+    </message>
+    <message>
+      <source>Turn the switch on. The vehicle shakes each axis by itself; the sticks take over at any time.</source>
+      <translation>ჩართეთ გადამრთველი. აპარატი თვითონ არხევს ღერძებს; სტიკებით ნებისმიერ დროს ჩაერევით.</translation>
+    </message>
+    <message>
+      <source>When it is done, land and disarm with the switch still on. Only then the result is saved.</source>
+      <translation>დასრულების შემდეგ დაეშვით და გამორთეთ ძრავები, გადამრთველი კი ჩართული დატოვეთ. შედეგი მხოლოდ მაშინ ინახება.</translation>
+    </message>
+    <message>
+      <source>With the knob at its lowest</source>
+      <translation>პოტენციომეტრი მინიმუმზე</translation>
+    </message>
+    <message>
+      <source>With the knob at its highest</source>
+      <translation>პოტენციომეტრი მაქსიმუმზე</translation>
+    </message>
+  </context>
+  <context>
+    <name>ResponseSketch</name>
+    <message>
+      <source>Stick</source>
+      <translation>სტიკი</translation>
+    </message>
+    <message>
+      <source>Now</source>
+      <translation>ახლა</translation>
+    </message>
+    <message>
+      <source>After the change</source>
+      <translation>ცვლილების შემდეგ</translation>
+    </message>
+    <message>
+      <source>An example to compare with, not measured on the vehicle</source>
+      <translation>შესადარებელი ნიმუშია, აპარატზე გაზომილი არ არის</translation>
+    </message>
+  </context>
+  <context>
+    <name>LinkedSlider</name>
+    <message>
+      <source>Sets these too: %1</source>
+      <translation>მასთან ერთად იცვლება: %1</translation>
+    </message>
+    <message>
+      <source>These have their own values now, and a change here replaces them: %1</source>
+      <translation>ამათ ახლა საკუთარი მნიშვნელობები აქვთ და აქ შეცვლა მათ გადაწერს: %1</translation>
+    </message>
+  </context>
 </TS>
