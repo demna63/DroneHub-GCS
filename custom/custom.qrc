@@ -67,6 +67,8 @@
         <file alias="ParamFlags.qml">res/Custom/ParamFlags.qml</file>
         <file alias="ParamCell.qml">res/Custom/ParamCell.qml</file>
         <file alias="ParamAssign.qml">res/Custom/ParamAssign.qml</file>
+        <file alias="LogQuestions.qml">res/Custom/LogQuestions.qml</file>
+        <file alias="LogStrip.qml">res/Custom/LogStrip.qml</file>
         <file alias="ParamChip.qml">res/Custom/ParamChip.qml</file>
         <file alias="StagedSetupPage.qml">res/Custom/StagedSetupPage.qml</file>
         <file alias="ParamSlider.qml">res/Custom/ParamSlider.qml</file>
@@ -147,6 +149,7 @@
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightBehaviorCopter.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/PX4/PX4FlightModes.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/PX4FlightModes.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalInstance.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalInstance.qml</file>
+        <file alias="QGroundControl/AutoPilotPlugins/APM/APMLoggingComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMLoggingComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMGimbalComponent.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMAutoTuneChannelSelector.qml</file>
         <file alias="QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml">res/Custom/qml/QGroundControl/AutoPilotPlugins/APM/APMServoComponent.qml</file>
