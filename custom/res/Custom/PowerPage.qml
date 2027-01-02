@@ -150,10 +150,10 @@ ColumnLayout {
         if (apm) {
             add(_critVolt, qsTr("Critical"), 1, 0.1, _red)
             add(_lowVolt, qsTr("Low"), 1, 0.1, _amber)
-            add(_armVolt, qsTr("Arming allowed"), 1, 0.1, "#66FFFFFF")
+            add(_armVolt, qsTr("Arming allowed"), 1, 0.1, Theme.holdFill)
         } else if (cells > 0) {
             add(_emptyCell, qsTr("Empty"), cells, 0.01, _red)
-            add(_fullCell, qsTr("Full"), cells, 0.01, "#99FFFFFF")
+            add(_fullCell, qsTr("Full"), cells, 0.01, Theme.scaleFill)
         }
         return list
     }
@@ -232,8 +232,8 @@ ColumnLayout {
             enabled:    meterInput.enabled && meterInput.text !== ""
             onClicked: {
                 const measured = Number(meterInput.text.trim().replace(",", "."))
-                // The reading came from the vehicle's own factor, not from a staged one
-                const factor = meter.fact.value
+                // The reading came from the vehicle's own factor, not from a staged or an unconfirmed one
+                const factor = page.stage.vehicleValue(meter.fact)
                 meterInput._edited = false
                 if (!(measured > 0) || !(meter.reading > 0.05)) {
                     meter.error = qsTr("Type a number above zero")
@@ -328,7 +328,7 @@ ColumnLayout {
             to:                 Math.ceil(Math.max(4.35 * page.cells, ...page._voltValues))
             current:            page._volts
             unit:               "V"
-            topZone:            !page.apm ? "#2EFFFFFF" : page._number(page._armVolt) > 0 ? "#B8FFFFFF" : "#66FFFFFF"
+            topZone:            !page.apm ? Theme.meterTrack : page._number(page._armVolt) > 0 ? Theme.scaleFillStrong : Theme.holdFill
         }
         Note {
             readonly property var _names: page._offList(page._voltHandles)
@@ -374,14 +374,16 @@ ColumnLayout {
             Layout.fillWidth:   true
             fact:               page.apm ? page._batteryParam("FS_LOW_ACT") : null
             label:              qsTr("At the low threshold")
-            description:        page._number(fact) === 0 ? qsTr("Only a warning: the vehicle keeps flying") : ""
+            caution:            page._number(fact) === 0
+            description:        caution ? qsTr("Only a warning: the vehicle keeps flying") : ""
         }
         Divider { visible: lowAction.visible }
         ParamChoice {
             Layout.fillWidth:   true
             fact:               page.apm ? page._batteryParam("FS_CRT_ACT") : null
             label:              qsTr("At the critical threshold")
-            description:        page._number(fact) === 0 ? qsTr("Only a warning: the vehicle keeps flying") : ""
+            caution:            page._number(fact) === 0
+            description:        caution ? qsTr("Only a warning: the vehicle keeps flying") : ""
         }
         Divider { visible: lowAction.visible }
         ParamNumber {
@@ -408,7 +410,8 @@ ColumnLayout {
             Layout.fillWidth:   true
             fact:               page.apm ? null : page._param("COM_LOW_BAT_ACT")
             label:              qsTr("Action")
-            description:        page._number(fact) === 0 ? qsTr("Only a warning: the vehicle keeps flying") : ""
+            caution:            page._number(fact) === 0
+            description:        caution ? qsTr("Only a warning: the vehicle keeps flying") : ""
         }
 
         // ---- battery

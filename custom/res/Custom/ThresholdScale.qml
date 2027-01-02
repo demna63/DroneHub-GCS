@@ -5,6 +5,8 @@ import QGroundControl.Controls
 
 /// Horizontal scale with the measured value and draggable thresholds. A move stages the parameter
 /// (StagedParameters); nothing is sent. Arrow keys move a focused handle by one step.
+/// A handle is white while it stands where the vehicle has it. Moved, it turns teal and a small ring
+/// stays at the vehicle's value until the change is written or dropped.
 Item {
     id: root
 
@@ -59,6 +61,20 @@ Item {
 
     function _x(v) {
         return _left + Math.max(0, Math.min(1, (v - from) / (to - from))) * _span
+    }
+
+    /// Label of a handle, from the handle: in the middle, or aside where the line of a higher label would cross the text
+    function _labelX(index, labelWidth) {
+        const own = _x(_values[index])
+        const gap = Math.round(7 * _k)
+        let place = -labelWidth / 2
+        for (let i = 0; i < handles.length; i++) {
+            if (_rows[i] > _rows[index]) {
+                const line = _x(_values[i]) - own
+                place = line >= 0 ? Math.min(place, line - gap - labelWidth) : Math.max(place, line + gap)
+            }
+        }
+        return place
     }
 
     function _move(index, scaleValue) {
@@ -130,7 +146,7 @@ Item {
             Rectangle {
                 width:  1
                 height: Math.round(5 * root._k)
-                color:  "#80FFFFFF"
+                color:  Theme.scaleTick
             }
             Text {
                 y:              Math.round(6 * root._k)
@@ -185,6 +201,28 @@ Item {
         color:      Theme.textPrimary
     }
 
+    // ---- where the vehicle still has a moved threshold
+    Repeater {
+        model: root.handles.length
+
+        Rectangle {
+            required property int index
+            readonly property var  handle:  root.handles[index]
+            /// What it has confirmed: the Fact can hold the new value before the vehicle answers
+            readonly property real v:       (void(root.stage.revision), void(handle.fact.value), Number(root.stage.vehicleValue(handle.fact))) * handle.factor
+            objectName:     "was" + index
+            visible:        (void(root.stage.revision), root.stage.contains(handle.fact)) && v > 0
+            width:          Math.round(12 * root._k)
+            height:         width
+            radius:         width / 2
+            x:              visible ? root._x(v) - width / 2 : 0
+            y:              root._barY + Math.round(8 * root._k) - height / 2
+            color:          Theme.knobFill
+            border.width:   Math.max(1, Math.round(1.6 * root._k))
+            border.color:   Theme.textPrimary
+        }
+    }
+
     // ---- handles
     Repeater {
         model: root.handles.length
@@ -196,20 +234,30 @@ Item {
             readonly property real v:       index < root._values.length ? root._values[index] : NaN
             readonly property int  row:     index < root._rows.length ? root._rows[index] : 0
             readonly property real knobY:   root._barY + Math.round(8 * root._k)
+            readonly property bool staged:  { void(root.stage.revision); return root.stage.contains(handle.fact) }
+            readonly property color tone:   staged ? Theme.telemetryAccent : Theme.textPrimary
+            /// The ring is for the keyboard: a press takes the focus too, but the pointer shows the place itself
+            property bool byPointer:        false
 
             visible:            !isNaN(v)
             x:                  isNaN(v) ? 0 : root._x(v)
             z:                  area.pressed ? 2 : 1
+            objectName:         "handle" + index
             activeFocusOnTab:   visible && root.enabled
-            Keys.onLeftPressed:  root._move(index, v - handle.step * handle.factor)
-            Keys.onRightPressed: root._move(index, v + handle.step * handle.factor)
+            onActiveFocusChanged: if (!activeFocus) { byPointer = false }
+            Keys.onLeftPressed:  _step(-1)
+            Keys.onRightPressed: _step(1)
+            function _step(steps) {
+                byPointer = false
+                root._move(index, v + steps * handle.step * handle.factor)
+            }
             Accessible.role:    Accessible.Slider
             Accessible.name:    handle.label
 
             Column {
                 id:     label
                 y:      Math.round((root._levels - 1 - handleItem.row) * 46 * root._k)
-                x:      Math.max(-handleItem.x, Math.min(root.width - handleItem.x - width, -width / 2))
+                x:      Math.max(-handleItem.x, Math.min(root.width - handleItem.x - width, root._labelX(handleItem.index, width)))
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text:           handleItem.handle.label
@@ -220,7 +268,7 @@ Item {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text:           isNaN(handleItem.v) ? "" : handleItem.v.toFixed(root.decimals) + " " + root.unit
-                    color:          Theme.telemetryAccent
+                    color:          handleItem.tone
                     font.family:    Theme.fontFamilyUi
                     font.pixelSize: Math.round(17 * root._k)
                     font.weight:    Font.DemiBold
@@ -231,17 +279,19 @@ Item {
                 y:      label.y + label.height + Math.round(2 * root._k)
                 width:  Math.max(1, Math.round(1.5 * root._k))
                 height: Math.max(0, handleItem.knobY - y)
-                color:  Theme.telemetryAccent
+                color:  handleItem.tone
             }
             Rectangle {
-                width:          Math.round((area.pressed ? 28 : 24) * root._k)
+                width:          Math.round((area.pressed ? 28 : area.containsMouse && area.enabled ? 26 : 24) * root._k)
+                Behavior on width { NumberAnimation { duration: Theme.motionHover; easing.type: Easing.OutCubic } }
                 height:         width
                 radius:         width / 2
                 x:              -width / 2
                 y:              handleItem.knobY - height / 2
                 color:          Theme.knobFill
                 border.width:   Math.max(2, Math.round(2.4 * root._k))
-                border.color:   handleItem.activeFocus ? Theme.textPrimary : Theme.telemetryAccent
+                border.color:   handleItem.tone
+                FocusRing { shown: handleItem.activeFocus && !handleItem.byPointer }
 
                 Row {
                     anchors.centerIn:   parent
@@ -251,7 +301,7 @@ Item {
                         Rectangle {
                             width:  Math.max(1, Math.round(1.6 * root._k))
                             height: Math.round(8 * root._k)
-                            color:  Theme.telemetryAccent
+                            color:  handleItem.tone
                         }
                     }
                 }
@@ -269,6 +319,7 @@ Item {
                 property real grab: 0
                 onPressed:          (mouse) => {
                     grab = mapToItem(root, mouse.x, 0).x - handleItem.x
+                    handleItem.byPointer = true
                     handleItem.forceActiveFocus()
                 }
                 onPositionChanged:  (mouse) => {

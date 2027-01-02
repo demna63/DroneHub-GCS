@@ -23,6 +23,8 @@ GridLayout {
     property bool   secondary:          false
     /// What the vehicle reports now, next to the name: the switch position in use, a switch that is on
     property string badge
+    /// The choice leaves the vehicle without protection: the description is a warning
+    property bool   caution:            false
     /// Hairline above the row, for a list of rows of the same kind
     property bool   divider:            false
     /// Why the last typed value was refused
@@ -113,7 +115,7 @@ GridLayout {
             Layout.fillWidth:   true
             text:               root.error !== "" ? root.error : root.description
             visible:            text !== ""
-            color:              root.error !== "" ? Theme.warning : Theme.textOnGlassQuiet
+            color:              root.error !== "" || root.caution ? Theme.warning : Theme.textOnGlassQuiet
             font.family:        Theme.fontFamilyUi
             font.pixelSize:     Math.round(13 * root._k)
             wrapMode:           Text.WordWrap
