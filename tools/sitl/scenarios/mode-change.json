@@ -61,6 +61,18 @@
             ]
           }
         }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "rtl"
+        }
       }
     },
     {
@@ -89,6 +101,18 @@
               1
             ]
           }
+        }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "hold"
         }
       }
     },
@@ -161,6 +185,18 @@
             ]
           }
         }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "rtl"
+        }
       }
     },
     {
@@ -189,6 +225,18 @@
             ]
           }
         }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine stops PX4 with the mode Hold. Without the engine it is DO_REPOSITION",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "hold"
+        }
       }
     },
     {
@@ -214,6 +262,18 @@
               1
             ]
           }
+        }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "land"
         }
       }
     }

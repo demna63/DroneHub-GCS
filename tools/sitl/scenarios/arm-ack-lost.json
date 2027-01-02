@@ -59,6 +59,10 @@
         "arducopter": {
           "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is armed, so there is nothing to tell",
           "message": null
+        },
+        "px4": {
+          "why": "the engine looks at what the vehicle does, not only for the answer: the vehicle is armed, so there is nothing to tell",
+          "message": null
         }
       }
     },

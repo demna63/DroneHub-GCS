@@ -175,6 +175,26 @@
             "mode": "rtl"
           },
           "message": null
+        },
+        "px4": {
+          "why": "the owner has decided on 2027-01-02: a mode that the user has chosen and that got lost is sent again. It ends the takeoff, so PX4 is not armed, and there is nothing to tell",
+          "loss": {
+            "once": [
+              "COMMAND_LONG:MAV_CMD_DO_SET_MODE"
+            ]
+          },
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              2,
+              2
+            ]
+          },
+          "vehicle": {
+            "armed": false,
+            "landed": true,
+            "mode": "rtl"
+          },
+          "message": null
         }
       }
     },
@@ -204,6 +224,17 @@
             ]
           },
           "steady": 5
+        }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          }
         }
       }
     }
