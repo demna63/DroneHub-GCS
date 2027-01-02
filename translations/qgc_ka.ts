@@ -2254,29 +2254,236 @@
   <context>
     <name>APMFailsafesComponent</name>
     <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFailsafesComponent.cc" line="+20"/>
+      <source>Also in Hold mode</source>
+      <translation>Hold რეჟიმშიც</translation>
+    </message>
+    <message>
+      <source>Off: no failsafe while the vehicle stands in Hold</source>
+      <translation>გამორთულია: სანამ აპარატი Hold-ში დგას, failsafe არ იწყება</translation>
+    </message>
+    <message>
+      <source>while landing</source>
+      <translation>დაშვებისას</translation>
+    </message>
+    <message>
+      <source>Except: %1</source>
+      <translation>გარდა: %1</translation>
+    </message>
+    <message>
+      <source>Battery critical</source>
+      <translation>ბატარეა კრიტიკულია</translation>
+    </message>
+    <message>
+      <source>Battery low</source>
+      <translation>ბატარეა ცოტაა</translation>
+    </message>
+    <message>
+      <source>Below %1</source>
+      <translation>%1-ზე ნაკლები</translation>
+    </message>
+    <message>
+      <source>Never noticed: no threshold</source>
+      <translation>ვერ შეამჩნევს: ზღვარი არ არის</translation>
+    </message>
+    <message>
+      <source>Never noticed: no monitor</source>
+      <translation>ვერ შეამჩნევს: ბატარეა არ იზომება</translation>
+    </message>
+    <message>
+      <source>Only a warning</source>
+      <translation>მხოლოდ გაფრთხილება</translation>
+    </message>
+    <message>
+      <source>Does nothing</source>
+      <translation>არაფერს აკეთებს</translation>
+    </message>
+    <message>
+      <source>No signal, or throttle below %1</source>
+      <translation>სიგნალი არ არის ან დროსელი %1-ზე დაბალია</translation>
+    </message>
+    <message>
+      <source>No contact for %1</source>
+      <translation>კავშირი არ არის %1</translation>
+    </message>
+    <message>
+      <source>Radio lost</source>
+      <translation>რადიო დაიკარგა</translation>
+    </message>
+    <message>
+      <source>This station lost</source>
+      <translation>ეს სადგური დაიკარგა</translation>
+    </message>
+    <message>
+      <source>%1, after %2</source>
+      <translation>%1, %2 შემდეგ</translation>
+    </message>
+    <message>
+      <source>Then: %1</source>
+      <translation>მერე: %1</translation>
+    </message>
+    <message>
+      <source>Position unreliable</source>
+      <translation>მდებარეობა არასანდოა</translation>
+    </message>
+    <message>
+      <source>EKF variance above %1</source>
+      <translation>EKF-ის ცდომილება %1-ზე მეტია</translation>
+    </message>
+    <message>
+      <source>GPS lost, wind estimate left</source>
+      <translation>GPS დაიკარგა, რჩება ქარის შეფასება</translation>
+    </message>
+    <message>
+      <source>At once, for up to %1 s</source>
+      <translation>მაშინვე, მაქსიმუმ %1 წმ</translation>
+    </message>
+    <message>
+      <source>Crash</source>
+      <translation>ავარია</translation>
+    </message>
+    <message>
+      <source>Motors stop</source>
+      <translation>ძრავები ჩერდება</translation>
+    </message>
+    <message>
+      <source>The vehicle does not measure this battery (BATT_MONITOR is 0), so it cannot react to it</source>
+      <translation>აპარატი ამ ბატარეას არ ზომავს (BATT_MONITOR არის 0), ამიტომ მასზე ვერ იმოქმედებს</translation>
+    </message>
+    <message>
+      <source>The vehicle only warns and flies on</source>
+      <translation>აპარატი მხოლოდ გააფრთხილებს და ფრენას გააგრძელებს</translation>
+    </message>
+    <message>
+      <source>0: not used</source>
+      <translation>0: არ გამოიყენება</translation>
+    </message>
+    <message>
+      <source>Capacity that is left</source>
+      <translation>დარჩენილი ტევადობა</translation>
+    </message>
+    <message>
+      <source>The vehicle stops hearing this station</source>
+      <translation>აპარატს ამ სადგურის ხმა აღარ ესმის</translation>
+    </message>
+    <message>
+      <source>Off: the vehicle does not react when it stops hearing this station</source>
+      <translation>გამორთულია: თუ სადგურთან კავშირი გაწყდა, აპარატი არაფერს იზამს</translation>
+    </message>
+    <message>
+      <source>The same for a lost radio</source>
+      <translation>იგივეა რადიოს დაკარგვისას</translation>
+    </message>
+    <message>
+      <source>The same for a lost station</source>
+      <translation>იგივეა სადგურის დაკარგვისას</translation>
+    </message>
+    <message>
+      <source>The radio is lost: no signal, or throttle below the threshold</source>
+      <translation>რადიო დაიკარგა: სიგნალი არ არის ან დროსელი ზღვარზე დაბალია</translation>
+    </message>
+    <message>
+      <source>2: a lost radio is noticed, but no action follows</source>
+      <translation>2: რადიოს დაკარგვას ამჩნევს, მაგრამ არაფერს აკეთებს</translation>
+    </message>
+    <message>
+      <source>Off: the vehicle does not react to a lost radio</source>
+      <translation>გამორთულია: თუ რადიო დაიკარგა, აპარატი არაფერს იზამს</translation>
+    </message>
+    <message>
+      <source>As soon as the radio is lost</source>
+      <translation>როგორც კი რადიო დაიკარგება</translation>
+    </message>
+    <message>
+      <source>When the radio or this station does not come back</source>
+      <translation>როცა რადიო ან ეს სადგური აღარ ბრუნდება</translation>
+    </message>
+    <message>
+      <source>0: no limit, so the action never comes</source>
+      <translation>0: ზღვარი არ არის, ამიტომ მოქმედება არასდროს დაიწყება</translation>
+    </message>
+    <message>
+      <source>A lost signal starts the action of the throttle failsafe: %1</source>
+      <translation>სიგნალის დაკარგვა იწყებს ბიძგის failsafe-ის მოქმედებას: %1</translation>
+    </message>
+    <message>
+      <source>The vehicle does not react to a lost signal either while the throttle failsafe is off (FS_THR_ENABLE)</source>
+      <translation>სანამ ბიძგის failsafe გამორთულია (FS_THR_ENABLE), აპარატი არც სიგნალის დაკარგვაზე იზამს რამეს</translation>
+    </message>
+    <message>
+      <source>FS_OPTIONS. Landing counts for the radio, this station and the battery</source>
+      <translation>FS_OPTIONS. დაშვება რადიოზე, სადგურსა და ბატარეაზე მოქმედებს</translation>
+    </message>
+    <message>
+      <source>Does not work: %1LOW_TIMER is 0</source>
+      <translation>არ მუშაობს: %1LOW_TIMER 0-ია</translation>
+    </message>
+    <message>
+      <source>Does not work: this monitor does not measure the current</source>
+      <translation>არ მუშაობს: ეს მონიტორი დენს არ ზომავს</translation>
+    </message>
+    <message>
+      <source>The position estimate is not reliable: bad GPS or compass</source>
+      <translation>მდებარეობის შეფასება არასანდოა: ცუდი GPS ან კომპასი</translation>
+    </message>
+    <message>
+      <source>Off: the vehicle does not react to an unreliable position</source>
+      <translation>გამორთულია: არასანდო მდებარეობაზე აპარატი არაფერს იზამს</translation>
+    </message>
+    <message>
+      <source>Off: the vehicle only reports an unreliable position</source>
+      <translation>გამორთულია: არასანდო მდებარეობას აპარატი მხოლოდ შეგატყობინებთ</translation>
+    </message>
+    <message>
+      <source>0: the check is off, so the action never comes</source>
+      <translation>0: შემოწმება გამორთულია, ამიტომ მოქმედება არასდროს დაიწყება</translation>
+    </message>
+    <message>
+      <source>0.6 strict, 0.8 usual, 1.0 relaxed</source>
+      <translation>0.6 მკაცრი, 0.8 ჩვეულებრივი, 1.0 რბილი</translation>
+    </message>
+    <message>
+      <source>The position source is gone and the vehicle navigates by its wind estimate alone</source>
+      <translation>მდებარეობის წყარო აღარ არის და აპარატი მხოლოდ ქარის შეფასებით მიფრინავს</translation>
+    </message>
+    <message>
+      <source>Off: the vehicle does not react until the EKF failsafe</source>
+      <translation>გამორთულია: EKF failsafe-მდე აპარატი არაფერს იზამს</translation>
+    </message>
+    <message>
+      <source>After that the EKF failsafe starts</source>
+      <translation>ამის შემდეგ EKF failsafe იწყება</translation>
+    </message>
+    <message>
+      <source>Motors stop after a crash</source>
+      <translation>ავარიის შემდეგ ძრავები ჩერდება</translation>
+    </message>
+    <message>
+      <source>Off: the motors keep turning after a crash</source>
+      <translation>გამორთულია: ავარიის შემდეგ ძრავები ბრუნვას აგრძელებს</translation>
+    </message>
+    <message>
+      <source>Strong vibration: altitude is held in another way</source>
+      <translation>ძლიერი ვიბრაცია: სიმაღლე სხვა ხერხით ინარჩუნება</translation>
+    </message>
+    <message>
+      <source>Off: strong vibration can spoil the altitude</source>
+      <translation>გამორთულია: ძლიერმა ვიბრაციამ სიმაღლე შეიძლება აურიოს</translation>
+    </message>
+    <message>
       <source>Configure failsafe actions and leak detection.</source>
       <translation>failsafe მოქმედებებისა და გაჟონვის აღმოჩენის კონფიგურაცია.</translation>
     </message>
     <message>
-      <location line="+2"/>
       <source>Configure battery, GCS, throttle, and EKF failsafes.</source>
       <translation>ბატარეის, GCS-ის, დროსელისა და EKF-ის failsafe-ების კონფიგურაცია.</translation>
     </message>
     <message>
-      <location line="+2"/>
       <source>Configure battery, GCS, and throttle failsafes.</source>
       <translation>ბატარეის, GCS-ისა და დროსელის failsafe-ების კონფიგურაცია.</translation>
     </message>
     <message>
-      <location line="+2"/>
       <source>Configure battery, GCS, RC, throttle, EKF, and dead reckoning failsafes.</source>
       <translation>ბატარეის, GCS-ის, RC-ის, დროსელის, EKF-ისა და dead reckoning failsafe-ების კონფიგურაცია.</translation>
-    </message>
-    <message>
-      <location filename="../qgroundcontrol/src/AutoPilotPlugins/APM/APMFailsafesComponent.h" line="+26"/>
-      <source>Failsafes</source>
-      <translation>Failsafe-ები</translation>
     </message>
   </context>
   <context>
@@ -4982,7 +5189,7 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/AirframeComponent.qml" line="+31"/>
       <source>Your vehicle is using a custom airframe configuration. </source>
-      <translation>თქვენი აპარატი იყენებს საჰაერო ჩარჩოს მორგებულ კონფიგურაციას.</translation>
+      <translation>აპარატს აქვს კონსტრუქციის საკუთარი კონფიგურაცია, რომელიც ამ სიაში არ არის.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -4994,12 +5201,12 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location line="+1"/>
       <source>If you want to reset your airframe configuration and select a standard configuration, click 'Reset' below.</source>
-      <translation>თუ გსურთ გადატვირთოთ თქვენი საჰაერო ჩარჩოს კონფიგურაცია და აირჩიოთ სტანდარტული კონფიგურაცია, დააწკაპუნეთ „გადატვირთვა“ ქვემოთ.</translation>
+      <translation>თუ გსურთ ამ კონფიგურაციის გაუქმება და სტანდარტული კონსტრუქციის არჩევა, დააჭირეთ „საწყისზე დაბრუნებას“.</translation>
     </message>
     <message>
       <location line="+3"/>
       <source>Reset</source>
-      <translation>გადატვირთვა</translation>
+      <translation>საწყისზე დაბრუნება</translation>
     </message>
     <message>
       <location line="+60"/>
@@ -5009,7 +5216,7 @@ Please place your vehicle in water, click the button, and wait. Note that the th
     <message>
       <location line="+1"/>
       <source>Airframe is not set.</source>
-      <translation>საჰაერო ჩარჩო არ არის დაყენებული.</translation>
+      <translation>კონსტრუქცია არჩეული არ არის.</translation>
     </message>
     <message>
       <location line="+1"/>
@@ -5020,12 +5227,12 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <location line="+9"/>
       <location line="+1"/>
       <source>Apply and Restart</source>
-      <translation>მიმართეთ და გადატვირთეთ</translation>
+      <translation>გამოყენება და გადატვირთვა</translation>
     </message>
     <message>
       <location line="+1"/>
       <source>Clicking 'Apply' will save the changes you have made to your airframe configuration.&lt;br&gt;&lt;br&gt;                                                                        All vehicle parameters other than Radio Calibration will be reset.&lt;br&gt;&lt;br&gt;                                                                        Your vehicle will also be restarted in order to complete the process.</source>
-      <translation>'Apply'-ზე დაწკაპუნებით შეინახავს თქვენს მიერ განხორციელებულ ცვლილებებს თქვენი საჰაერო ჩარჩოს კონფიგურაციაში.&lt;br&gt;&lt;br&gt; აპარატის ყველა პარამეტრი, გარდა რადიოს კალიბრაციისა, აღდგება.&lt;br&gt;&lt;br&gt; თქვენი აპარატი ასევე გადაიტვირთება პროცესის დასასრულებლად.</translation>
+      <translation>„გამოყენება“ ახალ კონსტრუქციას აპარატში ჩაწერს.&lt;br&gt;&lt;br&gt;ყველა პარამეტრი, რადიოს კალიბრაციის გარდა, საწყის მნიშვნელობას დაუბრუნდება.&lt;br&gt;&lt;br&gt;ამის შემდეგ აპარატი გადაიტვირთება.</translation>
     </message>
     <message>
       <location filename="../qgroundcontrol/src/AutoPilotPlugins/PX4/AirframeComponent.cc" line="+7"/>
@@ -5036,6 +5243,41 @@ Please place your vehicle in water, click the button, and wait. Note that the th
       <location line="+12"/>
       <source>Configure the airframe type and apply default tuning parameters.</source>
       <translation>კონსტრუქციის ტიპის კონფიგურაცია და ნაგულისხმევი დაყენების პარამეტრების გამოყენება.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Multirotors</source>
+      <translation>მულტიროტორები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Planes</source>
+      <translation>თვითმფრინავები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Other vehicles</source>
+      <translation>სხვა აპარატები</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>In the vehicle: %1</source>
+      <translation>აპარატში: %1</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Chosen: %1</source>
+      <translation>არჩეულია: %1</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Applying resets all parameters except the radio calibration and restarts the vehicle.</source>
+      <translation>ყველა პარამეტრი, რადიოს კალიბრაციის გარდა, საწყის მნიშვნელობას დაუბრუნდება და აპარატი გადაიტვირთება.</translation>
+    </message>
+    <message>
+      <location filename="../custom/res/Custom/qml/QGroundControl/AutoPilotPlugins/PX4/AirframeComponent.qml"/>
+      <source>Resets the parameters.</source>
+      <translation>პარამეტრები საწყისზე დაბრუნდება.</translation>
     </message>
   </context>
   <context>
