@@ -202,11 +202,12 @@ class CheckTest(unittest.TestCase):
                 scenario_switched({'steps': [{'do': 'act', 'engine_on': wrong}]}, 'px4', False)
 
     def test_before_it_arms_only_one_change_of_px4_is_agreed_to(self):
-        """What the user has agreed to: PX4 writes which sensors its estimator has on. Nothing else, and nowhere else"""
+        """What the user has agreed to: PX4 writes which sensors its estimator has on. Nothing else, and only where it is armed twice (the owner,
+        2027-01-02)"""
         agreed = {(path.stem, vehicle): [step['agrees'] for step in scenario_switched(scenario_for(json.loads(path.read_text()), vehicle), vehicle, True)['steps']
                                          if 'agrees' in step]
                   for path in SCENARIOS.glob('*.json') for vehicle in VEHICLES}
-        self.assertEqual({key: value for key, value in agreed.items() if value}, {('arm-disarm', 'px4'): [['EKF2_SENS_EN: 8191 -> 8189']]})
+        self.assertEqual({key: value for key, value in agreed.items() if value}, {(name, 'px4'): [['EKF2_SENS_EN: 8191 -> 8189']] for name in ('arm-disarm', 'arm-in-progress')})
 
     def test_the_engine_is_asked_for_the_same_result(self):
         """Its own values are only about the way there: what must be written and compared is the same for both"""

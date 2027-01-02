@@ -131,6 +131,21 @@
             ]
           },
           "message": "(დრონი რეჟიმზე „(დაშვება|Land)“ არ გადავიდა\\. დრონი არ პასუხობს|The vehicle has not changed to the flight mode Land\\. The vehicle does not answer)"
+        },
+        "px4": {
+          "why": "the owner has decided on 2027-01-02: the engine sends what brings the vehicle down 5 times, and says it in its own words",
+          "loss": {
+            "always": [
+              "COMMAND_LONG:MAV_CMD_DO_SET_MODE"
+            ]
+          },
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              5,
+              5
+            ]
+          },
+          "message": "(დრონი რეჟიმზე „(დაშვება|Land)“ არ გადავიდა\\. დრონი არ პასუხობს|The vehicle has not changed to the flight mode Land\\. The vehicle does not answer)"
         }
       }
     },
@@ -157,6 +172,18 @@
               1
             ]
           }
+        }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "land"
         }
       }
     }
