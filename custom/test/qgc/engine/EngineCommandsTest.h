@@ -34,6 +34,7 @@ private slots:
     void _byForceNothing();
     void _emergencyStopGoesTheOldWay();
     void _takeoff();
+    void _refusedTakeoffLeavesItArmed_data();
     void _refusedTakeoffLeavesItArmed();
     void _mission();
     void _missionIsNotStartedInAnotherMode();

@@ -8,6 +8,7 @@
 
 #include "CommandSender.h"
 #include "Fake.h"
+#include "CheckReason.h"
 
 namespace fake {
 
@@ -97,7 +98,7 @@ struct CommandWorld : World
         }
         vehicle.status = state.status;
     }
-    void order(Order what) { sender->send(std::move(what), [this](const auto &result) { results.push_back(result); }); take(); }
+    void order(Order what) { sender->send(std::move(what), [this](const auto &result) { checkReason(result.why); results.push_back(result); }); take(); }
 
     /// What has gone out is on its way now
     void take()

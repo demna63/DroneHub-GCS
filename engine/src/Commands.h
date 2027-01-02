@@ -53,7 +53,7 @@ public:
         Why why{};                              ///< in our words
         int sent = 0;
         std::vector<std::string> toConfirm{};   ///< to arm: what the user has to agree to first, all of it. See BeforeArm
-        bool leftArmed = false;                 ///< the takeoff has failed after the vehicle was armed. Also when it has said why
+        bool leftArmed = false;                 ///< the takeoff has failed, or another mode has ended it, and the vehicle is armed. Also when it has said why
     };
     using Done = std::function<void(const Result &)>;
 
