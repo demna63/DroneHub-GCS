@@ -11,7 +11,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 from vehicles import HOME
 
 READER = 240
-STEPS = {'act', 'wait', 'cut_link', 'restore_link', 'break_engine'}
+STEPS = {'act', 'wait', 'cut_link', 'restore_link', 'break_engine', 'set_params_in_flight'}
 STREAMS = (mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, mavlink.MAVLINK_MSG_ID_EXTENDED_SYS_STATE,
            mavlink.MAVLINK_MSG_ID_EKF_STATUS_REPORT, mavlink.MAVLINK_MSG_ID_ESTIMATOR_STATUS)      # ArduPilot, PX4
 
@@ -281,6 +281,10 @@ def fly(app, step, watcher, vehicle, mission, link_lost, units='metric'):
             return answer, refusal(app, step, answer, watcher)
         if problems := agree(app, step):
             return answer, problems
+    if step['do'] == 'set_params_in_flight':
+        answer = app.ask('set_params', values=step['values'], in_flight=True)
+        if not answer['ok']:
+            return answer, [f'not written in flight: {answer}']
     problems += wait(step, watcher, HOME[:2], numbering)
     if problems:
         problems += [f'the vehicle says {watcher.texts[-5:]}, the app {app.ask("state")}']

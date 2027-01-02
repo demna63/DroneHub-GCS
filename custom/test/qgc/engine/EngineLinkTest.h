@@ -17,6 +17,7 @@ protected slots:
     void cleanup() override;
 
 private slots:
+    void _aPortForLaterIsTakenByNobody();
     void _switchedOffQgcMakesTheLinks();
     void _bothSeeTheVehicle();
     void _oneHeartbeatASecondAndNumbersWithoutAGap();

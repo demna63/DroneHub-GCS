@@ -28,11 +28,15 @@ class EngineCommands : public QObject
     Q_OBJECT
     /// Of one vehicle, the first that waits. 0: none
     Q_PROPERTY(int          vehicleId   READ vehicleId      NOTIFY changed)
+    Q_PROPERTY(int          number      READ number         NOTIFY changed)     ///< of the question: confirm(), confirmGone()
     Q_PROPERTY(bool         checking    READ checking       NOTIFY changed)     ///< the vehicle is being asked; else the user is
     Q_PROPERTY(QString      title       READ title          NOTIFY changed)
     Q_PROPERTY(int          parametersRead  READ parametersRead     NOTIFY changed)     ///< while `checking`
     Q_PROPERTY(int          parametersCount READ parametersCount    NOTIFY changed)     ///< 0: they are not being read, or it is not known
     Q_PROPERTY(QStringList  toConfirm   READ toConfirm      NOTIFY changed)     ///< "RTL_ALT: 30 -> 10"
+    Q_PROPERTY(QStringList  gone        READ gone           NOTIFY changed)     ///< "geofence": uploaded from here, and not in the vehicle any more
+    /// Without its mission there is nothing to start, whatever the user says: no confirmGone()
+    Q_PROPERTY(bool         missionGone READ missionGone    NOTIFY changed)
 
 public:
     explicit EngineCommands(EngineHost &host, QObject *parent = nullptr);
@@ -48,15 +52,24 @@ public:
     bool orderTakeoff(Vehicle *vehicle, double height);         ///< m above where it stands
     bool orderMission(Vehicle *vehicle);
 
+    /// dh::Commands::Reason. Empty: there is no text for it
+    static QString causeText(int reason);
+
     int vehicleId() const;
+    int number() const;
     bool checking() const;
     QString title() const;
     int parametersRead() const;
     int parametersCount() const;
     QStringList toConfirm() const;
+    QStringList gone() const;
+    bool missionGone() const;
 
-    /// The user agrees to toConfirm(), to all of it and to nothing else
-    Q_INVOKABLE void confirm();
+    /// The user agrees to toConfirm(), to all of it and to nothing else. `number`: of the question that he has seen. When another one is
+    /// shown by now, perhaps of another vehicle, nothing happens
+    Q_INVOKABLE void confirm(int number);
+    /// The user says that it is right that gone() is not in the vehicle. Then it is checked again, and armed if nothing else is wrong
+    Q_INVOKABLE void confirmGone(int number);
     /// Nothing is armed
     Q_INVOKABLE void cancel();
 
@@ -78,6 +91,7 @@ private:
         int parametersRead = 0;
         int parametersCount = 0;
         std::vector<std::string> toConfirm;     ///< as they came: the engine compares them letter by letter
+        std::vector<int> gone;                  ///< MAV_MISSION_TYPE
     };
 
     void _hostChanged();
@@ -92,9 +106,11 @@ private:
     bool _post(std::function<void(EngineParts &)> work);        ///< False: the engine does not run, and the user has been told
     void _said(Vehicle *vehicle, int command, const Result &result);
     const Request *_shown() const;
+    void _changes();                            ///< _requests has changed
 
     EngineHost &_host;
     std::weak_ptr<OnEngine> _onEngine;          ///< what of it is on the thread of the engine, and only for there
     QHash<int, Request> _requests;              ///< by the id of the vehicle
     int _numbers = 0;
+    int _asks = 0;                              ///< the vehicle whose question is shown. It stays until that one is answered
 };

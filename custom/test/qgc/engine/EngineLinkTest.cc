@@ -5,6 +5,7 @@
 #include "Decoder.h"
 
 #include "EngineLinkTest.h"
+#include "FreePort.h"
 
 #include "AutoConnectSettings.h"
 #include "BluetoothLink.h"
@@ -56,12 +57,6 @@ using Clock = std::chrono::steady_clock;
 
 constexpr int kWaitMsecs = 10000;
 constexpr uint8_t kVehicle = 1;
-
-quint16 freePort()
-{
-    QUdpSocket socket;
-    return socket.bind(QHostAddress::LocalHost, 0) ? socket.localPort() : 0;
-}
 
 CustomPlugin *plugin()
 {
@@ -370,6 +365,24 @@ void EngineLinkTest::cleanup()
     _links.reset();
     _host.reset();
     UnitTest::cleanup();
+}
+
+/// The test itself: a port for a link must not be one that the system gives to another socket before the link opens it (#346)
+void EngineLinkTest::_aPortForLaterIsTakenByNobody()
+{
+    QSet<quint16> given;
+    std::vector<std::unique_ptr<QUdpSocket>> others;
+    for (int i = 0; i < 100; ++i) {
+        const quint16 port = freePort();
+        QVERIFY2(port != 0 && port < 32768, qPrintable(QString::number(port)));
+        given.insert(port);
+        others.push_back(std::make_unique<QUdpSocket>());
+        QVERIFY(others.back()->bind(QHostAddress::AnyIPv4, 0));
+    }
+    QCOMPARE(given.size(), 100);
+    for (const auto &other : others) {
+        QVERIFY(!given.contains(other->localPort()));
+    }
 }
 
 /// As it is for everybody who has not switched the engine on

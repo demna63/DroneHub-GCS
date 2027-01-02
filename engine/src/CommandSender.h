@@ -71,11 +71,64 @@ public:
         Replaced,       ///< by a newer one, which may have overtaken it: it may have been done, too
         NotSent,        ///< `why`
     };
+    /// Why it was not done, for a program that says it in its own words. Also those of dh::Commands
+    enum class Reason {
+        None,
+        NoVehicle,              ///< never heard
+        NotHeardLately,         ///< so nobody knows how it is now
+        Lost,
+        LinkRefuses,
+        // Beside other commands
+        StillOpen,              ///< the one before has no answer yet
+        MayStillArrive,         ///< the one before, and it is sent only once
+        TooMany,
+        NotAllowed,             ///< this is never sent: a mistake of the program
+        Newer,                  ///< something newer counts
+        // What the vehicle does
+        NoAnswer,
+        NoAnswerMayArrive,      ///< sent once: it may still do it
+        AnswerToOlder,          ///< perhaps: it may still do it
+        NotDone,                ///< accepted, and not done
+        NotShown,               ///< it does not say how it is
+        RefusedNotShown,        ///< refused, and it does not say how it is
+        SaysNothingMore,        ///< it has begun
+        InTheAir,               ///< so it is not disarmed
+        // Its mode, and who else gives orders
+        OtherKind,              ///< its modes are those of another kind of vehicle
+        UnknownModes,
+        NoSuchMode,
+        ModeCannotBeSet,
+        OtherMode,              ///< somebody has chosen another one meanwhile
+        ArmedByOther,
+        DisarmedAgain,
+        // To arm and to take off
+        InModeTakeoff,          ///< PX4: armed, it would take off
+        BeingArmed,
+        NobodyChecks,
+        CheckFailed,            ///< the text is the one of the check
+        CheckSilent,
+        NoParameters,           ///< they are being read, and none comes any more
+        ToConfirm,              ///< Commands::Result::toConfirm
+        OnlyMulticopter,
+        WrongHeight,
+        ArmedAlready,
+        ArmedUnknown,
+        SeaLevelUnknown,
+        DisarmedOnGround,       ///< before it has left the ground
+        NotSeenRising,          ///< it is armed
+    };
+    /// The text, in English, with its Reason. There is none without the other
+    struct Why : std::string
+    {
+        Reason reason = Reason::None;
+        Why() = default;
+        Why(Reason why, std::string text) : std::string(std::move(text)), reason(why) {}
+    };
     struct Result
     {
         How how = How::NotSent;
         std::optional<uint8_t> result{};        ///< MAV_RESULT of the last answer that counts
-        std::string why{};                      ///< in our words
+        Why why{};                              ///< in our words
         int sent = 0;                           ///< how often. What the link has not taken does not count
     };
     using Done = std::function<void(const Result &)>;
@@ -93,7 +146,7 @@ public:
     bool open(uint8_t systemId, uint16_t command) const;
     /// An open one is not sent any more: something newer counts. What is on its way may still be done, so its result comes when
     /// that is clear: Replaced with `why`, unless the vehicle shows or says something else
-    void stop(uint8_t systemId, uint16_t command, const std::string &why);
+    void stop(uint8_t systemId, uint16_t command, const Why &why);
 
     void tick();
 

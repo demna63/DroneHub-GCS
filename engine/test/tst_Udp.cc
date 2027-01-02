@@ -5,6 +5,11 @@
 #include "Loop.h"
 #include "Udp.h"
 
+#include <random>
+#include <set>
+#include <stdexcept>
+#include <vector>
+
 using namespace fake;
 using asio::ip::udp;
 using Peer = dh::Transport::Peer;
@@ -39,9 +44,23 @@ struct Remote
     }
 };
 
+/// Nobody holds it until the test opens it, so it is none that the system gives to a socket that asks for any port (Linux from 32768,
+/// macOS and Windows from 49152), and none that was given before (#346)
 uint16_t freePort(asio::io_context &loop)
 {
-    return udp::socket(loop, udp::endpoint(udp::v4(), 0)).local_endpoint().port();
+    constexpr int first = 20000, count = 10000;
+    static int next = static_cast<int>(std::random_device()() % count);
+    for (int tried = 0; tried < count; ++tried) {
+        const auto port = static_cast<uint16_t>(first + next);
+        next = (next + 1) % count;
+        udp::socket socket(loop, udp::v4());
+        asio::error_code taken;
+        socket.bind(udp::endpoint(udp::v4(), port), taken);
+        if (!taken) {
+            return port;
+        }
+    }
+    throw std::runtime_error("no free port");
 }
 
 } // namespace
@@ -53,6 +72,22 @@ TEST_CASE("settles() waits its time also when nothing waits in the loop")
     const auto start = std::chrono::steady_clock::now();
     settles(loop);
     CHECK(std::chrono::steady_clock::now() - start >= 50ms);
+}
+
+TEST_CASE("a port for later is none that another socket can get meanwhile")
+{
+    asio::io_context loop;
+    std::set<uint16_t> given;
+    std::vector<udp::socket> others;
+    for (int i = 0; i < 200; ++i) {
+        given.insert(freePort(loop));
+        others.emplace_back(loop, udp::endpoint(udp::v4(), 0));      // any port, as every program asks
+    }
+    CHECK(given.size() == 200);
+    for (const udp::socket &other : others) {
+        CHECK(given.count(other.local_endpoint().port()) == 0);
+    }
+    CHECK(*given.rbegin() < 32768);
 }
 
 TEST_CASE("each address is a peer, and an answer goes only to it")

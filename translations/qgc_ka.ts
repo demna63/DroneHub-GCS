@@ -40,6 +40,10 @@
       <translation>ძრავა ამ დრონის ფრენის რეჟიმებს არ იცნობს, ამიტომ მის დაბრუნებას ვერ შეძლებდა.</translation>
     </message>
     <message>
+      <source>The vehicle says that it is a multicopter, but its flight modes are those of another kind of vehicle.</source>
+      <translation>დრონი თავს მულტიკოპტერად აცხადებს, მაგრამ მისი ფრენის რეჟიმები სხვა ტიპის აპარატისაა.</translation>
+    </message>
+    <message>
       <source>The vehicle is armed, but the mission was not started: its flight mode has changed.</source>
       <translation>დრონი დაქოქილია, მაგრამ მისია არ დაწყებულა: ფრენის რეჟიმი შეიცვალა.</translation>
     </message>
@@ -75,6 +79,158 @@
       <source>Start of the mission</source>
       <translation>მისიის დაწყება</translation>
     </message>
+    <message>
+      <source>The engine has not heard this vehicle</source>
+      <translation>ძრავას ამ დრონისგან ჯერ არაფერი მიუღია</translation>
+    </message>
+    <message>
+      <source>The vehicle has not been heard for some seconds, so it is not known how it is now</source>
+      <translation>დრონი რამდენიმე წამია არ ისმის, ამიტომ მისი მდგომარეობა უცნობია</translation>
+    </message>
+    <message>
+      <source>The connection to the vehicle is lost</source>
+      <translation>დრონთან კავშირი დაიკარგა</translation>
+    </message>
+    <message>
+      <source>Nothing could be sent over the link</source>
+      <translation>კავშირით გაგზავნა ვერ მოხერხდა</translation>
+    </message>
+    <message>
+      <source>The same command is still waiting for its answer</source>
+      <translation>იგივე ბრძანება ჯერ კიდევ პასუხს ელოდება</translation>
+    </message>
+    <message>
+      <source>The command before may still reach the vehicle. Try again in some seconds</source>
+      <translation>წინა ბრძანებამ დრონამდე შეიძლება ჯერ კიდევ მიაღწიოს. სცადეთ რამდენიმე წამში</translation>
+    </message>
+    <message>
+      <source>Too many commands are waiting for an answer</source>
+      <translation>პასუხს ზედმეტად ბევრი ბრძანება ელოდება</translation>
+    </message>
+    <message>
+      <source>The engine never sends this command</source>
+      <translation>ძრავა ამ ბრძანებას არასდროს აგზავნის</translation>
+    </message>
+    <message>
+      <source>A newer command has replaced it</source>
+      <translation>ის ახალმა ბრძანებამ შეცვალა</translation>
+    </message>
+    <message>
+      <source>The vehicle does not answer</source>
+      <translation>დრონი არ პასუხობს</translation>
+    </message>
+    <message>
+      <source>The vehicle does not answer. The command may still reach it</source>
+      <translation>დრონი არ პასუხობს. ბრძანებამ შეიძლება ჯერ კიდევ მიაღწიოს</translation>
+    </message>
+    <message>
+      <source>The answer is perhaps to the command before. This one may still reach the vehicle</source>
+      <translation>პასუხი შეიძლება წინა ბრძანებას ეხებოდეს. ამან დრონამდე შეიძლება ჯერ კიდევ მიაღწიოს</translation>
+    </message>
+    <message>
+      <source>The vehicle has accepted the command, but does not do it</source>
+      <translation>დრონმა ბრძანება მიიღო, მაგრამ არ ასრულებს</translation>
+    </message>
+    <message>
+      <source>The vehicle does not show whether it has done it</source>
+      <translation>დრონიდან არ ჩანს, შესრულდა თუ არა</translation>
+    </message>
+    <message>
+      <source>The vehicle has refused it, but does not show how it is now</source>
+      <translation>დრონმა უარი თქვა, მაგრამ მისი მდგომარეობა არ ჩანს</translation>
+    </message>
+    <message>
+      <source>The vehicle has begun, and says nothing more</source>
+      <translation>დრონმა შესრულება დაიწყო და მეტს არაფერს ამბობს</translation>
+    </message>
+    <message>
+      <source>The vehicle is in the air</source>
+      <translation>დრონი ჰაერშია</translation>
+    </message>
+    <message>
+      <source>The engine does not know this flight mode of the vehicle</source>
+      <translation>ძრავა დრონის ამ ფრენის რეჟიმს არ იცნობს</translation>
+    </message>
+    <message>
+      <source>This flight mode cannot be chosen from here</source>
+      <translation>ამ ფრენის რეჟიმის არჩევა აქედან შეუძლებელია</translation>
+    </message>
+    <message>
+      <source>Another flight mode was chosen meanwhile</source>
+      <translation>ამასობაში სხვა ფრენის რეჟიმი აირჩიეს</translation>
+    </message>
+    <message>
+      <source>Somebody else has armed the vehicle</source>
+      <translation>დრონი სხვამ დაქოქა</translation>
+    </message>
+    <message>
+      <source>The vehicle is disarmed again</source>
+      <translation>დრონი ისევ გაითიშა</translation>
+    </message>
+    <message>
+      <source>The vehicle is in the mode Takeoff: when it is armed, it takes off. Choose another mode first</source>
+      <translation>დრონი აფრენის რეჟიმშია: დაქოქვისას აფრინდება. ჯერ სხვა რეჟიმი აირჩიეთ</translation>
+    </message>
+    <message>
+      <source>The vehicle is being armed already</source>
+      <translation>დრონი უკვე იქოქება</translation>
+    </message>
+    <message>
+      <source>It cannot be checked whether the plan in the vehicle is the one that you know</source>
+      <translation>ვერ მოწმდება, დრონში ის გეგმაა თუ არა, რომელსაც თქვენ იცნობთ</translation>
+    </message>
+    <message>
+      <source>The check before arming has failed</source>
+      <translation>დაქოქვამდე შემოწმება ვერ გაიარა</translation>
+    </message>
+    <message>
+      <source>The check before arming does not end</source>
+      <translation>დაქოქვამდე შემოწმება არ სრულდება</translation>
+    </message>
+    <message>
+      <source>The parameters of the vehicle do not come any more, so they could not be checked</source>
+      <translation>დრონის პარამეტრები აღარ მოდის, ამიტომ ვერ შემოწმდა</translation>
+    </message>
+    <message>
+      <source>Something has changed in the vehicle, and you have to agree to it first</source>
+      <translation>დრონში რაღაც შეიცვალა და ჯერ თქვენი თანხმობაა საჭირო</translation>
+    </message>
+    <message>
+      <source>Only a multicopter takes off this way</source>
+      <translation>ასე მხოლოდ მულტიკოპტერი აფრინდება</translation>
+    </message>
+    <message>
+      <source>The height must be more than 0 m</source>
+      <translation>სიმაღლე 0 მეტრზე მეტი უნდა იყოს</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed already</source>
+      <translation>დრონი უკვე დაქოქილია</translation>
+    </message>
+    <message>
+      <source>It is not known yet whether the vehicle is armed</source>
+      <translation>ჯერ უცნობია, დაქოქილია თუ არა დრონი</translation>
+    </message>
+    <message>
+      <source>The height of the vehicle above the sea is not known</source>
+      <translation>დრონის სიმაღლე ზღვის დონიდან უცნობია</translation>
+    </message>
+    <message>
+      <source>The vehicle was disarmed before it left the ground</source>
+      <translation>დრონი მიწიდან აწევამდე გაითიშა</translation>
+    </message>
+    <message>
+      <source>The vehicle is armed, but does not show that it has left the ground</source>
+      <translation>დრონი დაქოქილია, მაგრამ მიწიდან აწევა არ ჩანს</translation>
+    </message>
+    <message>
+      <source>The vehicle stays armed</source>
+      <translation>დრონი დაქოქილი რჩება</translation>
+    </message>
+    <message>
+      <source>%1. The vehicle stays armed</source>
+      <translation>%1. დრონი დაქოქილი რჩება</translation>
+    </message>
   </context>
   <context>
     <name>EngineArmCard</name>
@@ -101,6 +257,22 @@
     <message>
       <source>Agree and continue</source>
       <translation>თანხმობა და გაგრძელება</translation>
+    </message>
+    <message>
+      <source>The mission is not in the vehicle any more, so there is nothing to start. Upload it again.</source>
+      <translation>მისია დრონში აღარ არის, ამიტომ დასაწყები არაფერია. ატვირთეთ თავიდან.</translation>
+    </message>
+    <message>
+      <source>Uploaded from here, and not in the vehicle any more: %1. Upload it again, or say that this is right.</source>
+      <translation>აქედან აიტვირთა და დრონში აღარ არის: %1. ატვირთეთ თავიდან, ან დაადასტურეთ, რომ ასე სწორია.</translation>
+    </message>
+    <message>
+      <source>Open the plan</source>
+      <translation>გეგმის გახსნა</translation>
+    </message>
+    <message>
+      <source>This is right, continue</source>
+      <translation>გაქრობა სწორია, გაგრძელება</translation>
     </message>
   </context>
   <context>
@@ -27357,12 +27529,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location line="+0"/>
       <source>Acres</source>
-      <translation>ჰექტარი</translation>
+      <translation>აკრი</translation>
     </message>
     <message>
       <location line="+0"/>
       <source>SquareMiles</source>
-      <translation>SquareMiles</translation>
+      <translation>კვადრატული მილი</translation>
     </message>
     <message>
       <location line="+10"/>

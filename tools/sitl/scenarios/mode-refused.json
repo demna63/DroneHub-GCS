@@ -113,7 +113,23 @@
         }
       },
       "told": "Mode change to Auto failed",
-      "message": ".+ \\(MAV_CMD_DO_SET_MODE\\) (ბრძანება ვერ მოხერხდა|command failed)"
+      "message": ".+ \\(MAV_CMD_DO_SET_MODE\\) (ბრძანება ვერ მოხერხდა|command failed)",
+      "engine_on": {
+        "arducopter": {
+          "why": "the engine says it in its own words, with the reason of the vehicle",
+          "message": "(დრონი რეჟიმზე „Auto“ არ გადავიდა|The vehicle has not changed to the flight mode Auto)\\. Mode change to Auto failed.*"
+        },
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE and says it in its own words, with the reason of the vehicle. PX4 itself gives a second one",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "message": "((დრონი რეჟიმზე „Mission“ არ გადავიდა|The vehicle has not changed to the flight mode Mission)\\. Switching to Mission is currently not available.*|Switching to mode 'Mission' is currently not possible .+)"
+        }
+      }
     },
     {
       "do": "act",
@@ -138,6 +154,18 @@
               1
             ]
           }
+        }
+      },
+      "engine_on": {
+        "px4": {
+          "why": "the engine changes the mode with MAV_CMD_DO_SET_MODE, and a heartbeat has to show it. Without the engine it is SET_MODE",
+          "sent": {
+            "COMMAND_LONG:MAV_CMD_DO_SET_MODE": [
+              1,
+              1
+            ]
+          },
+          "changes_mode": "land"
         }
       }
     }

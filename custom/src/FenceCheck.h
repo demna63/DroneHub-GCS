@@ -33,10 +33,14 @@ public:
 
     /// Returns at once, the result comes with checked()
     Q_INVOKABLE void check() { _check(false); }
+    /// The question whether to fly is shown now
+    Q_INVOKABLE void checkBeforeArm();
 
 signals:
     void changed();
     void checked();
+    /// Before the check of the geofence begins. Our engine reads the whole plan then, and the geofence with it (CustomPlugin)
+    void armIsAsked(int vehicleId);
 
 private:
     void _check(bool onlyCount);

@@ -62,6 +62,7 @@ void StagedParameters::_activeVehicleChanged(Vehicle *vehicle)
     _writing = false;
     _inFlight = false;
     _beforeFlight.clear();
+    _switchedOff.clear();
     _failed = false;
     _writtenNeedsReboot = false;
     _message.clear();
@@ -254,6 +255,20 @@ QVariant StagedParameters::rawValue(Fact *fact) const
 {
     // The translator that QGC calls "cooked" turns a cooked value into a raw one
     return fact && fact->metaData() ? fact->metaData()->cookedTranslator()(value(fact)) : value(fact);
+}
+
+QVariant StagedParameters::vehicleRawValue(Fact *fact) const
+{
+    return fact->metaData() ? fact->metaData()->cookedTranslator()(vehicleValue(fact)) : vehicleValue(fact);
+}
+
+QVariant StagedParameters::ownRawValue(Fact *fact) const
+{
+    const qsizetype index = _indexOf(fact);
+    if (index < 0 || !_entries.at(index).suggested) {
+        return rawValue(fact);
+    }
+    return vehicleRawValue(fact);
 }
 
 QString StagedParameters::setRaw(Fact *fact, const QVariant &rawValue)

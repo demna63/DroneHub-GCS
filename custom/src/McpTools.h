@@ -8,6 +8,7 @@
 
 class Fact;
 class FactGroup;
+class ParameterManager;
 class LinkLossMonitor;
 class PlanDraft;
 class StagedParameters;
@@ -26,6 +27,9 @@ public:
 
     /// Attaches a handler to every tool. Call once, after QGC has created the vehicle list.
     void init(McpProtocol &protocol);
+
+    /// Whether the parameters of the app are surely those of the vehicle, and why not
+    static QJsonObject parametersState(const ParameterManager *manager);
 
 private:
     using Result = McpProtocol::Result;

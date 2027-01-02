@@ -13,7 +13,10 @@ namespace dh {
 
 namespace {
 
-constexpr const char *kWaits = "the answer to the one before is still open";
+using Reason = CommandSender::Reason;
+using Why = CommandSender::Why;
+
+Why notHeardLately() { return {Reason::NotHeardLately, "how the vehicle is now is not known: nothing was heard of it lately"}; }
 
 /// 0 or 1 and nothing else: by force ArduPilot arms without its checks, both stop the motors in the air, and at a number that
 /// is not one its simulator ends
@@ -31,7 +34,7 @@ struct CommandSender::Open
     Order order;
     Done done;
     bool once = false;
-    std::string stopped{};          ///< why it is not sent any more
+    Why stopped{};                  ///< why it is not sent any more
 
     int tries = 0;
     int refusedByLink = 0;          ///< since the last try
@@ -113,7 +116,7 @@ struct CommandSender::Work
     void close();
     void send(Order order, Done done);
     bool open(uint8_t systemId, uint16_t command) const;
-    void stop(uint8_t systemId, uint16_t command, const std::string &why);
+    void stop(uint8_t systemId, uint16_t command, const Why &why);
     void tick();
 
 private:
@@ -170,7 +173,7 @@ void CommandSender::tick()
     work->tick();
 }
 
-void CommandSender::stop(uint8_t systemId, uint16_t command, const std::string &why) { _work->stop(systemId, command, why); }
+void CommandSender::stop(uint8_t systemId, uint16_t command, const Why &why) { _work->stop(systemId, command, why); }
 
 bool CommandSender::open(uint8_t systemId, uint16_t command) const { return _work->open(systemId, command); }
 
@@ -219,22 +222,22 @@ void CommandSender::Work::_takeOrders()
 void CommandSender::Work::_take(Order order, Done done)
 {
     const Time now = _now();
-    const auto notSent = [&](const char *why) {
-        _ended.emplace_back(std::move(done), Result{.how = How::NotSent, .why = why});
+    const auto notSent = [&](Why why) {
+        _ended.emplace_back(std::move(done), Result{.how = How::NotSent, .why = std::move(why)});
     };
     if (order.command == MAV_CMD_COMPONENT_ARM_DISARM && !isPlainArmOrDisarm(order)) {
-        return notSent("only to arm or to disarm, and not by force");
+        return notSent({Reason::NotAllowed, "only to arm or to disarm, and not by force"});
     }
     if (order.command == MAV_CMD_REQUEST_MESSAGE && order.params[1] != 0 && !order.isAnswer) {
-        return notSent("it is not said which of these messages is the answer");
+        return notSent({Reason::NotAllowed, "it is not said which of these messages is the answer"});
     }
     if (!_engine.vehicle(order.systemId)) {
-        return notSent(Engine::Sent{Engine::Sent::Why::NoVehicle}.text());
+        return notSent({Reason::NoVehicle, Engine::Sent{Engine::Sent::Why::NoVehicle}.text()});
     }
     Known &known = _known[order.systemId];
     order.evenIfSilent &= !onlyOnce(order);
     if (!order.evenIfSilent && (!known.heard || now - *known.heard > _config.old)) {
-        return notSent("how the vehicle is now is not known: nothing was heard of it lately");
+        return notSent(notHeardLately());
     }
     Open one{.order = std::move(order), .done = {}};
     one.once = onlyOnce(one.order);
@@ -244,23 +247,23 @@ void CommandSender::Work::_take(Order order, Done done)
         const auto doubt = known.doubts.find(command);
         if (doubt != known.doubts.end()) {
             if (now < doubt->second) {
-                return notSent("the one before may still arrive");
+                return notSent({Reason::MayStillArrive, "the one before may still arrive"});
             }
             known.doubts.erase(doubt);
         }
         if (known.open.size() >= _config.mostOpen) {
-            return notSent("too many commands are open");       // later nobody expects it any more
+            return notSent({Reason::TooMany, "too many commands are open"});       // later nobody expects it any more
         }
     }
     if (open(one.order.systemId, command)) {
         if (one.once || !one.order.newest) {
-            return notSent(kWaits);
+            return notSent({Reason::StillOpen, "the answer to the one before is still open"});
         }
         const auto same = [command](const Open &other) { return other.order.command == command; };
         for (std::list<Open> *const list : {&known.open, &known.waiting}) {
             for (Open &other : *list) {
                 if (same(other)) {
-                    _end(known, other, {.how = other.tries > 0 ? How::Replaced : How::NotSent, .why = "a newer one has replaced it"});
+                    _end(known, other, {.how = other.tries > 0 ? How::Replaced : How::NotSent, .why = {Reason::Newer, "a newer one has replaced it"}});
                 }
             }
         }
@@ -275,7 +278,7 @@ void CommandSender::Work::_take(Order order, Done done)
     }
 }
 
-void CommandSender::Work::stop(uint8_t systemId, uint16_t command, const std::string &why)
+void CommandSender::Work::stop(uint8_t systemId, uint16_t command, const Why &why)
 {
     const auto known = _known.find(systemId);
     if (known == _known.end()) {
@@ -481,7 +484,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
 {
     const Time now = _now();
     const uint8_t systemId = one.order.systemId;
-    const auto ends = [&one](How how, const std::string &why = {}) { return Result{.how = how, .result = one.result, .why = why, .sent = one.tries}; };
+    const auto ends = [&one](How how, const Why &why = {}) { return Result{.how = how, .result = one.result, .why = why, .sent = one.tries}; };
 
     if (one.shows || (one.accepted && !one.order.isSo)) {
         return ends(How::Done);
@@ -489,7 +492,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
     const auto vehicle = _engine.vehicle(systemId);
     const bool lost = !vehicle || vehicle->lost;
     if (lost && one.wasThere) {
-        return ends(one.tries > 0 ? How::Unknown : How::NotSent, "the vehicle is lost");
+        return ends(one.tries > 0 ? How::Unknown : How::NotSent, {Reason::Lost, "the vehicle is lost"});
     }
     one.wasThere |= !lost;
 
@@ -499,7 +502,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
             return ends(How::NotSent, one.stopped);
         }
         if (linkRefuses) {
-            return ends(How::NotSent, "the link does not take it");
+            return ends(How::NotSent, {Reason::LinkRefuses, "the link does not take it"});
         }
         if (now - one.tried >= _config.refusedAgain) {
             _transmit(known, one);
@@ -511,7 +514,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
             return ends(How::Refused);
         }
         if (now - *one.refused >= _roundTrip.wait(systemId)) {
-            return ends(How::Unknown, "the vehicle has refused it, but does not show how it is now");
+            return ends(How::Unknown, {Reason::RefusedNotShown, "the vehicle has refused it, but does not show how it is now"});
         }
     }
     if (one.order.isSo && now - one.asked >= _config.askState) {
@@ -524,7 +527,7 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
         return now - *one.cancelled >= _roundTrip.wait(systemId) ? std::optional(ends(How::Refused)) : std::nullopt;
     }
     if (one.progress && !one.accepted) {
-        return now >= one.progressUntil ? std::optional(ends(How::Unknown, "the vehicle has begun, and says nothing more")) : std::nullopt;
+        return now >= one.progressUntil ? std::optional(ends(How::Unknown, {Reason::SaysNothingMore, "the vehicle has begun, and says nothing more"})) : std::nullopt;
     }
     if (now - one.last < _roundTrip.wait(systemId, one.tries - 1)) {
         return {};
@@ -539,14 +542,15 @@ std::optional<CommandSender::Result> CommandSender::Work::_judge(Known &known, O
         return {};
     }
     if (!one.showsNot) {
-        return ends(How::Unknown, "the vehicle does not show it");
+        return ends(How::Unknown, {Reason::NotShown, "the vehicle does not show it"});
     }
     // Accepted, but not done: that was perhaps a second answer to the command before
     if (one.once && (!one.accepted || one.mixed)) {
-        return ends(How::Unknown, one.doubtful || one.accepted ? "the answer is perhaps to the command before: it may still arrive"
-                                               : "the vehicle does not answer: it may still arrive");
+        return ends(How::Unknown, one.doubtful || one.accepted ? Why(Reason::AnswerToOlder, "the answer is perhaps to the command before: it may still arrive")
+                                                                      : Why(Reason::NoAnswerMayArrive, "the vehicle does not answer: it may still arrive"));
     }
-    return ends(How::NotDone, one.accepted ? "the vehicle has accepted it, but does not do it" : "the vehicle does not answer");
+    return ends(How::NotDone, one.accepted ? Why(Reason::NotDone, "the vehicle has accepted it, but does not do it")
+                                            : Why(Reason::NoAnswer, "the vehicle does not answer"));
 }
 
 void CommandSender::Work::_end(Known &known, Open &one, Result result)
@@ -599,7 +603,7 @@ void CommandSender::Work::_judgeAll()
                 continue;
             }
             if (!next.order.evenIfSilent && (!known.heard || now - *known.heard > _config.old)) {
-                _end(known, next, {.how = How::NotSent, .why = "how the vehicle is now is not known: nothing was heard of it lately"});
+                _end(known, next, {.how = How::NotSent, .why = notHeardLately()});
                 continue;
             }
             _begin(known, std::move(next));

@@ -39,6 +39,8 @@ int stageFromVehicle(int chargeState)
     }
 }
 
+/// Also one that may be old (ParameterManager::parametersCurrent): what is made of it here is only a warning, and to lose the number
+/// of the cells or "the failsafe is off" with the link, in flight, would take a warning away
 std::optional<double> parameter(Vehicle *vehicle, const QString &name)
 {
     ParameterManager *const manager = vehicle->parameterManager();

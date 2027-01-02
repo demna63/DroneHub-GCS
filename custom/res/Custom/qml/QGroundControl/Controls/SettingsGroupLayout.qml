@@ -16,6 +16,9 @@ ColumnLayout {
 
     property alias contentSpacing: _contentLayout.spacing
 
+    /// Width that the rows need, without the heading and its description (these wrap)
+    readonly property real rowsImplicitWidth: outerRect.implicitWidth
+
     property string defaultBorderColor  : Theme.toastBorder
     property string outerBorderColor    : defaultBorderColor
 

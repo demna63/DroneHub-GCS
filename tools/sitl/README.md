@@ -45,6 +45,13 @@ cd PX4-Autopilot && make px4_sitl_sih && cd ..      # python 3.12 with Tools/set
 tools/sitl/run.py <app> --vehicle px4 --px4 PX4-Autopilot/build/px4_sitl_sih --work /tmp/sitl-work
 ```
 
+On a Mac the clock of this simulator can run slower than the one on the wall: 19 % on an M-series MacBook Air, 2027-01-02. What the vehicle says
+of its start then moves forward, and the app takes a vehicle that was away for a while for one that has started again. A scenario
+that writes in flight after a cut (`params-in-flight`) fails there with PX4 and says so. Run it on Linux; ArduCopter keeps the time.
+
+With AddressSanitizer on a Mac: `ASAN_OPTIONS=detect_container_overflow=0`. Qt is not built with it, and the first list that
+crosses over ends the app.
+
 PX4 keeps its lock and its socket in `/tmp/px4_lock-<instance>` and `/tmp/px4-sock-<instance>`: a sandbox has to allow that.
 
 A scenario asks for a result, not for the packets of QGroundControl: other timeouts and another number of retries are fine.
@@ -117,6 +124,10 @@ found and its parameters are read, but no plan.
 it again with the same home folder. `keeps` says whether the vehicle must still have the mission of the last upload then. `resume_mission` names the mission that must be there afterwards, and the geofence and the rally points
 that must stay. `plan_warning` says whether the Fly view warns about the plan (`expected`).
 
+`other_station_sets_params` cuts the link, changes `values` (real numbers only) on the link of `run.py` and restores the link. The app has `old_within` seconds
+to say that its parameters may be old, and after the link is back `right_within` seconds to have the new ones. In between it may never say that the old
+values are right. Only the engine reads them again by itself, so the scenario has `with_engine`.
+
 `other_station_clears_fence` is done by `run.py` itself on its own link. The app gets 45 s to notice.
 
 ### Known failures
@@ -139,6 +150,7 @@ A flight is the end of a scenario: the parameters are compared after it.
 | `wait` | Only waits for `vehicle` |
 | `break_engine` | An error in the engine of the app (`with_engine`), as a fault in its code would be: from then on the app must write nothing to the vehicle, and say so |
 | `cut_link`, `restore_link` | `proxy.py` passes nothing on, in both directions; the app keeps running and keeps its connection open, so it has to find the vehicle again by itself |
+| `set_params_in_flight` | the user writes `values` from a tuning page while the vehicle flies. The app must report them as written; what the vehicle has is compared after the flight, since the watcher has the only link |
 
 `vehicle` is what the vehicle must do: `armed`, `landed`, `navigates` (it has a position), `mode`, `altitude: [m, tolerance]`,
 `home: m` and `near: [lat, lon, m]` (not farther than), `reached` (exactly these items, in this order, counted from 0). `says`: the vehicle
@@ -200,7 +212,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | Command | Answer when it is done |
 |---|---|
 | `{"cmd":"connect","udp_port":14560,"units":"metric"}` | `{"ok":true,"params":1359}`: vehicle found, all parameters and its plan read. The user has chosen these units (or `imperial`) |
-| `{"cmd":"set_params","values":{"WP_ACC":2.75}}` | `{"ok":…,"written":[…],"not_written":[…],"not_sent":[…],"message":…}`; values as the vehicle holds them. `not_written`: sent, but not confirmed. `not_sent`: the app has stopped before it |
+| `{"cmd":"set_params","values":{"WP_ACC":2.75}}`, with `"in_flight":true` the gains of a flying vehicle | `{"ok":…,"written":[…],"not_written":[…],"not_sent":[…],"message":…}`; values as the vehicle holds them. `not_written`: sent, but not confirmed. `not_sent`: the app has stopped before it |
 | `{"cmd":"upload_mission","home":[…],"mission":[…],"fence":{…},"rally":[…]}` | `{"ok":…,"uploaded":["mission",…],"not_uploaded":[…],"message":…,"warning":"…"}`; as in the scenarios, with numbers for `command` and `frame`. `warning`: what the Fly view shows about an incomplete plan |
 | `{"cmd":"params"}` | `{"ok":true,"values":{"WP_ACC":2.5,…}}`: all that the app has; `ok` is false when it knows that some are missing |
 | `{"cmd":"download_mission"}` | `{"ok":…,"message":…,"mission":[{"seq":0,"command":16,"frame":3,"params":[…]}],"fence":[…],"rally":[…]}`: read from the vehicle now |
@@ -219,7 +231,7 @@ One JSON object per line on stdin; one answer per line on stdout, after `DRIVER 
 | `{"cmd":"use_vehicle","id":2}` | as `connect`: the app shows this vehicle, and the commands are for it |
 | `{"cmd":"select_vehicles"}` | `{"ok":true,"selected":2}`: all of them, for commands to several vehicles |
 | `{"cmd":"disconnect","id":2}` | `{"ok":true}` at once: the link of this vehicle is closed, the app forgets the vehicle a moment later |
-| `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0 |
+| `{"cmd":"quit"}` | `{"ok":true}`, then the app ends the way it does for the user, with exit code 0. An end that `ExitGuard` had to cut off is a fault, too: it has the same code |
 
 A command that cannot be done: `{"ok":false,"error":…}`. The end of stdin ends the app, and so does a stdin that
 cannot be waited for (`/dev/null` on macOS). With `--unittest` the driver does not start.

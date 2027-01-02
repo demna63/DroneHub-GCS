@@ -42,15 +42,18 @@ class Commands
 public:
     using Time = Engine::Time;
     using How = CommandSender::How;
+    using Reason = CommandSender::Reason;
+    using Why = CommandSender::Why;
 
     struct Result
     {
         How how = How::NotSent;
         std::optional<uint8_t> result{};        ///< MAV_RESULT of the last answer that counts
         std::vector<std::string> reasons{};     ///< of the vehicle, as it wrote them
-        std::string why{};                      ///< in our words
+        Why why{};                              ///< in our words
         int sent = 0;
         std::vector<std::string> toConfirm{};   ///< to arm: what the user has to agree to first, all of it. See BeforeArm
+        bool leftArmed = false;                 ///< the takeoff has failed, or another mode has ended it, and the vehicle is armed. Also when it has said why
     };
     using Done = std::function<void(const Result &)>;
 
@@ -124,8 +127,13 @@ public:
     /// the user orders something else, no further step follows. A PX4 that is left disarmed in the mode Takeoff is brought back to Hold
     void takeoff(uint8_t systemId, float height, Done done, std::vector<std::string> agreed = {});
 
-    /// That can be set. Empty also when nobody knows the modes of such a vehicle
+    /// That can be set. Empty also when nobody knows the modes of such a vehicle, and when an ArduPilot calls one of its modes
+    /// otherwise than the table does: a QuadPlane may call itself a quadrotor, and its number 6 is not RTL (#292). It is asked
+    /// when it is first heard and when it was lost: one of its modes, until there is one that the table knows too. A firmware
+    /// that does not answer is taken for what its HEARTBEAT says: on a bad link nobody may be kept from bringing it home
     std::vector<Mode> modes(uint8_t systemId) const;
+    /// That an ArduPilot calls one of its modes otherwise, and which. Empty: nothing is known against it
+    std::string whyNotThisKind(uint8_t systemId) const;
 
     void onEvent(std::function<void(const Event &)> handler) { _onEvent = std::move(handler); }
     void tick();
@@ -135,7 +143,8 @@ private:
 
     class Texts;
 
-    void _send(CommandSender::Order order, Done done);
+    /// ended: at once when the sender knows it, before the reasons of a refusal are there
+    void _send(CommandSender::Order order, Done done, std::function<void(How)> ended = {});
     void _check(uint8_t systemId, Reasons::Ended ended);
     void _orderMode(uint8_t systemId, std::string_view name, Done done);
     void _orderArm(uint8_t systemId, Done done);
@@ -143,10 +152,12 @@ private:
     void _step(uint8_t systemId, int flow);
     void _next(uint8_t systemId, int flow, const Result &result);
     void _endFlow(uint8_t systemId, Result result);
-    void _stopFlow(uint8_t systemId, const std::string &why);
+    void _stopFlow(uint8_t systemId, const Why &why);
     void _tickFlow(uint8_t systemId);
     void _height(const mavlink_message_t &message);
     void _param(const mavlink_message_t &message);
+    void _modeName(const mavlink_message_t &message);
+    void _askModes(uint8_t systemId);
     Time _late(uint8_t systemId) const;
     void _heartbeat(const mavlink_message_t &message);
     void _landed(const mavlink_message_t &message);

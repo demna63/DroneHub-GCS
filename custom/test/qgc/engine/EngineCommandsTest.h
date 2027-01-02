@@ -34,10 +34,18 @@ private slots:
     void _byForceNothing();
     void _emergencyStopGoesTheOldWay();
     void _takeoff();
+    void _refusedTakeoffLeavesItArmed_data();
+    void _refusedTakeoffLeavesItArmed();
     void _mission();
     void _missionIsNotStartedInAnotherMode();
+    void _aPartThatIsGoneIsAskedAbout();
+    void _aPartThatIsGoneDoesNotHideAnotherReason();
+    void _withoutItsMissionNothingIsStarted();
+    void _theQuestionStaysWithItsVehicle();
+    void _aPartThatIsGoneIsNotAskedAboutWhenMoreIsWrong();
     void _unknownModesNothingIsArmed();
     void _afterAnErrorNothingIsSent();
+    void _everyReasonHasAGeorgianText();
 
 private:
     void _engineOn();

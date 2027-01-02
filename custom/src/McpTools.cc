@@ -246,8 +246,11 @@ McpTools::Result McpTools::_status(const QJsonObject &) const
         { QStringLiteral("position"), position(vehicle->coordinate()) },
         { QStringLiteral("home"), position(vehicle->homePosition()) },
         { QStringLiteral("link_loss_percent"), number(_linkLoss->lossPercent()) },
-        { QStringLiteral("parameters_loaded"), vehicle->parameterManager()->parametersReady() },
     };
+    const QJsonObject parameters = parametersState(vehicle->parameterManager());
+    for (auto one = parameters.begin(); one != parameters.end(); ++one) {
+        object.insert(one.key(), one.value());
+    }
     if (vehicle->firmwareMajorVersion() >= 0) {
         object.insert(QStringLiteral("firmware_version"), QStringLiteral("%1.%2.%3").arg(vehicle->firmwareMajorVersion())
                                                               .arg(vehicle->firmwareMinorVersion()).arg(vehicle->firmwarePatchVersion()));
@@ -312,6 +315,18 @@ McpTools::Result McpTools::_status(const QJsonObject &) const
     return { object, QString() };
 }
 
+QJsonObject McpTools::parametersState(const ParameterManager *manager)
+{
+    QJsonObject state{
+        { QStringLiteral("parameters_loaded"), manager->parametersReady() },
+        { QStringLiteral("parameters_current"), manager->parametersCurrent() && !manager->missingParameters() },
+    };
+    if (const QString warning = manager->loadWarning(); !warning.isEmpty()) {
+        state.insert(QStringLiteral("parameters_warning"), warning);
+    }
+    return state;
+}
+
 McpTools::Result McpTools::_parameters(const QJsonObject &arguments) const
 {
     Vehicle *const vehicle = activeVehicle();
@@ -339,7 +354,10 @@ McpTools::Result McpTools::_parameters(const QJsonObject &arguments) const
                 break;
             }
         }
-        return { QJsonObject{ { QStringLiteral("parameters"), found }, { QStringLiteral("not_on_this_vehicle"), missing } }, QString() };
+        QJsonObject answer = parametersState(manager);
+        answer.insert(QStringLiteral("parameters"), found);
+        answer.insert(QStringLiteral("not_on_this_vehicle"), missing);
+        return { answer, QString() };
     }
 
     const QString search = arguments.value(QLatin1String("search")).toString().trimmed();
@@ -372,7 +390,10 @@ McpTools::Result McpTools::_parameters(const QJsonObject &arguments) const
     for (qsizetype i = 0; i < std::min<qsizetype>(hits.count(), limit); i++) {
         list.append(_parameter(hits.at(i).fact, false));
     }
-    return { QJsonObject{ { QStringLiteral("parameters"), list }, { QStringLiteral("matches"), hits.count() } }, QString() };
+    QJsonObject answer = parametersState(manager);
+    answer.insert(QStringLiteral("parameters"), list);
+    answer.insert(QStringLiteral("matches"), hits.count());
+    return { answer, QString() };
 }
 
 McpTools::Result McpTools::_telemetry(const QJsonObject &arguments) const
@@ -517,6 +538,9 @@ McpTools::Result McpTools::_suggest(const QJsonObject &arguments)
         _staged->setSuggestionReason(reason);
     }
     QString note = QStringLiteral("Nothing is written yet. The user sees the list in DroneHub GCS and decides there.");
+    if (!manager->parametersCurrent()) {
+        note += QStringLiteral(" The parameters of the app may be old: read them again before you rely on them.");
+    }
     if (vehicle->armed()) {
         note += QStringLiteral(" The vehicle is armed: the app writes parameters only after it is disarmed.");
     }
