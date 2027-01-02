@@ -38,6 +38,7 @@ public:
     bool sendVital(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendVital(data, to), data); }
     bool sendFirst(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendFirst(data, to), data); }
     bool sendLatest(std::span<const uint8_t> data, Peer to, uint32_t what) override { return _tell(_transport->sendLatest(data, to, what), data); }
+    bool sendInTurn(std::span<const uint8_t> data, Peer to, uint32_t what) override { return _tell(_transport->sendInTurn(data, to, what), data); }
     bool sendLast(std::span<const uint8_t> data, Peer to) override { return _tell(_transport->sendLast(data, to), data); }
     void tick() override { _transport->tick(); }
     void forget(Peer peer) override { _transport->forget(peer); }
@@ -88,3 +89,5 @@ static_assert(std::is_same_v<decltype(&EngineTap::sendLatest), bool (EngineTap::
 static_assert(std::is_same_v<decltype(&EngineTap::sendLast), bool (EngineTap::*)(std::span<const uint8_t>, dh::Transport::Peer)>,
               "EngineTap has to pass sendLast on to its transport");
 static_assert(std::is_same_v<decltype(&EngineTap::tick), void (EngineTap::*)()>, "EngineTap has to pass tick on to its transport");
+static_assert(std::is_same_v<decltype(&EngineTap::sendInTurn), bool (EngineTap::*)(std::span<const uint8_t>, dh::Transport::Peer, uint32_t)>,
+              "EngineTap has to pass sendInTurn on to its transport");

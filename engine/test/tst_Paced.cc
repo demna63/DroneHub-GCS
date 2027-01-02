@@ -228,6 +228,28 @@ TEST_CASE("Paced: sticks leave every second place to a transfer")
     CHECK(others > 20);
 }
 
+TEST_CASE("Paced: what goes on beside each other takes turns, and each keeps its order")
+{
+    Narrow link;
+    link.fill();
+    for (const char *name : {"p0", "p1", "p2", "p3"}) {
+        CHECK(link.paced.sendInTurn(link.bytes(link.named(name)), 0, 1));
+    }
+    for (const char *name : {"m0", "m1"}) {
+        CHECK(link.paced.sendInTurn(link.bytes(link.named(name)), 0, 2));
+    }
+    CHECK(link.paced.sendInTurn(link.bytes(link.named("c0")), 0, 0));
+    link.pass(2s);
+    const auto names = link.names();
+    REQUIRE(names.size() == 7);
+    const auto place = [&](const char *name) { return std::find(names.begin(), names.end(), name) - names.begin(); };
+    CHECK(place("m0") <= 2);
+    CHECK(place("m1") <= 5);
+    CHECK(place("c0") <= 2);
+    CHECK(place("m0") < place("m1"));
+    CHECK((place("p0") < place("p1") && place("p1") < place("p2") && place("p2") < place("p3")));
+}
+
 TEST_CASE("Paced: an order that is too old does not go out")
 {
     Narrow link;

@@ -41,6 +41,7 @@ public:
     bool sendVital(std::span<const uint8_t> data, Peer to) override { return _add(Kind::Vital, 0, data, to); }
     bool sendFirst(std::span<const uint8_t> data, Peer to) override { return _add(Kind::First, 0, data, to); }
     bool sendLatest(std::span<const uint8_t> data, Peer to, uint32_t what) override { return _add(Kind::Latest, what, data, to); }
+    bool sendInTurn(std::span<const uint8_t> data, Peer to, uint32_t what) override { return _add(Kind::Other, what, data, to); }
     bool sendLast(std::span<const uint8_t> data, Peer to) override { return _add(Kind::Last, 0, data, to); }
     void tick() override;
     void forget(Peer peer) override;
@@ -64,6 +65,7 @@ private:
     void _pump();
     void _dropOld(Time now);
     Queue *_next();
+    void _nextInTurn();
     void _clear();
     static size_t _bytes(const Queue &queue);
 
@@ -72,6 +74,7 @@ private:
     const std::function<Time()> _now;
     Transport::Handler *_handler = nullptr;
     Queue _vital, _orders, _latest, _others, _bulk;
+    uint32_t _last = 0;             ///< what of `_others` has had its turn
     bool _othersTurn = false;       ///< sticks come all the time: a transfer gets every second place beside them
     Time _free{};                   ///< when the link has sent all that it was given
     bool _open = false;

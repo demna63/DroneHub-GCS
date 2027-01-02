@@ -48,6 +48,9 @@ public:
     virtual bool sendFirst(std::span<const uint8_t> data, Peer to) { return send(data, to); }
     /// Only the newest of `what` is worth anything: where the sticks are, a question for the time
     virtual bool sendLatest(std::span<const uint8_t> data, Peer to, uint32_t /*what*/) { return send(data, to); }
+    /// Part of something that goes on for a while. On a narrow link those take turns, and each keeps its own order: the plan that is
+    /// read before arming does not wait behind all the parameters
+    virtual bool sendInTurn(std::span<const uint8_t> data, Peer to, uint32_t /*what*/) { return send(data, to); }
     /// Much, and the vehicle asks again for what it does not get: terrain
     virtual bool sendLast(std::span<const uint8_t> data, Peer to) { return send(data, to); }
     /// Some times a second, for what waits for its time

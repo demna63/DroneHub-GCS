@@ -93,9 +93,15 @@ bool Paced::_add(Kind kind, uint32_t what, std::span<const uint8_t> data, Peer t
         newest(_latest);
         break;
     case Kind::Other:
-        // More than this would be old before its turn comes
-        if (_others.empty() || double(_bytes(_others) + data.size()) <= _bytesPerSecond * std::chrono::duration<double>(kLongest).count()) {
-            _others.push_back(std::move(message));
+        // More than this of a kind would be old before its turn comes
+        {
+            size_t waiting = 0;
+            for (const Message &one : _others) {
+                waiting += one.what == what ? one.data.size() : 0;
+            }
+            if (waiting == 0 || double(waiting + data.size()) <= _bytesPerSecond * std::chrono::duration<double>(kLongest).count()) {
+                _others.push_back(std::move(message));
+            }
         }
         break;
     case Kind::Last:
@@ -131,9 +137,21 @@ Paced::Queue *Paced::_next()
     }
     if (!_others.empty()) {
         _othersTurn = false;
+        _nextInTurn();
         return &_others;
     }
     return _bulk.empty() ? nullptr : &_bulk;
+}
+
+/// Brings to the front the one whose kind has waited longest for a turn: of those with a greater number the smallest, else the smallest
+void Paced::_nextInTurn()
+{
+    const auto before = [this](const Message &a, const Message &b) {
+        return std::pair(a.what <= _last, a.what) < std::pair(b.what <= _last, b.what);
+    };
+    const auto next = std::min_element(_others.begin(), _others.end(), before);         // of equal ones the first, as they came
+    _last = next->what;
+    std::rotate(_others.begin(), next, next + 1);
 }
 
 void Paced::_pump()

@@ -726,8 +726,20 @@ bool Engine::_sendTo(Link &link, Transport::Peer peer, mavlink_message_t message
     case MAVLINK_MSG_ID_TERRAIN_DATA:
     case MAVLINK_MSG_ID_GPS_RTCM_DATA:
         return link.transport->sendLast({data, length}, peer);
+    case MAVLINK_MSG_ID_PARAM_REQUEST_READ:
+    case MAVLINK_MSG_ID_PARAM_REQUEST_LIST:
+        return link.transport->sendInTurn({data, length}, peer, 1);
+    case MAVLINK_MSG_ID_MISSION_REQUEST_LIST:
+    case MAVLINK_MSG_ID_MISSION_REQUEST_INT:
+    case MAVLINK_MSG_ID_MISSION_REQUEST:
+    case MAVLINK_MSG_ID_MISSION_COUNT:
+    case MAVLINK_MSG_ID_MISSION_ITEM_INT:
+    case MAVLINK_MSG_ID_MISSION_ITEM:
+    case MAVLINK_MSG_ID_MISSION_ACK:
+    case MAVLINK_MSG_ID_MISSION_CLEAR_ALL:
+        return link.transport->sendInTurn({data, length}, peer, 2);
     default:
-        return link.transport->send({data, length}, peer);
+        return link.transport->sendInTurn({data, length}, peer, 0);
     }
 }
 
