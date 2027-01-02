@@ -2581,9 +2581,11 @@ TEST_CASE("the list is cut after one has been asked for in vain: it is asked for
 
 TEST_CASE("the link is cut when only a few have come: they are not kept, and the one list after it is enough")
 {
-    ParamWorld world(ParamVehicle(kArduPilot, 1000));
+    dh::Params::Config config;
+    config.listAgainAfter = 4s;                         // it is lost before the list is asked for again
+    ParamWorld world(ParamVehicle(kArduPilot, 1000), config);
     world.toApp = [](const auto &message) { return isValue(message) && mavlink_msg_param_value_get_param_index(&message) >= 5 ? 0 : 1; };
-    world.run(700ms);                                   // after the heartbeat: it is lost before the list is asked for again
+    world.run(700ms);
     world.params.load(1);
     world.run(200ms);
     cut(world, 10s, [&]() {

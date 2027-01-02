@@ -397,6 +397,12 @@ struct Engine::Path
             count.breaks();
         }
     }
+    /// Anything of the autopilot, at the address that messages go to. Another one may be another vehicle
+    Time heardLast() const
+    {
+        const auto count = counts.find(peer);
+        return count == counts.end() ? lastHeartbeat : std::max(lastHeartbeat, count->second.lastHeard);
+    }
     void sample(Time now, Clock::duration lostAfter)
     {
         for (auto &[from, count] : counts) {
@@ -582,7 +588,7 @@ void Engine::tick()
                 known->ways.forget(id);
             }
             _sameId(*known, before, id);
-            if (path.alive && now - path.lastHeartbeat >= _config.lostAfter) {
+            if (path.alive && (now - path.heardLast() >= _config.lostAfter || now - path.lastHeartbeat >= _config.mostWithoutHeartbeat)) {
                 path.breaks();
             }
             path.sample(now, _config.lostAfter);

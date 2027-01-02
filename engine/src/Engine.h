@@ -31,7 +31,9 @@ public:
         uint8_t systemId = 255;         ///< ArduPilot takes only this one for its ground station (MAV_GCS_SYSID)
         uint8_t componentId = MAV_COMP_ID_MISSIONPLANNER;
         std::chrono::milliseconds heartbeatEvery{1000};
-        std::chrono::milliseconds lostAfter{3500};      ///< without a heartbeat of the autopilot
+        std::chrono::milliseconds lostAfter{3500};      ///< without any message of the autopilot
+        std::chrono::milliseconds mostWithoutHeartbeat{10000};  ///< though others come: on a bad link three of them in a row get lost
+                                                                ///< in any minute, and all that is being read begins anew
         std::chrono::milliseconds silentAfter{5000};    ///< an address without a heartbeat of the autopilot: the vehicle has moved,
                                                         ///< or the second one with its id is gone. Longer where it is known to be rarer
         std::chrono::milliseconds reopenAfter{1000};
@@ -48,7 +50,7 @@ public:
         LinkId link = 0;
         Transport::Peer peer = Transport::kOnly;
         bool current = false;           ///< messages to it go here, and none at all while `twoAddresses` or `sameId` is set
-        bool silent = false;            ///< nothing of the autopilot for `lostAfter`, or no heartbeat on the whole link
+        bool silent = false;            ///< nothing of the autopilot for `lostAfter`, or no heartbeat on the whole link for `mostWithoutHeartbeat`
         uint64_t messagesReceived = 0;  ///< of the autopilot. Each way has numbers of its own, or a copy of the same ones
         uint64_t messagesLost = 0;
         std::optional<double> lossPercent;      ///< of the last seconds; empty: too little to judge
