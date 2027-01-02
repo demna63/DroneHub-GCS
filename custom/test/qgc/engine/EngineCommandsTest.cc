@@ -360,6 +360,8 @@ void EngineCommandsTest::init()
     // At the first takeoff QGC reads the barometer of the computer (Vehicle.cc), and most have none
     ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("[Pp]ressure")));
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg, QRegularExpression(QStringLiteral("showAppMessage")));
+    // Here QGC reads the parameters and the plan itself. To arm and the mode would be a fault
+    ignoreLogMessage("DroneHub.EngineLink", QtWarningMsg, QRegularExpression(QStringLiteral("QGC itself has sent (PARAM|MISSION)_")));
     ignoreLogMessage("DroneHub.EngineCommands", QtInfoMsg, QRegularExpression(QStringLiteral("before the user agrees")));
     ignoreLogMessage("DroneHub.EngineHost", QtInfoMsg, QRegularExpression(QStringLiteral("the engine")));
     ignoreLogMessage("default", QtInfoMsg, kAny);
