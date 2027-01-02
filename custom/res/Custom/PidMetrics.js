@@ -5,12 +5,12 @@
 /// The limits are rules of thumb for a multirotor and deliberately careful: telemetry shows slow faults
 /// only. Oscillation above half of its rate, and so a D that is too high, cannot be seen here.
 
-const maxLag = 0.4              // s
 const minMoves = 4
 
-/// How a mode of the page is judged: the smallest movement that counts (deg/s, deg), and the latest good delay (s)
-function limits(angle, yaw) {
-    return { threshold: angle ? 5 : 20, delay: angle ? (yaw ? 0.3 : 0.2) : (yaw ? 0.25 : 0.14), centre: angle }
+/// How a mode of the page is judged: the smallest movement that counts (deg/s, deg), the latest good delay (s),
+/// and the longest delay that is looked for (s)
+function limits(angle, yaw, lag = 0.4) {
+    return { threshold: angle ? 5 : 20, delay: angle ? (yaw ? 0.3 : 0.2) : (yaw ? 0.25 : 0.14), centre: angle, lag: lag }
 }
 
 function _mean(list) {
@@ -56,7 +56,7 @@ function evaluate(target, response, interval, limit) {
     }
     const centre = limit.centre ? _mean(target) : 0
     const a = target.map(value => value - centre), b = response.map(value => value - centre)
-    const most = Math.round(maxLag / interval)
+    const most = Math.round(limit.lag / interval)
 
     // Each movement: the target beyond the threshold on one side; its peak against the peak of the response
     const ratios = []
