@@ -141,6 +141,7 @@ void ConfigSwitchesUITest::_failsafeSwitchesShowTheVehicle()
         QQuickItem *const row = switches[follows.first()];
         QQuickItem *const button = buttonIn(row);
         QVERIFY(button);
+        QVERIFY(!button->property("changed").toBool());
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
         StagedParameters *const staged = qobject_cast<StagedParameters *>(
             qobject_cast<CustomPlugin *>(QGCCorePlugin::instance())->stagedParameters());
@@ -148,6 +149,24 @@ void ConfigSwitchesUITest::_failsafeSwitchesShowTheVehicle()
         QTRY_VERIFY(!row->property("checked").toBool());
         QCOMPARE(staged->rawValue(fact).toInt(), 0);
         QCOMPARE(fact->rawValue().toInt(), on);
+
+        // What is not in the vehicle yet has another color: only this switch, and only as long as it differs
+        const auto changed = [&]() {
+            QList<int> which;
+            for (int i = 0; i < switches.size(); i++) {
+                if (buttonIn(switches[i])->property("changed").toBool()) {
+                    which.append(i);
+                }
+            }
+            return which;
+        };
+        QCOMPARE(changed(), follows);
+        QVERIFY(QMetaObject::invokeMethod(button, "click"));
+        QCOMPARE(changed(), QList<int>());
+        QCOMPARE(staged->setRaw(fact, 3), QString());       // another action: on, as in the vehicle
+        QVERIFY(staged->contains(fact));
+        QVERIFY(row->property("checked").toBool());
+        QCOMPARE(changed(), QList<int>());
         staged->discardAll();
         waitForParamRefreshQuiet(vehicle);
     });

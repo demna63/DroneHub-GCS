@@ -224,9 +224,8 @@ Rectangle {
                 background: Rectangle {
                     radius:         Math.round(Theme.radiusPrimary * root._k)
                     color:          writeButton.pressed ? Qt.darker(Theme.brandPrimary, 1.2) : writeButton.hovered ? Qt.lighter(Theme.brandPrimary, 1.08) : Theme.brandPrimary
-                    border.width:   writeButton.visualFocus ? 2 : 0
-                    border.color:   Theme.telemetryAccent
                     clip:           true
+                    FocusRing { shown: writeButton.visualFocus; gap: -1 }
                     Rectangle {
                         width:      parent.width * writeButton.held
                         height:     parent.height

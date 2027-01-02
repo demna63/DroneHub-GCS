@@ -17,11 +17,15 @@ FactTextField {
     verticalAlignment:  TextInput.AlignVCenter
     opacity:            enabled ? 1 : 0.45
 
+    FocusRing {
+        shown:          root.activeFocus
+        controlRadius:  Math.round(Theme.radiusControl * ScreenTools.defaultFontPixelHeight / 16)
+    }
+
     Component.onCompleted: {
         background.radius       = Math.round(Theme.radiusControl * ScreenTools.defaultFontPixelHeight / 16)
         background.color        = Qt.binding(() => root.hovered || root.activeFocus ? Theme.fieldHover : Theme.fieldFill)
         background.border.width = 1
-        background.border.color = Qt.binding(() => root.validationError ? Theme.danger
-                                                  : root.activeFocus ? Theme.telemetryAccent : Theme.fieldEdge)
+        background.border.color = Qt.binding(() => root.validationError ? Theme.danger : Theme.fieldEdge)
     }
 }

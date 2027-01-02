@@ -26,7 +26,8 @@ AbstractButton {
         radius:         height / 2
         color:          root.hovered ? Qt.lighter(Theme.glassPill, 1.6) : Theme.glassPill
         border.width:   1
-        border.color:   root.visualFocus ? Theme.telemetryAccent : Theme.glassEdge
+        border.color:   Theme.glassEdge
+        FocusRing { shown: root.visualFocus }
     }
     contentItem: Item {
         Row {

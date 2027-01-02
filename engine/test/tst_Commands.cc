@@ -5,6 +5,7 @@
 
 #include "Commands.h"
 #include "FakeCommands.h"
+#include "CheckReason.h"
 
 using namespace fake;
 
@@ -40,7 +41,7 @@ struct VehicleWorld : CommandWorld
     std::vector<dh::Commands::Result> told;
     std::vector<Event> happened;                ///< but the changes
     std::vector<Event> changes;
-    dh::Commands::Done done = [this](const auto &result) { told.push_back(result); };
+    dh::Commands::Done done = [this](const auto &result) { checkReason(result.why); told.push_back(result); };
 
     explicit VehicleWorld(uint8_t autopilot = MAV_AUTOPILOT_ARDUPILOTMEGA)
     {
@@ -1349,6 +1350,31 @@ TEST_CASE("takeoff: ArduCopter is armed, and then refuses to take off: that it s
     REQUIRE(before.told.size() == 1);
     CHECK(!before.vehicle.armed);
     CHECK(!before.told[0].leftArmed);
+}
+
+TEST_CASE("takeoff: the pilot chooses another mode when it is armed already: that it stays armed is told, and not when it is disarmed")
+{
+    ArmWorld world;
+    bool armed = true;
+    SUBCASE("armed") {
+        world.vehicle.loses = [](const auto &command) { return command.command == kTakeoff; };
+    }
+    SUBCASE("not armed yet") {
+        armed = false;
+        world.vehicle.loses = [](const auto &command) { return command.command == kArm; };
+    }
+    world.takeoff();
+    for (int i = 0; i < 300 && (armed ? world.count(kTakeoff) : world.arms()) == 0; ++i) {
+        world.run(10ms);
+    }
+    world.run(300ms);
+    REQUIRE(world.vehicle.armed == armed);
+    world.pilot(5);
+    world.run(1s);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Replaced);
+    CHECK(world.told[0].why.reason == Reason::OtherMode);
+    CHECK(world.told[0].leftArmed == armed);
 }
 
 TEST_CASE("takeoff: armed, but it does not leave the ground: that is not done")
