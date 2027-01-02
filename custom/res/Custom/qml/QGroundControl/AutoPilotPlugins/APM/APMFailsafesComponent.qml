@@ -72,7 +72,8 @@ StagedSetupPage {
 
             // ---- the cases where a failsafe of ArduCopter does not come (FS_OPTIONS)
             readonly property var _radioExceptions: [{ text: _t("In Auto mode"), bit: 1 }, { text: _t("In Guided mode"), bit: 4 }, { text: _t("Landing"), bit: 8, when: qsTr("while landing") }]
-            readonly property var _stationExceptions: [{ text: _t("In Auto mode"), bit: 2 }, { text: _t("In pilot control"), bit: 16 }]
+            readonly property var _stationExceptions: [{ text: _t("In Auto mode"), bit: 2 }, { text: _t("In pilot control"), bit: 16 }, { text: _t("Landing"), bit: 8, when: qsTr("while landing") }]
+            /// For the battery. The EKF and dead reckoning failsafes do not read FS_OPTIONS: they interrupt a landing, too
             readonly property var _landingException: [{ text: _t("Landing"), bit: 8, when: qsTr("while landing") }]
 
             function _t(text) { return qsTranslate("APMFailsafes.VehicleConfig.json", text) }
@@ -123,7 +124,8 @@ StagedSetupPage {
             }
             function _actionName(actions, value) {
                 const action = actions.find(one => one[0] === value)
-                return action ? action[1] : String(value)
+                // 2 of older firmware (go on with the mission): ArduCopter returns with it now
+                return action ? action[1] : value === 2 && (actions === _throttleActions || actions === _returnActions) ? _t("RTL") + " (2)" : String(value)
             }
             /// Name that the parameter's own list gives the value
             function _choiceName(name) {
@@ -143,10 +145,15 @@ StagedSetupPage {
             function _flagsStaged(exceptions) {
                 return !!_options && exceptions.some(one => stagedFacts.differs(() => (_options.value & one.bit) !== 0))
             }
+            /// Without this time the vehicle does not look at the voltage
+            function _watchesVoltage(battery) { return !stagedFacts.fact(battery.prefix + "LOW_TIMER") || _positive(battery.prefix + "LOW_TIMER") }
+            /// 3 measures the voltage alone, so the used mAh stay unknown
+            function _countsCurrent(battery) { return stagedFacts.view(battery.prefix + "MONITOR")?.rawValue !== 3 }
             function _batteryRow(battery, critical) {
                 const level = critical ? "CRT" : "LOW"
                 const action = battery.prefix + `FS_${level}_ACT`
-                const limits = ["VOLT", "MAH"].map(kind => `${battery.prefix}${level}_${kind}`).filter(name => _positive(name))
+                const limits = [_watchesVoltage(battery) ? "VOLT" : "", _countsCurrent(battery) ? "MAH" : ""].filter(kind => kind !== "")
+                                    .map(kind => `${battery.prefix}${level}_${kind}`).filter(name => _positive(name))
                 const warnsOnly = !_isOn(stagedFacts.view(action))
                 return {
                     id:         battery.id,
@@ -154,7 +161,8 @@ StagedSetupPage {
                     when:       limits.length > 0 ? qsTr("Below %1").arg(limits.map(name => _amount(name)).join(", ")) : "",
                     action:     limits.length === 0 ? qsTr("Never noticed: no threshold") : warnsOnly ? qsTr("Only a warning") : _choiceName(action),
                     warning:    limits.length === 0 || warnsOnly,
-                    staged:     _staged(action) || _staged(`${battery.prefix}${level}_VOLT`) || _staged(`${battery.prefix}${level}_MAH`)
+                    staged:     _staged(action) || _staged(`${battery.prefix}${level}_VOLT`) || _staged(`${battery.prefix}${level}_MAH`) || _copter && !warnsOnly && _flagsStaged(_landingException),
+                    except:     _copter && limits.length > 0 && !warnsOnly ? _except(_landingException) : ""
                 }
             }
             readonly property var _rows: {
@@ -204,8 +212,7 @@ StagedSetupPage {
                 if ((_copter || _rover) && ekf) {
                     const on = _isOn(ekf) && _positive("FS_EKF_THRESH")
                     add("EKF Failsafe", qsTr("Position unreliable"), on, qsTr("EKF variance above %1").arg(_amount("FS_EKF_THRESH")),
-                        _actionName(_ekfActions, ekf.rawValue), _staged("FS_EKF_ACTION") || _staged("FS_EKF_THRESH") || _copter && _flagsStaged(_landingException),
-                        _copter ? _except(_landingException) : "")
+                        _actionName(_ekfActions, ekf.rawValue), _staged("FS_EKF_ACTION") || _staged("FS_EKF_THRESH"))
                     if (_copter && !_isOn(ekf) || _rover && ekf.rawValue === 2) {
                         Object.assign(rows[rows.length - 1], { action: _t("Report only"), warning: true })
                     }
@@ -213,7 +220,7 @@ StagedSetupPage {
                 const reckoning = stagedFacts.view("FS_DR_ENABLE")
                 if (_copter && reckoning) {
                     add("Dead Reckoning Failsafe", qsTr("GPS lost, wind estimate left"), _isOn(reckoning), qsTr("At once, for up to %1 s").arg(_amount("FS_DR_TIMEOUT").replace(/ .*/, "")),
-                        _actionName(_reckoningActions, reckoning.rawValue), _staged("FS_DR_ENABLE") || _staged("FS_DR_TIMEOUT") || _flagsStaged(_landingException), _except(_landingException))
+                        _actionName(_reckoningActions, reckoning.rawValue), _staged("FS_DR_ENABLE") || _staged("FS_DR_TIMEOUT"))
                 }
                 const crash = stagedFacts.view("FS_CRASH_CHECK")
                 if ((_copter || _rover) && crash) {
@@ -229,7 +236,10 @@ StagedSetupPage {
                 Layout.fillWidth:   true
                 secondary:          true
                 raw:                true
-                options:            actions.map(action => ({ text: action[1], value: action[0], on: !!view && view.rawValue === action[0] }))
+                // A value that is not offered stays readable as long as the vehicle has it
+                readonly property var _shownActions: !view || view.rawValue === 0 || actions.some(action => action[0] === view.rawValue)
+                                                        ? actions : actions.concat([[view.rawValue, page._actionName(actions, view.rawValue)]])
+                options:            _shownActions.map(action => ({ text: action[1], value: action[0], on: !!view && view.rawValue === action[0] }))
             }
             component Section: ParamSection {
                 property string sectionId
@@ -279,13 +289,15 @@ StagedSetupPage {
                             Layout.fillWidth:   true
                             label:              page._t("Low voltage threshold")
                             fact:               battery._measured ? battery._fact("LOW_VOLT") : null
-                            description:        Number(value) > 0 ? "" : qsTr("0: not used")
+                            caution:            Number(value) > 0 && !page._watchesVoltage(battery.modelData)
+                            description:        caution ? qsTr("Does not work: %1LOW_TIMER is 0").arg(battery.modelData.prefix) : Number(value) > 0 ? "" : qsTr("0: not used")
                         }
                         ParamNumber {
                             Layout.fillWidth:   true
                             label:              page._t("Low mAh threshold")
                             fact:               battery._measured ? battery._fact("LOW_MAH") : null
-                            description:        Number(value) > 0 ? qsTr("Capacity that is left") : qsTr("0: not used")
+                            caution:            Number(value) > 0 && !page._countsCurrent(battery.modelData)
+                            description:        caution ? qsTr("Does not work: this monitor does not measure the current") : Number(value) > 0 ? qsTr("Capacity that is left") : qsTr("0: not used")
                         }
                         ParamChoice {
                             Layout.fillWidth:   true
@@ -299,13 +311,22 @@ StagedSetupPage {
                             Layout.fillWidth:   true
                             label:              page._t("Critical voltage threshold")
                             fact:               battery._measured ? battery._fact("CRT_VOLT") : null
-                            description:        Number(value) > 0 ? "" : qsTr("0: not used")
+                            caution:            Number(value) > 0 && !page._watchesVoltage(battery.modelData)
+                            description:        caution ? qsTr("Does not work: %1LOW_TIMER is 0").arg(battery.modelData.prefix) : Number(value) > 0 ? "" : qsTr("0: not used")
                         }
                         ParamNumber {
                             Layout.fillWidth:   true
                             label:              page._t("Critical mAh threshold")
                             fact:               battery._measured ? battery._fact("CRT_MAH") : null
-                            description:        Number(value) > 0 ? qsTr("Capacity that is left") : qsTr("0: not used")
+                            caution:            Number(value) > 0 && !page._countsCurrent(battery.modelData)
+                            description:        caution ? qsTr("Does not work: this monitor does not measure the current") : Number(value) > 0 ? qsTr("Capacity that is left") : qsTr("0: not used")
+                        }
+                        ParamFlags {
+                            Layout.fillWidth:   true
+                            label:              page._t("Ignore failsafe if:")
+                            description:        qsTr("FS_OPTIONS. Landing counts for the radio, this station and the battery")
+                            fact:               page._copter && battery._measured ? stagedFacts.fact("FS_OPTIONS") : null
+                            entries:            page._landingException
                         }
                     }
                 }
@@ -357,7 +378,7 @@ StagedSetupPage {
                     ParamFlags {
                         Layout.fillWidth:   true
                         label:              page._t("Ignore failsafe if:")
-                        description:        "FS_OPTIONS"
+                        description:        qsTr("FS_OPTIONS. Landing counts for the radio, this station and the battery")
                         fact:               stagedFacts.fact("FS_OPTIONS")
                         entries:            page._stationExceptions
                         visible:            !!fact && page._copter && page._stationOn
@@ -443,7 +464,7 @@ StagedSetupPage {
                     ParamFlags {
                         Layout.fillWidth:   true
                         label:              page._t("Ignore failsafe if:")
-                        description:        qsTr("FS_OPTIONS. Landing counts for every failsafe")
+                        description:        qsTr("FS_OPTIONS. Landing counts for the radio, this station and the battery")
                         fact:               stagedFacts.fact("FS_OPTIONS")
                         entries:            page._radioExceptions
                     }
@@ -493,7 +514,7 @@ StagedSetupPage {
                     ParamFlags {
                         Layout.fillWidth:   true
                         label:              page._t("Ignore failsafe if:")
-                        description:        qsTr("FS_OPTIONS. Landing counts for every failsafe")
+                        description:        qsTr("FS_OPTIONS. Landing counts for the radio, this station and the battery")
                         fact:               stagedFacts.fact("FS_OPTIONS")
                         entries:            page._radioExceptions
                         // On the whole page the same flags stand right above, with the lost signal
@@ -537,14 +558,6 @@ StagedSetupPage {
                         caution:            Number(value) === 0
                         description:        caution ? qsTr("0: the check is off, so the action never comes") : qsTr("0.6 strict, 0.8 usual, 1.0 relaxed")
                     }
-                    ParamFlags {
-                        Layout.fillWidth:   true
-                        label:              page._t("Ignore failsafe if:")
-                        description:        qsTr("FS_OPTIONS. Landing counts for every failsafe")
-                        fact:               stagedFacts.fact("FS_OPTIONS")
-                        entries:            page._landingException
-                        visible:            !!fact && page._copter && ekfSwitch.checked
-                    }
                 }
                 Section {
                     sectionId:          "Dead Reckoning Failsafe"
@@ -573,14 +586,6 @@ StagedSetupPage {
                         fact:               stagedFacts.fact("FS_DR_TIMEOUT")
                         visible:            fact !== null && reckoningSwitch.checked
                         description:        qsTr("After that the EKF failsafe starts")
-                    }
-                    ParamFlags {
-                        Layout.fillWidth:   true
-                        label:              page._t("Ignore failsafe if:")
-                        description:        qsTr("FS_OPTIONS. Landing counts for every failsafe")
-                        fact:               stagedFacts.fact("FS_OPTIONS")
-                        entries:            page._landingException
-                        visible:            !!fact && reckoningSwitch.checked
                     }
                 }
 

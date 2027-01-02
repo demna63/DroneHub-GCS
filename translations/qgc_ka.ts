@@ -2395,8 +2395,16 @@
       <translation>სანამ ბიძგის failsafe გამორთულია (FS_THR_ENABLE), აპარატი არც სიგნალის დაკარგვაზე იზამს რამეს</translation>
     </message>
     <message>
-      <source>FS_OPTIONS. Landing counts for every failsafe</source>
-      <translation>FS_OPTIONS. დაშვება ყველა failsafe-ზე მოქმედებს</translation>
+      <source>FS_OPTIONS. Landing counts for the radio, this station and the battery</source>
+      <translation>FS_OPTIONS. დაშვება რადიოზე, სადგურსა და ბატარეაზე მოქმედებს</translation>
+    </message>
+    <message>
+      <source>Does not work: %1LOW_TIMER is 0</source>
+      <translation>არ მუშაობს: %1LOW_TIMER 0-ია</translation>
+    </message>
+    <message>
+      <source>Does not work: this monitor does not measure the current</source>
+      <translation>არ მუშაობს: ეს მონიტორი დენს არ ზომავს</translation>
     </message>
     <message>
       <source>The position estimate is not reliable: bad GPS or compass</source>

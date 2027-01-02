@@ -22,7 +22,13 @@ ParamRow {
     QGCComboBox {
         id:                     combo
         Layout.preferredWidth:  Math.round(Math.max(240 * root._k, Math.min(440 * root._k, implicitWidth)))
+        // Under its name it gives way to a narrow page
+        Layout.fillWidth:       root.columns === 1
+        Layout.maximumWidth:    Layout.preferredWidth
+        Layout.minimumWidth:    Math.round(120 * root._k)
         leftPadding:            Math.round(14 * root._k)
+        // The longest name keeps off the arrow
+        rightPadding:           padding + indicator.width + Math.round(8 * root._k)
         enabled:                !root.stage.writing
         model:                  root.options.map(option => option.text)
         currentIndex:           root._index()
