@@ -8,7 +8,7 @@
 
 #include "CommandSender.h"
 #include "Fake.h"
-#include "Reasons.h"
+#include "CheckReason.h"
 
 namespace fake {
 
