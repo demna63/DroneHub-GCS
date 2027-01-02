@@ -38,6 +38,7 @@ struct CommandSender::Open
 
     int tries = 0;
     int refusedByLink = 0;          ///< since the last try
+    Time given{};
     Time first{}, last{};           ///< when it was sent
     Time tried{};                   ///< also when the link has not taken it
     Time asked{};                   ///< for the state
@@ -242,6 +243,7 @@ void CommandSender::Work::_take(Order order, Done done)
         return notSent(notHeardLately());
     }
     Open one{.order = std::move(order), .done = {}};
+    one.given = now;
     one.once = onlyOnce(one.order);
     one.order.urgent |= one.order.command == MAV_CMD_COMPONENT_ARM_DISARM && !one.once;
     const uint16_t command = one.order.command;
@@ -594,6 +596,9 @@ void CommandSender::Work::_afterStandstill()
     for (auto &[systemId, known] : _known) {
         for (std::list<Open> *const list : {&known.open, &known.waiting}) {
             for (Open &one : *list) {
+                if (one.given > before) {
+                    continue;               // given since then, and only tick() has not come yet
+                }
                 one.stopped = {Reason::StoodStill, "the program stood still, and it is not sent again"};
                 one.last = now;
             }

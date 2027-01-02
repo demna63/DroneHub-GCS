@@ -79,6 +79,7 @@ struct Commands::Known
         bool reached = false;               ///< has been in that one
         int sent = 0;
         std::optional<Time> until{};        ///< to leave the ground
+        Time began{};
         Time checked{};                     ///< until then the check has to answer
         std::optional<Reading> reading{};   ///< the check reads the parameters
         Time param{};                       ///< when one of them has come, or the reading was first seen
@@ -257,7 +258,8 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, 
         flow.reached = flow.before == flow.ours;
     }
     flow.done = std::move(done);
-    flow.checked = _now() + kChecks;
+    flow.began = _now();
+    flow.checked = flow.began + kChecks;
     known.flow = std::move(flow);
     known.flies = known.flies && !takesOff;         // it stands disarmed
     const int id = known.flow->id;
@@ -294,12 +296,38 @@ void Commands::_begin(uint8_t systemId, bool takesOff, float height, Done done, 
     }));
 }
 
+/// The computer slept, or something held this thread, and since then nobody was asked. Somebody may stand beside the vehicle by now.
+/// What only waits to be seen is not meant: nothing more is sent of it
+bool Commands::_isFromBefore(const Known &known) const
+{
+    using Step = Known::Flow::Step;
+    return known.flow && _ticked && _now() - *_ticked >= CommandSender::Config().standstill && known.flow->began <= *_ticked
+        && (known.flow->step == Step::Check || (known.flow->takesOff && (known.flow->step == Step::Prepare || known.flow->step == Step::Arm)));
+}
+
+void Commands::_endsOld(uint8_t systemId)
+{
+    Known &known = _known[systemId];
+    const Why why(Reason::StoodStill, "the program stood still, and nothing more is sent of it");
+    const bool sent = known.flow->step != Known::Flow::Step::Check;
+    if (sent) {
+        for (const uint16_t command : {kDisarm, uint16_t(MAV_CMD_NAV_TAKEOFF), kSetMode}) {
+            _sender.stop(systemId, command, why);
+        }
+    }
+    _endFlow(systemId, {.how = sent ? How::Unknown : How::NotSent, .why = why, .leftArmed = sent && known.armed == true});
+}
+
 /// The next one. Not when somebody has chosen another mode since the last one, or the vehicle is armed by somebody else
 void Commands::_step(uint8_t systemId, int id)
 {
     using Step = Known::Flow::Step;
     Known &known = _known[systemId];
     Known::Flow &flow = *known.flow;
+    // An answer may come before tick() does
+    if (_isFromBefore(known)) {
+        return _endsOld(systemId);
+    }
     const auto next = [this, systemId, id](const Result &result) { _next(systemId, id, result); };
     const auto vehicle = _engine.vehicle(systemId);
     if (!vehicle) {
@@ -771,6 +799,19 @@ void Commands::_modeName(const mavlink_message_t &message)
 void Commands::tick()
 {
     const std::shared_ptr<bool> alive = _alive;
+    std::vector<uint8_t> old;
+    for (const auto &[systemId, known] : _known) {
+        if (_isFromBefore(known)) {
+            old.push_back(systemId);
+        }
+    }
+    for (const uint8_t systemId : old) {
+        _endsOld(systemId);                 // who is told may order something, or end us
+        if (!*alive) {
+            return;
+        }
+    }
+    _ticked = _now();
     _sender.tick();
     if (!*alive) {
         return;

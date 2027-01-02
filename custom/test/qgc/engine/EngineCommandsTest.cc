@@ -1020,6 +1020,27 @@ void EngineCommandsTest::_whatWasSentBeforeAHangIsNotSentAgain()
     QCOMPARE(copter.get(&Copter::mode), before);
 }
 
+/// The computer sleeps: the screen stands still with the engine, and its questions do not count as unanswered
+void EngineCommandsTest::_nothingIsArmedAfterASleep()
+{
+    ignoreLogMessage("DroneHub.EngineHost", QtWarningMsg, QRegularExpression(QStringLiteral("too late|does not answer")));
+    _engineOn();
+    CONNECT(copter);
+    copter.set([](Copter &one) { one.answersParams = false; });
+    vehicleOf()->setArmedShowError(true);
+    QTest::qWait(500);
+    QVERIFY(_commands->checking());
+    copter.set([](Copter &one) { one.answersParams = true; });
+    expectAppMessage(QRegularExpression(QStringLiteral("was not armed. The engine did not answer for some seconds")));
+    QVERIFY(_host->post([](EngineParts &) { std::this_thread::sleep_for(10s); }));
+    std::this_thread::sleep_for(10s);
+    QTest::qWait(8000);
+    verifyExpectedLogMessage();
+    QCOMPARE(copter.count(MAV_CMD_COMPONENT_ARM_DISARM), 0);
+    QVERIFY(!copter.get(&Copter::armed));
+    QCOMPARE(_commands->vehicleId(), 0);
+}
+
 /// The check before arming is open when the engine hangs. After a minute nobody waits for the motors any more
 void EngineCommandsTest::_anEngineThatHungArmsNothingWhenItGoesOn()
 {

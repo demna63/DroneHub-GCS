@@ -868,6 +868,68 @@ struct ArmWorld : VehicleWorld
 uint32_t pilots(const ArmWorld &world) { return world.isPx4() ? px4(3) : 5; }
 } // namespace
 
+TEST_CASE("arm and takeoff: what was ordered before a standstill goes no further after it")
+{
+    for (const uint8_t autopilot : {MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_PX4}) {
+        for (const bool takesOff : {false, true}) {
+            for (const bool answerFirst : {false, true}) {
+                CAPTURE(int(autopilot));
+                CAPTURE(takesOff);
+                CAPTURE(answerFirst);
+                ArmWorld world(autopilot);
+                world.slow = true;
+                takesOff ? world.takeoff() : world.arm();
+                world.run(500ms);
+                REQUIRE(world.checked == 1);
+                world.vehicle.sent.clear();
+                world.now += 30s;
+                world.beat(world.vehicle);              // it has waited to be read
+                if (answerFirst) {                      // than tick()
+                    world.answer();
+                    world.take();
+                }
+                world.run(100ms);
+                world.answer();
+                world.run(20s);
+                CHECK(world.arms() == 0);
+                CHECK(world.count(MAV_CMD_NAV_TAKEOFF) == 0);
+                CHECK(world.count(MAV_CMD_DO_SET_MODE) == 0);
+                REQUIRE(world.told.size() == 1);
+                CHECK(world.told[0].how == How::NotSent);
+                CHECK(world.told[0].why.reason == dh::Commands::Reason::StoodStill);
+                // The next one is an order as always, also when it is given before tick() comes
+                world.now += 30s;
+                world.beat(world.vehicle);
+                world.height();
+                world.slow = false;
+                world.arm();
+                world.run(3s);
+                CHECK(world.arms() == 1);
+                REQUIRE(world.told.size() == 2);
+                CHECK(world.told[1].how == How::Done);
+            }
+        }
+    }
+}
+
+TEST_CASE("takeoff: the vehicle is armed during a standstill, and is not sent up after it")
+{
+    ArmWorld world;
+    world.vehicle.back = 300ms;
+    world.takeoff();
+    while (world.arms() == 0) {
+        world.run(10ms);
+    }
+    world.now += 30s;
+    world.beat(world.vehicle);
+    world.run(20s);
+    CHECK(world.count(MAV_CMD_NAV_TAKEOFF) == 0);
+    CHECK(world.arms() == 1);
+    REQUIRE(world.told.size() == 1);
+    CHECK(world.told[0].how == How::Unknown);
+    CHECK(world.told[0].why.reason == dh::Commands::Reason::StoodStill);
+}
+
 TEST_CASE("arm: sent once, only when the check allows it, and done when the vehicle shows it")
 {
     ArmWorld world;

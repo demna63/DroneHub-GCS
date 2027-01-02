@@ -188,6 +188,7 @@ struct Params::Table
         bool sent = false;                      ///< once at least
         bool reading = false;
         bool stopped = false;                   ///< nothing of it is sent any more
+        Time given{};
         bool ended = false;
         When when = When::Always;
 
@@ -511,9 +512,12 @@ struct Params::Table
         }
     }
     /// What has not ended yet: nothing more of it is sent
-    void stopsWrites()
+    void stopsWrites(Time before)
     {
         for (Write &write : writes) {
+            if (write.given > before) {
+                continue;                       // given since then, and only tick() has not come yet
+            }
             if (!write.ended && !write.sent) {
                 write.ends(Written::How::NotSent, Why(Reason::StoodStill, "the program stood still, and it is not written any more"));
             } else if (!write.ended) {
@@ -745,6 +749,7 @@ void Params::write(uint8_t systemId, std::vector<Change> changes, std::function<
                    : state == State::Loading ? Why(Reason::BeingRead, "the parameters are being read") : state == State::Outdated ? table.status.why.behind(kNotRight)
                    : table.status.why.behind("the parameters are not all known: "));
     }
+    write.given = _now();
     table.writes.push_back(std::move(write));
 }
 
@@ -1067,7 +1072,7 @@ void Params::tick()
     const bool stoodStill = at - before >= _config.standstill;
     for (const auto &[systemId, table] : _tables) {
         if (stoodStill) {
-            table->stopsWrites();
+            table->stopsWrites(before);
         }
         saysState(systemId, *table);            // of a message or of load(): it may be another one at the end of this tick()
         _tickIdentity(systemId, *table);
